@@ -1,0 +1,2 @@
+ALTER TABLE "m_service"
+ADD COLUMN IF NOT EXISTS "name_in_hindi" VARCHAR(255);
