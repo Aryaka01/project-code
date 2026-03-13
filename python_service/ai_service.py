@@ -19,9 +19,9 @@ OLLAMA_HOST    = os.getenv("OLLAMA_HOST",      "http://93.127.194.188:11434")
 OLLAMA_MODEL   = os.getenv("OLLAMA_MODEL",     "qwen2.5-coder:7b-instruct-q4_K_M")
 OPENWEBUI_HOST = os.getenv("OPENWEBUI_HOST",   "http://93.127.194.188:8080")
 OPENWEBUI_KEY  = os.getenv("OPENWEBUI_API_KEY", "")
-GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
+GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "AIzaSyCG4ESE2Rl-rQMLSBCG5G9yJc6JcWslfNg")
 # AI_MODE: "mock" | "ollama" | "openwebui" | "gemini"
-AI_MODE        = os.getenv("AI_MODE", "mock")
+AI_MODE        = os.getenv("AI_MODE", "gemini")
 
 SYSTEM_PROMPT_PATH = os.path.join(os.path.dirname(__file__), "prompts", "system_prompt.txt")
 

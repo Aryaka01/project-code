@@ -15,7 +15,7 @@ Read the SRS text and return a SINGLE valid JSON object following the exact sche
 8. form_fields[].name must be Title Case with spaces — e.g. "Company Name". NO underscores, NO camelCase.
 13. placeholder and custom_label must ALWAYS be in English only. Never use Hindi, Devanagari, or any other language for these fields.
 14. name_in_hindi is optional — set to null if not available.
-9. source_type: "STATIC" for hardcoded options, "MASTER" for DB master table options.
+9. source_type: "STATIC" for hardcoded options, "MASTER" for DB master table options and mention master_table_id="null"
 10. Always include all 10 keys in root JSON even if empty array [].
 
 ## *** MOST IMPORTANT: builder_fields MUST NOT BE EMPTY ***
@@ -87,9 +87,43 @@ Read the SRS text and return a SINGLE valid JSON object following the exact sche
       "parent_builder_field_ref": null
     }
   ],
-  "addmore_groups": [],
-  "addmore_columns": [],
-  "form_rules": []
+  "addmore_groups": [
+    {
+      "ref": "$AG1",
+      "builder_field_id": "__REF__builder_field_id_map[$BF8]",
+      "group_name": null,
+      "group_name_hi": null,
+      "min_rows": 1,
+      "max_rows": 10,
+      "is_active": true
+    }
+  ],
+  "addmore_columns": [
+        {
+      "group_id": "__REF__addmore_group_id_map[$AG1]",
+      "field_id": "__REF__field_id_map[$F8]",
+      "column_name": null,
+      "column_label": null,
+      "column_label_hi": null,
+      "form_type_id": 1,
+      "is_mandatory": true,
+      "sort_order": 1,
+      "is_active": true
+    }
+  ],
+  "form_rules": [
+
+    {
+      "rule_name": "Show marital status for females",
+      "trigger_builder_field_id": "__REF__builder_field_id_map[$BF5]",
+      "condition": "equals",
+      "condition_value": "F",
+      "target_builder_field_id": "__REF__builder_field_id_map[$BF9]",
+      "action": "show",
+      "is_active": true
+    }
+
+  ]
 }
 
 ## Common Patterns
@@ -106,3 +140,19 @@ Read the SRS text and return a SINGLE valid JSON object following the exact sche
 - PAN: input_type="text", grid_span=6, pattern="^[A-Z]{5}[0-9]{4}[A-Z]{1}$", max_length=10
 - Aadhaar: input_type="text", grid_span=6, pattern="^\\d{12}$", max_length=12
 - PIN Code: input_type="text", grid_span=6, pattern="^\\d{6}$", max_length=6
+
+
+## Common_Field_Types
+    (m_fb_form_types) — Fill based on actual DB values
+    1 = Text
+    2 = Number
+    3 = Dropdown
+    4 = Date
+    5 = Radio
+    6 = Checkbox
+    7 = Textarea
+    8 = File Upload
+    9 = Mobile
+    10 = Email
+    11 = Aadhaar
+    12 = Add-More '''

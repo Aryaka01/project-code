@@ -463,7 +463,6 @@ export function AiFormGenerate() {
             </div>
             {jsonExpanded && (
               <textarea
-                readOnly
                 style={{ ...s.textarea, minHeight: 400, fontSize: 12, background: '#f8fafc' }}
                 value={JSON.stringify(genResult.generated_json, null, 2)}
               />
