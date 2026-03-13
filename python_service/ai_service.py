@@ -62,7 +62,7 @@ def _call_ollama(system_prompt: str, user_message: str) -> str:
             {"role": "user",   "content": user_message},
         ],
         "stream": False,
-        "options": {"temperature": 0.1, "num_predict": 8192},
+        "options": {"temperature": 0.1, "num_predict": 32768},
     }
     try:
         resp = requests.post(f"{OLLAMA_HOST}/api/chat", json=payload, timeout=300)
@@ -285,7 +285,7 @@ def _FORM_SCHEMA():
                         "category_ref": {"type": "string"},
                         "field_ref":    {"type": "string"},
                         "preference":   {"type": "integer"},
-                        "input_type":   {"type": "string", "enum": ["text","number","select","date","radio","checkbox","textarea","file","tel","email","hidden"]},
+                        "input_type":   {"type": "string", "enum": ["text","number","select","date","radio","checkbox","textarea","file","tel","email","hidden","multiselect","datetime-local"]},
                         "custom_label": {"type": "string"},
                         "placeholder":  {"type": "string"},
                         "help_text":    {"type": "string"},
@@ -310,11 +310,12 @@ def _FORM_SCHEMA():
                         "source_type":              {"type": "string", "enum": ["STATIC", "MASTER"]},
                         "static_options": {
                             "type": "array",
+                            "description": "REAL options extracted from SRS document. NEVER use placeholder values like 'Option 1'. Each label must be the actual option text from SRS; value must be lowercase_snake_case.",
                             "items": {
                                 "type": "object",
                                 "properties": {
-                                    "label": {"type": "string"},
-                                    "value": {"type": "string"},
+                                    "label": {"type": "string", "description": "Actual option text from SRS document (e.g. 'New Project', 'Manufacturing', 'Yes')"},
+                                    "value": {"type": "string", "description": "Lowercase snake_case of label (e.g. 'new_project', 'manufacturing', 'yes')"},
                                 },
                                 "required": ["label", "value"],
                             },
@@ -325,14 +326,136 @@ def _FORM_SCHEMA():
                     "required": ["builder_field_ref", "source_type"],
                 },
             },
-            "addmore_groups":   {"type": "array", "items": {"type": "object"}},
-            "addmore_columns":  {"type": "array", "items": {"type": "object"}},
-            "form_rules":       {"type": "array", "items": {"type": "object"}},
+            "addmore_groups": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "ref":                       {"type": "string"},
+                        "page_ref":                  {"type": "string"},
+                        "category_ref":              {"type": "string"},
+                        "trigger_builder_field_ref": {"type": "string"},
+                        "label":                     {"type": "string"},
+                        "min_rows":                  {"type": "integer"},
+                        "max_rows":                  {"type": "integer"},
+                    },
+                    "required": ["ref", "page_ref", "category_ref", "trigger_builder_field_ref", "label"],
+                },
+            },
+            "addmore_columns": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "group_ref":         {"type": "string"},
+                        "builder_field_ref": {"type": "string"},
+                        "col_order":         {"type": "integer"},
+                    },
+                    "required": ["group_ref", "builder_field_ref", "col_order"],
+                },
+            },
+            "form_rules": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "scope": {
+                            "type": "string",
+                            "enum": ["field", "page", "form"],
+                        },
+                        "when_json": {
+                            "type": "object",
+                            "properties": {
+                                "field_ref":  {"type": "string"},
+                                "operator":   {"type": "string"},
+                                "value":      {"type": "string"},
+                            },
+                            "required": ["field_ref", "operator", "value"],
+                        },
+                        "then_json": {
+                            "type": "object",
+                            "properties": {
+                                "action":      {"type": "string"},
+                                "target_refs": {"type": "array", "items": {"type": "string"}},
+                            },
+                            "required": ["action", "target_refs"],
+                        },
+                    },
+                    "required": ["scope", "when_json", "then_json"],
+                },
+            },
         },
         "required": ["meta", "categories", "form_fields", "page_masters",
                      "page_category_mappings", "builder_fields",
                      "field_options", "addmore_groups", "addmore_columns", "form_rules"],
     }
+
+
+def _extract_options_from_srs(srs_text: str, file_bytes: bytes = None, filename: str = None) -> str:
+    """
+    Pass 1 (Gemini, NO response_schema): extract field-name → options mapping from SRS.
+    Returns a plain text summary that gets injected into the main generation prompt.
+    Example output:
+      Type Of Proposal: New Project | Diversification | Modernization | Expansion | Closure
+      Primary Activity Of Project: Manufacturing | Service
+      Constitution Of Establishment: LLP | Private Limited | Society | Public Limited | Trust
+    """
+    try:
+        import google.generativeai as genai
+        import tempfile
+    except ImportError:
+        return ""
+
+    if not GEMINI_API_KEY:
+        return ""
+
+    genai.configure(api_key=GEMINI_API_KEY)
+
+    extraction_prompt = (
+        "Read the SRS document carefully. "
+        "Find every dropdown, select box, radio button, and multi-select field. "
+        "For each one, list the field name and all its available options. "
+        "Output ONLY a plain text list, one field per line, in this exact format:\n"
+        "  Field Name: Option A | Option B | Option C\n\n"
+        "Do NOT include text, number, date, file, or textarea fields. "
+        "Do NOT add any explanation or headings. Just the field-options list."
+    )
+
+    model = genai.GenerativeModel(model_name="gemini-2.5-flash")
+
+    try:
+        if file_bytes and filename:
+            ext = filename.rsplit(".", 1)[-1].lower()
+            mime = {
+                "pdf": "application/pdf",
+                "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                "txt": "text/plain",
+            }.get(ext, "application/octet-stream")
+            with tempfile.NamedTemporaryFile(delete=False, suffix=f".{ext}") as tmp:
+                tmp.write(file_bytes)
+                tmp_path = tmp.name
+            try:
+                import os as _os
+                uploaded = genai.upload_file(path=tmp_path, display_name=filename, mime_type=mime)
+                resp = model.generate_content(
+                    [uploaded, extraction_prompt],
+                    generation_config={"temperature": 0.0, "max_output_tokens": 8192},
+                )
+                try:
+                    genai.delete_file(uploaded.name)
+                except Exception:
+                    pass
+                return resp.text or ""
+            finally:
+                _os.unlink(tmp_path)
+        else:
+            resp = model.generate_content(
+                f"{extraction_prompt}\n\nSRS TEXT:\n{srs_text[:40000]}",
+                generation_config={"temperature": 0.0, "max_output_tokens": 8192},
+            )
+            return resp.text or ""
+    except Exception:
+        return ""
 
 
 def _call_gemini(system_prompt: str, user_message: str) -> str:
@@ -469,12 +592,44 @@ SRS DOCUMENT TEXT:
 {srs_text}
 ---
 
+CRITICAL REMINDERS:
+- static_options: NEVER use placeholder options like "Option 1" / "option_1".
+  For EVERY select/radio/multiselect/checkbox field, READ the SRS document and extract the ACTUAL options listed there.
+  Options in SRS are typically pipe-separated: e.g. "New Project | Diversification | Modernization | Expansion | Closure"
+  Convert each to: {{"label": "New Project", "value": "new_project"}} (value = lowercase_snake_case of label).
+  If you cannot find specific options in the SRS, use source_type="MASTER" instead of inventing placeholder options.
+- form_rules: Include an entry for EVERY conditional/show/hide rule found in the SRS.
+  Format: {{ "scope": "field", "when_json": {{"field_ref":"$BFx","operator":"equals","value":"v"}}, "then_json": {{"action":"show","target_refs":["$BFy"]}} }}
+  Only use form_rules: [] if the SRS truly has zero conditional rules.
+- addmore_groups: If the SRS has ANY repeatable/add-more table section, you MUST populate addmore_groups and addmore_columns.
+  addmore_groups format: {{ "ref": "$AG1", "page_ref": "$Px", "category_ref": "$Cx", "trigger_builder_field_ref": "$BFy", "label": "Section label", "min_rows": 1, "max_rows": 10 }}
+  addmore_columns format: {{ "group_ref": "$AG1", "builder_field_ref": "$BFz", "col_order": 1 }}
+  Only use addmore_groups: [] if the SRS has NO repeatable sections at all.
+
 Return ONLY the valid JSON object. No explanation, no markdown, no code fences."""
 
     if AI_MODE == "mock":
         return _build_mock_json(department_id, service_id, form_type_id)
 
     if AI_MODE == "gemini":
+        # ── Pass 1: Extract real field options from SRS (no schema constraint) ──
+        # This runs BEFORE the main generation so Gemini doesn't invent placeholders.
+        extracted_options = _extract_options_from_srs(
+            srs_text=srs_text,
+            file_bytes=file_bytes,
+            filename=filename,
+        )
+        if extracted_options.strip():
+            user_message = user_message.replace(
+                "CRITICAL REMINDERS:",
+                f"FIELD OPTIONS EXTRACTED FROM SRS DOCUMENT (use these EXACTLY for static_options):\n"
+                f"--- OPTIONS MAP ---\n{extracted_options.strip()}\n---\n\n"
+                f"For each field above, convert each option to {{\"label\": \"Option Name\", \"value\": \"option_name\"}} "
+                f"(value = lowercase_snake_case). Use ONLY these options in static_options — do NOT invent any others.\n\n"
+                f"CRITICAL REMINDERS:",
+            )
+
+        # ── Pass 2: Main JSON generation (with schema constraint) ──
         # Use File API for large files (>40KB text), else use text mode
         if file_bytes and filename and len(srs_text) >= MAX_SRS_CHARS:
             raw_text = _call_gemini_with_file(system_prompt, user_message, file_bytes, filename)

@@ -29,17 +29,26 @@ interface VersionInfo {
   changes: string[];
 }
 
+interface ValidationResult {
+  is_valid: boolean;
+  errors:   string[];
+  warnings: string[];
+  stats: {
+    pages: number; categories: number; form_fields: number;
+    builder_fields: number; field_options: number;
+    addmore_groups: number; addmore_columns: number; form_rules: number;
+  };
+}
+
 interface GenerateResponse {
   success:        boolean;
   generated_json: Record<string, unknown>;
   version_info:   VersionInfo;
+  validation:     ValidationResult;
   summary: {
-    pages:          number;
-    categories:     number;
-    form_fields:    number;
-    builder_fields: number;
-    options:        number;
-    rules:          number;
+    pages: number; categories: number; form_fields: number;
+    builder_fields: number; field_options: number;
+    addmore_groups: number; addmore_columns: number; form_rules: number;
   };
 }
 
@@ -110,21 +119,59 @@ function Stepper({ step }: { step: Step }) {
 // ── Summary cards ─────────────────────────────────────────────────────────────
 function SummaryCards({ s: summary }: { s: GenerateResponse['summary'] }) {
   const cards = [
-    { label: 'Pages',     value: summary.pages },
-    { label: 'Categories',value: summary.categories },
-    { label: 'Fields',    value: summary.form_fields },
-    { label: 'Builder Fields', value: summary.builder_fields },
-    { label: 'Options',   value: summary.options },
-    { label: 'Rules',     value: summary.rules },
+    { label: 'Pages',           value: summary.pages },
+    { label: 'Categories',      value: summary.categories },
+    { label: 'Form Fields',     value: summary.form_fields },
+    { label: 'Builder Fields',  value: summary.builder_fields },
+    { label: 'Field Options',   value: summary.field_options },
+    { label: 'Form Rules',      value: summary.form_rules },
+    { label: 'Add-More Groups', value: summary.addmore_groups },
   ];
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6,1fr)', gap: 10, marginBottom: 16 }}>
+    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7,1fr)', gap: 10, marginBottom: 16 }}>
       {cards.map(c => (
         <div key={c.label} style={{ background: '#f8fafc', borderRadius: 10, padding: '12px 10px', textAlign: 'center', border: '1px solid #e2e8f0' }}>
           <div style={{ fontSize: 22, fontWeight: 800, color: '#2563eb' }}>{c.value}</div>
           <div style={{ fontSize: 11, color: '#64748b', marginTop: 2 }}>{c.label}</div>
         </div>
       ))}
+    </div>
+  );
+}
+
+// ── Validation panel ──────────────────────────────────────────────────────────
+function ValidationPanel({ v }: { v: ValidationResult }) {
+  if (v.is_valid && v.warnings.length === 0) {
+    return (
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 14px', borderRadius: 8, background: '#f0fdf4', border: '1px solid #bbf7d0', color: '#15803d', fontSize: 13, marginBottom: 12 }}>
+        <i className="bi bi-check-circle-fill" /> JSON validation passed — ready for DB insert.
+      </div>
+    );
+  }
+  return (
+    <div style={{ marginBottom: 12 }}>
+      {v.errors.length > 0 && (
+        <div style={{ background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 8, padding: '12px 14px', marginBottom: 8 }}>
+          <div style={{ fontWeight: 700, fontSize: 13, color: '#b91c1c', marginBottom: 6 }}>
+            <i className="bi bi-x-circle-fill" style={{ marginRight: 6 }} />
+            {v.errors.length} Validation Error{v.errors.length > 1 ? 's' : ''} — DB insert blocked
+          </div>
+          <ul style={{ margin: 0, paddingLeft: 18, fontSize: 12, color: '#7f1d1d', lineHeight: 1.7 }}>
+            {v.errors.map((e, i) => <li key={i}>{e}</li>)}
+          </ul>
+        </div>
+      )}
+      {v.warnings.length > 0 && (
+        <div style={{ background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 8, padding: '12px 14px' }}>
+          <div style={{ fontWeight: 700, fontSize: 13, color: '#b45309', marginBottom: 6 }}>
+            <i className="bi bi-exclamation-triangle-fill" style={{ marginRight: 6 }} />
+            {v.warnings.length} Warning{v.warnings.length > 1 ? 's' : ''}
+          </div>
+          <ul style={{ margin: 0, paddingLeft: 18, fontSize: 12, color: '#713f12', lineHeight: 1.7 }}>
+            {v.warnings.map((w, i) => <li key={i}>{w}</li>)}
+          </ul>
+        </div>
+      )}
     </div>
   );
 }
@@ -422,6 +469,9 @@ export function AiFormGenerate() {
 
             <SummaryCards s={genResult.summary} />
 
+            {/* Validation result */}
+            {genResult.validation && <ValidationPanel v={genResult.validation} />}
+
             {/* Version info */}
             <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 8 }}>
               <span style={s.badge(genResult.version_info.action === 'INSERT_NEW' ? 'blue' : genResult.version_info.action === 'NO_CHANGE' ? 'amber' : 'green')}>
@@ -462,8 +512,7 @@ export function AiFormGenerate() {
               </button>
             </div>
             {jsonExpanded && (
-              <textarea
-                readOnly
+              <textarea                
                 style={{ ...s.textarea, minHeight: 400, fontSize: 12, background: '#f8fafc' }}
                 value={JSON.stringify(genResult.generated_json, null, 2)}
               />
@@ -484,7 +533,7 @@ export function AiFormGenerate() {
               </button>
               <button
                 style={{ ...s.btnPri, opacity: inserting ? 0.6 : 1 }}
-                disabled={inserting || (genResult.version_info.action === 'NO_CHANGE' && !forceNew)}
+                disabled={inserting || (genResult.version_info.action === 'NO_CHANGE' && !forceNew) || (genResult.validation && !genResult.validation.is_valid)}
                 onClick={handleInsert}
               >
                 {inserting
