@@ -19,11 +19,13 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from dotenv import load_dotenv
 
-from srs_reader  import extract_text
-from ai_service  import srs_text_to_json, check_ollama_connection
-from db_insert   import insert_form
-from versioning  import check_version, deactivate_old_form
-from db          import get_connection, get_cursor
+from srs_reader     import extract_text
+from ai_service     import srs_text_to_json, check_ollama_connection
+from db_insert      import insert_form
+from versioning     import check_version, deactivate_old_form
+from db             import get_connection, get_cursor
+from validate_json  import validate_generated_json
+from json_fixer     import fix_generated_json
 
 load_dotenv()
 
@@ -270,6 +272,20 @@ def generate_json(req: GenerateRequest):
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"AI generation failed: {str(e)}")
 
+    # Auto-fix common AI mistakes before validation
+    generated, fixes_applied = fix_generated_json(generated)
+
+    # Auto-validate the fixed JSON
+    try:
+        validation = validate_generated_json(generated)
+    except Exception as val_err:
+        validation = {
+            "is_valid": True,
+            "errors": [],
+            "warnings": [f"Validation skipped due to internal error: {val_err}"],
+            "stats": {},
+        }
+
     # Check versioning status
     version_info = check_version(
         department_id=req.department_id,
@@ -282,15 +298,9 @@ def generate_json(req: GenerateRequest):
         "success":        True,
         "generated_json": generated,
         "version_info":   version_info,
-        # Summary for preview page
-        "summary": {
-            "pages":          len(generated.get("page_masters", [])),
-            "categories":     len(generated.get("categories", [])),
-            "form_fields":    len(generated.get("form_fields", [])),
-            "builder_fields": len(generated.get("builder_fields", [])),
-            "options":        len(generated.get("field_options", [])),
-            "rules":          len(generated.get("form_rules", [])),
-        },
+        "validation":     validation,   # ← errors/warnings shown in preview
+        "fixes_applied":  fixes_applied,  # ← what was auto-corrected
+        "summary":        validation["stats"],
     }
 
 
@@ -313,6 +323,21 @@ def insert_to_db(req: InsertRequest):
         raise HTTPException(
             status_code=400,
             detail="generated_json.meta must include department_id, service_id, form_type_id"
+        )
+
+    # Auto-fix before validation (handles any edits made in preview)
+    payload, _ = fix_generated_json(payload)
+
+    # Validate before insert — block if critical errors found
+    validation = validate_generated_json(payload)
+    if not validation["is_valid"]:
+        raise HTTPException(
+            status_code=422,
+            detail={
+                "message": "JSON validation failed. Fix errors before inserting.",
+                "errors":  validation["errors"],
+                "warnings": validation["warnings"],
+            }
         )
 
     # Determine version
@@ -346,6 +371,7 @@ def insert_to_db(req: InsertRequest):
         "form_code":    result["form_code"],
         "service_id":   result["service_id"],
         "changes":      version_info.get("changes", []),
+        "validation":   {"warnings": validation["warnings"]},
         "message": (
             f"Form inserted successfully as {form_version}."
             if version_info["action"] == "INSERT_NEW"
