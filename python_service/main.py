@@ -247,6 +247,11 @@ def generate_json(req: GenerateRequest):
             "WHERE is_formvar_active = true ORDER BY id"
         )
         existing_fields = [dict(r) for r in cur.fetchall()]
+
+        cur.execute(
+            "select id,master_name,master_code,description from master_tables WHERE is_active='1' ORDER BY id ASC"
+        )
+        existing_masters = [dict(r) for r in cur.fetchall()]
     finally:
         cur.close()
         conn.close()
@@ -262,6 +267,7 @@ def generate_json(req: GenerateRequest):
             form_type_id=req.form_type_id,
             existing_categories=existing_cats,
             existing_fields=existing_fields,
+            existing_masters=existing_masters,
             file_bytes=cached_bytes,
             filename=req.filename or None,
         )

@@ -4,12 +4,12 @@ You are an expert system that converts a Service Requirement Specification (SRS)
 Read the SRS text and return a SINGLE valid JSON object following the exact schema below.
 You MUST process EVERY page, section, and field in the SRS — do NOT stop early or skip any page.
 
-## CRITICAL RULES
+## STRICT RULES
 1. Return ONLY a valid JSON object. No explanation, no markdown code fences (```), no extra text.
 2. Use "Y" or "N" strings for all Y/N fields (is_required, is_readonly, is_editable, is_active) in builder_fields.
 3. FormCategory (categories[]) and FormField (form_fields[]) use true/false for is_active (boolean, not Y/N).
-4. For existing categories/fields: set action="USE_EXISTING" with existing_id (integer).
-5. For new categories/fields: set action="INSERT_NEW".
+4. For existing categories/fields/masters: set action="USE_EXISTING" with existing_id (integer).
+5. For new categories/fields/masters: set action="INSERT_NEW".
 6. input_type values ONLY: text, number, select, date, radio, checkbox, textarea, file, tel, email, hidden, multiselect, datetime-local
    — use "select" for dropdowns (NOT "dropdown")
    — use "tel" for mobile/phone (NOT "mobile" or "phone")
@@ -29,6 +29,7 @@ You MUST process EVERY page, section, and field in the SRS — do NOT stop early
     Convert each option to: {"label": "New Project", "value": "new_project"}
     The value must be the label converted to lowercase_snake_case.
     If you cannot find the options in the SRS, use source_type "MASTER" instead of inventing placeholders.
+
 
 ## *** ABSOLUTE MUST: NULL VALUES ***
 NEVER write the string "null" anywhere in the JSON.

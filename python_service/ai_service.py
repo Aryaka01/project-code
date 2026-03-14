@@ -525,6 +525,8 @@ def _call_gemini_with_file(
                 "response_schema": _FORM_SCHEMA(),
             },
         )
+
+        print(response.text)
         # Clean up uploaded file from Gemini
         try:
             genai.delete_file(uploaded.name)
@@ -542,6 +544,7 @@ def srs_text_to_json(
     form_type_id: int,
     existing_categories: list,
     existing_fields: list,
+    existing_masters:list,
     file_bytes: bytes = None,
     filename: str = None,
 ) -> dict:
@@ -555,6 +558,7 @@ def srs_text_to_json(
         form_type_id: Form type ID from m_fb_form_types
         existing_categories: [{id, category_name, category_code}]
         existing_fields: [{id, name, formchk_id}]
+        existing_masters: [{id, master_name, master_code,description}]
     """
     system_prompt = load_system_prompt()
 
@@ -573,6 +577,18 @@ def srs_text_to_json(
             for f in existing_fields
         )
         existing_context += f"\n\nEXISTING FORM FIELDS IN DB (reuse with USE_EXISTING if matching):\n{fields}"
+
+    if existing_masters:
+        masters = "\n".join(
+            f"  id={f['id']}: {f['master_name']} (master_code: {f['master_code']}) (description: {f['description']})"
+            for f in existing_masters
+        )
+
+        existing_context += (
+            f"\n\nEXISTING Masters IN DB (reuse with USE_EXISTING if matching):\n{masters}"
+        )
+
+    print(existing_context)
 
     # Limit SRS text to prevent exceeding model output token budget
     MAX_SRS_CHARS = 40000
@@ -633,6 +649,7 @@ Return ONLY the valid JSON object. No explanation, no markdown, no code fences."
         # Use File API for large files (>40KB text), else use text mode
         if file_bytes and filename and len(srs_text) >= MAX_SRS_CHARS:
             raw_text = _call_gemini_with_file(system_prompt, user_message, file_bytes, filename)
+            # print(raw_text)
         else:
             raw_text = _call_gemini(system_prompt, user_message)
     elif AI_MODE == "openwebui":
