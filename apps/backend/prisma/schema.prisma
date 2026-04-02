@@ -479,6 +479,20 @@ model FormFieldOptionConfig {
   @@map("m_fb_formfield_options")
 }
 
+model FormBuilderConfigValue {
+  id         Int     @id @default(autoincrement())
+  useFor     String? @map("use_for") @db.VarChar(255)
+  fieldCode  String? @map("field_code") @db.VarChar(255)
+  tableName  String? @map("table_name") @db.VarChar(255)
+  serviceId  String  @default("0") @map("service_id") @db.Char(20)
+  rawQuery   String? @map("raw_query") @db.Text
+  isActive   String  @default("t") @map("isActive") @db.Char(1)
+
+  @@index([serviceId, isActive])
+  @@index([useFor])
+  @@map("m_fb_config_values")
+}
+
 model FormAddMoreGroup {
   id          Int    @id @default(autoincrement())
   service_id  String
@@ -1686,6 +1700,9 @@ model InspectionTransaction {
 
   // CIS Enhancement: Financial Year
   financialYear String? @map("financial_year") // "2025-2026"
+
+  // AI Integration: Summary of completion
+  aiSummary String? @db.Text @map("ai_summary")
 
   // Relations to existing models
   observations InspectionObservation[]

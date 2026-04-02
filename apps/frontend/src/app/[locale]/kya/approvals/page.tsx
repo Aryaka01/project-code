@@ -1,16 +1,16 @@
 'use client';
 
-import { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { Download, Search } from 'lucide-react';
 import { CgFileDocument } from 'react-icons/cg';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 
-const stageNames: Record<string, string> = {
-    'Pre establishment': 'Pre-establishment',
-    'Operational': 'Operational',
-    'Post operational': 'Post-operational',
+const stageOrder: Record<string, number> = {
+    'Pre Establishment': 1,
+    'Pre Operation': 2,
+    'Post Operation': 3,
 };
 
 const DEMO_DATA = [
@@ -103,15 +103,15 @@ const DEMO_DATA = [
 export default function KyaApprovalsPage() {
     const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
     const searchParams = useSearchParams();
+    const router = useRouter();
 
     const [approvals, setApprovals] = useState<any[]>([]);
     const [timeline, setTimeline] = useState('');
-    const [referenceId, setReferenceId] = useState('KYA-GUEST-001');
+    const [referenceId] = useState(() => `KYA-${Date.now().toString(36).toUpperCase()}`);
     const [loading, setLoading] = useState(false);
     const [selectedStage, setSelectedStage] = useState<string | null>(null);
     const [searchQuery, setSearchQuery] = useState('');
 
-    // Decode service IDs from URL
     const approvalIds = useMemo(() => {
         const encoded = searchParams.get('data');
         try {
@@ -123,9 +123,7 @@ export default function KyaApprovalsPage() {
 
     useEffect(() => {
         const now = new Date();
-        const formattedTimestamp =
-            now.toLocaleDateString('en-GB') + ' at ' + now.toLocaleTimeString('en-GB');
-        setTimeline(formattedTimestamp);
+        setTimeline(now.toLocaleDateString('en-GB') + ' at ' + now.toLocaleTimeString('en-GB'));
 
         // Use demo data if no approval IDs provided
         if (!approvalIds || approvalIds.length === 0) {
@@ -136,40 +134,39 @@ export default function KyaApprovalsPage() {
         async function fetchData() {
             setLoading(true);
             try {
-                const serviceUrl = `${API_URL}/kya/service-details/byids`;
-                const payload = { service_ids: approvalIds };
-
-                const res = await fetch(serviceUrl, {
+                const res = await fetch(`${API_URL}/kya/service-details/byids`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(payload),
+                    body: JSON.stringify({ service_ids: approvalIds }),
                 });
-
                 if (!res.ok) throw new Error('Failed to fetch services');
-
                 const data = await res.json();
                 setApprovals(data);
+
+                // Auto-open all stages
+                const stages: Record<string, boolean> = {};
+                data.forEach((item: any) => { stages[item.service_category || 'Unknown'] = true; });
+                setOpenStages(stages);
             } catch (err) {
                 console.error('API Error:', err);
             } finally {
                 setLoading(false);
             }
         }
-
         fetchData();
     }, [approvalIds, API_URL]);
 
     const groupedApprovals = useMemo(() => {
-        return approvals.reduce((acc, currentItem) => {
-            const stageStr = currentItem.service_category || 'Unknown';
-            if (!acc[stageStr]) acc[stageStr] = [];
-            acc[stageStr].push(currentItem);
+        return approvals.reduce((acc, item) => {
+            const stage = item.service_category || 'Unknown';
+            if (!acc[stage]) acc[stage] = [];
+            acc[stage].push(item);
             return acc;
         }, {} as Record<string, typeof approvals>);
     }, [approvals]);
 
     const sortedStages = Object.keys(groupedApprovals).sort(
-        (a, b) => Number(b) - Number(a)
+        (a, b) => (stageOrder[a] || 99) - (stageOrder[b] || 99)
     );
 
     // Filter approvals by search query
@@ -344,254 +341,534 @@ export default function KyaApprovalsPage() {
 
     if (loading && approvals.length === 0) {
         return (
-            <div style={{ paddingTop: '150px' }}>
-                <div className="text-center text-muted">
-                    <div className="spinner-border" role="status">
-                        <span className="visually-hidden">Loading approvals...</span>
-                    </div>
-                    <p className="mt-3">Loading approvals...</p>
+            <div style={styles.loadingContainer}>
+                <div style={styles.loadingSpinner}></div>
+                <p style={styles.loadingText}>Fetching your required approvals...</p>
+            </div>
+        );
+    }
+
+    if (!loading && approvals.length === 0 && approvalIds.length === 0) {
+        return (
+            <div style={styles.pageWrapper}>
+                <div style={styles.heroSection}>
+                    <h1 style={styles.heroTitle}>Your Required Approvals</h1>
+                    <p style={styles.heroSubtitle}>No approval data found. Please complete the KYA questionnaire first.</p>
+                </div>
+                <div style={{ ...styles.mainContainer, textAlign: 'center', padding: '60px 20px' }}>
+                    <button
+                        onClick={() => router.push('/kya')}
+                        style={{ ...styles.backButton, margin: '0 auto' }}
+                    >
+                        <ArrowLeft size={18} />
+                        Go to KYA Questionnaire
+                    </button>
                 </div>
             </div>
         );
     }
 
     return (
-        <div style={{ paddingTop: '150px', paddingBottom: '80px' }}>
-            <div className="container-fluid px-4">
-                {/* Page Header */}
-                <div className="row mb-4">
-                    <div className="col-12">
-                        <div className="d-flex justify-content-between align-items-center">
-                            <div>
-                                <h1 className="h2 fw-bold text-dark mb-2">
-                                    <i className="bi bi-check2-circle text-success me-2"></i>
-                                    Your Required Approvals
-                                </h1>
-                                <p className="text-muted mb-0">
-                                    <i className="bi bi-info-circle me-1"></i>
-                                    Based on your answers to the KYA questionnaire
-                                </p>
-                            </div>
-                            <button
-                                onClick={handleDownload}
-                                className="btn btn-outline-primary d-flex align-items-center gap-2"
-                            >
-                                <Download size={20} />
-                                <span className="d-none d-md-inline">Download PDF</span>
-                            </button>
-                        </div>
-                    </div>
-                </div>
-
-                {/* Disclaimer - Moved to Top */}
-                <div className="row mb-4">
-                    <div className="col-12">
-                        <div className="alert alert-warning border-warning shadow-sm" role="alert">
-                            <div className="d-flex gap-3">
-                                <div className="flex-shrink-0">
-                                    <i className="bi bi-exclamation-triangle-fill fs-4 text-warning"></i>
-                                </div>
-                                <div className="flex-grow-1">
-                                    <h5 className="alert-heading fw-bold mb-2">
-                                        <i className="bi bi-shield-exclamation me-2"></i>
-                                        Disclaimer
-                                    </h5>
-                                    <p className="mb-2 small">
-                                        This search result, generated from the{' '}
-                                        <strong className="text-dark">Know Your Approvals (KYA)</strong> module on{' '}
-                                        <strong className="text-dark">{timeline}</strong>
-                                        {' '}(KYA Reference ID: <span className="badge bg-warning text-dark">{referenceId}</span>),
-                                        reflects the indicative list of applicable approvals and compliances as per the
-                                        notified laws and regulations of the Government of{' '}
-                                        <strong>{process.env.NEXT_PUBLIC_STATE_NAME || 'Jharkhand'}</strong>, based on
-                                        the information provided by the applicant.
-                                    </p>
-                                    <hr className="my-2" />
-                                    <p className="mb-0 small text-dark">
-                                        <i className="bi bi-info-circle-fill me-1"></i>
-                                        <em>This is an indicative list and may vary based on specific project requirements and regulatory updates.</em>
-                                    </p>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                {/* Approvals Summary Cards */}
-                <div className="row mb-4">
-                    <div className="col-12">
-                        <div className="card border-0 shadow-sm bg-light">
-                            <div className="card-body">
-                                <div className="row g-3 text-center">
-                                    <div className="col-md-4">
-                                        <div className="p-3 bg-white rounded">
-                                            <h3 className="text-primary mb-1 fw-bold">{approvals.length}</h3>
-                                            <p className="text-muted mb-0 small">Total Approvals Required</p>
-                                        </div>
-                                    </div>
-                                    <div className="col-md-4">
-                                        <div className="p-3 bg-white rounded">
-                                            <h3 className="text-success mb-1 fw-bold">{groupedApprovals ? Object.keys(groupedApprovals).length : 0}</h3>
-                                            <p className="text-muted mb-0 small">Stage Categories</p>
-                                        </div>
-                                    </div>
-                                    <div className="col-md-4">
-                                        <div className="p-3 bg-white rounded">
-                                            <h3 className="text-info mb-1 fw-bold">
-                                                {approvals.length > 0 ? Math.max(...approvals.map(a => a.timeline || 0)) : 0}
-                                            </h3>
-                                            <p className="text-muted mb-0 small">Max Timeline (Days)</p>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                {/* Stage Filter Tabs + Search */}
-                <div className="row mb-4">
-                    <div className="col-12 d-flex flex-wrap justify-content-between align-items-center gap-3">
-                        <div className="btn-group" role="group">
-                            <button
-                                type="button"
-                                className={`btn ${selectedStage === null ? 'btn-primary' : 'btn-outline-primary'}`}
-                                onClick={() => setSelectedStage(null)}
-                            >
-                                All Stages
-                            </button>
-                            {Object.keys(groupedApprovals).map(stage => (
-                                <button
-                                    key={stage}
-                                    type="button"
-                                    className={`btn ${selectedStage === stage ? 'btn-primary' : 'btn-outline-primary'}`}
-                                    onClick={() => setSelectedStage(stage)}
-                                >
-                                    {stageNames[stage] || stage}
-                                </button>
-                            ))}
-                        </div>
-                        <div className="position-relative" style={{ minWidth: '250px', maxWidth: '350px' }}>
-                            <Search size={16} className="position-absolute top-50 translate-middle-y" style={{ left: '12px', color: '#6c757d' }} />
-                            <input
-                                type="text"
-                                className="form-control ps-5"
-                                placeholder="Search approvals..."
-                                value={searchQuery}
-                                onChange={(e) => setSearchQuery(e.target.value)}
-                            />
-                        </div>
-                    </div>
-                </div>
-
-                {/* Approvals Table */}
-                <div className="row">
-                    <div className="col-12">
-                        <div className="card border-0 shadow-sm">
-                            <div className="table-responsive">
-                                <table className="table table-hover mb-0">
-                                    <thead className="table-light">
-                                        <tr>
-                                            <th className="fw-semibold" style={{ minWidth: '120px' }}>KYA Reference ID</th>
-                                            <th className="fw-semibold" style={{ minWidth: '180px' }}>Approval Name</th>
-                                            <th className="fw-semibold text-center" style={{ minWidth: '120px' }}>Department</th>
-                                            <th className="fw-semibold text-center" style={{ minWidth: '110px' }}>State/Central</th>
-                                            <th className="fw-semibold text-center" style={{ minWidth: '140px' }}>Stage of Business</th>
-                                            <th className="fw-semibold text-center" style={{ minWidth: '100px' }}>SLA (Days)</th>
-                                            <th className="fw-semibold text-center" style={{ minWidth: '80px' }}>Steps</th>
-                                            <th className="fw-semibold" style={{ minWidth: '180px' }}>Documents Required</th>
-                                            <th className="fw-semibold text-center" style={{ minWidth: '120px' }}>Fee Details</th>
-                                            <th className="fw-semibold" style={{ minWidth: '150px' }}>Legal Provision</th>
-                                            <th className="fw-semibold text-center" style={{ minWidth: '100px' }}>Action</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        {filteredApprovals
-                                            .map((item: any) => (
-                                                <tr key={item.id}>
-                                                    <td className="fw-medium align-middle">
-                                                        {item.kya_reference_id || 'NA'}
-                                                        {item.service_type === 'Mandatory' && (
-                                                            <span style={{ color: 'red', fontWeight: 'bold', marginLeft: '2px' }}>*</span>
-                                                        )}
-                                                    </td>
-                                                    <td className="fw-medium align-middle">{item.service_name || 'NA'}</td>
-                                                    <td className="align-middle text-center">{item.department || 'NA'}</td>
-                                                    <td className="align-middle text-center">
-                                                        <span className={`badge ${item.is_central_govt_service === 'Y' ? 'bg-primary' : 'bg-success'}`}>
-                                                            {item.is_central_govt_service === 'Y' ? 'Central' : item.is_central_govt_service === 'N' ? 'State' : 'NA'}
-                                                        </span>
-                                                    </td>
-                                                    <td className="align-middle text-center">
-                                                        {stageNames[item.service_category] || item.service_category || 'NA'}
-                                                    </td>
-                                                    <td className="align-middle text-center fw-semibold" style={{ ...getSLAColor(item.timeline || 'NA'), borderRadius: '4px' }}>
-                                                        {item.timeline ? `${item.timeline} Days` : 'NA'}
-                                                    </td>
-                                                    <td className="align-middle text-center">
-                                                        {item.steps ? (
-                                                            <button
-                                                                className="btn btn-sm btn-outline-secondary d-inline-flex align-items-center gap-2"
-                                                                onClick={() => openDocument(item.steps)}
-                                                                title="View SOP document"
-                                                            >
-                                                                <CgFileDocument size={18} />
-                                                            </button>
-                                                        ) : (
-                                                            <span className="text-muted small">NA</span>
-                                                        )}
-                                                    </td>
-                                                    <td className="align-middle text-center">
-                                                        {item.document_link ? (
-                                                            <button
-                                                                className="btn btn-sm btn-outline-secondary d-inline-flex align-items-center gap-2"
-                                                                onClick={() => openDocument(item.document_link)}
-                                                                title="View required documents"
-                                                            >
-                                                                <CgFileDocument size={18} />
-                                                            </button>
-                                                        ) : (
-                                                            <span className="text-muted small">NA</span>
-                                                        )}
-                                                    </td>
-                                                    <td className="align-middle text-center">
-                                                        {item.fee_structure_document ? (
-                                                            <button
-                                                                className="btn btn-sm btn-outline-secondary d-inline-flex align-items-center gap-2"
-                                                                onClick={() => openDocument(item.fee_structure_document)}
-                                                                title="View fee details"
-                                                            >
-                                                                <CgFileDocument size={18} />
-                                                            </button>
-                                                        ) : (
-                                                            <span className="text-muted small">NA</span>
-                                                        )}
-                                                    </td>
-                                                    <td className="align-middle small">{item.legal_provision || 'NA'}</td>
-                                                    <td className="align-middle text-center">
-                                                        <a
-                                                            href="/en/login"
-                                                            className="btn btn-sm btn-primary"
-                                                        >
-                                                            Apply
-                                                        </a>
-                                                    </td>
-                                                </tr>
-                                            ))}
-                                    </tbody>
-                                </table>
-
-                                {approvals.length === 0 && (
-                                    <div className="p-5 text-center text-muted">
-                                        <i className="bi bi-inbox fs-1 d-block mb-3"></i>
-                                        <p className="mb-0">No approvals found.</p>
-                                    </div>
-                                )}
-                            </div>
-                        </div>
-                    </div>
+        <div style={styles.pageWrapper}>
+            {/* Hero */}
+            <div style={styles.heroSection}>
+                <div style={styles.heroContent}>
+                    <h1 style={styles.heroTitle}>Your Required Approvals</h1>
+                    <p style={styles.heroSubtitle}>
+                        Based on your answers to the KYA questionnaire, here are the approvals you need
+                    </p>
                 </div>
             </div>
-        </div >
-    );
+
+            <div style={styles.mainContainer}>
+                {/* Summary Cards */}
+                <div style={styles.summaryRow}>
+                    <div style={styles.summaryCard}>
+                        <CheckCircle2 size={28} color="#c41e3a" />
+                        <div>
+                            <div style={styles.summaryNumber}>{approvals.length}</div>
+                            <div style={styles.summaryLabel}>Total Approvals</div>
+                        </div>
+                    </div>
+                    <div style={styles.summaryCard}>
+                        <Building2 size={28} color="#2563eb" />
+                        <div>
+                            <div style={styles.summaryNumber}>{sortedStages.length}</div>
+                            <div style={styles.summaryLabel}>Stage Categories</div>
+                        </div>
+                    </div>
+                    <div style={styles.summaryCard}>
+                        <Clock size={28} color="#d97706" />
+                        <div>
+                            <div style={styles.summaryNumber}>{totalTimeline}</div>
+                            <div style={styles.summaryLabel}>Max Timeline (Days)</div>
+                        </div>
+                    </div>
+                </div>
+
+                {/* Disclaimer */}
+                <div style={styles.disclaimer}>
+                    <Shield size={20} color="#d97706" style={{ flexShrink: 0 }} />
+                    <div>
+                        <strong>Disclaimer:</strong> This indicative list (Reference ID:{' '}
+                        <span style={styles.refBadge}>{referenceId}</span>) was generated on{' '}
+                        <strong>{timeline}</strong> based on your inputs. Actual requirements may vary
+                        based on regulatory updates and specific project details.
+                    </div>
+                </div>
+
+                {/* Action Bar */}
+                <div style={styles.actionBar}>
+                    <button onClick={() => router.push('/kya')} style={styles.backButton}>
+                        <ArrowLeft size={18} />
+                        Back to KYA
+                    </button>
+                    <button onClick={() => window.print()} style={styles.downloadButton}>
+                        <Download size={18} />
+                        Download PDF
+                    </button>
+                </div>
+
+                {/* Approval Stages */}
+                {sortedStages.map((stage, stageIdx) => {
+                    const isOpen = openStages[stage] !== false;
+                    const items = groupedApprovals[stage];
+                    const colors = stageColors[stage] || stageColors['Pre Establishment'];
+
+                    return (
+                        <div key={stage} style={styles.stageCard}>
+                            {/* Stage Header */}
+                            <div
+                                style={{
+                                    ...styles.stageHeader,
+                                    backgroundColor: isOpen ? colors.bg : '#fff',
+                                    borderBottom: isOpen ? `2px solid ${colors.border}` : '2px solid #e2e8f0',
+                                }}
+                                onClick={() => toggleStage(stage)}
+                            >
+                                <div style={styles.stageHeaderLeft}>
+                                    <span style={{
+                                        ...styles.stageBadge,
+                                        backgroundColor: colors.badge,
+                                    }}>
+                                        {stageIdx + 1}
+                                    </span>
+                                    <h3 style={{ ...styles.stageTitle, color: colors.text }}>{stage}</h3>
+                                    <span style={{
+                                        ...styles.stageCount,
+                                        backgroundColor: colors.bg,
+                                        color: colors.text,
+                                        border: `1px solid ${colors.border}`,
+                                    }}>
+                                        {items.length} {items.length === 1 ? 'Approval' : 'Approvals'}
+                                    </span>
+                                </div>
+                                {isOpen ? <ChevronUp size={24} color="#64748b" /> : <ChevronDown size={24} color="#64748b" />}
+                            </div>
+
+                            {/* Approvals Summary Cards */}
+                            <div className="row mb-4">
+                                <div className="col-12">
+                                    <div className="card border-0 shadow-sm bg-light">
+                                        <div className="card-body">
+                                            <div className="row g-3 text-center">
+                                                <div className="col-md-4">
+                                                    <div className="p-3 bg-white rounded">
+                                                        <h3 className="text-primary mb-1 fw-bold">{approvals.length}</h3>
+                                                        <p className="text-muted mb-0 small">Total Approvals Required</p>
+                                                    </div>
+                                                </div>
+                                                <div className="col-md-4">
+                                                    <div className="p-3 bg-white rounded">
+                                                        <h3 className="text-success mb-1 fw-bold">{groupedApprovals ? Object.keys(groupedApprovals).length : 0}</h3>
+                                                        <p className="text-muted mb-0 small">Stage Categories</p>
+                                                    </div>
+                                                </div>
+                                                <div className="col-md-4">
+                                                    <div className="p-3 bg-white rounded">
+                                                        <h3 className="text-info mb-1 fw-bold">
+                                                            {approvals.length > 0 ? Math.max(...approvals.map(a => a.timeline || 0)) : 0}
+                                                        </h3>
+                                                        <p className="text-muted mb-0 small">Max Timeline (Days)</p>
+                                                    </div>
+                                                </div>
+                                            </div>
+                            )}
+                                        </div>
+                                        );
+                })}
+
+                                        {/* No results fallback */}
+                                        {!loading && approvals.length === 0 && approvalIds.length > 0 && (
+                                            <div style={styles.emptyState}>
+                                                <p style={{ fontSize: '1.1rem', color: '#64748b' }}>
+                                                    No service details found for the selected approvals. Please check your KYA configuration.
+                                                </p>
+                                            </div>
+                </div>
+
+                                    {/* Stage Filter Tabs + Search */}
+                                    <div className="row mb-4">
+                                        <div className="col-12 d-flex flex-wrap justify-content-between align-items-center gap-3">
+                                            <div className="btn-group" role="group">
+                                                <button
+                                                    type="button"
+                                                    className={`btn ${selectedStage === null ? 'btn-primary' : 'btn-outline-primary'}`}
+                                                    onClick={() => setSelectedStage(null)}
+                                                >
+                                                    All Stages
+                                                </button>
+                                                {Object.keys(groupedApprovals).map(stage => (
+                                                    <button
+                                                        key={stage}
+                                                        type="button"
+                                                        className={`btn ${selectedStage === stage ? 'btn-primary' : 'btn-outline-primary'}`}
+                                                        onClick={() => setSelectedStage(stage)}
+                                                    >
+                                                        {stageNames[stage] || stage}
+                                                    </button>
+                                                ))}
+                                            </div>
+                                            <div className="position-relative" style={{ minWidth: '250px', maxWidth: '350px' }}>
+                                                <Search size={16} className="position-absolute top-50 translate-middle-y" style={{ left: '12px', color: '#6c757d' }} />
+                                                <input
+                                                    type="text"
+                                                    className="form-control ps-5"
+                                                    placeholder="Search approvals..."
+                                                    value={searchQuery}
+                                                    onChange={(e) => setSearchQuery(e.target.value)}
+                                                />
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    {/* Approvals Table */}
+                                    <div className="row">
+                                        <div className="col-12">
+                                            <div className="card border-0 shadow-sm">
+                                                <div className="table-responsive">
+                                                    <table className="table table-hover mb-0">
+                                                        <thead className="table-light">
+                                                            <tr>
+                                                                <th className="fw-semibold" style={{ minWidth: '120px' }}>KYA Reference ID</th>
+                                                                <th className="fw-semibold" style={{ minWidth: '180px' }}>Approval Name</th>
+                                                                <th className="fw-semibold text-center" style={{ minWidth: '120px' }}>Department</th>
+                                                                <th className="fw-semibold text-center" style={{ minWidth: '110px' }}>State/Central</th>
+                                                                <th className="fw-semibold text-center" style={{ minWidth: '140px' }}>Stage of Business</th>
+                                                                <th className="fw-semibold text-center" style={{ minWidth: '100px' }}>SLA (Days)</th>
+                                                                <th className="fw-semibold text-center" style={{ minWidth: '80px' }}>Steps</th>
+                                                                <th className="fw-semibold" style={{ minWidth: '180px' }}>Documents Required</th>
+                                                                <th className="fw-semibold text-center" style={{ minWidth: '120px' }}>Fee Details</th>
+                                                                <th className="fw-semibold" style={{ minWidth: '150px' }}>Legal Provision</th>
+                                                                <th className="fw-semibold text-center" style={{ minWidth: '100px' }}>Action</th>
+                                                            </tr>
+                                                        </thead>
+                                                        <tbody>
+                                                            {filteredApprovals
+                                                                .map((item: any) => (
+                                                                    <tr key={item.id}>
+                                                                        <td className="fw-medium align-middle">
+                                                                            {item.kya_reference_id || 'NA'}
+                                                                            {item.service_type === 'Mandatory' && (
+                                                                                <span style={{ color: 'red', fontWeight: 'bold', marginLeft: '2px' }}>*</span>
+                                                                            )}
+                                                                        </td>
+                                                                        <td className="fw-medium align-middle">{item.service_name || 'NA'}</td>
+                                                                        <td className="align-middle text-center">{item.department || 'NA'}</td>
+                                                                        <td className="align-middle text-center">
+                                                                            <span className={`badge ${item.is_central_govt_service === 'Y' ? 'bg-primary' : 'bg-success'}`}>
+                                                                                {item.is_central_govt_service === 'Y' ? 'Central' : item.is_central_govt_service === 'N' ? 'State' : 'NA'}
+                                                                            </span>
+                                                                        </td>
+                                                                        <td className="align-middle text-center">
+                                                                            {stageNames[item.service_category] || item.service_category || 'NA'}
+                                                                        </td>
+                                                                        <td className="align-middle text-center fw-semibold" style={{ ...getSLAColor(item.timeline || 'NA'), borderRadius: '4px' }}>
+                                                                            {item.timeline ? `${item.timeline} Days` : 'NA'}
+                                                                        </td>
+                                                                        <td className="align-middle text-center">
+                                                                            {item.steps ? (
+                                                                                <button
+                                                                                    className="btn btn-sm btn-outline-secondary d-inline-flex align-items-center gap-2"
+                                                                                    onClick={() => openDocument(item.steps)}
+                                                                                    title="View SOP document"
+                                                                                >
+                                                                                    <CgFileDocument size={18} />
+                                                                                </button>
+                                                                            ) : (
+                                                                                <span className="text-muted small">NA</span>
+                                                                            )}
+                                                                        </td>
+                                                                        <td className="align-middle text-center">
+                                                                            {item.document_link ? (
+                                                                                <button
+                                                                                    className="btn btn-sm btn-outline-secondary d-inline-flex align-items-center gap-2"
+                                                                                    onClick={() => openDocument(item.document_link)}
+                                                                                    title="View required documents"
+                                                                                >
+                                                                                    <CgFileDocument size={18} />
+                                                                                </button>
+                                                                            ) : (
+                                                                                <span className="text-muted small">NA</span>
+                                                                            )}
+                                                                        </td>
+                                                                        <td className="align-middle text-center">
+                                                                            {item.fee_structure_document ? (
+                                                                                <button
+                                                                                    className="btn btn-sm btn-outline-secondary d-inline-flex align-items-center gap-2"
+                                                                                    onClick={() => openDocument(item.fee_structure_document)}
+                                                                                    title="View fee details"
+                                                                                >
+                                                                                    <CgFileDocument size={18} />
+                                                                                </button>
+                                                                            ) : (
+                                                                                <span className="text-muted small">NA</span>
+                                                                            )}
+                                                                        </td>
+                                                                        <td className="align-middle small">{item.legal_provision || 'NA'}</td>
+                                                                        <td className="align-middle text-center">
+                                                                            <a
+                                                                                href="/en/login"
+                                                                                className="btn btn-sm btn-primary"
+                                                                            >
+                                                                                Apply
+                                                                            </a>
+                                                                        </td>
+                                                                    </tr>
+                                                                ))}
+                                                        </tbody>
+                                                    </table>
+
+                                                    {approvals.length === 0 && (
+                                                        <div className="p-5 text-center text-muted">
+                                                            <i className="bi bi-inbox fs-1 d-block mb-3"></i>
+                                                            <p className="mb-0">No approvals found.</p>
+                                                        </div>
+                                                    )}
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div >
+                            );
 }
+
+                            const styles: Record<string, React.CSSProperties> = {
+                                pageWrapper: {
+                                minHeight: '100vh',
+                            backgroundColor: '#f8fafc',
+    },
+                            heroSection: {
+                                background: 'linear-gradient(135deg, #c41e3a 0%, #8b1225 100%)',
+                            padding: '140px 20px 60px',
+                            color: '#fff',
+                            textAlign: 'center',
+    },
+                            heroContent: {maxWidth: '700px', margin: '0 auto' },
+                            heroTitle: {
+                                fontSize: '2.5rem',
+                            fontWeight: '700',
+                            marginBottom: '16px',
+                            textShadow: '0 2px 4px rgba(0,0,0,0.2)',
+    },
+                            heroSubtitle: {fontSize: '1.1rem', opacity: 0.9, lineHeight: 1.6 },
+                            mainContainer: {
+                                maxWidth: '1200px',
+                            margin: '-40px auto 60px',
+                            padding: '0 20px',
+    },
+                            loadingContainer: {
+                                display: 'flex',
+                            flexDirection: 'column',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            minHeight: '100vh',
+                            backgroundColor: '#f8fafc',
+    },
+                            loadingSpinner: {
+                                width: '48px',
+                            height: '48px',
+                            border: '4px solid #e2e8f0',
+                            borderTop: '4px solid #c41e3a',
+                            borderRadius: '50%',
+        // animation is CSS-only, won't work inline, but good enough for structure
+    },
+                            loadingText: {marginTop: '16px', color: '#64748b', fontSize: '1rem' },
+                            summaryRow: {
+                                display: 'grid',
+                            gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
+                            gap: '16px',
+                            marginBottom: '24px',
+    },
+                            summaryCard: {
+                                display: 'flex',
+                            alignItems: 'center',
+                            gap: '16px',
+                            backgroundColor: '#fff',
+                            borderRadius: '12px',
+                            padding: '20px 24px',
+                            boxShadow: '0 4px 12px rgba(0,0,0,0.06)',
+    },
+                            summaryNumber: {fontSize: '1.75rem', fontWeight: '700', color: '#1e293b' },
+                            summaryLabel: {fontSize: '0.875rem', color: '#64748b' },
+                            disclaimer: {
+                                display: 'flex',
+                            alignItems: 'flex-start',
+                            gap: '12px',
+                            padding: '16px 20px',
+                            backgroundColor: '#fffbeb',
+                            border: '1px solid #fde68a',
+                            borderRadius: '10px',
+                            marginBottom: '24px',
+                            fontSize: '0.9rem',
+                            color: '#78350f',
+                            lineHeight: 1.6,
+    },
+                            refBadge: {
+                                display: 'inline-block',
+                            padding: '2px 8px',
+                            backgroundColor: '#fde68a',
+                            borderRadius: '4px',
+                            fontWeight: '600',
+                            fontFamily: 'monospace',
+                            fontSize: '0.85rem',
+    },
+                            actionBar: {
+                                display: 'flex',
+                            justifyContent: 'space-between',
+                            marginBottom: '24px',
+    },
+                            backButton: {
+                                display: 'flex',
+                            alignItems: 'center',
+                            gap: '8px',
+                            padding: '10px 20px',
+                            backgroundColor: '#f1f5f9',
+                            color: '#475569',
+                            border: 'none',
+                            borderRadius: '8px',
+                            fontSize: '0.95rem',
+                            fontWeight: '600',
+                            cursor: 'pointer',
+    },
+                            downloadButton: {
+                                display: 'flex',
+                            alignItems: 'center',
+                            gap: '8px',
+                            padding: '10px 20px',
+                            backgroundColor: '#c41e3a',
+                            color: '#fff',
+                            border: 'none',
+                            borderRadius: '8px',
+                            fontSize: '0.95rem',
+                            fontWeight: '600',
+                            cursor: 'pointer',
+    },
+                            stageCard: {
+                                backgroundColor: '#fff',
+                            borderRadius: '12px',
+                            boxShadow: '0 4px 12px rgba(0,0,0,0.06)',
+                            marginBottom: '16px',
+                            overflow: 'hidden',
+    },
+                            stageHeader: {
+                                display: 'flex',
+                            justifyContent: 'space-between',
+                            alignItems: 'center',
+                            padding: '16px 24px',
+                            cursor: 'pointer',
+                            transition: 'all 0.2s ease',
+    },
+                            stageHeaderLeft: {display: 'flex', alignItems: 'center', gap: '12px' },
+                            stageBadge: {
+                                display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            width: '32px',
+                            height: '32px',
+                            borderRadius: '50%',
+                            color: '#fff',
+                            fontWeight: '700',
+                            fontSize: '0.9rem',
+    },
+                            stageTitle: {fontSize: '1.1rem', fontWeight: '700', margin: 0 },
+                            stageCount: {
+                                padding: '4px 12px',
+                            borderRadius: '20px',
+                            fontSize: '0.8rem',
+                            fontWeight: '600',
+    },
+                            stageBody: {padding: '0', overflowX: 'auto' },
+                            table: {
+                                width: '100%',
+                            borderCollapse: 'collapse',
+                            fontSize: '0.9rem',
+    },
+                            th: {
+                                padding: '12px 16px',
+                            textAlign: 'left',
+                            fontWeight: '600',
+                            color: '#64748b',
+                            borderBottom: '2px solid #e2e8f0',
+                            backgroundColor: '#f8fafc',
+                            fontSize: '0.8rem',
+                            textTransform: 'uppercase',
+                            letterSpacing: '0.05em',
+    },
+                            thCenter: {textAlign: 'center' },
+                            tr: {borderBottom: '1px solid #f1f5f9' },
+                            td: {
+                                padding: '14px 16px',
+                            verticalAlign: 'middle',
+                            color: '#334155',
+    },
+                            authorityName: {fontSize: '0.8rem', color: '#94a3b8', marginTop: '4px' },
+                            levelBadge: {
+                                display: 'inline-block',
+                            padding: '4px 12px',
+                            borderRadius: '20px',
+                            fontSize: '0.8rem',
+                            fontWeight: '600',
+    },
+                            timelineBadge: {
+                                display: 'inline-block',
+                            padding: '4px 12px',
+                            borderRadius: '20px',
+                            fontSize: '0.8rem',
+                            fontWeight: '600',
+    },
+                            docButton: {
+                                display: 'inline-flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            width: '36px',
+                            height: '36px',
+                            borderRadius: '8px',
+                            border: '1px solid #e2e8f0',
+                            backgroundColor: '#fff',
+                            color: '#3b82f6',
+                            cursor: 'pointer',
+    },
+                            naText: {color: '#94a3b8', fontSize: '0.85rem' },
+                            applyButton: {
+                                display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '4px',
+                            padding: '6px 14px',
+                            backgroundColor: '#c41e3a',
+                            color: '#fff',
+                            border: 'none',
+                            borderRadius: '6px',
+                            fontSize: '0.85rem',
+                            fontWeight: '600',
+                            cursor: 'pointer',
+    },
+                            emptyState: {
+                                textAlign: 'center',
+                            padding: '60px 20px',
+                            backgroundColor: '#fff',
+                            borderRadius: '12px',
+                            boxShadow: '0 4px 12px rgba(0,0,0,0.06)',
+    },
+};

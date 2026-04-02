@@ -68,10 +68,11 @@ export async function seedUsers(prisma: PrismaClient) {
     const nodalUser = await createUser('nodal@example.com', 'DEPARTMENT', nodalRole?.id || 7);
     const inspectorUser = await createUser('inspector@example.com', 'INSPECTOR', departmentUserRole?.id);
     const cisUser = await createUser('cis@example.com', 'CIS_USER', adminRole?.id);
-
+    const deptLabourUser = await createUser('dept.labour@example.com', 'DEPARTMENT', departmentUserRole?.id);
+    const deptPcbUser = await createUser('dept.pcb@example.com', 'DEPARTMENT', departmentUserRole?.id);
 
     // PROFILES
-    const upsertDeptProfile = async (user: any, name: string) => {
+    const upsertDeptProfile = async (user: any, name: string, deptId: number = 1) => {
       const existing = await prisma.department_users.findUnique({ where: { user_id: user.id } });
       if (!existing) {
         await prisma.department_users.create({
@@ -79,7 +80,7 @@ export async function seedUsers(prisma: PrismaClient) {
             user_id: user.id,
             full_name: name,
             email: user.email!,
-            dept_id: 1,
+            dept_id: deptId,
             status: 1,
             np_user_id: String(user.role_id || '0'),
           }
@@ -87,12 +88,14 @@ export async function seedUsers(prisma: PrismaClient) {
       }
     };
 
-    await upsertDeptProfile(adminUser, 'Admin User');
-    await upsertDeptProfile(deptUser, 'Department User');
-    await upsertDeptProfile(jdUser, 'Joint Director');
-    await upsertDeptProfile(nodalUser, 'Nodal Officer');
-    await upsertDeptProfile(inspectorUser, 'Inspector Sharma');
-    await upsertDeptProfile(cisUser, 'CIS Admin');
+    await upsertDeptProfile(adminUser, 'Admin User', 1);
+    await upsertDeptProfile(deptUser, 'Department User', 1);
+    await upsertDeptProfile(jdUser, 'Joint Director', 1);
+    await upsertDeptProfile(nodalUser, 'Nodal Officer', 1);
+    await upsertDeptProfile(inspectorUser, 'Inspector Sharma', 1);
+    await upsertDeptProfile(cisUser, 'CIS Admin', 1);
+    await upsertDeptProfile(deptLabourUser, 'Labour Official', 1); // 1 is Labour based on cis-inspections.seed.ts DEPARTMENTS
+    await upsertDeptProfile(deptPcbUser, 'PCB Official', 2); // 2 is PCB based on cis-inspections.seed.ts DEPARTMENTS
 
     // Investor Profile
     const invProfile = await prisma.investor_profiles.findUnique({ where: { user_id: invUser.id } });

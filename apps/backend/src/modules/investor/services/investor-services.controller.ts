@@ -2,7 +2,12 @@ import { Controller, Get, Post, Body, Query, UseGuards, Request, ParseIntPipe, P
 import { InvestorServicesService } from './investor-services.service';
 import { JwtGuard } from '../../auth/guards/jwt.guard';
 import { Public } from '../../../common/public.decorator';
-import { DraftApplicationDto, SubmitApplicationDto } from './dto/submit-application.dto';
+import {
+  DraftApplicationDto,
+  FinalSubmitDto,
+  SaveProgressDto,
+  SubmitApplicationDto,
+} from './dto/submit-application.dto';
 
 @Controller('investor/services')
 export class InvestorServicesController {
@@ -68,6 +73,57 @@ export class InvestorServicesController {
     const ip = req.ip || '127.0.0.1';
     const userAgent = req.headers['user-agent'] || 'System';
     return this.service.submitApplication(Number(userId), dto, ip, userAgent);
+  }
+
+  @UseGuards(JwtGuard)
+  @Post('save-progress')
+  async saveProgress(@Request() req: any, @Body() dto: SaveProgressDto) {
+    const userId = req.user?.userId || req.user?.id;
+    const ip = req.ip || '127.0.0.1';
+    const userAgent = req.headers['user-agent'] || 'System';
+    return this.service.saveProgress(Number(userId), dto, ip, userAgent);
+  }
+
+  @UseGuards(JwtGuard)
+  @Post('final-submit')
+  async finalSubmit(@Request() req: any, @Body() dto: FinalSubmitDto) {
+    const userId = req.user?.userId || req.user?.id;
+    const ip = req.ip || '127.0.0.1';
+    const userAgent = req.headers['user-agent'] || 'System';
+    return this.service.finalSubmit(Number(userId), dto, ip, userAgent);
+  }
+
+  @UseGuards(JwtGuard)
+  @Post('documents-progress')
+  async markDocumentsProgress(@Request() req: any, @Body() dto: FinalSubmitDto) {
+    const userId = req.user?.userId || req.user?.id;
+    const ip = req.ip || '127.0.0.1';
+    const userAgent = req.headers['user-agent'] || 'System';
+    return this.service.markDocumentsProgress(Number(userId), dto, ip, userAgent);
+  }
+
+  @UseGuards(JwtGuard)
+  @Get('draft/:submissionId')
+  async getDraft(@Param('submissionId', ParseIntPipe) submissionId: number, @Request() req: any) {
+    const userId = req.user?.userId || req.user?.id;
+    return this.service.getDraft(submissionId, Number(userId));
+  }
+
+  @UseGuards(JwtGuard)
+  @Get('editable')
+  async getEditableSubmission(
+    @Query('serviceId') serviceId: string,
+    @Query('formTypeId') formTypeId?: string,
+    @Query('cafId') cafId?: string,
+    @Request() req?: any,
+  ) {
+    const userId = req.user?.userId || req.user?.id;
+    return this.service.getEditableSubmission({
+      userId: Number(userId),
+      serviceId,
+      formTypeId: formTypeId ? Number(formTypeId) : undefined,
+      cafId: cafId ? Number(cafId) : undefined,
+    });
   }
 
   @UseGuards(JwtGuard) // 🔒 Must be logged in

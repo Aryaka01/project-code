@@ -6,13 +6,14 @@ Fixes applied:
 1. "null" string → null (JSON null)
 2. max_length: 0 → null
 3. min_length: 0 → null
-4. builder_fields: add missing validation_rule: null and layout_type: null
+4. builder_fields: add missing required keys (input_type, custom_label, grid_span, is_required, validation_rule, layout_type, etc.)
 5. form_fields INSERT_NEW: add missing is_editable, is_active, category_ref (if derivable)
 6. categories INSERT_NEW: add missing is_active: true
 7. addmore_groups: [[], []] → [] (fix array-of-arrays bug)
 8. page_masters/page_category_mappings: name_in_hindi/help_text "null" → null
 9. field_options source_type=MASTER: clear static_options → null
 10. select/radio/checkbox/multiselect missing field_options: add placeholder STATIC entry
+11. field_options invalid source_type (e.g. "USE_EXISTING"): coerce to STATIC or MASTER
 """
 
 
@@ -66,8 +67,55 @@ def fix_generated_json(data: dict) -> tuple[dict, list[str]]:
         data["addmore_columns"] = []
         fixes.append("Fixed addmore_groups: was array-of-arrays, replaced with []")
 
+    # ── Fix 3b: Deduplicate builder_fields by field_ref ───────────────────────
+    # Continuation pass can sometimes produce duplicates — keep first occurrence
+    seen_field_refs = {}
+    deduped_bfs = []
+    for bf in data.get("builder_fields", []):
+        if not isinstance(bf, dict):
+            continue
+        fr = bf.get("field_ref")
+        if fr and fr in seen_field_refs:
+            fixes.append(f"builder_field {bf.get('ref','?')}: removed duplicate (field_ref {fr} already covered by {seen_field_refs[fr]})")
+        else:
+            if fr:
+                seen_field_refs[fr] = bf.get("ref", "?")
+            deduped_bfs.append(bf)
+    data["builder_fields"] = deduped_bfs
+
     # ── Fix 4: builder_fields — add missing keys ───────────────────────────────
+    # Build lookup tables from existing data for deriving missing structural keys
+    field_ref_to_name = {}
+    field_ref_to_cat  = {}
+    for ff in data.get("form_fields", []):
+        if isinstance(ff, dict) and ff.get("ref"):
+            if ff.get("name"):
+                field_ref_to_name[ff["ref"]] = ff["name"]
+            if ff.get("category_ref"):
+                field_ref_to_cat[ff["ref"]] = ff["category_ref"]
+
+    # category_ref → page_ref from page_category_mappings
+    cat_to_page = {}
+    for pcm in data.get("page_category_mappings", []):
+        if isinstance(pcm, dict) and pcm.get("category_ref") and pcm.get("page_ref"):
+            cat_to_page[pcm["category_ref"]] = pcm["page_ref"]
+
+    # Current max preference per category_ref
+    pref_counter = {}
+    for bf in data.get("builder_fields", []):
+        if isinstance(bf, dict):
+            cr = bf.get("category_ref", "")
+            p  = bf.get("preference", 0)
+            if isinstance(p, int):
+                pref_counter[cr] = max(pref_counter.get(cr, 0), p)
+
     bf_defaults = {
+        "input_type": "text",
+        "custom_label": "",
+        "grid_span": 6,
+        "is_required": "N",
+        "min_length": None,
+        "max_length": None,
         "validation_rule": None,
         "layout_type": None,
         "placeholder": None,
@@ -83,10 +131,53 @@ def fix_generated_json(data: dict) -> tuple[dict, list[str]]:
         if not isinstance(bf, dict):
             continue
         ref = bf.get("ref", "?")
+
+        # ── Derive structural keys if missing ──────────────────────────────────
+        # category_ref: derive from form_field's category_ref
+        if "category_ref" not in bf or not bf.get("category_ref"):
+            derived_cat = field_ref_to_cat.get(bf.get("field_ref", ""))
+            if derived_cat:
+                bf["category_ref"] = derived_cat
+                fixes.append(f"builder_field {ref}: derived category_ref: {derived_cat}")
+            else:
+                # fallback: use first category
+                first_cat = data["categories"][0]["ref"] if data.get("categories") else "$C1"
+                bf["category_ref"] = first_cat
+                fixes.append(f"builder_field {ref}: category_ref set to fallback {first_cat}")
+
+        # page_ref: derive from category_ref via page_category_mappings
+        if "page_ref" not in bf or not bf.get("page_ref"):
+            derived_page = cat_to_page.get(bf.get("category_ref", ""))
+            if derived_page:
+                bf["page_ref"] = derived_page
+                fixes.append(f"builder_field {ref}: derived page_ref: {derived_page}")
+            else:
+                first_page = data["page_masters"][0]["ref"] if data.get("page_masters") else "$P1"
+                bf["page_ref"] = first_page
+                fixes.append(f"builder_field {ref}: page_ref set to fallback {first_page}")
+
+        # field_ref: should already exist, but guard
+        if "field_ref" not in bf or not bf.get("field_ref"):
+            bf["field_ref"] = ref.replace("$BF", "$F")
+            fixes.append(f"builder_field {ref}: inferred field_ref: {bf['field_ref']}")
+
+        # preference: derive as max + 1 for this category
+        if "preference" not in bf or not isinstance(bf.get("preference"), int):
+            cr = bf.get("category_ref", "")
+            pref_counter[cr] = pref_counter.get(cr, 0) + 1
+            bf["preference"] = pref_counter[cr]
+            fixes.append(f"builder_field {ref}: set preference: {bf['preference']}")
+
+        # ── Apply scalar defaults for remaining keys ───────────────────────────
         for key, default in bf_defaults.items():
             if key not in bf:
-                bf[key] = default
-                fixes.append(f"builder_field {ref}: added missing {key}: {default}")
+                if key == "custom_label":
+                    derived_label = field_ref_to_name.get(bf.get("field_ref", ""), "")
+                    bf[key] = derived_label if derived_label else default
+                else:
+                    bf[key] = default
+                fixes.append(f"builder_field {ref}: added missing {key}: {bf[key]!r}")
+
         # Fix max_length/min_length = 0 → null
         for key in null_to_none_keys:
             if bf.get(key) == 0:
@@ -153,6 +244,7 @@ def fix_generated_json(data: dict) -> tuple[dict, list[str]]:
             pcm["help_text"] = None
 
     # ── Fix 9: field_options — ensure required keys exist ─────────────────────
+    VALID_SOURCE_TYPES = {"STATIC", "MASTER"}
     fo_refs = set()
     for fo in data.get("field_options", []):
         if not isinstance(fo, dict):
@@ -162,6 +254,18 @@ def fix_generated_json(data: dict) -> tuple[dict, list[str]]:
             fo["master_table_id"] = None
         if "parent_builder_field_ref" not in fo:
             fo["parent_builder_field_ref"] = None
+
+        # Fix: invalid source_type values (e.g. "USE_EXISTING") → coerce to valid enum
+        st = fo.get("source_type")
+        if st not in VALID_SOURCE_TYPES:
+            has_master = fo.get("master_table_id") not in (None, 0, "null")
+            new_st = "MASTER" if has_master else "STATIC"
+            fo["source_type"] = new_st
+            fixes.append(
+                f"field_options for {fo.get('builder_field_ref', '?')}: "
+                f"invalid source_type {st!r} → {new_st}"
+            )
+
         # Fix: source_type=MASTER with no master_table_id but has static_options → switch to STATIC
         if fo.get("source_type") == "MASTER":
             has_static = fo.get("static_options") not in (None, [], "null")

@@ -46,13 +46,7 @@ type ActionShellProps = {
 };
 
 const ACTION_LABELS: Record<string, string> = {
-  PENDING: "Pending",
-  FORWARD: "Forward",
-  FORWARD_TO_APPROVER: "Forward to Approver",
-  APPROVE: "Approve",
-  REJECT: "Reject",
-  REVERT_TO_INVESTOR: "Revert to Investor",
-  HOLD: "Hold",
+  // Short codes (legacy)
   F: "Forward",
   FA: "Forward to Approver",
   A: "Approve",
@@ -60,6 +54,52 @@ const ACTION_LABELS: Record<string, string> = {
   RBI: "Revert to Investor",
   P: "Pending",
   H: "Hold",
+  // Full action codes (new workflow config)
+  SUBMIT: "Submit Application",
+  SAVE_DRAFT: "Save Draft",
+  APPROVE: "Approve",
+  REJECT: "Reject",
+  FORWARD: "Forward",
+  FORWARD_TO_APPROVER: "Forward to Approver",
+  FORWARD_TO_DEPARTMENT: "Forward to Department",
+  QUERY: "Send Query",
+  REVERT_TO_APPLICANT: "Revert to Applicant",
+  REVERT_TO_INVESTOR: "Revert to Investor",
+  REVERT_TO_NODAL: "Revert to Nodal",
+  SUBMIT_REPORT: "Submit Report",
+  SUBMIT_TO_NODAL: "Submit to Nodal",
+  HOLD: "Hold",
+  PENDING: "Pending",
+};
+
+const ACTION_STYLES: Record<string, { bg: string; text: string; border: string }> = {
+  // Green — positive/approval actions
+  APPROVE: { bg: "#16a34a", text: "#fff", border: "#15803d" },
+  A:       { bg: "#16a34a", text: "#fff", border: "#15803d" },
+  SUBMIT:  { bg: "#2563eb", text: "#fff", border: "#1d4ed8" },
+  SUBMIT_REPORT: { bg: "#2563eb", text: "#fff", border: "#1d4ed8" },
+  SUBMIT_TO_NODAL: { bg: "#2563eb", text: "#fff", border: "#1d4ed8" },
+  // Blue — forward actions
+  FORWARD:              { bg: "#2563eb", text: "#fff", border: "#1d4ed8" },
+  FORWARD_TO_APPROVER:  { bg: "#2563eb", text: "#fff", border: "#1d4ed8" },
+  FORWARD_TO_DEPARTMENT:{ bg: "#2563eb", text: "#fff", border: "#1d4ed8" },
+  F:  { bg: "#2563eb", text: "#fff", border: "#1d4ed8" },
+  FA: { bg: "#2563eb", text: "#fff", border: "#1d4ed8" },
+  // Red — rejection
+  REJECT: { bg: "#dc2626", text: "#fff", border: "#b91c1c" },
+  R:      { bg: "#dc2626", text: "#fff", border: "#b91c1c" },
+  // Orange — revert/query
+  REVERT_TO_APPLICANT: { bg: "#ea580c", text: "#fff", border: "#c2410c" },
+  REVERT_TO_INVESTOR:  { bg: "#ea580c", text: "#fff", border: "#c2410c" },
+  REVERT_TO_NODAL:     { bg: "#ea580c", text: "#fff", border: "#c2410c" },
+  QUERY: { bg: "#d97706", text: "#fff", border: "#b45309" },
+  RBI:   { bg: "#ea580c", text: "#fff", border: "#c2410c" },
+  // Grey — neutral
+  SAVE_DRAFT: { bg: "#64748b", text: "#fff", border: "#475569" },
+  HOLD:    { bg: "#64748b", text: "#fff", border: "#475569" },
+  PENDING: { bg: "#64748b", text: "#fff", border: "#475569" },
+  H: { bg: "#64748b", text: "#fff", border: "#475569" },
+  P: { bg: "#64748b", text: "#fff", border: "#475569" },
 };
 
 const normalizeWorkflowFormType = (value?: string | null) => {

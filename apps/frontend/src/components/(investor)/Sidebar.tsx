@@ -414,6 +414,8 @@ export default function Sidebar() {
   /* Menu definition */
   const menuItems: MenuItem[] = [
     { name: "Dashboard", icon: Icons.dashboard, href: "/investor/dashboard" },
+    { name: "Applied Applications", icon: Icons.list, href: "/investor/applications" },
+    { name: "Inspections", icon: Icons.list, href: "/investor/inspections" },
     { name: "Investor DMS", icon: Icons.folder, href: "/investor/documents" },
     {
       name: t("Wizards"),
@@ -569,9 +571,8 @@ export default function Sidebar() {
         <img
           src="https://investuttarakhand.uk.gov.in/themes/new_investuk/img/logo-invest-uttarakhand.png"
           alt="Invest Uttarakhand"
-          className={`logo-investuk transition-opacity ${
-            isSidebarOpen ? "opacity-100" : "opacity-0 pointer-events-none"
-          }`}
+          className={`logo-investuk transition-opacity ${isSidebarOpen ? "opacity-100" : "opacity-0 pointer-events-none"
+            }`}
         />
 
         <button
@@ -581,9 +582,8 @@ export default function Sidebar() {
             setIsSidebarOpen((v) => !v);
             setOpenSubmenu(null);
           }}
-          className={`sidebar-toggle ml-auto flex items-center justify-center w-8 h-8 rounded-md hover:bg-gray-100 ${
-            isSidebarOpen ? "" : "mx-auto"
-          }`}
+          className={`sidebar-toggle ml-auto flex items-center justify-center w-8 h-8 rounded-md hover:bg-gray-100 ${isSidebarOpen ? "" : "mx-auto"
+            }`}
         >
           {isSidebarOpen ? Icons.chevronLeft : Icons.chevronRight}
         </button>
@@ -674,9 +674,8 @@ export default function Sidebar() {
                           >
                             <span>{child.name}</span>
                             <span
-                              className={`transition ${
-                                isOpen ? "rotate-180" : ""
-                              }`}
+                              className={`transition ${isOpen ? "rotate-180" : ""
+                                }`}
                             >
                               {Icons.chevronDown}
                             </span>
@@ -690,9 +689,8 @@ export default function Sidebar() {
                                   key={scheme.href}
                                   href={withLocale(scheme.href!)}
                                   prefetch
-                                  className={`sidebar-submenu-link flex items-center gap-2 px-3 py-2 text-sm rounded-md ${
-                                    active ? "active" : ""
-                                  }`}
+                                  className={`sidebar-submenu-link flex items-center gap-2 px-3 py-2 text-sm rounded-md ${active ? "active" : ""
+                                    }`}
                                 >
                                   <span className="w-2 h-2 bg-slate-400 rounded-full"></span>
                                   <span>{scheme.name}</span>

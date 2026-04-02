@@ -4,6 +4,7 @@ import React, { FormEvent, useRef, useState } from "react";
 import { useRouter } from "@/navigation";
 import HCaptcha from "@hcaptcha/react-hcaptcha";
 import { useAuth } from "@/hooks/useAuth";
+import { useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 import { useLoading } from "@/contexts/LoadingContext";
 const SITEKEY = process.env.NEXT_PUBLIC_HCAPTCHA_SITEKEY || "";
@@ -35,6 +36,7 @@ function validatePassword(pw: string): { ok: boolean; reason?: string } {
 export default function AuthForm() {
   const t = useTranslations("LoginPage");
   const { setUser, setResources, fetchRoles } = useAuth();
+  const queryClient = useQueryClient();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -103,15 +105,15 @@ export default function AuthForm() {
 
       const { user, profile, resources } = data.data;
 
-      // IMPORTANT: Clear all previous state before setting new user
-      // This prevents state from previous login from persisting
-      setUser(null);
-      setResources([]);
+      // IMPORTANT: Update React Query cache with the login response data
+      // This prevents the stale { unauthenticated: true } from redirecting back to login
+      queryClient.setQueryData(['auth', 'profile'], {
+        user,
+        profile,
+        resources,
+      });
 
-      // Small delay to ensure state is cleared
-      await new Promise((resolve) => setTimeout(resolve, 50));
-
-      // Now set the new user data
+      // Now set the Zustand store
       setUser({
         id: user.id,
         email: user.email,
@@ -142,7 +144,7 @@ export default function AuthForm() {
 
       if (normalizedUserType === "CIS_USER") {
         console.log("CIS User detected, redirecting to Department Dashboard");
-        router.replace("/department/dashboard");
+        router.replace("/department/fb-dashboard");
         return;
       }
 
@@ -163,7 +165,7 @@ export default function AuthForm() {
         console.log(
           "CIS Admin Role detected, redirecting to Department Dashboard",
         );
-        router.replace("/department/dashboard");
+        router.replace("/department/fb-dashboard");
         return;
       }
 
@@ -178,7 +180,7 @@ export default function AuthForm() {
         normalizedUserType === "DEPARTMENT" ||
         [3, 7, 33].includes(numericRoleId)
       ) {
-        router.replace("/department/dashboard");
+        router.replace("/department/fb-dashboard");
         return;
       }
       // Special check for JD Portal (Only if not caught by above roles)
@@ -239,7 +241,7 @@ export default function AuthForm() {
         } else if (user.roleName === "admin" || user.roleId === 9) {
           redirectPath = "/admin/dashboard";
         } else {
-          redirectPath = "/department/dashboard"; // Fixed: was /department/dashboard
+          redirectPath = "/department/fb-dashboard"; // Fixed: was /department/fb-dashboard
         }
       }
 

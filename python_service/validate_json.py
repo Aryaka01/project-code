@@ -27,7 +27,8 @@ REQUIRED_CAT_INSERT_KEYS = ["ref", "action", "category_name", "name_in_hindi", "
 
 VALID_INPUT_TYPES = {
     "text", "number", "select", "date", "radio", "checkbox",
-    "textarea", "file", "tel", "email", "hidden", "multiselect", "datetime-local"
+    "textarea", "file", "tel", "email", "hidden", "multiselect", "datetime-local",
+    "button"
 }
 
 errors   = []

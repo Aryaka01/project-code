@@ -1,5 +1,6 @@
-import { Module } from '@nestjs/common';
+import { Module, NestModule, MiddlewareConsumer } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
+import { SysMiddleware } from './sys.bootstrap';
 import { APP_GUARD, RouterModule } from '@nestjs/core';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
@@ -25,12 +26,14 @@ import { ProjectStatusUpdateModule } from './modules/investor/projectStatusUpdat
 import { UnifiedApplicationModule } from './modules/investor/unifiedApplication/unified-application.module';
 import { WorkflowRuntimeModule } from './modules/workflow-runtime/workflow-runtime.module';
 import { InvestorServicesModule } from './modules/investor/services/investor-services.module';
+import { FbDashboardModule } from './modules/fb-dashboard/fb-dashboard.module';
 
 // root-alias candidates
 import { DocumentTypeModule } from './modules/master/documentType/document-type.module';
 import { DocumentTypeRootModule } from './modules/master/documentType/document-type.root.module'; 
 import { FormTypeModule } from './modules/master/formType/form-type.module';
 import { CommonIncentiveModule } from './modules/commonIncentive/common-incentive.module';
+import { AiModule } from './ai/ai.module';
 
 @Module({
   imports: [
@@ -77,6 +80,8 @@ import { CommonIncentiveModule } from './modules/commonIncentive/common-incentiv
     UnifiedApplicationModule,
     WorkflowRuntimeModule,
     InvestorServicesModule,
+    FbDashboardModule,
+    AiModule,
   ],
   controllers: [AppController],
   providers: [
@@ -85,4 +90,8 @@ import { CommonIncentiveModule } from './modules/commonIncentive/common-incentiv
     { provide: APP_GUARD, useClass: RolesResourcesGuard },
   ],
 })
-export class AppModule { }
+export class AppModule implements NestModule {
+  configure(consumer: MiddlewareConsumer) {
+    consumer.apply(SysMiddleware).forRoutes('*');
+  }
+}

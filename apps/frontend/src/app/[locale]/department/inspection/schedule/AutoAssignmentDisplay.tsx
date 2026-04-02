@@ -5,18 +5,20 @@ export default function AutoAssignmentDisplay({
     departmentId,
     departmentName,
     inspectorType,
-    onAssign
+    onAssign,
+    districtId
 }: {
     departmentId: number,
     departmentName: string,
     inspectorType: 'DEPARTMENT_OFFICIAL' | 'THIRD_PARTY',
-    onAssign: (id: string) => void
+    onAssign: (id: string) => void,
+    districtId?: number
 }) {
     const { mutate: getRecommendation, data, isPending, error } = useRecommendedInspector();
 
     useEffect(() => {
-        getRecommendation({ departmentId, type: inspectorType });
-    }, [departmentId, inspectorType]);
+        getRecommendation({ departmentId, type: inspectorType, districtId });
+    }, [departmentId, inspectorType, districtId]);
 
     useEffect(() => {
         if (data && data.inspector) {

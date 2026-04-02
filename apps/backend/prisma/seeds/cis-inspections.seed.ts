@@ -183,16 +183,16 @@ export async function seedCISInspections(prisma: PrismaClient) {
             { unitName: 'Sunrise Textiles', districtId: 545, address: 'Industrial Area, Rudrapur', contact: '9111222335', deptId: 1 },
             { unitName: 'Green Energy Solutions', districtId: 539, address: 'SIDCUL Sitarganj', contact: '9111222336', deptId: 3 },
             { unitName: 'Metro Steel Works', districtId: 550, address: 'Roorkee Industrial Area', contact: '9111222337', deptId: 4 },
-            { unitName: 'Bharat Pharma Industries', districtId: 543, address: 'Pharma Zone, Selaqui', contact: '9111222338', deptId: 2 },
-            { unitName: 'Shree Cement Factory', districtId: 544, address: 'SIIDCUL Haridwar, Sector 5', contact: '9111222339', deptId: 4 },
-            { unitName: 'Modern Plastics Ltd', districtId: 545, address: 'Pantnagar Industrial Area', contact: '9111222340', deptId: 3 },
-            { unitName: 'Reliable Auto Parts', districtId: 550, address: 'Rudrapur Sidcul', contact: '9111222341', deptId: 1 },
-            { unitName: 'Digital Electronics Hub', districtId: 543, address: 'IT Park, Dehradun', contact: '9111222342', deptId: 2 },
-            { unitName: 'Prime Food Processing', districtId: 544, address: 'Food Park, Haridwar', contact: '9111222343', deptId: 4 },
-            { unitName: 'Galaxy Garments', districtId: 545, address: 'Textile Zone, Pantnagar', contact: '9111222344', deptId: 1 },
-            { unitName: 'Central Packaging Co', districtId: 539, address: 'Industrial Estate, Almora Rd', contact: '9111222345', deptId: 3 },
-            { unitName: 'Himalayan Refineries', districtId: 550, address: 'Roorkee Industrial Estate', contact: '9111222346', deptId: 2 },
-            { unitName: 'Ganga Fertilizers', districtId: 544, address: 'SIDCUL Haridwar, Sector 8', contact: '9111222347', deptId: 4 },
+            { unitName: 'Bharat Pharma Industries', districtId: 543, address: 'Pharma Zone, Selaqui', contact: '9111222338', deptId: 2 }, // PCB
+            { unitName: 'Shree Cement Factory', districtId: 544, address: 'SIIDCUL Haridwar, Sector 5', contact: '9111222339', deptId: 4 }, // Factory
+            { unitName: 'Modern Plastics Ltd', districtId: 545, address: 'Pantnagar Industrial Area', contact: '9111222340', deptId: 3 }, // Fire
+            { unitName: 'Reliable Auto Parts', districtId: 550, address: 'Rudrapur Sidcul', contact: '9111222341', deptId: 1 }, // Labour
+            { unitName: 'Digital Electronics Hub', districtId: 543, address: 'IT Park, Dehradun', contact: '9111222342', deptId: 2 }, // PCB
+            { unitName: 'Prime Food Processing', districtId: 544, address: 'Food Park, Haridwar', contact: '9111222343', deptId: 4 }, // Factory
+            { unitName: 'Galaxy Garments', districtId: 545, address: 'Textile Zone, Pantnagar', contact: '9111222344', deptId: 1 }, // Labour
+            { unitName: 'Central Packaging Co', districtId: 539, address: 'Industrial Estate, Almora Rd', contact: '9111222345', deptId: 3 }, // Fire
+            { unitName: 'Himalayan Refineries', districtId: 550, address: 'Roorkee Industrial Estate', contact: '9111222346', deptId: 2 }, // PCB
+            { unitName: 'Ganga Fertilizers', districtId: 544, address: 'SIDCUL Haridwar, Sector 8', contact: '9111222347', deptId: 4 }, // Factory
         ];
 
         // Get an investor user for reference
@@ -229,13 +229,18 @@ export async function seedCISInspections(prisma: PrismaClient) {
                         ipAddress: '127.0.0.1',
                         userAgent: 'Seed Script',
                         processingLevel: 'District',
-                        landrigionId: (i % 5) + 1, // District ID 1-5
+                        landrigionId: unit.districtId, // District ID 539-551
                     }
                 });
                 createdSubmissions.push(submission.submissionId);
                 console.log(`    ✓ Application ${unit.unitName} created`);
             } else {
+                await (prisma as any).applicationSubmission.update({
+                    where: { submissionId: existing.submissionId },
+                    data: { landrigionId: unit.districtId }
+                });
                 createdSubmissions.push(existing.submissionId);
+                console.log(`    ↻ Application ${unit.unitName} updated with district ${unit.districtId}`);
             }
         }
 
@@ -289,7 +294,7 @@ export async function seedCISInspections(prisma: PrismaClient) {
                         serviceId: service?.id || 1,
                         checklistId: checklist.id,
                         applicationSubmissionId: submissionId,
-                        districtId: (i % 5) + 1,
+                        districtId: unit.districtId,
                         status: status,
                         scheduledDate: scheduledDate,
                         inspectorType: i % 3 === 0 ? 'THIRD_PARTY' : 'DEPARTMENT_OFFICIAL',
@@ -311,6 +316,12 @@ export async function seedCISInspections(prisma: PrismaClient) {
                     }
                 });
                 console.log(`    ✓ Inspection ${inspection.id.slice(0, 8)}... for ${unit.unitName}`);
+            } else {
+                await (prisma as any).inspectionTransaction.update({
+                    where: { id: existingInspection.id },
+                    data: { districtId: unit.districtId }
+                });
+                console.log(`    ↻ Inspection ${existingInspection.id.slice(0, 8)}... updated with district ${unit.districtId}`);
             }
         }
 

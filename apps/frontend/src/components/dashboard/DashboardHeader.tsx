@@ -40,17 +40,7 @@ export default function DashboardHeader() {
         <header style={{ padding: '0.75rem 1.5rem' }}>
             <div className="d-flex justify-content-between align-items-center">
                 {/* Logo */}
-                <div className="d-flex align-items-center">
-                    <Link href="/" prefetch>
-                        <Image
-                            src="/img/logo-main.png"
-                            alt="Invest Uttarakhand"
-                            width={180}
-                            height={33}
-                            priority
-                        />
-                    </Link>
-                </div>
+                <div className="d-flex align-items-center"></div>
 
                 {/* User Menu */}
                 <div ref={profileRef}>

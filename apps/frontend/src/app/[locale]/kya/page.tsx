@@ -2,8 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import { useRouter } from '@/navigation';
-import { InfoIcon } from 'lucide-react';
-import { CgFileDocument } from 'react-icons/cg';
+import { InfoIcon, ChevronRight, ChevronLeft, CheckCircle2, Send, FileText } from 'lucide-react';
 
 export default function KyaPage() {
     const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
@@ -17,9 +16,7 @@ export default function KyaPage() {
 
         const fetchData = async (url: string) => {
             const res = await fetch(url);
-            if (!res.ok) {
-                throw new Error(`Failed to fetch data from ${url}`);
-            }
+            if (!res.ok) throw new Error(`Failed to fetch data from ${url}`);
             return res.json();
         };
 
@@ -28,12 +25,8 @@ export default function KyaPage() {
                 setCategories1(categoriesData);
                 setQuestions1(questionsData);
             })
-            .catch((err) => {
-                console.error('Error loading essential data:', err);
-            })
-            .finally(() => {
-                setIsLoading(false);
-            });
+            .catch((err) => console.error('Error loading essential data:', err))
+            .finally(() => setIsLoading(false));
     }, [API_URL]);
 
     function transformQuestion(data: any) {
@@ -58,9 +51,7 @@ export default function KyaPage() {
     }
 
     const parent_questions = useMemo(() => {
-        if (!questions1 || questions1.length === 0) {
-            return [];
-        }
+        if (!questions1 || questions1.length === 0) return [];
         return questions1.map((q: any) => transformQuestion(q));
     }, [questions1]);
 
@@ -68,32 +59,50 @@ export default function KyaPage() {
         return (
             <div className="min-vh-100 d-flex align-items-center justify-content-center bg-light">
                 <div className="text-center">
-                    <div className="spinner-border text-primary mb-3" style={{ width: '3rem', height: '3rem' }}>
+                    <div className="spinner-border mb-3" style={{ width: '3rem', height: '3rem', color: '#c41e3a' }}>
                         <span className="visually-hidden">Loading...</span>
                     </div>
-                    <div className="h4 text-secondary">Loading questionnaire...</div>
+                    <div className="h5 text-secondary">Loading questionnaire...</div>
                 </div>
             </div>
         );
     }
 
     return (
-        <div style={{ paddingTop: '120px', paddingBottom: '120px' }}>
-            <div className="container">
-                <h1 className="h2 fw-bold mb-4">Know Your Approval</h1>
+        <div style={{ backgroundColor: '#f8f9fa', minHeight: '100vh' }}>
+            {/* Hero Banner */}
+            <section style={{
+                background: 'linear-gradient(135deg, #c41e3a 0%, #8b1225 100%)',
+                padding: '120px 0 50px',
+                color: '#fff',
+                textAlign: 'center',
+            }}>
+                <div className="container">
+                    <h1 className="fw-bold mb-3" style={{ fontSize: '2.2rem' }}>Know Your Approval</h1>
+                    <p className="mb-0" style={{ opacity: 0.85, maxWidth: 600, margin: '0 auto', fontSize: '1.05rem' }}>
+                        Answer a few simple questions to discover the approvals and licenses required for your business in Uttarakhand
+                    </p>
+                </div>
+            </section>
+
+            {/* Main Content */}
+            <div className="container" style={{ marginTop: '-30px', paddingBottom: '60px', position: 'relative', zIndex: 1 }}>
                 {categories1.length > 0 ? (
-                    <TabsRootOnly categories={categories1} questions={parent_questions} />
+                    <KyaWizard categories={categories1} questions={parent_questions} />
                 ) : (
-                    <div className="alert alert-warning">
-                        No categories found.
+                    <div className="alert alert-warning text-center">
+                        No categories found. Please contact the administrator.
                     </div>
                 )}
             </div>
+
+            <style>{kyaStyles}</style>
         </div>
     );
 }
 
-const TabsRootOnly = ({ categories, questions }: any) => {
+/* ━━━ Wizard Component ━━━ */
+const KyaWizard = ({ categories, questions }: any) => {
     const router = useRouter();
     const [activeIndex, setActiveIndex] = useState(0);
     const activeCat = categories[activeIndex] || {};
@@ -101,36 +110,20 @@ const TabsRootOnly = ({ categories, questions }: any) => {
 
     const visibleQuestions = useMemo(() => {
         if (!activeCat.id) return [];
-
-        const questionsInCurrentTab = questions.filter((q: any) => q.category_id === activeCat.id);
-
-        const shownQuestions = questionsInCurrentTab.filter((q: any) => {
-            if (q.is_dependent === false) {
-                return true;
-            }
-
+        const inTab = questions.filter((q: any) => q.category_id === activeCat.id);
+        return inTab.filter((q: any) => {
+            if (!q.is_dependent) return true;
             const parentAns = answers[q.parent_question_id];
-            const isConditionMet =
-                parentAns !== undefined &&
-                parentAns !== '' &&
-                parentAns === q.parent_expected_value;
-
-            return isConditionMet;
+            return parentAns !== undefined && parentAns !== '' && parentAns === q.parent_expected_value;
         });
-
-        return shownQuestions;
     }, [questions, activeCat, answers]);
 
     const handleSelect = (qId: number, value: any) => {
-        setAnswers((prev) => ({
-            ...prev,
-            [qId]: value,
-        }));
+        setAnswers((prev) => ({ ...prev, [qId]: value }));
     };
 
     const allAnswered = useMemo(() => {
         if (!visibleQuestions.length) return true;
-
         return visibleQuestions.every((q: any) => {
             if (!q.required) return true;
             return answers[q.id] !== undefined && answers[q.id] !== '';
@@ -138,32 +131,19 @@ const TabsRootOnly = ({ categories, questions }: any) => {
     }, [visibleQuestions, answers]);
 
     const handleNext = () => {
-        if (!allAnswered) {
-            alert('Please answer all required questions before proceeding.');
-            return;
-        }
+        if (!allAnswered) { alert('Please answer all required questions before proceeding.'); return; }
         setActiveIndex((i) => i + 1);
     };
-
-    const handleBack = () => {
-        setActiveIndex((i) => i - 1);
-    };
+    const handleBack = () => setActiveIndex((i) => i - 1);
 
     const getApprovals = () => {
         const collected = new Set();
-
         Object.keys(answers).forEach((qid) => {
             const selectedanswer = answers[Number(qid)];
             const answeredQuestion = questions.find((q: any) => q.id === Number(qid));
-
-            if (!answeredQuestion) return;
-            if (!answeredQuestion.option_details) return;
-
-            const selectedOption = answeredQuestion.option_details.find(
-                (a: any) => a.option_id === selectedanswer
-            );
-
-            if (selectedOption && selectedOption.approval_ids) {
+            if (!answeredQuestion?.option_details) return;
+            const selectedOption = answeredQuestion.option_details.find((a: any) => a.option_id === selectedanswer);
+            if (selectedOption?.approval_ids) {
                 selectedOption.approval_ids.forEach((id: number) => collected.add(id));
             }
         });
@@ -171,10 +151,7 @@ const TabsRootOnly = ({ categories, questions }: any) => {
     };
 
     const handlesubmit = () => {
-        if (!allAnswered) {
-            alert('Please answer all required questions before submitting.');
-            return;
-        }
+        if (!allAnswered) { alert('Please answer all required questions before submitting.'); return; }
         const approvalIds = getApprovals();
 
         // Build Q&A summary for the PDF
@@ -203,87 +180,115 @@ const TabsRootOnly = ({ categories, questions }: any) => {
         router.push(url);
     };
 
+    const progress = Math.round(((activeIndex + 1) / categories.length) * 100);
+
     return (
-        <div className="w-100">
-            {/* Tabs header */}
-            <div className="bg-light border rounded-top p-3 mb-3">
-                <div className="d-flex flex-wrap gap-3">
-                    {categories.map((cat: any, idx: number) => (
-                        <button
-                            key={cat.id}
-                            className={`btn btn-sm fw-medium ${idx === activeIndex
-                                ? 'btn-primary text-white'
-                                : 'btn-outline-secondary'
-                                }`}
-                            onClick={() => setActiveIndex(idx)}
-                        >
-                            {cat.categoryName}
-                        </button>
-                    ))}
+        <>
+            {/* ── Progress Bar ── */}
+            <div className="bg-white rounded-top shadow-sm border p-3 pb-0">
+                <div className="d-flex justify-content-between align-items-center mb-2 px-1">
+                    <span className="fw-semibold text-dark" style={{ fontSize: '0.9rem' }}>
+                        Step {activeIndex + 1} of {categories.length}
+                    </span>
+                    <span className="fw-bold" style={{ color: '#c41e3a', fontSize: '0.9rem' }}>
+                        {progress}% Complete
+                    </span>
+                </div>
+                <div className="progress mb-3" style={{ height: '8px' }}>
+                    <div
+                        className="progress-bar"
+                        role="progressbar"
+                        style={{
+                            width: `${progress}%`,
+                            backgroundColor: '#c41e3a',
+                            transition: 'width 0.4s ease',
+                        }}
+                    />
+                </div>
+
+                {/* ── Step Tabs ── */}
+                <div className="d-flex flex-nowrap overflow-auto pb-0" style={{ gap: '0' }}>
+                    {categories.map((cat: any, idx: number) => {
+                        const isActive = idx === activeIndex;
+                        const isCompleted = idx < activeIndex;
+                        return (
+                            <button
+                                key={cat.id}
+                                onClick={() => setActiveIndex(idx)}
+                                className={`kya-step-tab ${isActive ? 'active' : ''} ${isCompleted ? 'completed' : ''}`}
+                            >
+                                <span className={`kya-step-num ${isActive ? 'active' : ''} ${isCompleted ? 'completed' : ''}`}>
+                                    {isCompleted ? <CheckCircle2 size={14} /> : idx + 1}
+                                </span>
+                                {cat.categoryName}
+                            </button>
+                        );
+                    })}
                 </div>
             </div>
 
-            {/* Visible questions for active tab */}
-            <div className="card border shadow-sm rounded-bottom">
-                <div className="card-body p-4">
+            {/* ── Questions ── */}
+            <div className="bg-white shadow-sm border border-top-0 rounded-bottom">
+                {/* Category Header */}
+                <div className="d-flex justify-content-between align-items-center px-4 py-3 border-bottom bg-light">
+                    <h5 className="mb-0 fw-bold">{activeCat.categoryName}</h5>
+                    <span className="badge bg-secondary bg-opacity-10 text-secondary fw-semibold" style={{ fontSize: '0.82rem' }}>
+                        {visibleQuestions.length} {visibleQuestions.length === 1 ? 'question' : 'questions'}
+                    </span>
+                </div>
+
+                {/* Questions Body */}
+                <div className="p-4">
                     {visibleQuestions.length === 0 ? (
-                        <div className="text-center text-muted py-4">
-                            No questions in this category to display based on your previous choices.
+                        <div className="text-center text-muted py-5">
+                            <p className="mb-0">No questions in this category to display based on your previous choices.</p>
                         </div>
                     ) : (
-                        <div className="row g-3">
-                            {visibleQuestions.map((q: any) => (
+                        <div className="row g-4">
+                            {visibleQuestions.map((q: any, qIdx: number) => (
                                 <div key={q.id} className="col-12 col-md-6 col-lg-4">
-                                    <div className="p-3">
-                                        <label className="form-label fw-semibold text-dark small mb-2">
-                                            <span>{q.question_label}</span>
-                                            {q.required && <span className="text-danger ms-1 fw-bold">*</span>}
+                                    <div className="kya-question-card p-3">
+                                        <label className="form-label fw-semibold text-dark d-flex align-items-start gap-2 mb-2" style={{ fontSize: '0.9rem' }}>
+                                            <span className="kya-q-num">{qIdx + 1}</span>
+                                            <span style={{ flex: 1 }}>
+                                                {q.question_label}
+                                                {q.required && <span className="text-danger ms-1">*</span>}
+                                            </span>
                                             {q.tool_tip_available && (
-                                                <span
-                                                    className="text-primary ms-2"
-                                                    title={q.tool_tip_content}
-                                                    style={{ cursor: 'pointer' }}
-                                                >
+                                                <span className="text-primary" title={q.tool_tip_content} style={{ cursor: 'pointer' }}>
                                                     <InfoIcon size={16} />
                                                 </span>
                                             )}
                                             {q.show_refrence_document && (
-                                                <span
-                                                    className="text-primary ms-2"
-                                                    title={q.tool_tip_content}
-                                                    style={{ cursor: 'pointer' }}
-                                                >
-                                                    <CgFileDocument size={16} />
+                                                <span className="text-primary" title="View reference" style={{ cursor: 'pointer' }}>
+                                                    <FileText size={16} />
                                                 </span>
                                             )}
                                         </label>
 
-                                        {q.field_type && q.field_type.trim() === 'Dropdown' ? (
+                                        {q.field_type?.trim() === 'Dropdown' ? (
                                             <select
-                                                className="form-select border"
+                                                className={`form-select ${answers[q.id] ? 'kya-select-filled' : ''}`}
                                                 value={answers[q.id] ?? ''}
                                                 onChange={(e) => {
-                                                    const val =
-                                                        e.target.value === '' ? '' : Number(e.target.value);
-                                                    handleSelect(q.id, val);
+                                                    handleSelect(q.id, e.target.value === '' ? '' : Number(e.target.value));
                                                 }}
                                             >
-                                                <option value="">Select</option>
+                                                <option value="">-- Select --</option>
                                                 {(q.option_details || []).map((opt: any) => (
-                                                    <option key={opt.option_id} value={opt.option_id}>
-                                                        {opt.label}
-                                                    </option>
+                                                    <option key={opt.option_id} value={opt.option_id}>{opt.label}</option>
                                                 ))}
                                             </select>
-                                        ) : q.field_type && q.field_type.trim() === 'Text' ? (
+                                        ) : q.field_type?.trim() === 'Text' ? (
                                             <input
                                                 type="text"
-                                                className="form-control border"
+                                                className="form-control"
+                                                placeholder="Type your answer..."
                                                 value={answers[q.id] ?? ''}
                                                 onChange={(e) => handleSelect(q.id, e.target.value)}
                                             />
                                         ) : (
-                                            <div className="text-danger small">
+                                            <div className="text-danger small bg-danger bg-opacity-10 p-2 rounded">
                                                 Unsupported field type: {q.field_type}
                                             </div>
                                         )}
@@ -292,44 +297,133 @@ const TabsRootOnly = ({ categories, questions }: any) => {
                             ))}
                         </div>
                     )}
+                </div>
 
-                    {/* Navigation Buttons */}
-                    <div className="d-flex justify-content-between align-items-center mt-4">
-                        <div>
-                            {activeIndex > 0 && (
-                                <button
-                                    onClick={handleBack}
-                                    className="btn btn-secondary px-4 py-2 fw-semibold"
-                                >
-                                    Back
-                                </button>
-                            )}
-                        </div>
-
-                        <div>
-                            {activeIndex < categories.length - 1 ? (
-                                <button
-                                    onClick={handleNext}
-                                    className={`btn px-4 py-2 fw-semibold ${allAnswered ? 'btn-success' : 'btn-secondary disabled'
-                                        }`}
-                                    disabled={!allAnswered}
-                                >
-                                    Save & next
-                                </button>
-                            ) : (
-                                <button
-                                    onClick={handlesubmit}
-                                    className={`btn px-4 py-2 fw-semibold ${allAnswered ? 'btn-success' : 'btn-secondary disabled'
-                                        }`}
-                                    disabled={!allAnswered}
-                                >
-                                    Submit
-                                </button>
-                            )}
-                        </div>
+                {/* Navigation */}
+                <div className="d-flex justify-content-between align-items-center px-4 py-3 border-top bg-light">
+                    <div>
+                        {activeIndex > 0 && (
+                            <button onClick={handleBack} className="btn btn-outline-secondary d-flex align-items-center gap-1 fw-semibold">
+                                <ChevronLeft size={18} /> Back
+                            </button>
+                        )}
+                    </div>
+                    <div>
+                        {activeIndex < categories.length - 1 ? (
+                            <button
+                                onClick={handleNext}
+                                disabled={!allAnswered}
+                                className="btn d-flex align-items-center gap-1 fw-semibold text-white"
+                                style={{ backgroundColor: '#c41e3a', opacity: allAnswered ? 1 : 0.5 }}
+                            >
+                                Save & Continue <ChevronRight size={18} />
+                            </button>
+                        ) : (
+                            <button
+                                onClick={handlesubmit}
+                                disabled={!allAnswered}
+                                className="btn btn-success d-flex align-items-center gap-2 fw-semibold"
+                                style={{ opacity: allAnswered ? 1 : 0.5 }}
+                            >
+                                <Send size={16} /> Get Approvals
+                            </button>
+                        )}
                     </div>
                 </div>
             </div>
-        </div>
+        </>
     );
 };
+
+/* ━━━ Scoped Styles ━━━ */
+const kyaStyles = `
+    .kya-step-tab {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 10px 18px;
+        border: none;
+        background: none;
+        color: #6c757d;
+        font-size: 0.85rem;
+        font-weight: 500;
+        white-space: nowrap;
+        cursor: pointer;
+        border-bottom: 3px solid transparent;
+        transition: all 0.2s ease;
+    }
+    .kya-step-tab:hover {
+        color: #495057;
+        background-color: #f8f9fa;
+    }
+    .kya-step-tab.active {
+        color: #c41e3a;
+        font-weight: 700;
+        border-bottom-color: #c41e3a;
+    }
+    .kya-step-tab.completed {
+        color: #198754;
+    }
+
+    .kya-step-num {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 24px;
+        height: 24px;
+        min-width: 24px;
+        border-radius: 50%;
+        background-color: #e9ecef;
+        color: #6c757d;
+        font-size: 0.72rem;
+        font-weight: 700;
+    }
+    .kya-step-num.active {
+        background-color: #c41e3a;
+        color: #fff;
+    }
+    .kya-step-num.completed {
+        background-color: #d1e7dd;
+        color: #198754;
+    }
+
+    .kya-question-card {
+        border: 1px solid #e9ecef;
+        border-radius: 10px;
+        transition: border-color 0.2s, box-shadow 0.2s;
+        height: 100%;
+    }
+    .kya-question-card:hover {
+        border-color: #c41e3a33;
+        box-shadow: 0 2px 8px rgba(196, 30, 58, 0.06);
+    }
+
+    .kya-q-num {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 22px;
+        height: 22px;
+        min-width: 22px;
+        border-radius: 50%;
+        background-color: #c41e3a;
+        color: #fff;
+        font-size: 0.7rem;
+        font-weight: 700;
+        margin-top: 1px;
+    }
+
+    .kya-select-filled {
+        border-color: #198754 !important;
+        background-color: #f8fff8 !important;
+    }
+
+    .progress {
+        background-color: #e9ecef;
+        border-radius: 100px;
+        overflow: hidden;
+    }
+    .progress-bar {
+        border-radius: 100px;
+    }
+`;

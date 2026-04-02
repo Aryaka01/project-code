@@ -15,15 +15,41 @@ import apiClient from '@/lib/api-client';
 
 const BOOTSTRAP_SPANS: Record<number, string> = { 1: "col-md-1", 2: "col-md-2", 3: "col-md-3", 4: "col-md-4", 5: "col-md-5", 6: "col-md-6", 7: "col-md-7", 8: "col-md-8", 9: "col-md-9", 10: "col-md-10", 11: "col-md-11", 12: "col-md-12" };
 
+const ACTION_BUTTON_STYLES: Record<string, { bg: string; border: string }> = {
+    APPROVE:               { bg: '#16a34a', border: '#15803d' },
+    SUBMIT:                { bg: '#2563eb', border: '#1d4ed8' },
+    SUBMIT_REPORT:         { bg: '#2563eb', border: '#1d4ed8' },
+    SUBMIT_TO_NODAL:       { bg: '#2563eb', border: '#1d4ed8' },
+    FORWARD:               { bg: '#2563eb', border: '#1d4ed8' },
+    FORWARD_TO_APPROVER:   { bg: '#2563eb', border: '#1d4ed8' },
+    FORWARD_TO_DEPARTMENT: { bg: '#2563eb', border: '#1d4ed8' },
+    REJECT:                { bg: '#dc2626', border: '#b91c1c' },
+    REVERT_TO_APPLICANT:   { bg: '#ea580c', border: '#c2410c' },
+    REVERT_TO_INVESTOR:    { bg: '#ea580c', border: '#c2410c' },
+    REVERT_TO_NODAL:       { bg: '#ea580c', border: '#c2410c' },
+    QUERY:                 { bg: '#d97706', border: '#b45309' },
+    SAVE_DRAFT:            { bg: '#64748b', border: '#475569' },
+    HOLD:                  { bg: '#64748b', border: '#475569' },
+};
+
 type Props = {
     config: any;
     serviceId?: string;
     submissionId?: number;
     onSubmit?: (values: any, addMoreValues: any) => void;
+    onSaveNext?: (payload: {
+        values: any;
+        addMoreValues: any;
+        currentPageIndex: number;
+        nextPageIndex: number;
+    }) => Promise<boolean | void> | boolean | void;
     onCancel: () => void;
     isSubmitting?: boolean;
     initialData?: { fields: Record<string, any>, addMore: Record<number, any[]> };
+    initialPageIndex?: number;
     readOnly?: boolean;
+    finalActionLabel?: string;
+    onActionButton?: (actionCode: string) => void;
 };
 
 type FieldOverrides = {
@@ -436,7 +462,7 @@ function AddMoreDynamicDropdown({ masterId, parentValue, value, onChange, disabl
         const parentValueParam = Array.isArray(parentValue) ? parentValue.join(',') : String(parentValue ?? '');
 
         apiClient.get(`/investor/services/master-tables/${masterId}/options`, {
-            params: { parentValue: parentValueParam, includeInactive: 1, take: 2000 }
+            params: { parentValue: parentValueParam, includeInactive: 1, take: 20000 }
         }).then(res => setOpts(res.data || [])).catch(() => setOpts([]));
 
     }, [masterId, parentValue]);
@@ -485,7 +511,7 @@ function DynamicFieldDropdown({ masterId, parentValue, value, onChange, disabled
         const parentValueParam = Array.isArray(parentValue) ? parentValue.join(',') : String(parentValue ?? '');
 
         apiClient.get(`/investor/services/master-tables/${masterId}/options`, {
-            params: { parentValue: parentValueParam, includeInactive: 1, take: 2000 }
+            params: { parentValue: parentValueParam, includeInactive: 1, take: 20000 }
         }).then(res => setOpts(res.data || [])).catch(() => setOpts([]));
     }, [masterId, parentValue]);
 
@@ -495,8 +521,21 @@ function DynamicFieldDropdown({ masterId, parentValue, value, onChange, disabled
     return <Dropdown className={className} value={value ? String(value) : null} options={normalizedOpts} onChange={(e) => onChange(e.value)} placeholder={placeholder} disabled={disabled} filter appendTo={appendTo} showClear />;
 }
 
-export function FormRenderer({ config, serviceId, submissionId, onSubmit, onCancel, isSubmitting = false, initialData, readOnly = false }: Props) {
-    const [activePageIndex, setActivePageIndex] = useState(0);
+export function FormRenderer({
+    config,
+    serviceId,
+    submissionId,
+    onSubmit,
+    onSaveNext,
+    onCancel,
+    isSubmitting = false,
+    initialData,
+    initialPageIndex = 0,
+    readOnly = false,
+    finalActionLabel,
+    onActionButton,
+}: Props) {
+    const [activePageIndex, setActivePageIndex] = useState(initialPageIndex);
     const [values, setValues] = useState<Record<string, any>>(initialData?.fields || {});
     const [errors, setErrors] = useState<Record<string, string>>({});
     const [touched, setTouched] = useState<Set<string>>(new Set());
@@ -515,6 +554,15 @@ export function FormRenderer({ config, serviceId, submissionId, onSubmit, onCanc
     const rules = Array.isArray(config?.rules) ? config.rules : [];
     const activePage = pages[activePageIndex];
     const isLastPage = activePageIndex === pages.length - 1;
+
+    useEffect(() => {
+        setValues(initialData?.fields || {});
+        setAddMoreValues(initialData?.addMore || {});
+    }, [initialData]);
+
+    useEffect(() => {
+        setActivePageIndex(initialPageIndex);
+    }, [initialPageIndex]);
 
     const allFields = useMemo(() => {
         const out: any[] = [];
@@ -801,7 +849,7 @@ export function FormRenderer({ config, serviceId, submissionId, onSubmit, onCanc
         if (!selected) return null;
         const sourceRaw = values?.[selected.sourceField];
         const expectedRows = Number(sourceRaw);
-        if (!Number.isFinite(expectedRows) || expectedRows < 0) return null;
+        if (!Number.isFinite(expectedRows) || expectedRows <= 0) return null;
         return {
             mode: selected.mode,
             expectedRows: Math.floor(expectedRows),
@@ -882,14 +930,14 @@ export function FormRenderer({ config, serviceId, submissionId, onSubmit, onCanc
     }, [submissionId, serviceId, dmsChecklists]);
 
     useEffect(() => {
-        if (!config || initialData?.addMore) return;
+        if (!config || (initialData?.addMore && Object.keys(initialData.addMore).length > 0)) return;
         const initialAddMore: any = {};
         pages.forEach((p: any) => {
             p.categories.forEach((c: any) => {
                 c.fields.forEach((f: any) => {
                     if (f.input_type === 'addmore' && f.add_more_groups) {
                         f.add_more_groups.forEach((g: any) => {
-                            const min = g.min_rows || 1;
+                            const min = typeof g.min_rows === 'number' && g.min_rows > 0 ? g.min_rows : 0;
                             initialAddMore[g.id] = Array.from({ length: min }).map(() => ({}));
                         });
                     }
@@ -952,7 +1000,7 @@ export function FormRenderer({ config, serviceId, submissionId, onSubmit, onCanc
         setErrors((prev) => { const copy = { ...prev }; if (err) copy[code] = err; else delete copy[code]; return copy; });
     };
 
-    const onNext = () => {
+    const onNext = async () => {
         if (readOnly) {
             if (isLastPage) onCancel();
             else setActivePageIndex(p => p + 1);
@@ -966,7 +1014,7 @@ export function FormRenderer({ config, serviceId, submissionId, onSubmit, onCanc
         newTouched.add('ALL_PAGE');
 
         currentFields.forEach((field: any) => {
-            if (field.input_type !== 'addmore') {
+            if (field.input_type !== 'addmore' && field.input_type !== 'button') {
                 const val = values[field.field_code];
                 const ov = computedOverrides[field.field_code];
                 if (ov?.visible === false) return;
@@ -1049,8 +1097,24 @@ export function FormRenderer({ config, serviceId, submissionId, onSubmit, onCanc
         setErrors(newErrors);
 
         if (!valid) return;
-        if (isLastPage && onSubmit) onSubmit(values, addMoreValues);
-        else { setActivePageIndex(p => p + 1); setTouched(new Set()); setErrors({}); }
+        if (isLastPage) {
+            if (onSubmit) await onSubmit(values, addMoreValues);
+            return;
+        }
+
+        if (onSaveNext) {
+            const result = await onSaveNext({
+                values,
+                addMoreValues,
+                currentPageIndex: activePageIndex,
+                nextPageIndex: activePageIndex + 1,
+            });
+            if (result === false) return;
+        }
+
+        setActivePageIndex(p => p + 1);
+        setTouched(new Set());
+        setErrors({});
     };
 
     const renderInput = (field: any) => {
@@ -1091,7 +1155,39 @@ export function FormRenderer({ config, serviceId, submissionId, onSubmit, onCanc
                 }
                 return <MultiSelect className={css} value={val ?? []} options={opts} onChange={(e) => handleChange(field.field_code, e.value)} disabled={disabled} placeholder={placeholder || 'Select multiple...'} filter display="chip" appendTo={appendTo} />;
             case 'radio': return <div className="d-flex flex-wrap gap-4 mt-2">{opts.map((o: any) => <label key={o.value} className="d-flex align-items-center gap-2 cursor-pointer"><RadioButton name={field.field_code} value={String(o.value)} checked={String(val) === String(o.value)} onChange={(e) => handleChange(field.field_code, e.value)} disabled={disabled} /><span className="fw-medium">{o.label}</span></label>)}</div>;
-            case 'checkbox': return <div className="mt-2"><Checkbox checked={!!val} onChange={(e) => handleChange(field.field_code, e.checked)} disabled={disabled} /></div>;
+            case 'checkbox':
+                if (opts.length > 0) {
+                    const selectedValues = Array.isArray(val)
+                        ? val.map((item: any) => String(item))
+                        : isEmptyValue(val)
+                            ? []
+                            : [String(val)];
+                    return (
+                        <div className="d-flex flex-column gap-2 mt-2">
+                            {opts.map((o: any, idx: number) => {
+                                const optionValue = String(o?.value ?? o?.label ?? idx);
+                                const isChecked = selectedValues.includes(optionValue);
+                                return (
+                                    <label key={`${field.field_code}_${optionValue}_${idx}`} className="d-flex align-items-start gap-2 cursor-pointer">
+                                        <Checkbox
+                                            inputId={`${field.field_code}_${idx}`}
+                                            checked={isChecked}
+                                            onChange={(e) => {
+                                                const nextValues = e.checked
+                                                    ? [...selectedValues, optionValue]
+                                                    : selectedValues.filter((item) => item !== optionValue);
+                                                handleChange(field.field_code, nextValues);
+                                            }}
+                                            disabled={disabled}
+                                        />
+                                        <span className="fw-medium">{o?.label ?? optionValue}</span>
+                                    </label>
+                                );
+                            })}
+                        </div>
+                    );
+                }
+                return <div className="mt-2"><Checkbox checked={!!val} onChange={(e) => handleChange(field.field_code, e.checked)} disabled={disabled} /></div>;
             case 'date': return <Calendar className={css} value={val ? new Date(val) : null} onChange={(e) => handleChange(field.field_code, e.value)} showIcon disabled={disabled} placeholder={placeholder} />;
             case 'datetime-local': return <Calendar className={css} value={val ? new Date(val) : null} onChange={(e) => handleChange(field.field_code, e.value)} showIcon showTime disabled={disabled} placeholder={placeholder} />;
             case 'file': {
@@ -1102,6 +1198,22 @@ export function FormRenderer({ config, serviceId, submissionId, onSubmit, onCanc
                         {val instanceof File && <small className="text-success fw-bold"><i className="pi pi-check-circle me-1" /> {val.name}</small>}
                         {typeof val === 'string' && !isEmptyValue(val) && <small className="text-info"><i className="pi pi-file me-1" /> File Uploaded</small>}
                     </div>
+                );
+            }
+            case 'button': {
+                const rules = (typeof field.validation_rule === 'string' ? safeParseJSON(field.validation_rule) : field.validation_rule) || {};
+                const actionCode = String(rules.action_code || '').toUpperCase();
+                const style = ACTION_BUTTON_STYLES[actionCode] || { bg: '#6b7280', border: '#4b5563' };
+                const label = field.custom_label || field.label || actionCode || 'Action';
+                return (
+                    <button
+                        type="button"
+                        onClick={() => onActionButton?.(actionCode)}
+                        disabled={readOnly || !onActionButton}
+                        style={{ backgroundColor: style.bg, borderColor: style.border, color: '#fff', border: '1px solid', borderRadius: 6, padding: '8px 20px', fontWeight: 600, cursor: onActionButton ? 'pointer' : 'default', opacity: (!onActionButton) ? 0.7 : 1 }}
+                    >
+                        {label}
+                    </button>
                 );
             }
             default: return <InputText className={css} value={val ?? ''} onChange={(e) => handleChange(field.field_code, e.target.value)} disabled={disabled} placeholder={placeholder} />;
@@ -1116,9 +1228,9 @@ export function FormRenderer({ config, serviceId, submissionId, onSubmit, onCanc
                 dynamic?.mode === 'exact' || dynamic?.mode === 'max'
                     ? Number(dynamic.expectedRows)
                     : null;
-            const finalMax = Number.isFinite(Number(enforcedMax))
-                ? Number(enforcedMax)
-                : (maxRows ?? null);
+            const finalMax = enforcedMax !== null && Number.isFinite(enforcedMax) && enforcedMax > 0
+                ? enforcedMax
+                : (maxRows && maxRows > 0 ? maxRows : null);
             if (finalMax !== null && current.length >= finalMax) {
                 const message =
                     dynamic?.message ||
@@ -1287,7 +1399,7 @@ export function FormRenderer({ config, serviceId, submissionId, onSubmit, onCanc
                 <div className="card-header bg-primary-subtle bg-opacity-10 d-flex justify-content-between align-items-center py-3">
                     <h6 className="m-0 fw-bold text-primary"><i className="pi pi-list me-2"></i>{displayLabel}</h6>
                     {!readOnly && (
-                        <Button type="button" label={`Add ${displayLabel}`} icon="pi pi-plus" size="small" severity="success" outlined onClick={() => addRow(group.id, group.max_rows)} disabled={group.max_rows ? rows.length >= group.max_rows : false} />
+                        <Button type="button" label={`Add ${displayLabel}`} icon="pi pi-plus" size="small" severity="success" outlined onClick={() => addRow(group.id, group.max_rows)} disabled={group.max_rows > 0 ? rows.length >= group.max_rows : false} />
                     )}
                 </div>
 
@@ -1330,13 +1442,13 @@ export function FormRenderer({ config, serviceId, submissionId, onSubmit, onCanc
     const renderAddMoreGroupCompact = (group: any, parentFieldLabel: string) => {
         const rows = addMoreValues[group.id] || [];
         const columns = [...(group.columns || [])].sort((a: any, b: any) => (a.col_order ?? a.preference ?? 0) - (b.col_order ?? b.preference ?? 0));
-        const maxRows = typeof group.max_rows === 'number' ? group.max_rows : null;
+        const maxRows = typeof group.max_rows === 'number' && group.max_rows > 0 ? group.max_rows : null;
         const minRows = Math.max(1, Number(group.min_rows || 0));
         const dynamic = getEffectiveAddMoreConstraint(group.id, 'add');
         const dynamicMax = dynamic?.mode === 'exact' || dynamic?.mode === 'max' ? Number(dynamic.expectedRows) : null;
         const dynamicMin = dynamic?.mode === 'exact' || dynamic?.mode === 'min' ? Number(dynamic.expectedRows) : null;
-        const finalMax = Number.isFinite(Number(dynamicMax)) ? Number(dynamicMax) : maxRows;
-        const finalMin = Number.isFinite(Number(dynamicMin)) ? Number(dynamicMin) : minRows;
+        const finalMax = dynamicMax !== null && Number.isFinite(dynamicMax) && dynamicMax > 0 ? dynamicMax : maxRows;
+        const finalMin = dynamicMin !== null && Number.isFinite(dynamicMin) ? dynamicMin : minRows;
 
         let displayLabel = group.label || 'Add Entry';
         if (displayLabel.toLowerCase().includes('add more')) {
@@ -1439,6 +1551,11 @@ export function FormRenderer({ config, serviceId, submissionId, onSubmit, onCanc
                     {groups.length === 0 ? null : groups.map((g: any) => renderAddMoreGroupCompact(g, field.label))}
                 </div>
             );
+        }
+
+        // Button fields render without a label wrapper
+        if (field.input_type === 'button') {
+            return <div className="d-flex align-items-end h-100">{renderInput(field)}</div>;
         }
 
         const required = (computedOverrides[field.field_code]?.required ?? field.is_required === 'Y');
@@ -1835,13 +1952,57 @@ export function FormRenderer({ config, serviceId, submissionId, onSubmit, onCanc
                             </>
                         ) : (
                             <>
-                                <span>{isLastPage ? (readOnly ? 'Close View' : 'Submit Application') : 'Save & Next'}</span>
+                                <span>{isLastPage ? (readOnly ? 'Close View' : (finalActionLabel || 'Submit Application')) : 'Save & Next'}</span>
                                 {!isLastPage && <i className="pi pi-arrow-right" />}
                             </>
                         )}
                     </button>
                 </div>
             </div>
+
+            <style jsx global>{`
+                .p-checkbox .p-checkbox-box,
+                .p-radiobutton .p-radiobutton-box {
+                    background: #ffffff;
+                    border: 1.5px solid #dc2626;
+                    box-shadow: none;
+                }
+
+                .p-checkbox:not(.p-checkbox-checked) .p-checkbox-box,
+                .p-radiobutton:not(.p-radiobutton-checked) .p-radiobutton-box {
+                    background: #ffffff;
+                    border-color: #dc2626;
+                }
+
+                .p-checkbox .p-checkbox-box:hover,
+                .p-radiobutton .p-radiobutton-box:hover {
+                    border-color: #b91c1c;
+                }
+
+                .p-checkbox.p-highlight .p-checkbox-box,
+                .p-checkbox-checked .p-checkbox-box,
+                .p-radiobutton.p-highlight .p-radiobutton-box,
+                .p-radiobutton-checked .p-radiobutton-box {
+                    background: #2563eb;
+                    border-color: #2563eb;
+                }
+
+                .p-checkbox .p-checkbox-box .p-checkbox-icon {
+                    color: #ffffff;
+                    font-size: 0.72rem;
+                }
+
+                .p-radiobutton .p-radiobutton-box .p-radiobutton-icon {
+                    background: #ffffff;
+                    width: 0.5rem;
+                    height: 0.5rem;
+                }
+
+                .p-checkbox.p-focus .p-checkbox-box,
+                .p-radiobutton.p-focus .p-radiobutton-box {
+                    box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.16);
+                }
+            `}</style>
         </div>
     );
 }

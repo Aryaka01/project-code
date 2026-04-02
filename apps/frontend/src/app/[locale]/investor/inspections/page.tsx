@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useMemo, useEffect } from 'react';
-import Link from 'next/link';
+import { Link } from '@/navigation';
 import {
     useMyInspections,
     useRespondToObservation,
@@ -11,6 +11,7 @@ import {
 } from '@/hooks/useInspections';
 import { useDepartments } from '@/hooks/master/useDepartments';
 import { useServices } from '@/hooks/master/useServices';
+import FloatingAiChat from '@/components/investor/FloatingAiChat';
 
 // ===================================
 // Types
@@ -100,6 +101,7 @@ export default function InvestorDashboardPage() {
     const [feedbackRating, setFeedbackRating] = useState(0);
     const [feedbackComment, setFeedbackComment] = useState('');
     const [responseMessage, setResponseMessage] = useState('');
+    const [responseAttachments, setResponseAttachments] = useState<File[]>([]);
 
     // Filter services to only show those from selected department or all
     const filteredServices = useMemo(() => {
@@ -144,6 +146,12 @@ export default function InvestorDashboardPage() {
         completedReports: inspections.filter(i => ['REPORT_PUBLISHED', 'CLOSED'].includes(i.status)).length,
     }), [inspections]);
 
+    const statsConfig = [
+        { key: 'upcomingVisits', label: 'Upcoming Visits', bg: '#e2e8f0', border: '#64748b', arrow: '#64748b' },
+        { key: 'actionRequired', label: 'Action Required', bg: '#fee2e2', border: '#f87171', arrow: '#dc2626' },
+        { key: 'completedReports', label: 'Completed Reports', bg: '#dcfce7', border: '#4ade80', arrow: '#16a34a' },
+    ];
+
     // Handlers
     const handleSubmitFeedback = async () => {
         if (!feedbackModal.inspectionId || feedbackRating < 1) {
@@ -171,12 +179,16 @@ export default function InvestorDashboardPage() {
             return;
         }
         try {
+            const attachments = responseAttachments.map(file => URL.createObjectURL(file));
+
             await respondMutation.mutateAsync({
                 observationId: responseModal.observation.id,
                 message: responseMessage,
+                attachments,
             });
             setResponseModal({ open: false, observation: null });
             setResponseMessage('');
+            setResponseAttachments([]);
             alert('Response submitted successfully!');
         } catch (err) {
             alert('Failed to submit response');
@@ -238,55 +250,33 @@ export default function InvestorDashboardPage() {
             </div>
 
             {/* Stats Cards (Annexure 6 Header Stats) */}
-            <div className="row g-4 mb-4">
-                <div className="col-md-4">
-                    <div className="card border-0 shadow-sm h-100" style={{ background: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)' }}>
-                        <div className="card-body text-white">
-                            <div className="d-flex justify-content-between align-items-start">
-                                <div>
-                                    <h6 className="opacity-75 mb-2">Upcoming Visits</h6>
-                                    <h2 className="mb-0 fw-bold">{stats.upcomingVisits}</h2>
-                                    <small className="opacity-75">Scheduled inspections</small>
+            <div className="row g-3 mb-4">
+                {statsConfig.map((item, index) => (
+                    <div key={index} className="col-md-4">
+                        <div
+                            className="card h-100 shadow-sm"
+                            style={{
+                                backgroundColor: item.bg,
+                                borderColor: item.border,
+                                borderWidth: '1px',
+                                borderStyle: 'solid',
+                                borderRadius: '12px'
+                            }}
+                        >
+                            <div className="card-body p-4 d-flex flex-column justify-content-between">
+                                <div className="mb-3" style={{ fontSize: '1.05rem', color: '#4b5563' }}>
+                                    {item.label}
                                 </div>
-                                <div className="rounded-circle bg-white bg-opacity-25 p-3">
-                                    <i className="bi bi-calendar-event fs-4"></i>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-                <div className="col-md-4">
-                    <div className="card border-0 shadow-sm h-100" style={{ background: 'linear-gradient(135deg, #f093fb 0%, #f5576c 100%)' }}>
-                        <div className="card-body text-white">
-                            <div className="d-flex justify-content-between align-items-start">
-                                <div>
-                                    <h6 className="opacity-75 mb-2">Action Required</h6>
-                                    <h2 className="mb-0 fw-bold">{stats.actionRequired}</h2>
-                                    <small className="opacity-75">Pending responses</small>
-                                </div>
-                                <div className="rounded-circle bg-white bg-opacity-25 p-3">
-                                    <i className="bi bi-exclamation-triangle fs-4"></i>
+                                <div className="d-flex justify-content-between align-items-end">
+                                    <div className="fw-normal text-dark lh-1" style={{ fontSize: '2.5rem', color: '#111827' }}>
+                                        {stats[item.key as keyof typeof stats]}
+                                    </div>
+                                    <i className="bi bi-arrow-right fs-4 mb-1" style={{ color: item.arrow }}></i>
                                 </div>
                             </div>
                         </div>
                     </div>
-                </div>
-                <div className="col-md-4">
-                    <div className="card border-0 shadow-sm h-100" style={{ background: 'linear-gradient(135deg, #11998e 0%, #38ef7d 100%)' }}>
-                        <div className="card-body text-white">
-                            <div className="d-flex justify-content-between align-items-start">
-                                <div>
-                                    <h6 className="opacity-75 mb-2">Completed Reports</h6>
-                                    <h2 className="mb-0 fw-bold">{stats.completedReports}</h2>
-                                    <small className="opacity-75">Published & closed</small>
-                                </div>
-                                <div className="rounded-circle bg-white bg-opacity-25 p-3">
-                                    <i className="bi bi-check-circle fs-4"></i>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
+                ))}
             </div>
 
             {/* Tabs */}
@@ -562,41 +552,15 @@ export default function InvestorDashboardPage() {
                                             className={`accordion-collapse collapse ${index === 0 ? 'show' : ''}`}
                                         >
                                             <div className="accordion-body">
-                                                {inspection.checklist?.items && inspection.checklist.items.length > 0 ? (
-                                                    <div className="list-group">
-                                                        {inspection.checklist.items.map((item) => (
-                                                            <div key={item.id} className="list-group-item d-flex justify-content-between align-items-center">
-                                                                <div>
-                                                                    <span className="fw-medium">{item.title}</span>
-                                                                    {item.isMandatory && (
-                                                                        <span className="badge bg-danger ms-2">Required</span>
-                                                                    )}
-                                                                    <br />
-                                                                    <small className="text-muted">Type: {item.type}</small>
-                                                                </div>
-                                                                <div className="d-flex gap-2">
-                                                                    {item.type === 'PHOTO' && (
-                                                                        <button className="btn btn-outline-primary btn-sm">
-                                                                            <i className="bi bi-camera me-1"></i>Upload Photo
-                                                                        </button>
-                                                                    )}
-                                                                    {item.type === 'VIDEO' && (
-                                                                        <button className="btn btn-outline-primary btn-sm">
-                                                                            <i className="bi bi-camera-video me-1"></i>Upload Video
-                                                                        </button>
-                                                                    )}
-                                                                    {item.type === 'DOCUMENT' && (
-                                                                        <button className="btn btn-outline-primary btn-sm">
-                                                                            <i className="bi bi-file-earmark-arrow-up me-1"></i>Upload Doc
-                                                                        </button>
-                                                                    )}
-                                                                </div>
-                                                            </div>
-                                                        ))}
+                                                <div className="alert alert-info py-3 mb-0 d-flex align-items-center justify-content-between">
+                                                    <div>
+                                                        <h6 className="mb-1"><i className="bi bi-info-circle me-2"></i>Self-Reporting Checklist</h6>
+                                                        <p className="mb-0 small text-muted">Complete the checklist questions, provide remarks, and upload photo/video evidence prior to the inspection.</p>
                                                     </div>
-                                                ) : (
-                                                    <p className="text-muted mb-0">No checklist items available for this inspection.</p>
-                                                )}
+                                                    <Link href={`/investor/inspections/${inspection.id}/checklist`} className="btn btn-primary">
+                                                        Fill Checklist & Upload Evidence
+                                                    </Link>
+                                                </div>
                                             </div>
                                         </div>
                                     </div>
@@ -697,9 +661,8 @@ export default function InvestorDashboardPage() {
                 <div className="modal show d-block" style={{ backgroundColor: 'rgba(0,0,0,0.5)' }}>
                     <div className="modal-dialog modal-dialog-centered modal-lg">
                         <div className="modal-content">
-                            <div className="modal-header">
-                                <h5 className="modal-title">
-                                    <i className="bi bi-reply me-2 text-primary"></i>
+                            <div className="modal-header bg-white border-bottom-0 pb-0">
+                                <h5 className="modal-title fw-bold text-dark">
                                     Respond to Observation
                                 </h5>
                                 <button
@@ -708,40 +671,56 @@ export default function InvestorDashboardPage() {
                                     onClick={() => {
                                         setResponseModal({ open: false, observation: null });
                                         setResponseMessage('');
+                                        setResponseAttachments([]);
                                     }}
                                 ></button>
                             </div>
                             <div className="modal-body">
-                                {/* Observation Details */}
-                                <div className="alert alert-warning mb-4">
-                                    <h6 className="alert-heading fw-bold">
-                                        <i className="bi bi-exclamation-triangle me-2"></i>
-                                        Adverse Observation
-                                    </h6>
-                                    <p className="mb-2">{responseModal.observation.observationText}</p>
-                                    <div className="d-flex gap-3">
-                                        <span className={`badge ${responseModal.observation.severity === 'CRITICAL' ? 'bg-danger' :
-                                            responseModal.observation.severity === 'MAJOR' ? 'bg-warning text-dark' :
-                                                'bg-info'
-                                            }`}>
-                                            {responseModal.observation.severity}
-                                        </span>
-                                        <small className="text-muted">
-                                            Raised on: {responseModal.observation.createdAt ? formatDateTime(responseModal.observation.createdAt) : 'N/A'}
-                                        </small>
+                                <p className="text-muted mb-4">
+                                    Please provide a clarification or explanation for the observation raised during the inspection.
+                                </p>
+                                <div className="bg-light p-4 rounded-3 mb-4 border">
+                                    <div className="mb-4">
+                                        <div className="d-flex justify-content-between align-items-start mb-2">
+                                            <div className="d-flex align-items-center">
+                                                <span className="badge bg-danger rounded-circle me-3 d-flex justify-content-center align-items-center" style={{ width: '28px', height: '28px', fontSize: '14px' }}>Q</span>
+                                                <h6 className="mb-0 fw-bold">Inspector's Observation</h6>
+                                            </div>
+                                            <div className="d-flex gap-2">
+                                                <span className={`badge ${responseModal.observation.severity === 'CRITICAL' ? 'bg-danger' :
+                                                    responseModal.observation.severity === 'MAJOR' ? 'bg-warning text-dark' :
+                                                        'bg-info'
+                                                    }`}>
+                                                    {responseModal.observation.severity}
+                                                </span>
+                                            </div>
+                                        </div>
+                                        <p className="ms-5 text-dark mb-1 ps-1">{responseModal.observation.observationText}</p>
+                                        <div className="ms-5 ps-1">
+                                            <small className="text-muted">
+                                                <i className="bi bi-clock me-1"></i>
+                                                Raised on {responseModal.observation.createdAt ? formatDateTime(responseModal.observation.createdAt) : 'N/A'}
+                                            </small>
+                                        </div>
                                     </div>
-                                </div>
 
-                                {/* Response Form */}
-                                <div className="mb-3">
-                                    <label className="form-label fw-semibold">Your Response *</label>
-                                    <textarea
-                                        className="form-control"
-                                        rows={5}
-                                        placeholder="Provide your response or clarification regarding this observation..."
-                                        value={responseMessage}
-                                        onChange={(e) => setResponseMessage(e.target.value)}
-                                    />
+                                    <hr className="my-4 border-secondary opacity-25" />
+
+                                    <div>
+                                        <div className="d-flex align-items-center mb-3">
+                                            <span className="badge bg-primary rounded-circle me-3 d-flex justify-content-center align-items-center" style={{ width: '28px', height: '28px', fontSize: '14px' }}>A</span>
+                                            <h6 className="mb-0 fw-bold">Your Explanation *</h6>
+                                        </div>
+                                        <div className="ms-5 ps-1">
+                                            <textarea
+                                                className="form-control bg-white shadow-sm"
+                                                rows={5}
+                                                placeholder="Provide your response or clarification here..."
+                                                value={responseMessage}
+                                                onChange={(e) => setResponseMessage(e.target.value)}
+                                            />
+                                        </div>
+                                    </div>
                                 </div>
 
                                 <div className="mb-3">
@@ -750,12 +729,20 @@ export default function InvestorDashboardPage() {
                                         type="file"
                                         className="form-control"
                                         multiple
-                                        disabled
+                                        onChange={(e) => {
+                                            if (e.target.files) {
+                                                setResponseAttachments(Array.from(e.target.files));
+                                            }
+                                        }}
                                     />
-                                    <small className="text-muted">File upload coming soon</small>
+                                    {responseAttachments.length > 0 && (
+                                        <div className="mt-2 text-sm text-green-600">
+                                            {responseAttachments.length} file(s) selected
+                                        </div>
+                                    )}
                                 </div>
                             </div>
-                            <div className="modal-footer">
+                            <div className="modal-footer border-top-0 pt-0">
                                 <button
                                     type="button"
                                     className="btn btn-secondary"
@@ -786,6 +773,9 @@ export default function InvestorDashboardPage() {
                     </div>
                 </div>
             )}
+
+            {/* AI Assistant */}
+            <FloatingAiChat />
         </div>
     );
 }

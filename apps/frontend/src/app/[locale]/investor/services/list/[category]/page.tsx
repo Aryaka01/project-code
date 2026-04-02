@@ -17,6 +17,7 @@ type ServiceRow = {
   fee: string;
   timeline: string;
   formTypeId: number;
+  firstPageId?: number | null;
   isCafRequired: boolean;
 };
 
@@ -85,7 +86,8 @@ export default function ServiceListingPage() {
     // Warm up apply routes so click feels instant.
     services.slice(0, 10).forEach((service) => {
       if (!service?.formTypeId) return;
-      router.prefetch(`/${locale}/investor/services/${service.serviceCode}/apply/${service.formTypeId}`);
+      const pageIdParam = service?.firstPageId ? `?pageId=${service.firstPageId}` : '';
+      router.prefetch(`/${locale}/investor/services/${service.serviceCode}/apply/${service.formTypeId}${pageIdParam}`);
     });
   }, [services, locale, router]);
 
@@ -106,21 +108,60 @@ export default function ServiceListingPage() {
     [departments, selectedDept]
   );
 
-  const handleApply = (service: ServiceRow) => {
-    let cafIdParam = '';
+  const handleApply = async (service: ServiceRow) => {
+    const query = new URLSearchParams();
+    let selectedCaf = '';
 
     if (service.isCafRequired) {
-      const selectedCaf = selectedCafForService[service.serviceCode];
+      selectedCaf = selectedCafForService[service.serviceCode];
       if (!selectedCaf) {
         alert('Please select an approved Application (CAF) from the dropdown first.');
         return;
       }
-      cafIdParam = `?cafId=${selectedCaf}`;
+    }
+
+    if (service.firstPageId) {
+      query.set('pageId', String(service.firstPageId));
     }
 
     if (service.formTypeId) {
       setNavigatingServiceCode(service.serviceCode);
-      router.push(`/${locale}/investor/services/${service.serviceCode}/apply/${service.formTypeId}${cafIdParam}`);
+      try {
+        const params: Record<string, string | number> = {
+          serviceId: service.serviceCode,
+          formTypeId: service.formTypeId,
+        };
+        if (selectedCaf) {
+          params.cafId = selectedCaf;
+        }
+
+        const editableRes = await apiClient.get('/investor/services/editable', { params });
+        const editable = editableRes?.data;
+        const editableStatus = String(editable?.status || '').toUpperCase();
+
+        if (editable?.submissionId && ['I', 'DP', 'PD', 'RBI'].includes(editableStatus)) {
+          const editQuery = new URLSearchParams();
+          editQuery.set('submissionId', String(editable.submissionId));
+          editQuery.set('mode', 'edit');
+          router.push(`/${locale}/investor/services/${service.serviceCode}/apply/${service.formTypeId}?${editQuery.toString()}`);
+          return;
+        }
+
+        if (selectedCaf) {
+          query.set('cafId', selectedCaf);
+        }
+        const queryString = query.toString();
+        router.push(`/${locale}/investor/services/${service.serviceCode}/apply/${service.formTypeId}${queryString ? `?${queryString}` : ''}`);
+      } catch (error) {
+        console.error('Unable to resolve editable application', error);
+        if (selectedCaf) {
+          query.set('cafId', selectedCaf);
+        }
+        const queryString = query.toString();
+        router.push(`/${locale}/investor/services/${service.serviceCode}/apply/${service.formTypeId}${queryString ? `?${queryString}` : ''}`);
+      } finally {
+        setNavigatingServiceCode(null);
+      }
     } else {
       alert('Form not configured for this service.');
     }
@@ -171,7 +212,8 @@ export default function ServiceListingPage() {
         loading={navigatingServiceCode === row.serviceCode}
         onMouseEnter={() => {
           if (!row?.formTypeId) return;
-          router.prefetch(`/${locale}/investor/services/${row.serviceCode}/apply/${row.formTypeId}`);
+          const pageIdParam = row?.firstPageId ? `?pageId=${row.firstPageId}` : '';
+          router.prefetch(`/${locale}/investor/services/${row.serviceCode}/apply/${row.formTypeId}${pageIdParam}`);
         }}
         className="investor-service-apply-btn"
       />

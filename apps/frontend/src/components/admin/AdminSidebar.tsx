@@ -4,6 +4,7 @@
 import { Link } from '@/navigation';
 import { usePathname } from 'next/navigation';
 import { useState } from 'react';
+import Image from 'next/image';
 import { useAuth } from '@/hooks/useAuth';
 
 /** ------------------------------
@@ -365,7 +366,15 @@ export const AdminSidebar = () => {
   return (
     <div className="sidebar d-flex flex-column">
       <h2 className="mb-0">
-        <i className="bi bi-speedometer2 me-2"></i>Admin Panel
+        <Link href="/" prefetch>
+              <Image
+                  src="/img/logo-main.png"
+                  alt="Invest Uttarakhand"
+                  width={180}
+                  height={33}
+                  priority
+              />
+          </Link>
       </h2>
 
       <nav className="nav flex-column flex-grow-1 p-3">

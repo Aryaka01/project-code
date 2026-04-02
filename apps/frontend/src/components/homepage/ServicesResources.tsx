@@ -1,5 +1,4 @@
 // components/home/ServicesResources.tsx
-'use client'
 
 import React from 'react'
 import Image from 'next/image'
@@ -65,11 +64,10 @@ const ServicesResources = () => {
         </h2>
         <div className="row">
           {services.map((service) => (
-            <div 
-              key={service.id} 
-              className={`col-md-4 col-sm-12 ${
-                service.id <= 3 ? 'mb-5' : service.id <= 5 ? 'mb-5 mb-md-0' : ''
-              }`}
+            <div
+              key={service.id}
+              className={`col-md-4 col-sm-12 ${service.id <= 3 ? 'mb-5' : service.id <= 5 ? 'mb-5 mb-md-0' : ''
+                }`}
             >
               <div className="card border-0">
                 <div className="position-relative rounded-4 overflow-hidden wow flipInX" data-wow-duration="0.8s" data-wow-delay={service.delay}>
@@ -82,19 +80,19 @@ const ServicesResources = () => {
                   />
                 </div>
                 <div className="card-body p-0 pt-3">
-                  <h5 
-                    className="card-title wow fadeInUp" 
-                    data-wow-duration="0.8s" 
+                  <h5
+                    className="card-title wow fadeInUp"
+                    data-wow-duration="0.8s"
                     data-wow-delay={service.delay}
                   >
                     {t(service.titleKey)}
                   </h5>
-                  <p 
-                    className="card-text mb-4 wow fadeInUp" 
-                    data-wow-duration="0.8s" 
+                  <p
+                    className="card-text mb-4 wow fadeInUp"
+                    data-wow-duration="0.8s"
                     data-wow-delay={service.delay}
                   >
-                     {t(service.descKey)}
+                    {t(service.descKey)}
                   </p>
                   <a
                     href={service.link}
@@ -103,16 +101,16 @@ const ServicesResources = () => {
                     data-wow-delay={service.delay}
                   >
                     {t('Explore Now')}
-                    <Image 
-                      src="/img/icons/arrow-rgt-p.svg" 
-                      className="default ms-3" 
+                    <Image
+                      src="/img/icons/arrow-rgt-p.svg"
+                      className="default ms-3"
                       alt="Arrow"
                       width={20}
                       height={20}
                     />
-                    <Image 
-                      src="/img/icons/arrow-rgt-w.svg" 
-                      className="active ms-3" 
+                    <Image
+                      src="/img/icons/arrow-rgt-w.svg"
+                      className="active ms-3"
                       alt="Arrow"
                       width={20}
                       height={20}

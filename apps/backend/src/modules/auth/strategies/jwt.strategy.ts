@@ -33,6 +33,16 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       select: { uid: true },
     });
 
+    // 🏢 Attach deptId to req.user for department/CIS users
+    let deptId: number | null = null;
+    if (user.user_type === 'DEPARTMENT' || user.user_type === 'CIS_USER') {
+      const deptProfile = await this.prisma.department_users.findUnique({
+        where: { user_id: user.id },
+        select: { dept_id: true }
+      });
+      deptId = deptProfile?.dept_id ?? null;
+    }
+
     return {
       id: user.id.toString(),
       email: user.email,
@@ -42,6 +52,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       isEmailVerified: user.is_email_verified,
       lastLoginAt: user.last_login_at,
       investorProfileUid: profile?.uid ?? null, // 👈 crucial
+      deptId: deptId, // 👈 Required for department isolation
     };
   }
 }

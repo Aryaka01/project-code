@@ -14,16 +14,20 @@ import {
 } from '@/hooks/useInspections';
 import InspectionScheduleCalendar from '@/components/inspections/InspectionScheduleCalendar';
 import AutoAssignmentDisplay from './AutoAssignmentDisplay';
+import { useAuth } from '@/hooks/useAuth';
 
 export default function ScheduleInspectionPage() {
     const router = useRouter();
+    const { user } = useAuth();
+    const userDeptId = user?.deptId;
+
     const [step, setStep] = useState(1);
     const [selectedDistrictId, setSelectedDistrictId] = useState<number | null>(null);
     const [unitDetailsOpen, setUnitDetailsOpen] = useState(false);
 
     const [formData, setFormData] = useState({
         unitId: 0,
-        inspectionType: 'JOINT' as 'SINGLE' | 'JOINT',
+        inspectionType: 'SINGLE' as 'SINGLE' | 'JOINT', // default SINGLE, updated by effect if CIS_USER
         selectedDepartments: [] as number[],
         assignmentMode: 'AUTO', // 'AUTO' or 'MANUAL'
         manualInspectors: {} as Record<number, string>, // deptId -> inspectorId
@@ -37,13 +41,28 @@ export default function ScheduleInspectionPage() {
 
     const [autoInspectors, setAutoInspectors] = useState<Record<number, string>>({});
 
+    useEffect(() => {
+        if (userDeptId) {
+            setFormData(prev => ({
+                ...prev,
+                singleDeptId: prev.singleDeptId || userDeptId,
+                selectedDepartments: prev.selectedDepartments.includes(userDeptId)
+                    ? prev.selectedDepartments
+                    : [...prev.selectedDepartments, userDeptId]
+            }));
+        }
+        if (user?.userType === 'CIS_USER') {
+            setFormData(prev => ({ ...prev, inspectionType: 'JOINT' }));
+        }
+    }, [userDeptId, user?.userType]);
+
     // Fetch dynamic data
     const { data: districts = [], isLoading: loadingDistricts } = useCISDistricts();
     const { data: departments = [], isLoading: loadingDepts } = useCISDepartments();
     const { data: units = [], isLoading: loadingUnits } = useCISUnits(selectedDistrictId || undefined);
 
     // Fetch inspectors for selected department (single mode)
-    const { data: singleDeptInspectors = [] } = useCISInspectors(formData.singleDeptId, formData.singleInspectorType);
+    const { data: singleDeptInspectors = [] } = useCISInspectors(formData.singleDeptId, formData.singleInspectorType, selectedDistrictId || undefined);
 
     // Schedule mutation
     const scheduleInspection = useScheduleInspection();
@@ -121,7 +140,7 @@ export default function ScheduleInspectionPage() {
     };
 
     return (
-        <div className="container-fluid" style={{ background: 'linear-gradient(135deg, #f5f7fa 0%, #e4e9f2 100%)', minHeight: '100vh' }}>
+        <div className="container-fluid" style={{ minHeight: '100vh' }}>
             {/* Header */}
             <div className="d-flex align-items-center mb-4 pt-3">
                 <Link href="/department/inspection" className="btn btn-light me-3" style={{ borderRadius: '12px', padding: '10px 14px', boxShadow: '0 2px 8px rgba(0,0,0,0.08)' }}>
@@ -133,45 +152,49 @@ export default function ScheduleInspectionPage() {
                 </div>
             </div>
 
-            {/* Modern Progress Steps */}
-            <div className="d-flex justify-content-center mb-5">
-                <div className="d-flex align-items-center gap-0" style={{ background: 'white', padding: '12px 24px', borderRadius: '50px', boxShadow: '0 4px 20px rgba(0,0,0,0.08)' }}>
-                    {[1, 2, 3].map((s) => (
-                        <div key={s} className="d-flex align-items-center">
-                            <div
-                                className="d-flex align-items-center justify-content-center fw-bold"
-                                style={{
-                                    width: 40,
-                                    height: 40,
-                                    borderRadius: '50%',
-                                    background: step > s ? 'linear-gradient(135deg, #10b981 0%, #059669 100%)' : step === s ? 'linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%)' : '#e2e8f0',
-                                    color: step >= s ? 'white' : '#94a3b8',
-                                    transition: 'all 0.3s ease',
-                                    boxShadow: step >= s ? '0 4px 12px rgba(59, 130, 246, 0.3)' : 'none'
-                                }}
-                            >
-                                {step > s ? <i className="bi bi-check-lg"></i> : s}
+            <div className="d-flex">
+                {/* Modern Progress Steps */}
+                <div className="d-flex justify-content-center mb-5 me-4">
+                    <div className="flex flex-col items-start gap-0 py-4" style={{ background: '#ffefef', padding: '12px 24px', borderRadius: '12px' }}>
+                        {[1, 2, 3].map((s) => (
+                            <div key={s} className="d-flex align-items-center mb-5 position-relative">
+                                <div
+                                    className="d-flex align-items-center justify-content-center fw-bold"
+                                    style={{
+                                        width: 40,
+                                        height: 40,
+                                        borderRadius: '50%',
+                                        flexShrink:0,
+                                        background: step > s ? 'linear-gradient(135deg, #10b981 0%, #059669 100%)' : step === s ? '#e9090c' : '#ffefef',
+                                        color: step >= s ? 'white' : '#535353',
+                                        transition: 'all 0.3s ease',
+                                        boxShadow: 'none',
+                                        border: step === s ? '2px solid #e9090c' : '2px solid #535353'
+                                    }}
+                                >
+                                    {step > s ? <i className="bi bi-check-lg"></i> : s}
+                                </div>
+                                <span className={`mx-3 small text-nowrap ${step >= s ? 'fw-semibold' : ''}`} style={{ color: step >= s ? '#e9090c' : '#4d525c' }}>
+                                    {s === 1 ? 'Select Unit' : s === 2 ? 'Configure' : 'Schedule'}
+                                </span>
+                                {s < 3 && (
+                                    <div className='position-absolute' style={{
+                                        width: 2,
+                                        height: 39,
+                                        left:18,
+                                        top: 46,
+                                        background: step > s ? 'linear-gradient(90deg, #10b981 0%, #059669 100%)' : '#d3b3b3',
+                                        borderRadius: '2px',
+                                        transition: 'all 0.3s ease'
+                                    }}></div>
+                                )}
                             </div>
-                            <span className={`mx-2 small ${step >= s ? 'fw-semibold' : ''}`} style={{ color: step >= s ? '#1e293b' : '#94a3b8' }}>
-                                {s === 1 ? 'Select Unit' : s === 2 ? 'Configure' : 'Schedule'}
-                            </span>
-                            {s < 3 && (
-                                <div style={{
-                                    width: 40,
-                                    height: 3,
-                                    background: step > s ? 'linear-gradient(90deg, #10b981 0%, #059669 100%)' : '#e2e8f0',
-                                    borderRadius: '2px',
-                                    transition: 'all 0.3s ease'
-                                }}></div>
-                            )}
-                        </div>
-                    ))}
+                        ))}
+                    </div>
                 </div>
-            </div>
 
-            <div className="row justify-content-center pb-5">
-                <div className="col-lg-8 col-xl-7">
-                    <div className="card border-0" style={{ borderRadius: '20px', boxShadow: '0 10px 40px rgba(0,0,0,0.08)' }}>
+                <div className="w-full pb-5">
+                    <div className="card border-1" style={{ borderRadius: '12px'}}>
                         <div className="card-body p-4 p-lg-5">
                             <form onSubmit={handleSubmit}>
 
@@ -186,7 +209,7 @@ export default function ScheduleInspectionPage() {
                                                 <i className="bi bi-geo-alt me-1"></i>Select District
                                             </label>
                                             <select
-                                                className="form-select form-select-lg"
+                                                className="form-select form-select-lg fs-6"
                                                 value={selectedDistrictId || ''}
                                                 onChange={(e) => {
                                                     const distId = e.target.value ? parseInt(e.target.value) : null;
@@ -212,7 +235,7 @@ export default function ScheduleInspectionPage() {
                                                     </span>
                                                 </label>
                                                 <select
-                                                    className="form-select form-select-lg"
+                                                    className="form-select form-select-lg fs-6"
                                                     value={formData.unitId}
                                                     onChange={(e) => setFormData({ ...formData, unitId: parseInt(e.target.value) || 0 })}
                                                     disabled={loadingUnits}
@@ -229,7 +252,10 @@ export default function ScheduleInspectionPage() {
 
                                         {/* Selected Unit Preview */}
                                         {selectedUnit && (
-                                            <div className="p-3 bg-primary bg-opacity-10 border border-primary rounded mb-4">
+                                            <div className="p-3 bg-opacity-10 rounded mb-4" style={{
+                                                background: 'rgb(255, 239, 239)',
+                                                border:'1px solid #d9bdbd'
+                                                }}>
                                                 <div className="d-flex align-items-center gap-3">
                                                     <div className="bg-primary text-white rounded p-2">
                                                         <i className="bi bi-building fs-5"></i>
@@ -417,6 +443,7 @@ export default function ScheduleInspectionPage() {
                                                 <i className="bi bi-diagram-3 me-2" style={{ color: '#3b82f6' }}></i>Inspection Type
                                             </h5>
                                             <div className="row g-3">
+                                                {user?.userType === 'CIS_USER' && (
                                                 <div className="col-6">
                                                     <div
                                                         onClick={() => setFormData({ ...formData, inspectionType: 'JOINT', selectedDepartments: [], singleDeptId: 0 })}
@@ -424,8 +451,8 @@ export default function ScheduleInspectionPage() {
                                                             cursor: 'pointer',
                                                             padding: '20px',
                                                             borderRadius: '16px',
-                                                            border: formData.inspectionType === 'JOINT' ? '2px solid #3b82f6' : '2px solid #e2e8f0',
-                                                            background: formData.inspectionType === 'JOINT' ? 'linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%)' : 'white',
+                                                            border: formData.inspectionType === 'JOINT' ? '2px solid #d9bdbd' : '2px solid #e2e8f0',
+                                                            background: formData.inspectionType === 'JOINT' ? 'rgb(255, 239, 239)' : 'white',
                                                             transition: 'all 0.2s ease',
                                                             boxShadow: formData.inspectionType === 'JOINT' ? '0 4px 15px rgba(59, 130, 246, 0.2)' : '0 2px 8px rgba(0,0,0,0.04)'
                                                         }}
@@ -447,11 +474,12 @@ export default function ScheduleInspectionPage() {
                                                                 <small className="text-muted">Multiple departments</small>
                                                             </div>
                                                             {formData.inspectionType === 'JOINT' && (
-                                                                <i className="bi bi-check-circle-fill ms-auto" style={{ color: '#3b82f6', fontSize: '1.25rem' }}></i>
+                                                                <i className="bi bi-check-circle-fill ms-auto" style={{ color: 'rgb(233, 9, 12)', fontSize: '1.25rem' }}></i>
                                                             )}
                                                         </div>
                                                     </div>
                                                 </div>
+                                                )}
                                                 <div className="col-6">
                                                     <div
                                                         onClick={() => setFormData({ ...formData, inspectionType: 'SINGLE', selectedDepartments: [], singleDeptId: 0 })}
@@ -459,8 +487,8 @@ export default function ScheduleInspectionPage() {
                                                             cursor: 'pointer',
                                                             padding: '20px',
                                                             borderRadius: '16px',
-                                                            border: formData.inspectionType === 'SINGLE' ? '2px solid #8b5cf6' : '2px solid #e2e8f0',
-                                                            background: formData.inspectionType === 'SINGLE' ? 'linear-gradient(135deg, #f5f3ff 0%, #ede9fe 100%)' : 'white',
+                                                            border: formData.inspectionType === 'SINGLE' ? '2px solid #d9bdbd' : '2px solid #e2e8f0',
+                                                            background: formData.inspectionType === 'SINGLE' ? 'rgb(255, 239, 239)' : 'white',
                                                             transition: 'all 0.2s ease',
                                                             boxShadow: formData.inspectionType === 'SINGLE' ? '0 4px 15px rgba(139, 92, 246, 0.2)' : '0 2px 8px rgba(0,0,0,0.04)'
                                                         }}
@@ -482,7 +510,7 @@ export default function ScheduleInspectionPage() {
                                                                 <small className="text-muted">One department only</small>
                                                             </div>
                                                             {formData.inspectionType === 'SINGLE' && (
-                                                                <i className="bi bi-check-circle-fill ms-auto" style={{ color: '#8b5cf6', fontSize: '1.25rem' }}></i>
+                                                                <i className="bi bi-check-circle-fill ms-auto" style={{ color: 'rgb(233, 9, 12)', fontSize: '1.25rem' }}></i>
                                                             )}
                                                         </div>
                                                     </div>
@@ -497,7 +525,10 @@ export default function ScheduleInspectionPage() {
                                                 <MultiSelectDropdown
                                                     options={departments.map(d => ({ id: d.id, label: d.abbreviation || d.name }))}
                                                     selectedIds={formData.selectedDepartments}
-                                                    onChange={(ids) => setFormData({ ...formData, selectedDepartments: ids })}
+                                                    onChange={(ids) => setFormData({
+                                                        ...formData,
+                                                        selectedDepartments: userDeptId && !ids.includes(userDeptId) ? [...ids, userDeptId] : ids
+                                                    })}
                                                     placeholder="Search and select departments..."
                                                     isLoading={loadingDepts}
                                                 />
@@ -605,6 +636,7 @@ export default function ScheduleInspectionPage() {
                                                                             departmentName={dept?.abbreviation || dept?.name || ''}
                                                                             value={formData.manualInspectors[deptId] || ''}
                                                                             inspectorType={formData.jointInspectorType}
+                                                                            districtId={selectedDistrictId || undefined}
                                                                             onChange={(inspectorId) => setFormData({
                                                                                 ...formData,
                                                                                 manualInspectors: { ...formData.manualInspectors, [deptId]: inspectorId }
@@ -626,6 +658,7 @@ export default function ScheduleInspectionPage() {
                                                                             departmentId={deptId}
                                                                             departmentName={dept?.abbreviation || dept?.name || ''}
                                                                             inspectorType={formData.jointInspectorType === 'DEPARTMENT' ? 'DEPARTMENT_OFFICIAL' : 'THIRD_PARTY'}
+                                                                            districtId={selectedDistrictId || undefined}
                                                                             onAssign={(inspectorId) => {
                                                                                 setAutoInspectors(prev => {
                                                                                     if (prev[deptId] === inspectorId) return prev;
@@ -648,9 +681,10 @@ export default function ScheduleInspectionPage() {
                                                     <div className="col-md-6">
                                                         <label className="form-label fw-semibold">Department</label>
                                                         <select
-                                                            className="form-select form-select-lg"
+                                                            className="form-select form-select-lg fs-6"
                                                             value={formData.singleDeptId}
                                                             onChange={(e) => setFormData({ ...formData, singleDeptId: parseInt(e.target.value) || 0, singleInspectorId: '' })}
+                                                            disabled={!!userDeptId}
                                                         >
                                                             <option value={0}>-- Choose Department --</option>
                                                             {departments.map(d => (
@@ -923,7 +957,7 @@ export default function ScheduleInspectionPage() {
                         </div>
                     </div>
                 </div>
-            </div >
+            </div>
         </div >
     );
 }
@@ -934,15 +968,17 @@ function ManualInspectorSelect({
     departmentName,
     value,
     onChange,
-    inspectorType = 'DEPARTMENT'
+    inspectorType = 'DEPARTMENT',
+    districtId
 }: {
     departmentId: number;
     departmentName: string;
     value: string;
     onChange: (id: string) => void;
     inspectorType?: 'DEPARTMENT' | 'THIRD_PARTY';
+    districtId?: number;
 }) {
-    const { data: inspectors = [], isLoading } = useCISInspectors(departmentId, inspectorType);
+    const { data: inspectors = [], isLoading } = useCISInspectors(departmentId, inspectorType, districtId);
 
     return (
         <div className="mb-3">

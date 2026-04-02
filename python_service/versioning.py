@@ -224,9 +224,7 @@ def deactivate_old_form(mapping_id: int, service_id: str, form_type_id: int):
     conn = get_connection()
     cur  = get_cursor(conn)
     try:
-        # Form mapping deactivated by its own PK
         cur.execute("UPDATE m_fb_form_mapping SET is_active='N' WHERE id=%s", (mapping_id,))
-        # Child tables use service_id + form_id(=form_type_id) as the key
         cur.execute(
             "UPDATE m_fb_page_master SET is_active='N' WHERE service_id=%s AND form_id=%s",
             (service_id, form_type_id)
@@ -251,6 +249,74 @@ def deactivate_old_form(mapping_id: int, service_id: str, form_type_id: int):
             "UPDATE m_fb_addmore_groups SET is_active='N' WHERE service_id=%s AND form_id=%s",
             (service_id, form_type_id)
         )
+        conn.commit()
+    except Exception as e:
+        conn.rollback()
+        raise e
+    finally:
+        cur.close()
+        conn.close()
+
+
+def delete_old_form(mapping_id: int, service_id: str, form_type_id: int):
+    """
+    Hard-delete old form data so a fresh INSERT can proceed.
+    Required when force_new_version=True — deactivate alone cannot release the
+    UNIQUE(department_id, service_id, form_type_id) constraint on m_fb_form_mapping.
+    Delete in reverse FK dependency order.
+    """
+    conn = get_connection()
+    cur  = get_cursor(conn)
+    try:
+        # 1. addmore_columns → references builder_field_id
+        cur.execute(
+            """DELETE FROM m_fb_addmore_columns
+               WHERE builder_field_id IN (
+                   SELECT id FROM m_fb_form_builder_fields
+                   WHERE service_id=%s AND form_id=%s
+               )""",
+            (service_id, form_type_id)
+        )
+        # 2. formfield_options → references builder_field_id
+        cur.execute(
+            """DELETE FROM m_fb_formfield_options
+               WHERE builder_field_id IN (
+                   SELECT id FROM m_fb_form_builder_fields
+                   WHERE service_id=%s AND form_id=%s
+               )""",
+            (service_id, form_type_id)
+        )
+        # 3. addmore_groups → references service_id + form_id
+        cur.execute(
+            "DELETE FROM m_fb_addmore_groups WHERE service_id=%s AND form_id=%s",
+            (service_id, form_type_id)
+        )
+        # 4. builder_fields
+        cur.execute(
+            "DELETE FROM m_fb_form_builder_fields WHERE service_id=%s AND form_id=%s",
+            (service_id, form_type_id)
+        )
+        # 5. page_category_mapping → references page_id
+        cur.execute(
+            """DELETE FROM m_fb_page_category_mapping
+               WHERE page_id IN (
+                   SELECT id FROM m_fb_page_master
+                   WHERE service_id=%s AND form_id=%s
+               )""",
+            (service_id, form_type_id)
+        )
+        # 6. page_master
+        cur.execute(
+            "DELETE FROM m_fb_page_master WHERE service_id=%s AND form_id=%s",
+            (service_id, form_type_id)
+        )
+        # 7. form_rules
+        cur.execute(
+            "DELETE FROM m_fb_form_rules WHERE service_id=%s AND form_id=%s",
+            (service_id, form_type_id)
+        )
+        # 8. form_mapping (unique constraint row — must be last)
+        cur.execute("DELETE FROM m_fb_form_mapping WHERE id=%s", (mapping_id,))
         conn.commit()
     except Exception as e:
         conn.rollback()

@@ -1,12 +1,18 @@
-import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException, Logger } from '@nestjs/common';
 import { PrismaService } from '../database/prisma.service';
 import { CreateInspectionChecklistDto } from './dto/create-inspection-checklist.dto';
 import * as fs from 'fs';
 import * as path from 'path';
+import { AiService } from '../../ai/ai.service';
 
 @Injectable()
 export class InspectionsService {
-    constructor(private prisma: PrismaService) { }
+    private readonly logger = new Logger(InspectionsService.name);
+
+    constructor(
+        private prisma: PrismaService,
+        private aiService: AiService
+    ) { }
 
     // ===================================
     // CHECKLIST MANAGEMENT (Admin)
@@ -252,24 +258,7 @@ export class InspectionsService {
         });
     }
 
-    async respondToObservation(observationId: string, responderId: string, message: string, attachments: string[] = []) {
-        // Create response
-        await (this.prisma as any).inspectionObservationResponse.create({
-            data: {
-                observationId,
-                responderId: BigInt(responderId),
-                message,
-                attachments,
-                isInternal: false,
-            },
-        });
 
-        // Optionally update observation status
-        return (this.prisma as any).inspectionObservation.update({
-            where: { id: observationId },
-            data: { status: 'NEEDS_INFO' },
-        });
-    }
 
     // ===================================
     // SWS ENHANCEMENTS: INSPECTOR WORKFLOW
@@ -779,7 +768,7 @@ export class InspectionsService {
     // JD PORTAL: Get Inspectors by Department
     // ===================================
 
-    async getInspectorsByDepartment(departmentId: number, inspectorType: 'DEPARTMENT_OFFICIAL' | 'THIRD_PARTY' = 'DEPARTMENT_OFFICIAL') {
+    async getInspectorsByDepartment(departmentId: number, inspectorType: 'DEPARTMENT_OFFICIAL' | 'THIRD_PARTY' = 'DEPARTMENT_OFFICIAL', districtId?: number) {
         if (inspectorType === 'THIRD_PARTY') {
             // Get third party inspectors
             const thirdPartyInspectors = await (this.prisma as any).thirdPartyInspector.findMany({
@@ -829,12 +818,15 @@ export class InspectionsService {
             const logFile = path.join(process.cwd(), 'auto_assign.log');
             const log = (msg: string) => fs.appendFileSync(logFile, `${new Date().toISOString()} - [Service] ${msg}\n`);
 
-            log(`getInspectorsByDepartment: Fetching for dept: ${departmentId}, type: ${inspectorType}`);
+            log(`getInspectorsByDepartment: Fetching for dept: ${departmentId}, type: ${inspectorType}, district: ${districtId}`);
+
+            const whereClause: any = { dept_id: departmentId };
+            if (districtId) {
+                whereClause.district_id = districtId;
+            }
+
             const departmentUsers = await (this.prisma as any).department_users.findMany({
-                where: {
-                    dept_id: departmentId,
-                    // status: 1
-                },
+                where: whereClause,
                 include: {
                     user: {
                         select: {
@@ -1182,15 +1174,16 @@ export class InspectionsService {
 
     // ===================================
     // CIS DASHBOARD: State Level Stats
-    // ===================================
-
-    async getCISInspectionDashboard(financialYear: string) {
+    async getCISInspectionDashboard(financialYear: string, departmentId?: number) {
         // Filter by financial year if provided
         const yearFilter = financialYear ? { financialYear } : {};
 
         // Get department-wise stats
         const departments = await this.prisma.department.findMany({
-            where: { isActive: true },
+            where: {
+                isActive: true,
+                ...(departmentId ? { id: departmentId } : {})
+            },
             select: { id: true, name: true, abbreviation: true }
         });
 
@@ -1960,6 +1953,14 @@ export class InspectionsService {
 
         if (!inspection) throw new NotFoundException('Inspection not found');
 
+        // Generate AI Summary
+        let aiSummary: string | null = null;
+        try {
+            aiSummary = await this.aiService.generateInspectionSummary(responses || [], observations || []);
+        } catch (e) {
+            this.logger.error('Failed to generate AI summary during report submission', e);
+        }
+
         // 2. Transaction
         return await this.prisma.$transaction(async (tx) => {
             // Update Inspection Status
@@ -1972,7 +1973,8 @@ export class InspectionsService {
                     reportFinalizedAt: new Date(),
                     reportPublishedAt: new Date(),
                     comments: comments,
-                    complianceScore: this.calculateComplianceScore(responses)
+                    complianceScore: this.calculateComplianceScore(responses),
+                    aiSummary: aiSummary
                 }
             });
 
@@ -2152,14 +2154,174 @@ export class InspectionsService {
     }
 
     // ===================================
+    // INVESTOR SELF-REPORTING (Checklists & Observations)
+    // ===================================
+
+    async getInvestorChecklistResponses(inspectionId: string, userId: bigint) {
+        return (this.prisma as any).inspectionChecklistResponse.findMany({
+            where: { inspectionId },
+            include: {
+                inspection: {
+                    select: { status: true, scheduledDate: true }
+                }
+            }
+        });
+    }
+
+    async submitInvestorChecklistResponse(
+        inspectionId: string,
+        checklistItemId: number,
+        response: string,
+        remarks: string,
+        evidenceUrls: string[],
+        evidenceFiles: any[],
+        userId: bigint
+    ) {
+        const inspection = await (this.prisma as any).inspectionTransaction.findUnique({
+            where: { id: inspectionId },
+            select: { status: true }
+        });
+
+        if (!inspection) {
+            throw new NotFoundException('Inspection not found');
+        }
+
+        if (!['SCHEDULED', 'ALLOCATED', 'PENDING_ALLOCATION', 'IN_PROGRESS', 'OBSERVATIONS_LOGGED'].includes(inspection.status)) {
+            throw new BadRequestException('Cannot submit responses at this stage of the inspection.');
+        }
+
+        // AI Feature: Verify Uploaded Evidence Images
+        if (evidenceFiles && evidenceFiles.length > 0) {
+            // Get the checklist question text
+            const checklistItem = await (this.prisma as any).inspectionChecklistItem.findUnique({
+                where: { id: checklistItemId },
+                select: { title: true }
+            });
+            if (checklistItem) {
+                for (const file of evidenceFiles) {
+                    if (file.type.startsWith('image/')) {
+                        try {
+                            // Extract base64 data (remove "data:image/jpeg;base64," prefix if present)
+                            const base64Data = file.base64.split(';base64,').pop();
+                            const buffer = Buffer.from(base64Data, 'base64');
+
+                            const aiValidation = await this.aiService.verifyEvidenceImage(buffer, file.type, checklistItem.title);
+
+                            if (!aiValidation.isValid) {
+                                throw new BadRequestException(`AI Validation Failed for "${file.name}": ${aiValidation.reason}`);
+                            }
+                        } catch (error: any) {
+                            if (error instanceof BadRequestException) throw error;
+                            this.logger.warn('AI validation skipped due to parsing error', error);
+                        }
+                    }
+                }
+            }
+        }
+
+        const checklistResponse = await (this.prisma as any).inspectionChecklistResponse.upsert({
+            where: {
+                inspectionId_checklistItemId: {
+                    inspectionId,
+                    checklistItemId
+                }
+            },
+            create: {
+                inspectionId,
+                checklistItemId,
+                response,
+                remarks,
+                evidenceUrls,
+                respondedBy: userId
+            },
+            update: {
+                response,
+                remarks,
+                evidenceUrls,
+                updatedAt: new Date()
+            }
+        });
+
+        if (evidenceUrls && evidenceUrls.length > 0) {
+            for (const url of evidenceUrls) {
+                await (this.prisma as any).inspectionEvidence.create({
+                    data: {
+                        inspectionId,
+                        checklistItemId,
+                        fileType: url.toLowerCase().match(/\.(mp4|avi|mov)$/) ? 'VIDEO' : (url.toLowerCase().match(/\.(pdf|doc|docx)$/) ? 'DOC' : 'PHOTO'),
+                        fileUrl: url,
+                        fileName: url.split('/').pop() || 'evidence',
+                        uploadedBy: userId,
+                        uploaderRole: 'INVESTOR'
+                    }
+                });
+            }
+        }
+
+        return checklistResponse;
+    }
+
+    async respondToObservation(
+        observationId: string,
+        message: string,
+        attachments: string[],
+        userId: bigint
+    ) {
+        const observation = await (this.prisma as any).inspectionObservation.findUnique({
+            where: { id: observationId },
+            include: { inspection: true }
+        });
+
+        if (!observation) {
+            throw new NotFoundException('Observation not found');
+        }
+
+        if (observation.status !== 'OPEN') {
+            throw new BadRequestException('Cannot respond to a closed observation.');
+        }
+
+        const response = await (this.prisma as any).inspectionObservationResponse.create({
+            data: {
+                observationId,
+                responderId: userId,
+                message,
+                attachments,
+                isInternal: false
+            }
+        });
+
+        await (this.prisma as any).inspectionObservation.update({
+            where: { id: observationId },
+            data: { status: 'RESOLVED' } // Or another status if it requires further inspector review
+        });
+
+        await (this.prisma as any).inspectionTransaction.update({
+            where: { id: observation.inspectionId },
+            data: { status: 'FINALIZATION' } // Or whatever status comes next after applicant provides all responses
+        });
+
+        await (this.prisma as any).inspectionAuditLog.create({
+            data: {
+                inspectionId: observation.inspectionId,
+                action: 'APPLICANT_OBSERVATION_RESPONSE',
+                performedBy: userId,
+                details: { observationId, message },
+                performedAt: new Date()
+            }
+        });
+
+        return response;
+    }
+
+    // ===================================
     // AUTO ASSIGNMENT LOGIC
     // ===================================
 
-    async getRecommendedInspector(departmentId: number, type: 'DEPARTMENT_OFFICIAL' | 'THIRD_PARTY') {
+    async getRecommendedInspector(departmentId: number, type: 'DEPARTMENT_OFFICIAL' | 'THIRD_PARTY', districtId?: number) {
         const logFile = path.join(process.cwd(), 'auto_assign.log');
         const log = (msg: string) => fs.appendFileSync(logFile, `${new Date().toISOString()} - ${msg}\n`);
 
-        log(`getRecommendedInspector called: deptId=${departmentId}, type=${type}`);
+        log(`getRecommendedInspector called: deptId=${departmentId}, type=${type}, districtId=${districtId}`);
 
         if (!departmentId || isNaN(departmentId)) {
             log(`Invalid departmentId: ${departmentId}`);
@@ -2167,7 +2329,7 @@ export class InspectionsService {
         }
 
         // 1. Fetch potential inspectors
-        const inspectors = await this.getInspectorsByDepartment(departmentId, type);
+        const inspectors = await this.getInspectorsByDepartment(departmentId, type, districtId);
 
         if (!inspectors || inspectors.length === 0) {
             log(`No inspectors found for dept: ${departmentId}`);
@@ -2238,6 +2400,116 @@ export class InspectionsService {
             reason: `Selected based on workload (Active: ${best.stats.active}, Overdue: ${best.stats.overdue}, Score: ${best.score})`,
             score: best.score
         };
+    }
+
+    // ===================================
+    // AI: SMART OBSERVATION GENERATOR
+    // ===================================
+
+    async generateSmartObservations(
+        inspectionId: string,
+        responses: Array<{
+            checklistItemId: number;
+            response: string;
+            remarks?: string;
+            question?: string;
+        }>
+    ) {
+        // Filter non-compliant items
+        const nonCompliant = responses.filter(r =>
+            r.response === 'NON_COMPLIANT' || r.response === 'PARTIALLY_COMPLIANT'
+        );
+
+        if (nonCompliant.length === 0) {
+            return { observations: [], message: 'No non-compliant items found.' };
+        }
+
+        // Enrich with checklist question text if not provided
+        const itemsWithQuestions = await Promise.all(
+            nonCompliant.map(async (item) => {
+                if (item.question) {
+                    return {
+                        checklistItemId: item.checklistItemId,
+                        question: item.question,
+                        response: item.response,
+                        remarks: item.remarks,
+                    };
+                }
+                // Fetch from DB
+                const checklistItem = await (this.prisma as any).inspectionChecklistItem.findUnique({
+                    where: { id: item.checklistItemId },
+                    select: { title: true, description: true }
+                });
+                return {
+                    checklistItemId: item.checklistItemId,
+                    question: checklistItem?.title || `Checklist Item #${item.checklistItemId}`,
+                    response: item.response,
+                    remarks: item.remarks,
+                };
+            })
+        );
+
+        const observations = await this.aiService.generateObservations(itemsWithQuestions);
+
+        return {
+            observations,
+            message: `Generated ${observations.length} observation(s) from ${nonCompliant.length} non-compliant item(s).`
+        };
+    }
+
+    async generateSmartRecommendation(
+        inspectionId: string,
+        responses: Array<{
+            checklistItemId: number;
+            response: string;
+            remarks?: string;
+            question?: string;
+        }>,
+        unitName?: string
+    ) {
+        // Enrich with checklist question text if not provided
+        const itemsWithQuestions = await Promise.all(
+            responses.filter(r => r.response).map(async (item) => {
+                if (item.question) {
+                    return {
+                        question: item.question,
+                        response: item.response,
+                        remarks: item.remarks,
+                    };
+                }
+                const checklistItem = await (this.prisma as any).inspectionChecklistItem.findUnique({
+                    where: { id: item.checklistItemId },
+                    select: { title: true }
+                });
+                return {
+                    question: checklistItem?.title || `Checklist Item #${item.checklistItemId}`,
+                    response: item.response,
+                    remarks: item.remarks,
+                };
+            })
+        );
+
+        const recommendation = await this.aiService.generateRecommendation(itemsWithQuestions, unitName);
+
+        return { recommendation };
+    }
+
+    async chatWithAi(userId: string | number, message: string, history?: any[], clientContext?: string) {
+        let enrichedContext = clientContext || '';
+        try {
+            const submission = await (this.prisma as any).applicationSubmission.findFirst({
+                where: { userId: BigInt(userId) },
+                orderBy: { applicationCreatedDate: 'desc' }
+            });
+            if (submission) {
+                enrichedContext += `\nInvestor Profile: The user owns a unit named "${submission.unitName || 'Unknown'}" located in District ID ${submission.landrigionId || 'Unknown'}. Please tailor your advice to this context if relevant.`;
+            }
+        } catch (e) {
+            this.logger.warn('Could not enrich chatbot context with profile data', e);
+        }
+        
+        const response = await this.aiService.chat(message, history || [], enrichedContext);
+        return { response };
     }
 }
 

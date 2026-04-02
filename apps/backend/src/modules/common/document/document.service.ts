@@ -88,23 +88,25 @@ export class CommonDocumentService {
     serviceId: string;
     userId: bigint;
   }) {
-    const investorProfile = await this.prisma.investor_profiles.findUnique({
-      where: { user_id: options.userId },
-      select: { uid: true },
-    });
+    const [investorProfile, submission, checklist] = await Promise.all([
+      this.prisma.investor_profiles.findUnique({
+        where: { user_id: options.userId },
+        select: { uid: true },
+      }),
+      this.prisma.applicationSubmission.findUnique({
+        where: { submissionId: options.submissionId },
+        select: { submissionId: true },
+      }),
+      this.getDocumentChecklist(options.serviceId),
+    ]);
+
     if (!investorProfile?.uid) {
       throw new BadRequestException('Investor profile not found');
     }
-
-    const submission = await this.prisma.applicationSubmission.findUnique({
-      where: { submissionId: options.submissionId },
-      select: { submissionId: true },
-    });
     if (!submission) {
       throw new BadRequestException('Submission not found');
     }
 
-    const checklist = await this.getDocumentChecklist(options.serviceId);
     const checklistIds = checklist
       .map((item: any) => Number(item.id))
       .filter(Number.isFinite);

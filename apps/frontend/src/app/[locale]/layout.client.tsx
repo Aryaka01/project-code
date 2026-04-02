@@ -1,25 +1,10 @@
 "use client";
 
-import "bootstrap/dist/css/bootstrap.min.css";
-import "bootstrap-icons/font/bootstrap-icons.css";
-import "primereact/resources/themes/lara-light-blue/theme.css";
-import "primereact/resources/primereact.min.css";
-import "primeicons/primeicons.css";
-
-import "@/app/globals.css";
-import "../../../styles/variables.css";
-import "../../../styles/include.css";
-import "../../../styles/style.css";
-import "../../../styles/component.css";
-import "../../../styles/responsive.css";
-import "../../../styles/animate.min.css";
-
 import React, { useEffect } from "react";
 import Script from "next/script";
 import { usePathname, useSelectedLayoutSegments } from "next/navigation";
 import Header from "@/components/homepage/Header";
 import Footer from "@/components/homepage/Footer";
-import { Providers } from "../providers";
 
 export default function LayoutClient({
   children,
@@ -53,7 +38,7 @@ export default function LayoutClient({
   }, [isDashboard]);
 
   return (
-    <Providers>
+    <>
       {!isDashboard && <Header />}
       <main>{children}</main>
       {!isDashboard && <Footer />}
@@ -66,6 +51,6 @@ export default function LayoutClient({
         src="https://cdn.jsdelivr.net/npm/altcha/dist/altcha.min.js"
         strategy="afterInteractive"
       />
-    </Providers>
+    </>
   );
 }

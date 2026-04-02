@@ -21,6 +21,10 @@ export default function LoginPage() {
       router.replace('/investor/dashboard');
       return;
     }
+    if (normalizedUserType === 'CIS_USER') {
+      router.replace('/department/inspection');
+      return;
+    }
     if (normalizedRole === 'admin') {
       router.replace('/admin/dashboard');
       return;

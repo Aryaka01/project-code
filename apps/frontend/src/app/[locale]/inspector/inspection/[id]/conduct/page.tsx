@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import { useCISInspectionDetail, useSubmitReport } from '@/hooks/useInspections';
+import { useCISInspectionDetail, useSubmitReport, useGenerateObservations } from '@/hooks/useInspections';
 import { format } from 'date-fns';
 import Link from 'next/link';
 import { toast } from 'react-hot-toast';
@@ -12,10 +12,11 @@ export default function ConductInspectionPage({ params }: { params: Promise<{ id
     const router = useRouter();
     const { data: inspection, isLoading } = useCISInspectionDetail(id);
     const { mutate: submitReport, isPending: isSubmitting } = useSubmitReport();
+    const { mutate: generateObservations, isPending: isGenerating } = useGenerateObservations();
 
     const [activeTab, setActiveTab] = useState('checklist');
     const [responses, setResponses] = useState<Record<number, { response: string; remarks: string; evidenceUrls: string[] }>>({});
-    const [observations, setObservations] = useState<Array<{ title: string; severity: string; evidenceUrl: string[] }>>([]);
+    const [observations, setObservations] = useState<Array<{ title: string; severity: string; evidenceUrl: string[]; aiGenerated?: boolean }>>([]);
     const [generalEvidence, setGeneralEvidence] = useState<Array<{ fileType: string; fileName: string; fileUrl: string; fileSize?: number }>>([]);
     const [finalComments, setFinalComments] = useState('');
 
@@ -49,7 +50,7 @@ export default function ConductInspectionPage({ params }: { params: Promise<{ id
     };
 
     const handleAddObservation = () => {
-        setObservations([...observations, { title: '', severity: 'MINOR', evidenceUrl: [] }]);
+        setObservations([...observations, { title: '', severity: 'MINOR', evidenceUrl: [], aiGenerated: false }]);
     };
 
     const handleRemoveObservation = (index: number) => {
@@ -62,6 +63,48 @@ export default function ConductInspectionPage({ params }: { params: Promise<{ id
         const newObs = [...observations];
         (newObs[index] as any)[field] = value;
         setObservations(newObs);
+    };
+
+    const handleGenerateAiObservations = () => {
+        const allResponses = Object.entries(responses).map(([key, val]) => {
+            const item = inspection?.checklist?.items.find(i => i.id === Number(key));
+            return {
+                checklistItemId: Number(key),
+                response: val.response,
+                remarks: val.remarks,
+                question: item?.question || '',
+            };
+        }).filter(r => r.response);
+
+        if (allResponses.length === 0) {
+            toast.error('Please fill out the checklist first before generating observations.');
+            return;
+        }
+
+        const nonCompliant = allResponses.filter(r => r.response === 'NON_COMPLIANT' || r.response === 'PARTIALLY_COMPLIANT');
+        if (nonCompliant.length === 0) {
+            toast('No non-compliant items found. All items are compliant!', { icon: '✅' });
+            return;
+        }
+
+        generateObservations(
+            { inspectionId: id, responses: allResponses },
+            {
+                onSuccess: (data) => {
+                    const aiObs = data.observations.map(obs => ({
+                        title: obs.observationText,
+                        severity: obs.severity,
+                        evidenceUrl: [] as string[],
+                        aiGenerated: true,
+                    }));
+                    setObservations(prev => [...prev, ...aiObs]);
+                    toast.success(data.message || `Generated ${aiObs.length} observation(s)`);
+                },
+                onError: () => {
+                    toast.error('Failed to generate observations. Please try again or add manually.');
+                },
+            }
+        );
     };
 
     const handleSubmit = () => {
@@ -242,9 +285,22 @@ export default function ConductInspectionPage({ params }: { params: Promise<{ id
                                 <div>
                                     <div className="d-flex justify-content-between align-items-center mb-4">
                                         <h5 className="fw-bold mb-0">Observations & Findings</h5>
-                                        <button className="btn btn-sm btn-outline-primary" onClick={handleAddObservation}>
-                                            <i className="bi bi-plus-lg me-1"></i> Add Observation
-                                        </button>
+                                        <div className="d-flex gap-2">
+                                            <button
+                                                className="btn btn-sm btn-outline-success"
+                                                onClick={handleGenerateAiObservations}
+                                                disabled={isGenerating}
+                                            >
+                                                {isGenerating ? (
+                                                    <><span className="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span> Generating...</>
+                                                ) : (
+                                                    <><i className="bi bi-stars me-1"></i> Generate with AI</>
+                                                )}
+                                            </button>
+                                            <button className="btn btn-sm btn-outline-primary" onClick={handleAddObservation}>
+                                                <i className="bi bi-plus-lg me-1"></i> Add Observation
+                                            </button>
+                                        </div>
                                     </div>
 
                                     {observations.length === 0 ? (
@@ -258,7 +314,14 @@ export default function ConductInspectionPage({ params }: { params: Promise<{ id
                                                 <div key={idx} className="card bg-light border-0">
                                                     <div className="card-body">
                                                         <div className="d-flex justify-content-between mb-2">
-                                                            <h6 className="fw-bold">Observation #{idx + 1}</h6>
+                                                            <div className="d-flex align-items-center gap-2">
+                                                                <h6 className="fw-bold mb-0">Observation #{idx + 1}</h6>
+                                                                {obs.aiGenerated && (
+                                                                    <span className="badge bg-success bg-opacity-10 text-success border border-success-subtle" style={{ fontSize: '0.7rem' }}>
+                                                                        <i className="bi bi-stars me-1"></i>AI Generated
+                                                                    </span>
+                                                                )}
+                                                            </div>
                                                             <button
                                                                 className="btn btn-sm btn-link text-danger p-0"
                                                                 onClick={() => handleRemoveObservation(idx)}

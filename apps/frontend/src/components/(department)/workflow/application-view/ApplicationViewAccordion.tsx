@@ -27,6 +27,87 @@ const formatWordValue = (value: any) => {
     .trim();
 };
 
+/* ─── Premium Minimal Context Constants ─── */
+const SECTION_COLORS = [
+  "#475569", // Slate 600
+  "#3f6212", // Lime 800 (subtle green)
+  "#1e3a8a", // Blue 900
+  "#581c87", // Purple 900
+  "#9f1239", // Rose 800
+  "#115e59", // Teal 800
+  "#78350f", // Amber 900
+];
+let _sectionIndex = 0;
+const resetSectionIndex = () => { _sectionIndex = 0; };
+const nextSectionColor = () => SECTION_COLORS[_sectionIndex++ % SECTION_COLORS.length];
+
+const infoTableStyles = `
+  .ava-container { font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color: #334155; }
+  
+  /* Tables */
+  .ava-info-table { width: 100%; border-collapse: collapse; }
+  .ava-info-table tr { transition: background-color 0.2s ease; border-bottom: 1px solid #f1f5f9; }
+  .ava-info-table tr:hover { background-color: #f8fafc; }
+  .ava-info-table td { padding: 12px 16px; font-size: 0.85rem; vertical-align: top; line-height: 1.5; }
+  .ava-info-table td.ava-label { font-weight: 600; color: #1e293b; width: 22%; }
+  .ava-info-table td.ava-value { color: #020617; width: 28%; font-weight: 500; }
+  .ava-info-table tr:last-child { border-bottom: none; }
+  
+  .ava-data-table { width: 100%; border-collapse: collapse; background: #fff; white-space: nowrap; }
+  .ava-data-table thead tr { border-bottom: 1px solid #e2e8f0; background: #f8fafc; }
+  .ava-data-table thead th { color: #0f172a; padding: 12px 16px; font-size: 0.75rem; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; border: none; }
+  .ava-data-table tbody tr { transition: background-color 0.2s ease; border-bottom: 1px solid #f1f5f9; }
+  .ava-data-table tbody tr:hover { background-color: #f8fafc; }
+  .ava-data-table tbody td { padding: 12px 16px; font-size: 0.85rem; color: #0f172a; font-weight: 500; border: none; }
+  .ava-data-table tbody tr:last-child { border-bottom: none; }
+
+  /* Sections */
+  .ava-section-details { border: 1px solid #e2e8f0; margin-bottom: 20px; border-radius: 8px; overflow: hidden; background: #ffffff; transition: all 0.2s ease; box-shadow: 0 1px 3px rgba(0,0,0,0.02); }
+  .ava-section-details:hover { box-shadow: 0 4px 12px rgba(0,0,0,0.05); border-color: #cbd5e1; }
+  .ava-section-details summary { 
+    list-style: none; cursor: pointer; user-select: none; display: flex; align-items: center; gap: 12px; 
+    padding: 16px 20px; font-size: 0.95rem; font-weight: 600; color: #1e293b; 
+    background: #ffffff; border-bottom: 1px solid transparent; transition: background-color 0.2s ease;
+  }
+  .ava-section-details[open] summary { border-bottom-color: #e2e8f0; background: #f8fafc; }
+  .ava-section-details summary::-webkit-details-marker { display: none; }
+  .ava-section-details summary::after { content: "›"; margin-left: auto; font-size: 1.4rem; color: #94a3b8; transition: transform 0.3s cubic-bezier(.4,0,.2,1); }
+  .ava-section-details[open] summary::after { transform: rotate(90deg); }
+  .ava-section-body { padding: 20px; background: #fff; animation: ava-fade-in 0.3s ease-out; }
+  @keyframes ava-fade-in { from { opacity: 0; } to { opacity: 1; } }
+
+  /* Sub labels */
+  .ava-sub-label { font-size: 0.75rem; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: #0f172a; padding-bottom: 8px; border-bottom: 1px solid #e2e8f0; margin: 24px 0 12px 0; }
+  .ava-sub-label:first-child { margin-top: 0; }
+
+  /* Links & Badges */
+  .ava-doc-link { display: inline-flex; align-items: center; gap: 4px; color: #2563eb; font-size: 0.85rem; font-weight: 500; text-decoration: none; transition: color 0.2s ease; }
+  .ava-doc-link:hover { color: #1d4ed8; text-decoration: underline; }
+  .ava-status-pill { display: inline-flex; align-items: center; padding: 4px 12px; border-radius: 4px; font-size: 0.75rem; font-weight: 600; letter-spacing: 0.04em; background: #f1f5f9; color: #334155; border: 1px solid #e2e8f0; }
+  .ava-status-pill span { margin-right: 6px; }
+  
+  /* Header Card */
+  .ava-header-card { border-radius: 8px; background: #ffffff; border: 1px solid #e2e8f0; padding: 24px; margin-bottom: 24px; box-shadow: 0 4px 12px rgba(0,0,0,0.03); display: flex; align-items: flex-start; justify-content: space-between; gap: 24px; }
+  .ava-header-meta { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 20px; margin-top: 16px; }
+  
+  .ava-section-icon { width: 32px; height: 32px; border-radius: 6px; display: flex; align-items: center; justify-content: center; font-size: 1.1rem; flex-shrink: 0; background: #f8fafc; border: 1px solid #e2e8f0; }
+`;
+
+const SECTION_ICONS: Record<string, string> = {
+  "Company Details": "🏢",
+  "Corporate Address": "📍",
+  "Correspondence Address": "✉️",
+  "Authorised Person": "👤",
+  "Promoters": "👥",
+  "Proposed Capacity": "⚙️",
+  "Product Details": "📦",
+  "Other Details": "📋",
+  "Finance Details": "💰",
+  "Finance Flags": "🚩",
+  "Project Requirement": "🗺️",
+  "Utility Requirement": "⚡",
+};
+
 const capitalizeValue = (value: any) => {
   if (value === undefined || value === null || value === "") return "N/A";
   const text = String(value).trim();
@@ -61,63 +142,42 @@ type AccordionRow = {
   value2?: string | ReactNode;
 };
 
-  const getMasterLabel = (options: MasterOption[] = [], value?: string | number | null) => {
-    if (value === undefined || value === null || value === "") return undefined;
-    const key = String(value);
-    const match = options.find((option) => String(option.value) === key);
-    return match?.label;
-  };
+const getMasterLabel = (options: MasterOption[] = [], value?: string | number | null) => {
+  if (value === undefined || value === null || value === "") return undefined;
+  const key = String(value);
+  const match = options.find((option) => String(option.value) === key);
+  return match?.label;
+};
 
 const InfoTable = ({
   rows,
-  borderless = false,
 }: {
   rows: AccordionRow[];
-  borderless?: boolean;
 }) => {
-  const labelStyle = {
-    width: "22%",
-    border: borderless ? "none" : undefined,
-    padding: borderless ? "0.35rem" : undefined,
-  };
-
-  const valueStyle = {
-    width: "28%",
-    border: borderless ? "none" : undefined,
-    padding: borderless ? "0.35rem" : undefined,
-  };
-
-  const bordertyle: CSSProperties | undefined = borderless
-    ? { borderCollapse: "collapse", border: "none" }
-    : undefined;
-
   return (
-    <table
-      className={`table table-sm ${borderless ? "table-borderless" : "table-bordered"} mb-0`}
-      style={bordertyle}
-    >
-      <tbody style={bordertyle}>
+    <table className="ava-info-table">
+      <tbody>
         {rows.map((row, index) => (
           <tr key={`${row.label}-${index}`}>
-            <td className="fw-semibold text-muted text-start" style={labelStyle}>
-              <strong>{row.label}</strong>
+            <td className="ava-label">
+              {row.label}
             </td>
-            <td className="text-start fw-normal" style={valueStyle}>
+            <td className="ava-value">
               {row.value || "N/A"}
             </td>
             {row.label2 ? (
               <>
-                <td className="fw-semibold text-muted text-start" style={labelStyle}>
-                  <strong>{row.label2}</strong>
+                <td className="ava-label">
+                  {row.label2}
                 </td>
-                <td className="text-start fw-normal" style={valueStyle}>
+                <td className="ava-value">
                   {row.value2 || "N/A"}
                 </td>
               </>
             ) : (
               <>
-                <td className="fw-semibold text-muted text-start" style={labelStyle}></td>
-                <td className="text-start fw-normal" style={valueStyle}></td>
+                <td className="ava-label"></td>
+                <td className="ava-value"></td>
               </>
             )}
           </tr>
@@ -140,16 +200,15 @@ const DataTable = ({
   headerAlignments?: Array<'start' | 'center' | 'end'>;
   rowAlignments?: Array<'start' | 'center' | 'end'>;
 }) => (
-  <table className="table table-bordered table-sm mb-0">
-    <thead className="bg-light">
+  <table className="ava-data-table">
+    <thead>
       <tr>
         {headers.map((header, index) => {
           const align = headerAlignments?.[index] || 'start';
           return (
             <th
               key={header}
-              className={`text-muted small fw-semibold text-${align}`}
-              style={{ width: columnWidths?.[index] }}
+              style={{ width: columnWidths?.[index], textAlign: align }}
             >
               {header}
             </th>
@@ -162,7 +221,7 @@ const DataTable = ({
         <tr>
           <td
             colSpan={headers.length}
-            className={`text-${rowAlignments?.[0] || 'start'} text-muted`}
+            style={{ textAlign: rowAlignments?.[0] || 'start' }}
           >
             No records found.
           </td>
@@ -173,7 +232,7 @@ const DataTable = ({
             {row.map((cell, cellIndex) => {
               const align = rowAlignments?.[cellIndex] || 'start';
               return (
-                <td key={`cell-${idx}-${cellIndex}`} className={`text-${align}`}>
+                <td key={`cell-${idx}-${cellIndex}`} style={{ textAlign: align }}>
                   {cell}
                 </td>
               );
@@ -188,14 +247,27 @@ const DataTable = ({
 const Section = ({
   title,
   children,
+  color,
 }: {
   title: string;
   children: ReactNode;
-}) => (
-  <details className="border rounded mb-3" open>
-    <summary className="py-2 px-3 bg-white fw-semibold">{title}</summary>
-    <div className="p-3 bg-white pb-4">{children}</div>
-  </details>
+  color?: string;
+}) => {
+  const accent = color ?? "#475569";
+  const icon = SECTION_ICONS[title] ?? "📄";
+  return (
+    <details className="ava-section-details" open>
+      <summary>
+        <span className="ava-section-icon" style={{ color: accent, borderColor: `${accent}40`, backgroundColor: `${accent}10` }}>{icon}</span>
+        {title}
+      </summary>
+      <div className="ava-section-body" style={{ borderLeft: `3px solid ${accent}` }}>{children}</div>
+    </details>
+  );
+};
+
+const SubLabel = ({ label }: { label: string }) => (
+  <div className="ava-sub-label">{label}</div>
 );
 
 const getDocumentPathFromValue = (doc?: any) => {
@@ -235,8 +307,9 @@ const renderDocumentLink = (
   const fileName = getDocumentFileNameFromValue(doc, path);
   const url = buildDocumentUrl(path, baseApiUrl);
   return (
-    <a href={url} target="_blank" rel="noreferrer" className="text-decoration-underline">
-      {fileName}
+    <a href={url} target="_blank" rel="noreferrer" className="ava-doc-link" title={fileName}>
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /><polyline points="14 2 14 8 20 8" /><line x1="16" y1="13" x2="8" y2="13" /><line x1="16" y1="17" x2="8" y2="17" /><polyline points="10 9 9 9 8 9" /></svg>
+      {fallbackLabel || "View"}
     </a>
   );
 };
@@ -356,7 +429,7 @@ export default function ApplicationViewAccordion({
       ? String(authorized.photo)
       : String(authorized.photo).startsWith('/')
         ? `${baseApiUrl}${authorized.photo}`
-      : `${baseApiUrl}/${authorized.photo}`
+        : `${baseApiUrl}/${authorized.photo}`
     : '';
   const unitLabel = valueOrNA(draft.unitName || company?.name || company?.corp?.name);
   const formatOfficePhone = (std?: string, office?: string) => `${std || '-'} / ${office || '-'}`;
@@ -381,47 +454,47 @@ export default function ApplicationViewAccordion({
     renderDocumentLink(item.it_return, baseApiUrl, 'IT Return'),
   ]);
 
+  // resetSectionIndex() is intentionally removed here to prevent React render mismatch
+
   return (
-    <div className="bg-white rounded shadow-sm p-3 mb-4">
-        <div className="row align-items-center">
-          <div className="col-lg-10">
-            <InfoTable
-              borderless
-              rows={[
-                {
-                  label: "Unique Business ID",
-                  value: uniqueBusinessIdValue || "Not Generated Yet",
-                },
-                {
-                  label: "Status",
-                  value: formatWorkflowStatus(draft.status),
-                },
-                {
-                  label: "Apply Date",
-                  value: formatDateTime(
-                    draft.submittedOn ||
-                      draft.applicationCreatedDate ||
-                      draft.applicationUpdatedDateTime
-                  ),
-                },
-              ]}
-            />
-          </div>
-          <div className="col-lg-2 text-center">
-            {authPhoto ? (
-              <img
-                src={authPhoto}
-                alt="Authorized Person"
-                className="img-fluid rounded shadow-sm"
-                style={{ maxHeight: "150px" }}
-              />
-            ) : (
-              <div className="border rounded p-3 text-muted">Authorized Photo</div>
-            )}
+    <div className="ava-container">
+      <style>{infoTableStyles}</style>
+      <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+      {/* ── Minimal Header Card ── */}
+      <div className="ava-header-card">
+        <div style={{ flex: 1 }}>
+          <div style={{ fontSize: "1.2rem", fontWeight: 700, color: "#1e293b", marginBottom: "4px" }}>Application Overview</div>
+          <div style={{ fontSize: "0.85rem", color: "#64748b" }}>Details submitted for processing.</div>
+          <div className="ava-header-meta">
+            <div>
+              <div style={{ fontSize: "0.75rem", color: "#64748b", fontWeight: 500, marginBottom: 4 }}>Unique Business ID</div>
+              <div style={{ fontSize: "0.95rem", fontWeight: 600, color: "#0f172a" }}>{uniqueBusinessIdValue || "Not Generated Yet"}</div>
+            </div>
+            <div>
+              <div style={{ fontSize: "0.75rem", color: "#64748b", fontWeight: 500, marginBottom: 4 }}>Status</div>
+              <span className="ava-status-pill">
+                <span style={{ display: "inline-block", width: 6, height: 6, borderRadius: "50%", background: draft.status === "A" ? "#10b981" : draft.status === "R" ? "#ef4444" : "#f59e0b" }}></span>
+                {formatWorkflowStatus(draft.status)}
+              </span>
+            </div>
+            <div>
+              <div style={{ fontSize: "0.75rem", color: "#64748b", fontWeight: 500, marginBottom: 4 }}>Submission Date</div>
+              <div style={{ fontSize: "0.95rem", fontWeight: 500, color: "#334155" }}>{formatDateTime(draft.submittedOn || draft.applicationCreatedDate || draft.applicationUpdatedDateTime)}</div>
+            </div>
           </div>
         </div>
+        <div style={{ flexShrink: 0, display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+          {authPhoto ? (
+            <img src={authPhoto} alt="Authorized Person" style={{ height: 80, width: 80, objectFit: "cover", borderRadius: "50%", border: "2px solid #e2e8f0" }} />
+          ) : (
+            <div style={{ height: 80, width: 80, borderRadius: "50%", background: "#f8fafc", border: "1px dashed #cbd5e1", display: "flex", alignItems: "center", justifyContent: "center", fontSize: "1.5rem", color: "#94a3b8" }}>👤</div>
+          )}
+          <div style={{ fontSize: "0.7rem", fontWeight: 500, color: "#64748b", marginTop: 8 }}>Authorized Profile</div>
+        </div>
+      </div>
 
-      <Section title="Company Details">
+      <Section title="Company Details" color={nextSectionColor()}>
         <InfoTable
           rows={[
             {
@@ -454,12 +527,30 @@ export default function ApplicationViewAccordion({
             {
               label: "CIN",
               value: valueOrNA(company.cin),
+              label2: "Date of Incorporation",
+              value2: valueOrNA(company.incorporation_date),
+            },
+            {
+              label: "Business Start Date",
+              value: valueOrNA(company.business_start_date),
+              label2: "Country of Origin",
+              value2: getMasterLabel(countryOptions, company.origin_country) || valueOrNA(company.origin_country),
+            },
+            {
+              label: "GST Available",
+              value: capitalizeValue(company.gst_available),
+              label2: company.gst_available === "yes" ? "GST Number" : undefined,
+              value2: company.gst_available === "yes" ? valueOrNA(company.gst_number) : undefined,
+            },
+            {
+              label: "Is a Startup Company?",
+              value: capitalizeValue(company.is_startup),
             },
           ]}
         />
       </Section>
 
-      <Section title="Corporate Address">
+      <Section title="Corporate Address" color={nextSectionColor()}>
         <InfoTable
           rows={[
             {
@@ -492,11 +583,15 @@ export default function ApplicationViewAccordion({
               label2: "Mobile",
               value2: valueOrNA(company?.corp?.mobile || company.mobile),
             },
+            {
+              label: "Office Phone",
+              value: formatOfficePhone(company?.corp?.std_code, company?.corp?.phone),
+            },
           ]}
         />
       </Section>
 
-      <Section title="Authorised Person">
+      <Section title="Authorised Person" color={nextSectionColor()}>
         <InfoTable
           rows={[
             {
@@ -511,75 +606,232 @@ export default function ApplicationViewAccordion({
               label2: "Email",
               value2: valueOrNA(authorized.email),
             },
+            {
+              label: "Aadhaar No",
+              value: valueOrNA(authorized.aadhaar),
+              label2: "Gender",
+              value2: capitalizeValue(authorized.gender),
+            },
+            {
+              label: "Category",
+              value: capitalizeValue(authorized.category),
+              label2: "Is Foreign National?",
+              value2: capitalizeValue(authorized.foreign_national),
+            },
+            {
+              label: "Address",
+              value: valueOrNA(authorized.address),
+              label2: "Authorization Letter",
+              value2: renderDocumentLink(authorized.authorization_letter, baseApiUrl, "Authorization Letter"),
+            },
           ]}
         />
       </Section>
 
-      <Section title="Promoters">
-        {promoterRows.length ? (
-          <DataTable
-            headers={[
-              "S.No.",
-              "Foreign National",
-              "Name",
-              "Aadhaar No",
-              "Date of Birth",
-              "Designation",
-              "Net Worth (INR)",
-              "Experience (Years)",
-              "Gender",
-              "Address",
-              "STD / Office Phone",
-              "Mobile",
-              "Category",
-              "Email",
-              "Photo",
-              "IT Return",
-            ]}
-            rows={promoterRows}
-            headerAlignments={[
-              "center",
-              "center",
-              "center",
-              "center",
-              "center",
-              "center",
-              "center",
-              "center",
-              "center",
-              "center",
-              "center",
-              "center",
-              "center",
-              "center",
-              "center",
-              "center",
-            ]}
-            rowAlignments={[
-              "center",
-              "center",
-              "start",
-              "center",
-              "center",
-              "start",
-              "end",
-              "center",
-              "center",
-              "start",
-              "start",
-              "start",
-              "start",
-              "start",
-              "center",
-              "center",
-            ]}
-          />
-        ) : (
-          <div className="text-muted small">No promoters added yet.</div>
-        )}
+      {promoters.length > 0 && (
+        <Section title="Promoters" color={nextSectionColor()}>
+          <div style={{ borderRadius: 8, overflow: "hidden", border: "1px solid #e2e8f0", overflowX: "auto" }}>
+            <DataTable
+              headers={[
+                "S.No.",
+                "Foreign National",
+                "Name",
+                "Aadhaar No",
+                "Date of Birth",
+                "Designation",
+                "Net Worth (INR)",
+                "Experience (Years)",
+                "Gender",
+                "Address",
+                "STD / Office Phone",
+                "Mobile",
+                "Category",
+                "Email",
+                "Photo",
+                "IT Return",
+              ]}
+              rows={promoterRows}
+              headerAlignments={[
+                "center",
+                "center",
+                "center",
+                "center",
+                "center",
+                "center",
+                "center",
+                "center",
+                "center",
+                "center",
+                "center",
+                "center",
+                "center",
+                "center",
+                "center",
+                "center",
+              ]}
+              rowAlignments={[
+                "center",
+                "center",
+                "start",
+                "center",
+                "center",
+                "start",
+                "end",
+                "center",
+                "center",
+                "start",
+                "start",
+                "start",
+                "start",
+                "start",
+                "center",
+                "center",
+              ]}
+            />
+          </div>
+        </Section>
+      )}
+
+      {capacityItems.length > 0 && (
+        <Section title="Proposed Capacity" color={nextSectionColor()}>
+          <div style={{ borderRadius: 8, overflow: "hidden", border: "1px solid #e2e8f0", overflowX: "auto" }}>
+            <DataTable
+              headers={["S.No.", "Activity", "Sector", "Item Description", "Cap (Qty)", "Unit"]}
+              rows={capacityItems.map((item: any, idx: number) => [
+                idx + 1,
+                getNicLabel(item.activity_nic),
+                getSectorLabel(item.sector),
+                getSectorLabel(item.item_description),
+                valueOrNA(item.proposed_capacity),
+                item.unit_type ? capitalizeValue(item.unit_type) : valueOrNA(item.unit_type),
+              ])}
+              headerAlignments={["center", "center", "center", "center", "center"]}
+              rowAlignments={["center", "start", "start", "start", "start"]}
+            />
+          </div>
+        </Section>
+      )}
+
+      {productItems.length > 0 && (
+        <Section title="Product Details" color={nextSectionColor()}>
+          <div style={{ borderRadius: 8, overflow: "hidden", border: "1px solid #e2e8f0", overflowX: "auto" }}>
+            <DataTable
+              headers={["S.No.", "Product/HSN", "Description", "Capacity", "Unit"]}
+              rows={productItems.map((item: any, idx: number) => [
+                idx + 1,
+                valueOrNA(item.product_hsn),
+                valueOrNA(item.product_description),
+                valueOrNA(item.annual_capacity),
+                item.product_unit ? capitalizeValue(item.product_unit) : valueOrNA(item.product_unit),
+              ])}
+              headerAlignments={["center", "center", "center", "center", "center"]}
+              rowAlignments={["center", "start", "start", "start", "start"]}
+            />
+          </div>
+        </Section>
+      )}
+
+      <Section title="Other Details" color={nextSectionColor()}>
+        <InfoTable
+          rows={[
+            {
+              label: "Production to be Exported",
+              value: capitalizeValue(project.exported),
+              label2: project.exported === "yes" ? "Export Percentage (%)" : undefined,
+              value2: project.exported === "yes" ? valueOrNA(project.export_percentage) : undefined,
+            },
+            {
+              label: "Expected Commencement Date",
+              value: valueOrNA(project.commencement_date),
+            },
+            {
+              label: "MoU Signed with Govt of Uttarakhand?",
+              value: capitalizeValue(project.mou_signed),
+              label2: project.mou_signed === "yes" ? "MoU Month/Year" : undefined,
+              value2: project.mou_signed === "yes" ? valueOrNA(project.mou_month) : undefined,
+            },
+            {
+              label: "IEM Govt of India Approval Obtained?",
+              value: capitalizeValue(project.iem_approval),
+              label2: project.iem_approval === "yes" ? "IEM Number" : undefined,
+              value2: project.iem_approval === "yes" ? valueOrNA(project.iem_number) : undefined,
+            },
+            {
+              label: "Industrial License Sectors",
+              value: Array.isArray(project.industrial_license)
+                ? project.industrial_license.map((v: string) => formatWordValue(v)).join(", ") || "N/A"
+                : valueOrNA(project.industrial_license),
+              label2: "Industrial License Obtained?",
+              value2: Array.isArray(project.industrial_license) && project.industrial_license.length > 0 && !project.industrial_license.includes("na")
+                ? capitalizeValue(project.industrial_license_obtained)
+                : "N/A",
+            },
+            {
+              label: "Industrial License Number",
+              value: project.industrial_license_obtained === "yes"
+                ? valueOrNA(project.industrial_license_number)
+                : "N/A",
+            },
+            {
+              label: "Existing Direct Employment",
+              value: valueOrNA(project.existing_direct_employment),
+              label2: "Total Direct Employment",
+              value2: valueOrNA(project.total_direct_employment),
+            },
+          ]}
+        />
       </Section>
 
-      <Section title="Project Requirement">
+      <Section title="Finance Details" color={nextSectionColor()}>
+        <InfoTable
+          rows={[
+            {
+              label: "Land", value: valueOrNA(finance?.cost?.land),
+              label2: "Building", value2: valueOrNA(finance?.cost?.building),
+            },
+            {
+              label: "Plant & Machinery", value: valueOrNA(finance?.cost?.plant),
+              label2: "Work Capital Margin", value2: valueOrNA(finance?.cost?.working_capital),
+            },
+            {
+              label: "Contingency", value: valueOrNA(finance?.cost?.contingency),
+              label2: "Others", value2: valueOrNA(finance?.cost?.others),
+            },
+            {
+              label: "Total", value: valueOrNA(finance?.cost?.total),
+              label2: "Project Category", value2: valueOrNA(finance?.project_category),
+            },
+          ]}
+        />
+        <DataTable
+          headers={["Means of Finance", "Value(in Crores)"]}
+          rows={[
+            ["Promoter's Equity", valueOrNA(finance?.means?.promoter_equity)],
+            ["Institution's Equity", valueOrNA(finance?.means?.institution_equity)],
+            ["Foreign Equity", valueOrNA(finance?.means?.foreign_equity)],
+            ["Term Loans", valueOrNA(finance?.means?.term_loans)],
+            ["Others", valueOrNA(finance?.means?.others)],
+            ["Total", valueOrNA(finance?.means?.total)]
+          ]}
+        />
+      </Section>
+
+      <Section title="Finance Flags" color={nextSectionColor()}>
+        <InfoTable
+          rows={[
+            {
+              label: "External Commercial Borrowing (ECB) / FDI",
+              value: capitalizeValue(finance?.ecb_fdi),
+              label2: "Share application details with financial institutions?",
+              value2: capitalizeValue(finance?.share_details),
+            },
+          ]}
+        />
+      </Section>
+
+      <Section title="Project Requirement" color={nextSectionColor()}>
+        {/* ── Land Details ── */}
+        <SubLabel label="Land Details" />
         <InfoTable
           rows={[
             {
@@ -589,29 +841,219 @@ export default function ApplicationViewAccordion({
               value2: requirementBlockLabel,
             },
             {
-              label: "State",
-              value: requirementStateLabel,
-              label2: "Country",
-              value2: requirementCountryLabel,
+              label: "Village / Town",
+              value: valueOrNA(land.village),
+              label2: "Survey No / Khata No",
+              value2: valueOrNA(land.survey_no),
             },
             {
-              label: "Requirement Type",
-              value: requirementTypeLabel,
-              label2: "Land Required (Acres)",
-              value2: valueOrNA(land.area),
+              label: "Khasra No.",
+              value: valueOrNA(land.land_code),
+              label2: "State",
+              value2: requirementStateLabel,
             },
             {
-              label: "Ownership Nature",
-              value:
-                land.ownership_nature && land.ownership_nature !== ""
-                  ? capitalizeValue(land.ownership_nature)
-                  : valueOrNA(land.ownership_nature),
+              label: "Country",
+              value: requirementCountryLabel,
+              label2: "Project / Business Requires?",
+              value2: requirementTypeLabel,
+            },
+            {
+              label: "Land Required for Project (Acres)",
+              value: valueOrNA(land.area),
+              label2: "Built-up Area Required (Sqm.)",
+              value2: valueOrNA(land.built_up_area),
+            },
+            {
+              label: "Is Land / Built-up space available with applicant?",
+              value: capitalizeValue(land.available_with_applicant),
+              label2: "Nature of Ownership",
+              value2: formatWordValue(land.ownership_nature),
+            },
+            ...(land.ownership_nature === "owned_inside_notified"
+              ? [{ label: "Industrial Area", value: formatWordValue(land.industrial_area) }]
+              : []),
+            ...(land.ownership_nature === "siidcul_lease"
+              ? [
+                { label: "SIIDCUL Estate", value: formatWordValue(land.siidcul_estate), label2: "SIIDCUL Plot Number", value2: valueOrNA(land.siidcul_plot_number) },
+              ]
+              : []),
+            ...(land.ownership_nature === "mini_industrial_area_dic"
+              ? [
+                { label: "MSME Estate", value: formatWordValue(land.msme_estate), label2: "MSME Plot Number", value2: valueOrNA(land.msme_plot_number) },
+              ]
+              : []),
+            ...(land.ownership_nature === "owned_outside_notified"
+              ? [
+                { label: "Pending Loan on Land?", value: capitalizeValue(land.pending_loan_outside), label2: "Current Land Use", value2: formatWordValue(land.current_use_outside) },
+                { label: "Development Authority", value: formatWordValue(land.development_authority_outside) },
+              ]
+              : []),
+            ...(land.ownership_nature === "private_rent_lease"
+              ? [
+                { label: "Is Lessor Physically Challenged?", value: capitalizeValue(land.lessor_physically_challenged), label2: "Is Lessor with Indian Armed Forces?", value2: capitalizeValue(land.lessor_armed_forces) },
+                { label: "Caste of Lessor", value: formatWordValue(land.lessor_caste), label2: "Pending Loan on Land?", value2: capitalizeValue(land.pending_loan_lease) },
+                { label: "Current Land Use (Lease)", value: formatWordValue(land.current_use_lease), label2: "Development Authority (Lease)", value2: formatWordValue(land.development_authority_lease) },
+              ]
+              : []),
+            ...(land.available_with_applicant === "no"
+              ? [
+                { label: "Has Land been identified for purchase?", value: capitalizeValue(land.identified_for_purchase) },
+                ...(land.identified_for_purchase === "yes"
+                  ? [
+                    { label: "Are you a resident of Uttarakhand?", value: capitalizeValue(land.resident_uttarakhand), label2: "Do you currently own any land in UK?", value2: capitalizeValue(land.currently_own_uk) },
+                    { label: "Will purchase increase holding above 12.5 Acres?", value: capitalizeValue(land.purchase_above_12_5), label2: "Pending Loan on Land?", value2: capitalizeValue(land.pending_loan_purchase) },
+                    { label: "Current Land Use (Purchase)", value: formatWordValue(land.current_use_purchase), label2: "Development Authority (Purchase)", value2: formatWordValue(land.development_authority_purchase) },
+                    { label: "Caste of Seller", value: formatWordValue(land.seller_caste) },
+                  ]
+                  : []),
+                ...(land.identified_for_purchase === "no"
+                  ? [
+                    { label: "Would you like assistance to identify land?", value: capitalizeValue(land.assistance_required) },
+                    ...(land.assistance_required === "yes"
+                      ? [{ label: "Preferred District for Purchase", value: valueOrNA(land.preferred_district) }]
+                      : []),
+                    ...(land.assistance_required === "no"
+                      ? [
+                        { label: "District Proposing to Establish Unit", value: valueOrNA(land.proposed_district), label2: "Total Plot Area Required (Sqmt.)", value2: valueOrNA(land.total_plot_area_sqmt) },
+                      ]
+                      : []),
+                  ]
+                  : []),
+              ]
+              : []),
+          ]}
+        />
+
+        {/* ── Land Documents ── */}
+        <SubLabel label="Land Documents & Authority" />
+        <InfoTable
+          rows={[
+            {
+              label: "Name of Local Planning Authority",
+              value: valueOrNA(land.lpa_name),
+              label2: "Distance from Heritage Site (km)",
+              value2: valueOrNA(land.heritage_distance),
+            },
+            {
+              label: "Consent Letter",
+              value: land.consent_letter ? renderDocumentLink(land.consent_letter, baseApiUrl, "Consent Letter") : "N/A",
+              label2: "Land Sketch",
+              value2: land.sketch ? renderDocumentLink(land.sketch, baseApiUrl, "Sketch") : "N/A",
+            },
+            {
+              label: "RoR Document",
+              value: land.ror ? renderDocumentLink(land.ror, baseApiUrl, "RoR") : "N/A",
+              label2: "Agreement to Sell",
+              value2: land.agreement_to_sell ? renderDocumentLink(land.agreement_to_sell, baseApiUrl, "Agreement to Sell") : "N/A",
             },
           ]}
         />
+
+        {/* ── Utilities ── */}
+        <SubLabel label="Utilities" />
+        <InfoTable
+          rows={[
+            {
+              label: "Electricity Required?",
+              value: capitalizeValue(requirement.power?.required),
+              label2: "Water Required?",
+              value2: capitalizeValue(requirement.water?.required),
+            },
+          ]}
+        />
+
+        {/* ── Electricity Details ── */}
+        {electricityDetails.length > 0 && (
+          <>
+            <SubLabel label="Electricity Details" />
+            <div className="table-responsive mb-2">
+              <table className="table table-sm table-bordered mb-0">
+                <thead className="table-dark">
+                  <tr>
+                    <th>Source of Electricity</th>
+                    <th>Annual Consumption (KW)</th>
+                    <th>Electricity Load (KW)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {electricityDetails.map((item: any, index: number) => (
+                    <tr key={`elec-${index}`}>
+                      <td>{formatWordValue(item.source)}</td>
+                      <td>{valueOrNA(item.annual_consumption)}</td>
+                      <td>{valueOrNA(item.load)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
+
+        {/* ── Water Details ── */}
+        {utilityDetails.length > 0 && (
+          <>
+            <SubLabel label="Water Details" />
+            <div className="table-responsive mb-2">
+              <table className="table table-sm table-bordered mb-0">
+                <thead className="table-dark">
+                  <tr>
+                    <th>Source of Water</th>
+                    <th>Industrial Consumption (Liters/Year)</th>
+                    <th>Domestic Consumption (Liters/Year)</th>
+                    <th>Total Consumption (KL/Year)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {utilityDetails.map((item: any, index: number) => (
+                    <tr key={`water-${index}`}>
+                      <td>{formatWordValue(item.source)}</td>
+                      <td>{valueOrNA(item.industrial_consumption)}</td>
+                      <td>{valueOrNA(item.domestic_consumption)}</td>
+                      <td>{valueOrNA(item.total_consumption)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
+
+        {/* ── Pollution Control ── */}
+        <SubLabel label="Pollution Control" />
+        <InfoTable
+          rows={[
+            {
+              label: "Type of Activity (UKPCB)",
+              value: valueOrNA(requirement.pollution?.activity_type),
+              label2: "Pollution Category",
+              value2: valueOrNA(requirement.pollution?.category),
+            },
+            {
+              label: "Environment Clearance",
+              value: (() => {
+                const v = requirement.pollution?.clearance;
+                if (v === "moef") return "Ministry of Environment, Forest and Climate Change";
+                if (v === "seiaa") return "State Environment Impact Assessment Authority";
+                if (v === "na") return "N/A";
+                return valueOrNA(v);
+              })(),
+            },
+          ]}
+        />
+
+        {/* ── Govt Support ── */}
+        {requirement.support && (
+          <>
+            <SubLabel label="Any Support Required from Govt." />
+            <div className="border rounded p-2 text-sm" style={{ whiteSpace: "pre-wrap" }}>
+              {requirement.support}
+            </div>
+          </>
+        )}
       </Section>
 
-      <Section title="Utility Requirement">
+      <Section title="Utility Requirement" color={nextSectionColor()}>
         <InfoTable
           rows={[
             {
@@ -630,52 +1072,7 @@ export default function ApplicationViewAccordion({
         />
       </Section>
 
-      <Section title="Proposed Capacity">
-        <DataTable
-          headers={["S.No.", "Activity", "Sector", "Cap (Qty)", "Unit"]}
-          rows={capacityItems.map((item: any, idx: number) => [
-            idx + 1,
-            getNicLabel(item.activity_nic),
-            getSectorLabel(item.sector),
-            valueOrNA(item.proposed_capacity),
-            item.unit_type ? capitalizeValue(item.unit_type) : valueOrNA(item.unit_type),
-          ])}
-          headerAlignments={["center", "center", "center", "center", "center"]}
-          rowAlignments={["center", "start", "start", "start", "start"]}
-        />
-      </Section>
-
-      <Section title="Product Details">
-        <DataTable
-          headers={["S.No.", "Product/HSN", "Description", "Capacity", "Unit"]}
-          rows={productItems.map((item: any, idx: number) => [
-            idx + 1,
-            valueOrNA(item.product_hsn),
-            valueOrNA(item.product_description),
-            valueOrNA(item.annual_capacity),
-            item.product_unit ? capitalizeValue(item.product_unit) : valueOrNA(item.product_unit),
-          ])}
-          headerAlignments={["center", "center", "center", "center", "center"]}
-          rowAlignments={["center", "start", "start", "start", "start"]}
-        />
-      </Section>
-
-      <Section title="Finance Details">
-        <DataTable
-          headers={["Particular", "Value"]}
-          rows={[
-            ["Land", valueOrNA(finance?.cost?.land)],
-            ["Building", valueOrNA(finance?.cost?.building)],
-            ["Plant & Machinery", valueOrNA(finance?.cost?.plant)],
-            ["Work Capital Margin", valueOrNA(finance?.cost?.working_capital)],
-            ["Contingency", valueOrNA(finance?.cost?.contingency)],
-            ["Others", valueOrNA(finance?.cost?.others)],
-            ["Total", valueOrNA(finance?.cost?.total)],
-            ["Project Category", valueOrNA(finance?.project_category)],
-          ]}
-        />
-      </Section>
-
     </div>
   );
 }
+

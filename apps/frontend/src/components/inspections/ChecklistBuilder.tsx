@@ -5,6 +5,7 @@ import { useForm, useFieldArray } from 'react-hook-form';
 import { useServices } from '@/hooks/master/useServices';
 import { useDepartments } from '@/hooks/master/useDepartments';
 import { useCreateInspectionChecklist, useUpdateInspectionChecklist } from '@/hooks/useInspections';
+import { AiChecklistGeneratorModal } from './AiChecklistGeneratorModal';
 
 interface ChecklistItem {
     title: string;
@@ -59,6 +60,7 @@ export const ChecklistBuilder = ({ onSuccess, editingChecklist }: Props) => {
 
     // Department filter for service selection
     const [selectedDepartment, setSelectedDepartment] = useState<number | 'all'>('all');
+    const [isAiModalOpen, setIsAiModalOpen] = useState(false);
 
     const isEditMode = !!editingChecklist;
     const mutation = isEditMode ? updateMutation : createMutation;
@@ -146,6 +148,19 @@ export const ChecklistBuilder = ({ onSuccess, editingChecklist }: Props) => {
                 }
             });
         }
+    };
+
+    const handleAiGenerationSuccess = (aiItems: any[]) => {
+        aiItems.forEach(item => {
+            append({
+                title: item.title,
+                type: item.type,
+                isMandatory: item.isMandatory,
+                description: item.description,
+                riskIndicator: item.riskIndicator
+            });
+        });
+        setIsAiModalOpen(false);
     };
 
     if (isLoadingServices || isLoadingDepartments) {
@@ -261,9 +276,19 @@ export const ChecklistBuilder = ({ onSuccess, editingChecklist }: Props) => {
                                 </h5>
                                 <small className="text-muted">Add requirements that inspectors must verify</small>
                             </div>
-                            <span className="badge bg-primary rounded-pill px-3 py-2">
-                                {fields.length} items
-                            </span>
+                            <div className="d-flex align-items-center gap-3">
+                                <button 
+                                    className="btn btn-outline-warning fw-bold shadow-sm"
+                                    type="button"
+                                    onClick={() => setIsAiModalOpen(true)}
+                                >
+                                    <i className="bi bi-magic me-2"></i>
+                                    Auto-Generate with AI
+                                </button>
+                                <span className="badge bg-primary rounded-pill px-3 py-2">
+                                    {fields.length} items
+                                </span>
+                            </div>
                         </div>
 
                         <div className="d-flex flex-column gap-3">
@@ -406,6 +431,14 @@ export const ChecklistBuilder = ({ onSuccess, editingChecklist }: Props) => {
                     </div>
                 </form>
             </div>
+
+            {/* AI Generator Modal */}
+            {isAiModalOpen && (
+                <AiChecklistGeneratorModal 
+                    onClose={() => setIsAiModalOpen(false)}
+                    onSuccess={handleAiGenerationSuccess}
+                />
+            )}
         </div>
     );
 };

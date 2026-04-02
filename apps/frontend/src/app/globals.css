@@ -1,14 +1,7 @@
-/* Tailwind removed from global scope */
-
-/*
-  ✅ IMPORTANT:
-  PrimeReact overlay sizing/positioning relies on computed element metrics.
-  This old debug rule caused dropdown overlay panels to shrink/jitter:
-  * { border: 1px solid transparent; }
-
-  If you still want border debugging, enable by adding class "debug-borders"
-  to <html> in dev tools.
-*/
+:root {
+  --primary-color:#E9090C;
+  --primary-rgb-color:233, 9, 12;
+}
 html.debug-borders * {
   border: 1px solid rgba(255, 0, 0, 0.08);
 }
@@ -28,32 +21,14 @@ body {
 }
 
 .sidebar {
-  background: #212529;
-  min-height: 100vh;
-  position: sticky;
-  top: 0;
-}
-
-.sidebar a {
-  color: rgba(255, 255, 255, 0.8) !important;
-  padding: 10px 15px;
-  margin: 5px 0;
-  border-radius: 5px;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  transition: all 0.3s ease;
-}
-
-.sidebar a:hover {
-  background-color: rgba(255, 255, 255, 0.1);
-  color: white !important;
-}
-
-.sidebar a.active {
-  background-color: #0d6efd;
-  color: white !important;
-  font-weight: 600;
+  background:#F6F6F6;min-height:100vh;position:sticky;top:0;min-width:340px;
+   .nav-link {
+    color:#363636;padding:10px 15px;margin:5px 0;border-radius:5px;display:flex;align-items:center;gap:10px;transition:all 0.3s ease;
+    &:hover,
+    &.active {
+      background-color:rgba(var(--primary-rgb-color), 0.05) !important;font-weight:600;color:var(--primary-color);
+    }
+  }
 }
 
 .sidebar h2 {
@@ -102,3 +77,78 @@ body {
 }
 
 .investor-sidebar.w-20 + .investor-main-content  { margin-left:98px !important}
+
+.card-wrapper {
+  .custom-card {
+    border-radius:20px;padding:25px;min-width:220px;height:150px;display:flex;flex-direction:column;justify-content:space-between;border:2px solid transparent;
+    .arrow-circle {
+      width:32px;height:32px;
+    }
+    &.cc-1 { 
+      background:#fdf5e6;border-color:#f0d9a6;
+      .arrow-circle { 
+        svg {
+          path { stroke:#c7b278;}
+        }
+      }
+    }
+    &.cc-2 { 
+      background:#F5F3FF;border-color:#cfc4ef;
+      .arrow-circle { 
+        svg {
+          path { stroke:#cfc4ef;}
+        }
+      }
+    }
+    &.cc-3 { 
+      background:#EEF8FE;border-color:#cde2ef;
+      .arrow-circle { 
+        svg {
+          path { stroke:#cde2ef;}
+        }
+      }
+    }
+    &.cc-4 {
+      background:#F6FDF6;border-color:#cdeece;
+      .arrow-circle { 
+        svg {
+          path { stroke:#cdeece;}
+        }
+      }
+    }
+    &.cc-5 {
+      background:#fffaf0;border-color:#e4d4b3;
+      .arrow-circle { 
+        svg {
+          path { stroke:#e4d4b3;}
+        }
+      }
+    }
+
+    .title-text { font-size:16px;font-weight:500;}
+  }
+  
+  .value-text {
+      font-size: 32px;
+      font-weight: 700;
+      margin-top: 10px;
+  }
+}
+
+.p-datatable-header {
+  .p-input-icon-left {
+    .pi { left:15px;}
+    .p-inputtext { padding-left:40px;}
+  }
+}
+
+.card-header {
+  .nav-tabs {
+    .nav-item {
+      .nav-link { 
+        color:var(--primary-color);
+        &.active { border-color:var(--primary-color) !important;}
+      }
+    }
+  }
+}

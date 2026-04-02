@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, use } from 'react';
-import Link from 'next/link';
+import { Link } from '@/navigation';
 import {
     useInspectionDetail,
     useRespondToObservation,
@@ -106,46 +106,34 @@ function isReportDelayed(inspection: any): boolean {
 // ===================================
 export default function InspectionDetailPage({ params }: { params: Promise<{ id: string }> }) {
     const resolvedParams = use(params);
-    const [activeTab, setActiveTab] = useState('overview');
-    const [respondingTo, setRespondingTo] = useState<string | null>(null);
+    const [activeTab, setActiveTab] = useState('report');
+    const [responseModal, setResponseModal] = useState<{ open: boolean; observation: InspectionObservation | null }>({ open: false, observation: null });
     const [responseMessage, setResponseMessage] = useState('');
-    const [feedbackRating, setFeedbackRating] = useState(0);
-    const [feedbackComment, setFeedbackComment] = useState('');
+    const [responseAttachments, setResponseAttachments] = useState<File[]>([]);
 
     const { data: inspection, isLoading, error } = useInspectionDetail(resolvedParams.id);
     const respondMutation = useRespondToObservation();
-    const submitFeedback = useSubmitFeedback();
-    const { data: existingFeedback } = useInspectionFeedback(resolvedParams.id);
 
-    const handleSubmitFeedback = async () => {
-        if (feedbackRating < 1 || feedbackRating > 5) {
-            alert('Please select a rating between 1 and 5 stars');
+    const handleSubmitResponse = async () => {
+        if (!responseModal.observation || !responseMessage.trim()) {
+            alert('Please enter your response');
             return;
         }
         try {
-            await submitFeedback.mutateAsync({
-                inspectionId: resolvedParams.id,
-                rating: feedbackRating,
-                comment: feedbackComment || undefined,
-            });
-            alert('Thank you for your feedback!');
-        } catch (err) {
-            alert('Failed to submit feedback');
-        }
-    };
+            const attachments = responseAttachments.map(file => URL.createObjectURL(file));
 
-    const handleSubmitResponse = async (observationId: string) => {
-        if (!responseMessage.trim()) return;
-
-        try {
             await respondMutation.mutateAsync({
-                observationId,
+                observationId: responseModal.observation.id,
                 message: responseMessage,
+                attachments,
             });
+            setResponseModal({ open: false, observation: null });
             setResponseMessage('');
-            setRespondingTo(null);
+            setResponseAttachments([]);
+            alert('Response submitted successfully!');
         } catch (err) {
             console.error('Failed to submit response:', err);
+            alert('Failed to submit response');
         }
     };
 
@@ -179,11 +167,9 @@ export default function InspectionDetailPage({ params }: { params: Promise<{ id:
     const needsAction = ['APPLICANT_RESPONSE_PENDING', 'OBSERVATIONS_LOGGED'].includes(inspection.status);
 
     const tabs = [
-        { id: 'overview', label: 'Overview', icon: 'bi-info-circle' },
-        { id: 'inspection-report', label: 'Inspection Report', icon: 'bi-clipboard-check', badge: openObservations.length },
-        { id: 'evidence', label: 'Evidence', icon: 'bi-camera' },
-        { id: 'report', label: 'Documents', icon: 'bi-file-earmark-text' },
-        { id: 'feedback', label: 'Feedback', icon: 'bi-star' },
+        { id: 'report', label: 'Inspection Report', icon: 'bi-clipboard-data' },
+        { id: 'checklist', label: 'Checklist', icon: 'bi-list-check' },
+        { id: 'observations', label: 'Observations', icon: 'bi-exclamation-triangle', badge: openObservations.length },
     ];
 
     return (
@@ -329,101 +315,155 @@ export default function InspectionDetailPage({ params }: { params: Promise<{ id:
                         </div>
 
                         <div className="card-body p-4">
-                            {/* Overview Tab */}
-                            {activeTab === 'overview' && (
-                                <div className="row g-4">
-                                    {/* Timeline */}
-                                    <div className="col-12">
-                                        <h6 className="fw-bold mb-3">
-                                            <i className="bi bi-clock-history me-2 text-primary"></i>
-                                            Inspection Timeline
-                                        </h6>
-                                        <div className="d-flex justify-content-between position-relative mb-4">
-                                            <div className="position-absolute" style={{ top: '15px', left: '10%', right: '10%', height: '4px', background: '#e9ecef', zIndex: 0 }}></div>
-                                            {[
-                                                { status: 'SCHEDULED', label: 'Scheduled', date: inspection.scheduledDate },
-                                                { status: 'IN_PROGRESS', label: 'Inspection', date: inspection.inspectionDate },
-                                                { status: 'REPORT_PUBLISHED', label: 'Report', date: (inspection as any).reportUploadedAt },
-                                                { status: 'CLOSED', label: 'Closed', date: null },
-                                            ].map((step, idx) => {
-                                                const isActive = ['SCHEDULED', 'IN_PROGRESS', 'OBSERVATIONS_LOGGED', 'APPLICANT_RESPONSE_PENDING', 'FINALIZATION', 'REPORT_PUBLISHED', 'CLOSED'].indexOf(inspection.status) >= idx;
-                                                return (
-                                                    <div key={step.status} className="text-center position-relative" style={{ zIndex: 1, flex: 1 }}>
-                                                        <div
-                                                            className={`rounded-circle d-inline-flex align-items-center justify-content-center mb-2 ${isActive ? 'bg-success text-white' : 'bg-light text-muted'}`}
-                                                            style={{ width: '36px', height: '36px' }}
-                                                        >
-                                                            <i className={`bi ${isActive ? 'bi-check' : 'bi-circle'}`}></i>
+                            {/* Inspection Report (Overview + Download) Tab */}
+                            {activeTab === 'report' && (
+                                <>
+                                    <div className="row g-4">
+                                        {/* Timeline */}
+                                        <div className="col-12">
+                                            <h6 className="fw-bold mb-3">
+                                                <i className="bi bi-clock-history me-2 text-primary"></i>
+                                                Inspection Timeline
+                                            </h6>
+                                            <div className="d-flex justify-content-between position-relative mb-4">
+                                                <div className="position-absolute" style={{ top: '15px', left: '10%', right: '10%', height: '4px', background: '#e9ecef', zIndex: 0 }}></div>
+                                                {[
+                                                    { status: 'SCHEDULED', label: 'Scheduled', date: inspection.scheduledDate },
+                                                    { status: 'IN_PROGRESS', label: 'Inspection', date: inspection.inspectionDate },
+                                                    { status: 'REPORT_PUBLISHED', label: 'Report', date: (inspection as any).reportUploadedAt },
+                                                    { status: 'CLOSED', label: 'Closed', date: null },
+                                                ].map((step, idx) => {
+                                                    const isActive = ['SCHEDULED', 'IN_PROGRESS', 'OBSERVATIONS_LOGGED', 'APPLICANT_RESPONSE_PENDING', 'FINALIZATION', 'REPORT_PUBLISHED', 'CLOSED'].indexOf(inspection.status) >= idx;
+                                                    return (
+                                                        <div key={step.status} className="text-center position-relative" style={{ zIndex: 1, flex: 1 }}>
+                                                            <div
+                                                                className={`rounded-circle d-inline-flex align-items-center justify-content-center mb-2 ${isActive ? 'bg-success text-white' : 'bg-light text-muted'}`}
+                                                                style={{ width: '36px', height: '36px' }}
+                                                            >
+                                                                <i className={`bi ${isActive ? 'bi-check' : 'bi-circle'}`}></i>
+                                                            </div>
+                                                            <div className="small fw-medium">{step.label}</div>
+                                                            {step.date && <small className="text-muted">{formatDate(step.date)}</small>}
                                                         </div>
-                                                        <div className="small fw-medium">{step.label}</div>
-                                                        {step.date && <small className="text-muted">{formatDate(step.date)}</small>}
+                                                    );
+                                                })}
+                                            </div>
+                                        </div>
+
+                                        {/* Details Grid */}
+                                        <div className="col-md-6">
+                                            <div className="card bg-light border-0">
+                                                <div className="card-body">
+                                                    <h6 className="text-muted mb-3">
+                                                        <i className="bi bi-calendar3 me-2"></i>Schedule Details
+                                                    </h6>
+                                                    <table className="table table-sm table-borderless mb-0">
+                                                        <tbody>
+                                                            <tr>
+                                                                <td className="text-muted">Scheduled Date</td>
+                                                                <td className="fw-semibold text-end">{formatDate(inspection.scheduledDate)}</td>
+                                                            </tr>
+                                                            <tr>
+                                                                <td className="text-muted">Actual Inspection</td>
+                                                                <td className="fw-semibold text-end">{inspection.inspectionDate ? formatDate(inspection.inspectionDate) : '—'}</td>
+                                                            </tr>
+                                                            <tr>
+                                                                <td className="text-muted">Created</td>
+                                                                <td className="fw-semibold text-end">{formatDateTime(inspection.createdAt)}</td>
+                                                            </tr>
+                                                        </tbody>
+                                                    </table>
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                        <div className="col-md-6">
+                                            <div className="card bg-light border-0">
+                                                <div className="card-body">
+                                                    <h6 className="text-muted mb-3">
+                                                        <i className="bi bi-person-badge me-2"></i>Inspector Info
+                                                    </h6>
+                                                    <table className="table table-sm table-borderless mb-0">
+                                                        <tbody>
+                                                            <tr>
+                                                                <td className="text-muted">Inspector Type</td>
+                                                                <td className="fw-semibold text-end text-capitalize">
+                                                                    {inspection.inspectorType === 'DEPARTMENT_OFFICIAL' ? 'Department Official' : 'Third Party Agency'}
+                                                                </td>
+                                                            </tr>
+                                                            <tr>
+                                                                <td className="text-muted">Inspector ID</td>
+                                                                <td className="fw-semibold text-end">
+                                                                    {inspection.departmentInspectorId || inspection.thirdPartyInspectorId || '—'}
+                                                                </td>
+                                                            </tr>
+                                                            <tr>
+                                                                <td className="text-muted">Checklist Version</td>
+                                                                <td className="fw-semibold text-end">v{inspection.checklist?.version || '1.0'}</td>
+                                                            </tr>
+                                                        </tbody>
+                                                    </table>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    {/* Final Report Download Integration */}
+                                    <div className="col-12 mt-4">
+                                        <div className="card text-center py-5 bg-light border-0">
+                                            {inspection.status === 'REPORT_PUBLISHED' || inspection.status === 'CLOSED' ? (
+                                                <>
+                                                    <div className="rounded-circle bg-success bg-opacity-10 d-inline-flex align-items-center justify-content-center mb-3 mx-auto" style={{ width: '80px', height: '80px' }}>
+                                                        <i className="bi bi-file-earmark-check fs-1 text-success"></i>
                                                     </div>
-                                                );
-                                            })}
+                                                    <h5>Report Available</h5>
+                                                    <p className="text-muted mb-4">The final inspection report is ready for download.</p>
+                                                    <div className="d-flex justify-content-center gap-3">
+                                                        <button className="btn btn-success btn-lg">
+                                                            <i className="bi bi-download me-2"></i>Download PDF
+                                                        </button>
+                                                        <button className="btn btn-outline-primary btn-lg">
+                                                            <i className="bi bi-eye me-2"></i>View Online
+                                                        </button>
+                                                    </div>
+                                                </>
+                                            ) : (
+                                                <>
+                                                    <div className="rounded-circle bg-white shadow-sm d-inline-flex align-items-center justify-content-center mb-3 mx-auto" style={{ width: '80px', height: '80px' }}>
+                                                        <i className="bi bi-file-earmark-text fs-1 text-muted"></i>
+                                                    </div>
+                                                    <h5 className="text-muted">Report Not Yet Published</h5>
+                                                    <p className="text-muted mb-4">The final inspection report will be available once the inspection is complete and all observations are addressed.</p>
+                                                    <button className="btn btn-secondary btn-lg mx-auto" disabled>
+                                                        <i className="bi bi-download me-2"></i>Download Report
+                                                    </button>
+                                                </>
+                                            )}
                                         </div>
                                     </div>
 
-                                    {/* Details Grid */}
-                                    <div className="col-md-6">
-                                        <div className="card bg-light border-0">
-                                            <div className="card-body">
-                                                <h6 className="text-muted mb-3">
-                                                    <i className="bi bi-calendar3 me-2"></i>Schedule Details
-                                                </h6>
-                                                <table className="table table-sm table-borderless mb-0">
-                                                    <tbody>
-                                                        <tr>
-                                                            <td className="text-muted">Scheduled Date</td>
-                                                            <td className="fw-semibold text-end">{formatDate(inspection.scheduledDate)}</td>
-                                                        </tr>
-                                                        <tr>
-                                                            <td className="text-muted">Actual Inspection</td>
-                                                            <td className="fw-semibold text-end">{inspection.inspectionDate ? formatDate(inspection.inspectionDate) : '—'}</td>
-                                                        </tr>
-                                                        <tr>
-                                                            <td className="text-muted">Created</td>
-                                                            <td className="fw-semibold text-end">{formatDateTime(inspection.createdAt)}</td>
-                                                        </tr>
-                                                    </tbody>
-                                                </table>
+                                    {/* AI Insights Card */}
+                                    {inspection.aiSummary && (
+                                        <div className="col-12 mt-4">
+                                            <div className="card border-0 shadow-sm" style={{ background: 'linear-gradient(145deg, #f0f7ff, #ffffff)', borderLeft: '4px solid #4f46e5' }}>
+                                                <div className="card-body p-4">
+                                                    <div className="d-flex align-items-center mb-3">
+                                                        <i className="bi bi-robot fs-4 text-primary me-2"></i>
+                                                        <h5 className="card-title mb-0 fw-bold text-primary">AI Report Summary</h5>
+                                                        <span className="badge bg-primary bg-opacity-10 text-primary ms-auto rounded-pill border border-primary">Gemini AI</span>
+                                                    </div>
+                                                    <p className="card-text text-gray-700 lead" style={{ fontSize: '1rem', lineHeight: '1.6' }}>
+                                                        {inspection.aiSummary}
+                                                    </p>
+                                                </div>
                                             </div>
                                         </div>
-                                    </div>
-
-                                    <div className="col-md-6">
-                                        <div className="card bg-light border-0">
-                                            <div className="card-body">
-                                                <h6 className="text-muted mb-3">
-                                                    <i className="bi bi-person-badge me-2"></i>Inspector Info
-                                                </h6>
-                                                <table className="table table-sm table-borderless mb-0">
-                                                    <tbody>
-                                                        <tr>
-                                                            <td className="text-muted">Inspector Type</td>
-                                                            <td className="fw-semibold text-end text-capitalize">
-                                                                {inspection.inspectorType === 'DEPARTMENT_OFFICIAL' ? 'Department Official' : 'Third Party Agency'}
-                                                            </td>
-                                                        </tr>
-                                                        <tr>
-                                                            <td className="text-muted">Inspector ID</td>
-                                                            <td className="fw-semibold text-end">
-                                                                {inspection.departmentInspectorId || inspection.thirdPartyInspectorId || '—'}
-                                                            </td>
-                                                        </tr>
-                                                        <tr>
-                                                            <td className="text-muted">Checklist Version</td>
-                                                            <td className="fw-semibold text-end">v{inspection.checklist?.version || '1.0'}</td>
-                                                        </tr>
-                                                    </tbody>
-                                                </table>
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
+                                    )}
+                                </>
                             )}
 
-                            {/* Merged Inspection Report Tab - Checklist + Observations */}
-                            {activeTab === 'inspection-report' && (
+                            {/* Checklist Tab */}
+                            {activeTab === 'checklist' && (
                                 <div>
                                     {inspection.checklist?.items && inspection.checklist.items.length > 0 ? (
                                         <>
@@ -630,86 +670,6 @@ export default function InspectionDetailPage({ params }: { params: Promise<{ id:
                                                                     </div>
                                                                 )}
 
-                                                                {/* Linked Observation - Inline */}
-                                                                {linkedObservation && (
-                                                                    <div className="border border-danger rounded p-3 bg-danger bg-opacity-5">
-                                                                        <div className="d-flex justify-content-between align-items-start mb-2">
-                                                                            <div className="d-flex align-items-center gap-2">
-                                                                                <i className="bi bi-exclamation-octagon-fill text-danger"></i>
-                                                                                <span className="fw-semibold text-danger small">Observation Raised</span>
-                                                                                <span className={`badge ${severityConfig[linkedObservation.severity]?.bg || 'bg-info'} ${severityConfig[linkedObservation.severity]?.text || ''} small`}>
-                                                                                    {linkedObservation.severity}
-                                                                                </span>
-                                                                            </div>
-                                                                            <span className={`badge ${linkedObservation.status === 'OPEN' ? 'bg-danger' : 'bg-success'}`}>
-                                                                                {linkedObservation.status}
-                                                                            </span>
-                                                                        </div>
-                                                                        <p className="mb-2 small">{linkedObservation.observationText}</p>
-
-                                                                        {/* Show existing responses */}
-                                                                        {linkedObservation.responses && linkedObservation.responses.length > 0 && (
-                                                                            <div className="bg-white rounded p-2 mb-2">
-                                                                                <small className="text-muted fw-semibold">
-                                                                                    <i className="bi bi-chat-left-text me-1"></i>
-                                                                                    Responses ({linkedObservation.responses.length})
-                                                                                </small>
-                                                                                {linkedObservation.responses.map((resp: any) => (
-                                                                                    <div key={resp.id} className="mt-2 ps-3 border-start border-2 border-primary">
-                                                                                        <p className="mb-0 small">{resp.message}</p>
-                                                                                        <small className="text-muted">{formatDateTime(resp.createdAt)}</small>
-                                                                                    </div>
-                                                                                ))}
-                                                                            </div>
-                                                                        )}
-
-                                                                        {/* Response Form - Inline */}
-                                                                        {linkedObservation.status === 'OPEN' && (
-                                                                            respondingTo === linkedObservation.id ? (
-                                                                                <div className="bg-white rounded p-3 mt-2">
-                                                                                    <label className="form-label small fw-semibold">Your Response</label>
-                                                                                    <textarea
-                                                                                        className="form-control mb-2"
-                                                                                        rows={3}
-                                                                                        placeholder="Enter your response or clarification..."
-                                                                                        value={responseMessage}
-                                                                                        onChange={(e) => setResponseMessage(e.target.value)}
-                                                                                    ></textarea>
-                                                                                    <div className="d-flex justify-content-end gap-2">
-                                                                                        <button
-                                                                                            className="btn btn-secondary btn-sm"
-                                                                                            onClick={() => {
-                                                                                                setRespondingTo(null);
-                                                                                                setResponseMessage('');
-                                                                                            }}
-                                                                                        >
-                                                                                            Cancel
-                                                                                        </button>
-                                                                                        <button
-                                                                                            className="btn btn-success btn-sm"
-                                                                                            onClick={() => handleSubmitResponse(linkedObservation.id)}
-                                                                                            disabled={respondMutation.isPending || !responseMessage.trim()}
-                                                                                        >
-                                                                                            {respondMutation.isPending ? (
-                                                                                                <span className="spinner-border spinner-border-sm me-1"></span>
-                                                                                            ) : (
-                                                                                                <i className="bi bi-send me-1"></i>
-                                                                                            )}
-                                                                                            Submit
-                                                                                        </button>
-                                                                                    </div>
-                                                                                </div>
-                                                                            ) : (
-                                                                                <button
-                                                                                    className="btn btn-outline-danger btn-sm mt-2"
-                                                                                    onClick={() => setRespondingTo(linkedObservation.id)}
-                                                                                >
-                                                                                    <i className="bi bi-reply me-1"></i>Respond to Issue
-                                                                                </button>
-                                                                            )
-                                                                        )}
-                                                                    </div>
-                                                                )}
                                                             </div>
                                                         </div>
                                                     );
@@ -726,151 +686,80 @@ export default function InspectionDetailPage({ params }: { params: Promise<{ id:
                                 </div>
                             )}
 
-                            {/* Evidence Tab */}
-                            {activeTab === 'evidence' && (
-                                <div>
-                                    {inspection.evidence && inspection.evidence.length > 0 ? (
-                                        <div className="row g-3">
-                                            {inspection.evidence.map((ev: any) => (
-                                                <div key={ev.id} className="col-md-4 col-6">
-                                                    <div className="card border h-100">
-                                                        <div className="card-body text-center py-4">
-                                                            <i className={`bi ${ev.fileType === 'PHOTO' ? 'bi-image' : ev.fileType === 'VIDEO' ? 'bi-camera-video' : 'bi-file-earmark'} fs-1 text-muted`}></i>
-                                                            <p className="small mb-0 mt-2">{ev.fileType}</p>
+                            {/* View All Observations Tab */}
+                            {activeTab === 'observations' && (
+                                <div className="d-flex flex-column gap-3">
+                                    {inspection.observations && inspection.observations.length > 0 ? (
+                                        inspection.observations.map((obs: any, idx: number) => {
+                                            const sevInfo = severityConfig[obs.severity] || severityConfig.MINOR;
+                                            return (
+                                                <div key={obs.id} className={`card border-0 shadow-sm border-start border-4`} style={{ borderLeftColor: sevInfo.text === 'text-white' ? 'inherit' : sevInfo.text.split('-')[1] }}>
+                                                    <div className="card-body">
+                                                        <div className="d-flex justify-content-between align-items-start mb-3">
+                                                            <div className="d-flex align-items-center gap-2">
+                                                                <h6 className="mb-0 fw-bold">Observation #{idx + 1}</h6>
+                                                                <span className={`badge ${sevInfo.bg} ${sevInfo.text}`}>
+                                                                    {obs.severity} Risk
+                                                                </span>
+                                                            </div>
+                                                            <span className={`badge ${obs.status === 'OPEN' ? 'bg-danger' : 'bg-success'}`}>
+                                                                {obs.status}
+                                                            </span>
                                                         </div>
+                                                        <p className="text-dark mb-0">{obs.observationText}</p>
+
+                                                        {obs.responses && obs.responses.length > 0 && (
+                                                            <div className="mt-4 bg-light rounded p-3">
+                                                                <small className="text-muted fw-semibold d-block mb-3">
+                                                                    <i className="bi bi-chat-left-text me-2"></i>Response History
+                                                                </small>
+                                                                {obs.responses.map((resp: any) => (
+                                                                    <div key={resp.id} className="d-flex gap-3 mb-3 pb-3 border-bottom last-child-no-border">
+                                                                        <div className={`rounded-circle d-flex align-items-center justify-content-center text-white flex-shrink-0 ${resp.isInternal ? 'bg-secondary' : 'bg-primary'}`} style={{ width: '32px', height: '32px' }}>
+                                                                            <i className={`bi ${resp.isInternal ? 'bi-person-badge' : 'bi-person'}`}></i>
+                                                                        </div>
+                                                                        <div>
+                                                                            <div className="d-flex align-items-center gap-2 mb-1">
+                                                                                <span className="fw-semibold small">{resp.isInternal ? 'Inspector' : 'You (Applicant)'}</span>
+                                                                                <span className="text-muted" style={{ fontSize: '0.7rem' }}>{formatDateTime(resp.createdAt)}</span>
+                                                                            </div>
+                                                                            <p className="mb-0 small">{resp.message}</p>
+                                                                            {resp.attachments && resp.attachments.length > 0 && (
+                                                                                <div className="d-flex gap-2 mt-2">
+                                                                                    {resp.attachments.map((url: string, attIdx: number) => (
+                                                                                        <a key={attIdx} href={url} target="_blank" rel="noopener noreferrer" className="badge bg-white text-primary border text-decoration-none">
+                                                                                            <i className="bi bi-paperclip me-1"></i>Attachment {attIdx + 1}
+                                                                                        </a>
+                                                                                    ))}
+                                                                                </div>
+                                                                            )}
+                                                                        </div>
+                                                                    </div>
+                                                                ))}
+                                                            </div>
+                                                        )}
+
+                                                        {obs.status === 'OPEN' && (
+                                                            <div className="mt-3 text-end pt-3 border-top">
+                                                                <button
+                                                                    className="btn btn-outline-danger btn-sm px-4 fw-semibold"
+                                                                    onClick={() => setResponseModal({ open: true, observation: obs })}
+                                                                >
+                                                                    <i className="bi bi-reply-fill me-2"></i>Respond to this Observation
+                                                                </button>
+                                                            </div>
+                                                        )}
                                                     </div>
                                                 </div>
-                                            ))}
-                                        </div>
+                                            );
+                                        })
                                     ) : (
                                         <div className="text-center py-5">
-                                            <i className="bi bi-camera fs-1 text-muted"></i>
-                                            <h5 className="mt-3 text-muted">No Evidence Uploaded</h5>
-                                            <p className="text-muted">Photos, videos, and documents from the inspection will appear here.</p>
-                                        </div>
-                                    )}
-                                </div>
-                            )}
-
-                            {/* Report Tab */}
-                            {activeTab === 'report' && (
-                                <div className="text-center py-5">
-                                    {inspection.status === 'REPORT_PUBLISHED' || inspection.status === 'CLOSED' ? (
-                                        <>
-                                            <div className="rounded-circle bg-success bg-opacity-10 d-inline-flex align-items-center justify-content-center mb-3" style={{ width: '80px', height: '80px' }}>
-                                                <i className="bi bi-file-earmark-check fs-1 text-success"></i>
+                                            <div className="rounded-circle bg-success bg-opacity-10 d-inline-flex align-items-center justify-content-center mb-3 text-success mx-auto" style={{ width: '80px', height: '80px' }}>
+                                                <i className="bi bi-check2-circle fs-1"></i>
                                             </div>
-                                            <h5>Report Available</h5>
-                                            <p className="text-muted mb-4">The final inspection report is ready for download.</p>
-                                            <div className="d-flex justify-content-center gap-3">
-                                                <button className="btn btn-success btn-lg">
-                                                    <i className="bi bi-download me-2"></i>Download PDF
-                                                </button>
-                                                <button className="btn btn-outline-primary btn-lg">
-                                                    <i className="bi bi-eye me-2"></i>View Online
-                                                </button>
-                                            </div>
-                                        </>
-                                    ) : (
-                                        <>
-                                            <div className="rounded-circle bg-light d-inline-flex align-items-center justify-content-center mb-3" style={{ width: '80px', height: '80px' }}>
-                                                <i className="bi bi-file-earmark-text fs-1 text-muted"></i>
-                                            </div>
-                                            <h5 className="text-muted">Report Not Yet Published</h5>
-                                            <p className="text-muted mb-4">The final inspection report will be available once all observations are addressed.</p>
-                                            <button className="btn btn-secondary btn-lg" disabled>
-                                                <i className="bi bi-download me-2"></i>Download Report
-                                            </button>
-                                        </>
-                                    )}
-                                </div>
-                            )}
-
-                            {/* Feedback Tab */}
-                            {activeTab === 'feedback' && (
-                                <div className="py-4">
-                                    <div className="text-center mb-4">
-                                        <h5><i className="bi bi-star me-2 text-warning"></i>Rate Your Inspection Experience</h5>
-                                        <p className="text-muted">Your feedback helps us improve our services</p>
-                                    </div>
-
-                                    {existingFeedback ? (
-                                        <div className="card bg-success-subtle border-success">
-                                            <div className="card-body text-center py-4">
-                                                <i className="bi bi-check-circle-fill text-success fs-1 mb-3"></i>
-                                                <h5 className="text-success">Feedback Submitted</h5>
-                                                <div className="fs-3 my-3">
-                                                    {Array(5).fill(0).map((_, i) => (
-                                                        <span key={i} className={i < existingFeedback.rating ? 'text-warning' : 'text-muted'}>★</span>
-                                                    ))}
-                                                </div>
-                                                {existingFeedback.comment && (
-                                                    <blockquote className="blockquote mb-0">
-                                                        <p className="small text-muted fst-italic">"{existingFeedback.comment}"</p>
-                                                    </blockquote>
-                                                )}
-                                            </div>
-                                        </div>
-                                    ) : (
-                                        <div className="card border">
-                                            <div className="card-body p-4">
-                                                <div className="text-center mb-4">
-                                                    <label className="form-label fw-semibold mb-3">How would you rate this inspection?</label>
-                                                    <div className="d-flex justify-content-center gap-2">
-                                                        {[1, 2, 3, 4, 5].map((star) => (
-                                                            <button
-                                                                key={star}
-                                                                type="button"
-                                                                className={`btn btn-lg ${feedbackRating >= star ? 'btn-warning' : 'btn-outline-secondary'}`}
-                                                                onClick={() => setFeedbackRating(star)}
-                                                                style={{ fontSize: '2rem', padding: '0.5rem 1rem' }}
-                                                            >
-                                                                ★
-                                                            </button>
-                                                        ))}
-                                                    </div>
-                                                    {feedbackRating > 0 && (
-                                                        <small className="text-muted mt-2 d-block">
-                                                            {feedbackRating === 1 && 'Poor'}
-                                                            {feedbackRating === 2 && 'Fair'}
-                                                            {feedbackRating === 3 && 'Good'}
-                                                            {feedbackRating === 4 && 'Very Good'}
-                                                            {feedbackRating === 5 && 'Excellent'}
-                                                        </small>
-                                                    )}
-                                                </div>
-
-                                                <div className="mb-4">
-                                                    <label className="form-label fw-semibold">Additional Comments (Optional)</label>
-                                                    <textarea
-                                                        className="form-control"
-                                                        rows={4}
-                                                        placeholder="Share your experience or suggestions for improvement..."
-                                                        value={feedbackComment}
-                                                        onChange={(e) => setFeedbackComment(e.target.value)}
-                                                    />
-                                                </div>
-
-                                                <div className="text-center">
-                                                    <button
-                                                        className="btn btn-success btn-lg px-5"
-                                                        onClick={handleSubmitFeedback}
-                                                        disabled={submitFeedback.isPending || feedbackRating === 0}
-                                                    >
-                                                        {submitFeedback.isPending ? (
-                                                            <>
-                                                                <span className="spinner-border spinner-border-sm me-2"></span>
-                                                                Submitting...
-                                                            </>
-                                                        ) : (
-                                                            <>
-                                                                <i className="bi bi-send me-2"></i>
-                                                                Submit Feedback
-                                                            </>
-                                                        )}
-                                                    </button>
-                                                </div>
-                                            </div>
+                                            <h5 className="text-dark fw-semibold mt-3">No Observations Logged</h5>
+                                            <p className="text-muted mb-0">The inspector did not log any observations that require your attention during this inspection.</p>
                                         </div>
                                     )}
                                 </div>
@@ -894,7 +783,11 @@ export default function InspectionDetailPage({ params }: { params: Promise<{ id:
                                 {openObservations.length > 0 && (
                                     <button
                                         className="btn btn-warning"
-                                        onClick={() => setActiveTab('observations')}
+                                        onClick={() => {
+                                            if (openObservations.length > 0) {
+                                                setResponseModal({ open: true, observation: openObservations[0] });
+                                            }
+                                        }}
                                     >
                                         <i className="bi bi-exclamation-triangle me-2"></i>
                                         Respond to Observations ({openObservations.length})
@@ -941,6 +834,127 @@ export default function InspectionDetailPage({ params }: { params: Promise<{ id:
                     </div>
                 </div>
             </div>
-        </div>
+
+            {/* Response Modal */}
+            {
+                responseModal.open && responseModal.observation && (
+                    <div className="modal show d-block" style={{ backgroundColor: 'rgba(0,0,0,0.5)', zIndex: 1050 }}>
+                        <div className="modal-dialog modal-dialog-centered modal-lg">
+                            <div className="modal-content border-0 shadow-lg">
+                                <div className="modal-header bg-white border-bottom-0 pb-0">
+                                    <h5 className="modal-title fw-bold text-dark">
+                                        Respond to Observation
+                                    </h5>
+                                    <button
+                                        type="button"
+                                        className="btn-close"
+                                        onClick={() => {
+                                            setResponseModal({ open: false, observation: null });
+                                            setResponseMessage('');
+                                            setResponseAttachments([]);
+                                        }}
+                                    ></button>
+                                </div>
+                                <div className="modal-body">
+                                    <p className="text-muted mb-4">
+                                        Please provide a clarification or explanation for the observation raised during the inspection.
+                                    </p>
+
+                                    <div className="bg-light p-4 rounded-3 mb-4 border">
+                                        <div className="mb-4">
+                                            <div className="d-flex justify-content-between align-items-start mb-2">
+                                                <div className="d-flex align-items-center">
+                                                    <span className="badge bg-danger rounded-circle me-3 d-flex justify-content-center align-items-center" style={{ width: '28px', height: '28px', fontSize: '14px' }}>Q</span>
+                                                    <h6 className="mb-0 fw-bold">Inspector's Observation</h6>
+                                                </div>
+                                                <div className="d-flex gap-2">
+                                                    <span className={`badge ${responseModal.observation.severity === 'CRITICAL' ? 'bg-danger' :
+                                                        responseModal.observation.severity === 'MAJOR' ? 'bg-warning text-dark' :
+                                                            'bg-info'
+                                                        }`}>
+                                                        {responseModal.observation.severity}
+                                                    </span>
+                                                </div>
+                                            </div>
+                                            <p className="ms-5 text-dark mb-1 ps-1">{responseModal.observation.observationText}</p>
+                                            <div className="ms-5 ps-1">
+                                                <small className="text-muted">
+                                                    <i className="bi bi-clock me-1"></i>
+                                                    Raised on {responseModal.observation.createdAt ? formatDateTime(responseModal.observation.createdAt) : 'N/A'}
+                                                </small>
+                                            </div>
+                                        </div>
+
+                                        <hr className="my-4 border-secondary opacity-25" />
+
+                                        <div>
+                                            <div className="d-flex align-items-center mb-3">
+                                                <span className="badge bg-primary rounded-circle me-3 d-flex justify-content-center align-items-center" style={{ width: '28px', height: '28px', fontSize: '14px' }}>A</span>
+                                                <h6 className="mb-0 fw-bold">Your Explanation *</h6>
+                                            </div>
+                                            <div className="ms-5 ps-1">
+                                                <textarea
+                                                    className="form-control bg-white shadow-sm"
+                                                    rows={5}
+                                                    placeholder="Provide your response or clarification here..."
+                                                    value={responseMessage}
+                                                    onChange={(e) => setResponseMessage(e.target.value)}
+                                                />
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <div className="mb-3">
+                                        <label className="form-label fw-semibold">Attach Supporting Documents</label>
+                                        <input
+                                            type="file"
+                                            className="form-control"
+                                            multiple
+                                            onChange={(e) => {
+                                                if (e.target.files) {
+                                                    setResponseAttachments(Array.from(e.target.files));
+                                                }
+                                            }}
+                                        />
+                                        {responseAttachments.length > 0 && (
+                                            <div className="mt-2 text-sm text-green-600">
+                                                {responseAttachments.length} file(s) selected
+                                            </div>
+                                        )}
+                                    </div>
+                                </div>
+                                <div className="modal-footer border-top-0 pt-0">
+                                    <button
+                                        type="button"
+                                        className="btn btn-secondary"
+                                        onClick={() => setResponseModal({ open: false, observation: null })}
+                                    >
+                                        Cancel
+                                    </button>
+                                    <button
+                                        type="button"
+                                        className="btn btn-primary px-4"
+                                        onClick={handleSubmitResponse}
+                                        disabled={respondMutation.isPending || !responseMessage.trim()}
+                                    >
+                                        {respondMutation.isPending ? (
+                                            <>
+                                                <span className="spinner-border spinner-border-sm me-2"></span>
+                                                Submitting...
+                                            </>
+                                        ) : (
+                                            <>
+                                                <i className="bi bi-send me-2"></i>
+                                                Submit Response
+                                            </>
+                                        )}
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                )
+            }
+        </div >
     );
 }

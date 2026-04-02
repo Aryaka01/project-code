@@ -139,14 +139,26 @@ def insert_form(payload: dict, form_version: str = "v1") -> dict:
                 maps["cat_id_map"][ref] = cur.fetchone()["id"]
 
         # ── STEP 2: Form Fields ─────────────────────────────────────────────
+        # Normalise action value — AI may generate INSERT_NEW / NEW / CREATE / USE_EXISTING
+        _CREATE_ACTIONS = {"CREATE", "INSERT_NEW", "NEW", "INSERT"}
+
         for ff in payload.get("form_fields", []):
-            ref = ff["ref"]
-            if ff["action"] == "USE_EXISTING":
-                maps["field_id_map"][ref] = ff["existing_id"]
-                cur.execute("SELECT formchk_id FROM m_fb_form_field WHERE id = %s", (ff["existing_id"],))
-                row = cur.fetchone()
-                maps["field_code_map"][ref] = row["formchk_id"] if row else ""
-            else:
+            ref    = ff["ref"]
+            action = str(ff.get("action", "")).upper().replace(" ", "_")
+
+            if action == "USE_EXISTING":
+                existing_id = ff.get("existing_id")
+                if existing_id:
+                    cur.execute("SELECT id, formchk_id FROM m_fb_form_field WHERE id = %s", (existing_id,))
+                    row = cur.fetchone()
+                    if row:
+                        maps["field_id_map"][ref]   = row["id"]
+                        maps["field_code_map"][ref] = row["formchk_id"] or ""
+                        continue          # resolved — skip CREATE block
+                # ID missing or not found in DB — fall through to CREATE
+                action = "CREATE"
+
+            if action in _CREATE_ACTIONS:
                 code       = next_formchk_id(cur)
                 cat_ref    = ff.get("category_ref")
                 cat_id     = maps["cat_id_map"].get(cat_ref) if cat_ref else None
@@ -225,6 +237,13 @@ def insert_form(payload: dict, form_version: str = "v1") -> dict:
             page_id  = maps["page_id_map"].get(bf["page_ref"])
             cat_id   = maps["cat_id_map"].get(bf["category_ref"])
             field_id = maps["field_id_map"].get(bf["field_ref"])
+
+            if field_id is None:
+                raise ValueError(
+                    f"Builder field '{ref}' references field_ref='{bf['field_ref']}' "
+                    f"which was not resolved. Check form_fields section has a matching ref "
+                    f"with action USE_EXISTING (valid id) or CREATE."
+                )
 
             val_rule = bf.get("validation_rule")
             if val_rule is not None:
@@ -379,6 +398,218 @@ def insert_form(payload: dict, form_version: str = "v1") -> dict:
             "service_id": service_id,
             "maps":       {k: dict(v) for k, v in maps.items()},
         }
+
+    except Exception as e:
+        conn.rollback()
+        raise e
+    finally:
+        cur.close()
+        conn.close()
+
+
+def insert_documents_only(payload: dict, cur):
+
+    dcl_map = {}
+    document_types = payload.get("documentTypes", [])
+
+    # Sync sequence with actual max id — seed files insert rows with explicit IDs
+    # without advancing the sequence, causing nextval to return already-used IDs.
+    cur.execute(
+        "SELECT setval('m_document_master_id_seq', "
+        "(SELECT COALESCE(MAX(id), 0) FROM m_document_master))"
+    )
+
+    for dt in document_types:
+        for chk in dt.get("checklists", []):
+
+            dcl = chk.get("id")
+
+            if not (isinstance(dcl, str) and dcl.startswith("UK-DCL")):
+                continue
+
+            # check existing
+            cur.execute(
+                'SELECT id FROM m_document_master WHERE "checklistId" = %s',
+                (dcl,)
+            )
+            row = cur.fetchone()
+
+            if row:
+                print(f"✅ Found: {dcl} → {row['id']}")
+                doc_id = row["id"]
+                checklist_code = dcl   # existing
+
+            else:
+                print(f"🚀 Inserting new document: {dcl}")
+
+                formats = chk.get("allowedFormats", [])
+                ext = ",".join(formats).upper() if formats else "PDF"
+
+                # Insert with temp placeholder — let DB assign the real id via sequence.
+                # Do NOT call nextval manually; it causes a double-advance and skips an ID.
+                cur.execute(
+                    """INSERT INTO m_document_master
+                    ("checklistId","stateId","issuerId","departmentId","documentTypeId","issuerById",
+                     "checklistDocumentName","checklistDocumentExtension","checklistDocumentMaxSize",
+                     "isDocActive","createdAt","updatedAt")
+                    VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,true,NOW(),NOW())
+                    RETURNING id""",
+                    (
+                        "__TEMP__",
+                        1286,
+                        2,
+                        1,
+                        25,
+                        7,
+                        chk.get("name"),
+                        ext,
+                        chk.get("maxSizeMb"),
+                    )
+                )
+
+                doc_id = cur.fetchone()["id"]
+                checklist_code = f"UK-DCL-{doc_id}"
+
+                # Update the real checklistId now that we have the actual id
+                cur.execute(
+                    'UPDATE m_document_master SET "checklistId" = %s WHERE id = %s',
+                    (checklist_code, doc_id)
+                )
+                print(f"✅ Inserted: {checklist_code} → {doc_id}")
+
+            # ✅ FIXED MAPPING
+            dcl_map[checklist_code] = doc_id
+
+            # ✅ UPDATE JSON
+            chk["id"] = doc_id
+
+    return payload, dcl_map
+
+
+# ── Workflow Insert ────────────────────────────────────────────────────────────
+
+def get_existing_workflow(department_id: int, service_id: str) -> list[dict]:
+    """Fetch existing workflow steps for this service."""
+    conn = get_connection()
+    cur  = get_cursor(conn)
+    try:
+        cur.execute(
+            """SELECT id, step, role_id, config_version, status
+               FROM c_application_workflow_configuration
+               WHERE department_id = %s AND service_id = %s
+               ORDER BY config_version DESC, step ASC""",
+            (department_id, service_id)
+        )
+        return [dict(r) for r in cur.fetchall()]
+    finally:
+        cur.close()
+        conn.close()
+
+
+def get_roles_for_context() -> list[dict]:
+    """Fetch all roles from DB to pass as context to AI."""
+    conn = get_connection()
+    cur  = get_cursor(conn)
+    try:
+        cur.execute("SELECT id, name FROM roles ORDER BY id")
+        return [dict(r) for r in cur.fetchall()]
+    finally:
+        cur.close()
+        conn.close()
+
+
+def insert_workflow(department_id: int, service_id: str, payload: dict) -> dict:
+    """
+    Insert workflow steps into c_application_workflow_configuration.
+    Deletes existing rows for (department_id, service_id, config_version) first.
+    Returns {"inserted": N, "step_ids": [...]}
+    """
+    conn = get_connection()
+    cur  = get_cursor(conn)
+
+    config_version = payload.get("meta", {}).get("config_version", 1)
+    steps = payload.get("workflow_steps", [])
+
+    if not steps:
+        raise ValueError("workflow_steps is empty — nothing to insert")
+
+    try:
+        cur.execute(
+            "DELETE FROM c_application_workflow_configuration "
+            "WHERE department_id = %s AND service_id = %s AND config_version = %s",
+            (department_id, service_id, config_version)
+        )
+
+        step_ids = []
+        for step in steps:
+            cur.execute(
+                """INSERT INTO c_application_workflow_configuration (
+                    step, department_id, service_id, config_version, status,
+                    role_id, jurisdiction_level, jurisdiction_level_id,
+                    assignment_strategy, assignment_strategy_id,
+                    action_master_ids_json, action_allowed_json, transition_map_json,
+                    assignment_rule_json, sla_hours, sla_breach_requires_reason,
+                    next_allocation_role_id, current_role_id, form_type_id,
+                    next_role_id, approver_id, forward_role_id, revert_role_id,
+                    is_delay_reason_required, time_in_hours,
+                    can_revert_to_investor, can_verify_document,
+                    can_forward_to_multiple_role_id, is_own_department,
+                    permissable_tab_form_id, document_show_last, process_anytime,
+                    subform_action_name
+                ) VALUES (
+                    %s, %s, %s, %s, %s,
+                    %s, %s, %s,
+                    %s, %s,
+                    %s, %s, %s,
+                    %s, %s, %s,
+                    %s, %s, %s,
+                    %s, %s, %s, %s,
+                    %s, %s,
+                    %s, %s,
+                    %s, %s,
+                    %s, %s, %s,
+                    %s
+                ) RETURNING id""",
+                (
+                    step.get("step", 1),
+                    department_id,
+                    service_id,
+                    config_version,
+                    step.get("status", "PUBLISHED"),
+                    step.get("role_id", 0),
+                    step.get("jurisdiction_level", "DISTRICT"),
+                    step.get("jurisdiction_level_id"),
+                    step.get("assignment_strategy", "ROLE"),
+                    step.get("assignment_strategy_id"),
+                    json.dumps(step.get("action_master_ids_json", [])),
+                    json.dumps(step.get("action_allowed_json", [])),
+                    json.dumps(step.get("transition_map_json", {})),
+                    json.dumps(step.get("assignment_rule_json")) if step.get("assignment_rule_json") else None,
+                    step.get("sla_hours", 0),
+                    step.get("sla_breach_requires_reason", True),
+                    step.get("next_allocation_role_id"),
+                    step.get("current_role_id", 0),
+                    step.get("form_type_id", 1),
+                    step.get("next_role_id", 0),
+                    step.get("approver_id", 0),
+                    step.get("forward_role_id", 0),
+                    step.get("revert_role_id", 0),
+                    step.get("is_delay_reason_required", "N"),
+                    str(step.get("time_in_hours", "0")),
+                    step.get("can_revert_to_investor", "N"),
+                    step.get("can_verify_document", "N"),
+                    step.get("can_forward_to_multiple_role_id"),
+                    step.get("is_own_department", "N"),
+                    step.get("permissable_tab_form_id", ""),
+                    step.get("document_show_last", "N"),
+                    step.get("process_anytime", "N"),
+                    step.get("subform_action_name", ""),
+                )
+            )
+            step_ids.append(cur.fetchone()["id"])
+
+        conn.commit()
+        return {"inserted": len(step_ids), "step_ids": step_ids}
 
     except Exception as e:
         conn.rollback()

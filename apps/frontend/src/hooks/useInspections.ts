@@ -53,6 +53,7 @@ export interface InspectionTransaction {
     thirdPartyInspectorId?: number;
     reportUploadedAt?: string;
     reportPublishedAt?: string;
+    aiSummary?: string;
     service: {
         id: number;
         service_name: string;
@@ -217,6 +218,49 @@ export const useRespondToObservation = () => {
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: ['my-inspections'] });
             queryClient.invalidateQueries({ queryKey: ['inspection-detail'] });
+        },
+    });
+};
+
+export const useChecklistResponses = (inspectionId: string) => {
+    return useQuery<InspectionChecklistResponse[]>({
+        queryKey: ['checklist-responses', inspectionId],
+        queryFn: async () => {
+            const response = await apiClient.get(`/inspections/transactions/${inspectionId}/checklist-responses`);
+            return Array.isArray(response.data) ? response.data : response.data.data || [];
+        },
+        enabled: !!inspectionId,
+    });
+};
+
+export const useSubmitChecklistResponse = () => {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: ({
+            inspectionId,
+            checklistItemId,
+            responseValue,
+            remarks,
+            evidenceUrls,
+            evidenceFiles
+        }: {
+            inspectionId: string;
+            checklistItemId: number;
+            responseValue: string;
+            remarks?: string;
+            evidenceUrls?: string[];
+            evidenceFiles?: { name: string; type: string; base64: string }[];
+        }) =>
+            apiClient.post(`/inspections/transactions/${inspectionId}/checklist-responses/single`, {
+                checklistItemId,
+                response: responseValue,
+                remarks,
+                evidenceUrls,
+                evidenceFiles
+            }),
+        onSuccess: (_, variables) => {
+            queryClient.invalidateQueries({ queryKey: ['checklist-responses', variables.inspectionId] });
+            queryClient.invalidateQueries({ queryKey: ['inspection-detail', variables.inspectionId] });
         },
     });
 };
@@ -617,10 +661,10 @@ export interface CISInspector {
 }
 
 export const useRecommendedInspector = () => {
-    return useMutation<{ inspector: CISInspector; reason: string; score: number }, Error, { departmentId: number; type: 'DEPARTMENT_OFFICIAL' | 'THIRD_PARTY' }>({
-        mutationFn: async ({ departmentId, type }) => {
+    return useMutation<{ inspector: CISInspector; reason: string; score: number }, Error, { departmentId: number; type: 'DEPARTMENT_OFFICIAL' | 'THIRD_PARTY'; districtId?: number }>({
+        mutationFn: async ({ departmentId, type, districtId }) => {
             const response = await apiClient.get('/inspections/cis/inspectors/recommend', {
-                params: { departmentId, inspectorType: type }
+                params: { departmentId, inspectorType: type, districtId }
             });
             return response.data;
         },
@@ -812,13 +856,13 @@ export const useCISUnits = (districtId?: number) => {
     });
 };
 
-export const useCISInspectors = (departmentId: number, inspectorType: 'DEPARTMENT' | 'THIRD_PARTY' = 'DEPARTMENT') => {
+export const useCISInspectors = (departmentId: number, inspectorType: 'DEPARTMENT' | 'THIRD_PARTY' = 'DEPARTMENT', districtId?: number) => {
     return useQuery<{ id: string; name: string; activeInspections: number; type?: string }[]>({
-        queryKey: ['cis-inspectors', departmentId, inspectorType],
+        queryKey: ['cis-inspectors', departmentId, inspectorType, districtId],
         queryFn: async () => {
             const type = inspectorType === 'THIRD_PARTY' ? 'THIRD_PARTY' : 'DEPARTMENT_OFFICIAL';
             const response = await apiClient.get(`/inspections/cis/inspectors/${departmentId}`, {
-                params: { inspectorType: type }
+                params: { inspectorType: type, districtId }
             });
             const data = Array.isArray(response.data) ? response.data : [];
             // Normalize the response to match expected format
@@ -970,6 +1014,72 @@ export const useSubmitReport = () => {
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: ['inspector-dashboard'] });
             queryClient.invalidateQueries({ queryKey: ['cis-inspection-detail'] });
+        },
+    });
+};
+
+// ===================================
+// AI: SMART OBSERVATION GENERATOR
+// ===================================
+
+export const useGenerateObservations = () => {
+    return useMutation<
+        { observations: Array<{ observationText: string; severity: string; relatedChecklistItem: number }>; message: string },
+        Error,
+        {
+            inspectionId: string;
+            responses: Array<{
+                checklistItemId: number;
+                response: string;
+                remarks?: string;
+                question?: string;
+            }>;
+        }
+    >({
+        mutationFn: async (data) => {
+            const response = await apiClient.post('/inspections/inspector/generate-observations', data);
+            return response.data;
+        },
+    });
+};
+
+export const useGenerateRecommendation = () => {
+    return useMutation<
+        { recommendation: string },
+        Error,
+        {
+            inspectionId: string;
+            unitName?: string;
+            responses: Array<{
+                checklistItemId: number;
+                response: string;
+                remarks?: string;
+                question?: string;
+            }>;
+        }
+    >({
+        mutationFn: async (data) => {
+            const response = await apiClient.post('/inspections/inspector/generate-recommendation', data);
+            return response.data;
+        },
+    });
+};
+// ===================================
+// AI: ENTERPRISE PDF CHECKLIST GENERATOR
+// ===================================
+
+export const useGenerateFromPdf = () => {
+    return useMutation({
+        mutationFn: async (data: { file: File; steeringInstructions?: string }) => {
+            const formData = new FormData();
+            formData.append('file', data.file);
+            if (data.steeringInstructions) {
+                formData.append('steeringInstructions', data.steeringInstructions);
+            }
+            const response = await apiClient.post('/inspections/cis/generate-checklist-from-pdf', formData, {
+                timeout: 120000,
+            });
+            return response.data;
         },
     });
 };

@@ -372,20 +372,26 @@ export function FormBuilderMaster() {
       </section>
 
       <section style={ui.panel}>
-        <div style={{ fontWeight: 600, color: '#0f172a', marginBottom: 8 }}>Department Filter</div>
-        <div style={{ ...ui.muted, marginBottom: 10 }}>
-          Select a department to reduce clutter and work on a focused set of services.
+        <div>
+          <div style={{ fontWeight: 600, color: '#0f172a', marginBottom: 8 }}>Department Filter</div>
+          <div style={{ ...ui.muted, marginBottom: 10 }}>
+            Select a department to reduce clutter and work on a focused set of services.
+          </div>
+          <Dropdown
+            value={departmentId}
+            options={deptOptions}
+            onChange={(e) => setDepartmentId(e.value)}
+            className="w-100"
+            placeholder="Select Department"
+            filter
+            filterBy="label"
+            showClear
+          />
         </div>
-        <Dropdown
-          value={departmentId}
-          options={deptOptions}
-          onChange={(e) => setDepartmentId(e.value)}
-          className="w-100"
-          placeholder="Select Department"
-          filter
-          filterBy="label"
-          showClear
-        />
+
+        <div>
+          
+        </div>
       </section>
 
       <section style={ui.panel}>

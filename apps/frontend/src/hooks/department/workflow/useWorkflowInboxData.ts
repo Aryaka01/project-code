@@ -61,8 +61,8 @@ export const useWorkflowInboxData = (params?: WorkflowInboxQueryParams) =>
       const queryString = qs.toString();
       const res = await apiClient.get(
         queryString
-          ? `/workflow-runtime/inbox?${queryString}`
-          : "/workflow-runtime/inbox",
+          ? `/fb-dashboard/inbox?${queryString}`
+          : "/fb-dashboard/inbox",
       );
       const payload = res.data as WorkflowInboxData;
       return {

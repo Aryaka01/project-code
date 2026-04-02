@@ -687,6 +687,38 @@ export function FormPreview({ serviceId, formTypeId }: Props) {
         );
       }
 
+      case 'button': {
+        const ACTION_BTN_STYLES: Record<string, { bg: string; border: string }> = {
+          APPROVE: { bg: '#16a34a', border: '#15803d' },
+          SUBMIT: { bg: '#2563eb', border: '#1d4ed8' },
+          SUBMIT_REPORT: { bg: '#2563eb', border: '#1d4ed8' },
+          FORWARD: { bg: '#2563eb', border: '#1d4ed8' },
+          FORWARD_TO_APPROVER: { bg: '#2563eb', border: '#1d4ed8' },
+          FORWARD_TO_DEPARTMENT: { bg: '#2563eb', border: '#1d4ed8' },
+          SUBMIT_TO_NODAL: { bg: '#2563eb', border: '#1d4ed8' },
+          REJECT: { bg: '#dc2626', border: '#b91c1c' },
+          REVERT_TO_APPLICANT: { bg: '#ea580c', border: '#c2410c' },
+          REVERT_TO_INVESTOR: { bg: '#ea580c', border: '#c2410c' },
+          REVERT_TO_NODAL: { bg: '#ea580c', border: '#c2410c' },
+          QUERY: { bg: '#d97706', border: '#b45309' },
+          SAVE_DRAFT: { bg: '#64748b', border: '#475569' },
+          HOLD: { bg: '#64748b', border: '#475569' },
+        };
+        const rules = safeParseJSON((field as any).validation_rule) || {};
+        const actionCode = String(rules.action_code || '').toUpperCase();
+        const btnStyle = ACTION_BTN_STYLES[actionCode] || { bg: '#6b7280', border: '#4b5563' };
+        const label = (field as any).custom_label || field.label || actionCode || 'Action';
+        return (
+          <button
+            type="button"
+            disabled
+            style={{ backgroundColor: btnStyle.bg, borderColor: btnStyle.border, color: '#fff', border: '1px solid', borderRadius: 6, padding: '8px 20px', fontWeight: 600, opacity: 0.85, cursor: 'default' }}
+          >
+            {label}
+          </button>
+        );
+      }
+
       default: return <InputText className={commonClass} type={field.input_type || 'text'} value={value ?? ''} onChange={(e) => onFieldChange(field, e.target.value)} onBlur={() => onFieldBlur(field)} disabled={disabled} placeholder={placeholder} />;
     }
   }, [appendTo, computedOverrides, errors, onFieldBlur, onFieldChange, values, touched, fieldIdToCode]);
@@ -1011,6 +1043,10 @@ export function FormPreview({ serviceId, formTypeId }: Props) {
           {groups.length === 0 ? <Message severity="warn" text="No AddMore group configured." /> : groups.map((g) => <div key={`group:${g.id}`}>{renderAddMoreGroup(g, field.label)}</div>)}
         </div>
       );
+    }
+
+    if (field.input_type === 'button') {
+      return <div className="d-flex align-items-end h-100">{renderInput(field)}</div>;
     }
 
     return (

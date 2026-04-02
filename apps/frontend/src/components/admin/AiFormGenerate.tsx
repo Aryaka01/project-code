@@ -1,9 +1,24 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import WorkflowDiagram from './WorkflowDiagram';
 
 // ── Python microservice base URL ─────────────────────────────────────────────
 const PY_API = process.env.NEXT_PUBLIC_PY_API_URL || 'http://localhost:8001';
+
+// ── Cycling messages shown on the Generate button while AI is running ─────────
+const GEN_MESSAGES = [
+  'Generating magic JSON… ✨',
+  'Reading your SRS carefully… 📖',
+  'Organizing the data… 🧩',
+  'Building your JSON structure… 🏗️',
+  'Polishing the results… ✨',
+  'Adding final touches…',
+  'Almost ready… stay with us!',
+  'Crunching the data… ⚙️',
+  'Making everything neat & tidy…',
+  'Your JSON is almost ready! 🚀',
+];
 
 // ── Types ────────────────────────────────────────────────────────────────────
 interface Department { id: number; name: string }
@@ -43,6 +58,9 @@ interface ValidationResult {
 interface GenerateResponse {
   success:        boolean;
   generated_json: Record<string, unknown>;
+  checklist_json: Record<string, unknown>;
+  workflow_json?:  Record<string, unknown> | null;
+  workflow_error?: string | null;
   version_info:   VersionInfo;
   validation:     ValidationResult;
   summary: {
@@ -60,6 +78,7 @@ interface InsertResponse {
   form_code:    string;
   message:      string;
   changes?:     string[];
+  workflow?:    Record<string, unknown> | null;
 }
 
 // ── Step enum ────────────────────────────────────────────────────────────────
@@ -195,13 +214,32 @@ export function AiFormGenerate() {
   const [uploadErr, setUploadErr]   = useState('');
   const [generating, setGenerating] = useState(false);
   const [genErr, setGenErr]         = useState('');
+  const [genMsgIdx, setGenMsgIdx]   = useState(0);
+
+  useEffect(() => {
+    if (!generating) { setGenMsgIdx(0); return; }
+    const timer = setInterval(() => {
+      setGenMsgIdx(i => (i + 1) % GEN_MESSAGES.length);
+    }, 15000);
+    return () => clearInterval(timer);
+  }, [generating]);
 
   // ── Preview state ───────────────────────────────────────────────────────────
   const [genResult, setGenResult]   = useState<GenerateResponse | null>(null);
   const [jsonExpanded, setJsonExpanded] = useState(false);
+  const [docjsonExpanded, setDocJsonExpanded] = useState(false);
   const [forceNew, setForceNew]     = useState(false);
   const [inserting, setInserting]   = useState(false);
   const [insertErr, setInsertErr]   = useState('');
+
+  // ── Workflow state ───────────────────────────────────────────────────────────
+  const [workflowJson, setWorkflowJson]           = useState<any>(null);
+  const [workflowExpanded, setWorkflowExpanded]   = useState(false);
+  const [generatingWorkflow, setGeneratingWorkflow] = useState(false);
+  const [workflowErr, setWorkflowErr]             = useState('');
+  const [insertingWorkflow, setInsertingWorkflow] = useState(false);
+  const [showWorkflow, setShowWorkflow] = useState(false);
+  const [workflowInsertResult, setWorkflowInsertResult] = useState<any>(null);
 
   // ── Done state ──────────────────────────────────────────────────────────────
   const [insertResult, setInsertResult] = useState<InsertResponse | null>(null);
@@ -245,7 +283,7 @@ export function AiFormGenerate() {
     setGenerating(true);
     setGenErr('');
     try {
-      const resp = await fetch(`${PY_API}/api/srs/generate`, {
+      const resp = await fetch(`${PY_API}/api/srs/full-generate`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -259,6 +297,10 @@ export function AiFormGenerate() {
       const data: GenerateResponse & { detail?: string } = await resp.json();
       if (!resp.ok) throw new Error(data.detail || 'Generation failed');
       setGenResult(data);
+      if (data.workflow_json) {
+        setWorkflowJson(data.workflow_json);
+        setWorkflowExpanded(true);
+      }
       setStep('preview');
     } catch (e: unknown) {
       setGenErr(e instanceof Error ? e.message : String(e));
@@ -273,11 +315,13 @@ export function AiFormGenerate() {
     setInserting(true);
     setInsertErr('');
     try {
-      const resp = await fetch(`${PY_API}/api/srs/insert`, {
+      const resp = await fetch(`${PY_API}/api/srs/insert-full`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           generated_json:    genResult.generated_json,
+          checklist_json:    genResult.checklist_json,
+          workflow_json:    genResult.workflow_json,
           force_new_version: forceNew,
         }),
       });
@@ -289,6 +333,54 @@ export function AiFormGenerate() {
       setInsertErr(e instanceof Error ? e.message : String(e));
     } finally {
       setInserting(false);
+    }
+  }
+
+  // ── Workflow: Generate ───────────────────────────────────────────────────────
+  async function handleGenerateWorkflow() {
+    setGeneratingWorkflow(true);
+    setWorkflowErr('');
+    setWorkflowJson(null);
+    try {
+      const fd = new FormData();
+      fd.append('srs_text', srsText);
+      fd.append('department_id', deptId);
+      fd.append('service_id', serviceId);
+      if (file) fd.append('file', file);
+      const resp = await fetch(`${PY_API}/api/workflow/generate`, { method: 'POST', body: fd });
+      const data = await resp.json();
+      if (!resp.ok) throw new Error(data.detail || 'Workflow generation failed');
+      setWorkflowJson(data.workflow_json ?? data);
+      setWorkflowExpanded(true);
+    } catch (e: unknown) {
+      setWorkflowErr(e instanceof Error ? e.message : String(e));
+    } finally {
+      setGeneratingWorkflow(false);
+    }
+  }
+
+  // ── Workflow: Insert into DB ─────────────────────────────────────────────────
+  async function handleInsertWorkflow() {
+    if (!workflowJson) return;
+    setInsertingWorkflow(true);
+    try {
+      const resp = await fetch(`${PY_API}/api/workflow/insert`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          workflow_json: workflowJson,
+          department_id: Number(deptId),
+          service_id: serviceId,
+          force_replace: true,
+        }),
+      });
+      const data = await resp.json();
+      if (!resp.ok) throw new Error(data.detail || 'Workflow insert failed');
+      setWorkflowInsertResult(data);
+    } catch (e: unknown) {
+      setWorkflowErr(e instanceof Error ? e.message : String(e));
+    } finally {
+      setInsertingWorkflow(false);
     }
   }
 
@@ -434,7 +526,7 @@ export function AiFormGenerate() {
                   onClick={handleGenerate}
                 >
                   {generating
-                    ? <><i className="bi bi-hourglass-split" /> Generating… (may take 30–120s)</>
+                    ? <><i className="bi bi-hourglass-split" /> {GEN_MESSAGES[genMsgIdx]}</>
                     : <><i className="bi bi-magic" /> Generate Form JSON</>}
                 </button>
               </div>
@@ -514,7 +606,7 @@ export function AiFormGenerate() {
             {jsonExpanded && (
               <textarea                
                 style={{ ...s.textarea, minHeight: 400, fontSize: 12, background: '#f8fafc' }}
-                value={JSON.stringify(genResult.generated_json, null, 2)}
+                defaultValue={JSON.stringify(genResult.generated_json, null, 2)}
               />
             )}
             {!jsonExpanded && (
@@ -524,10 +616,153 @@ export function AiFormGenerate() {
             )}
           </div>
 
+          {/* JSON viewer */}
+          <div style={s.panel}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+              <h2 style={{ ...s.title, fontSize: 16 }}>
+                <i className="bi bi-code-slash" style={{ marginRight: 8, color: '#2563eb' }} />
+                Document Checklist JSON
+              </h2>
+              <button style={s.btnSec} onClick={() => setDocJsonExpanded(x => !x)}>
+                {docjsonExpanded ? <><i className="bi bi-chevron-up" /> Collapse</> : <><i className="bi bi-chevron-down" /> Expand</>}
+              </button>
+            </div>
+            {docjsonExpanded && (
+              <textarea                
+                style={{ ...s.textarea, minHeight: 400, fontSize: 12, background: '#f8fafc' }}
+                defaultValue={JSON.stringify(genResult.checklist_json, null, 2)}
+              />
+            )}
+            {!docjsonExpanded && (
+              <div style={{ background: '#f8fafc', borderRadius: 8, padding: 12, fontSize: 12, color: '#64748b', fontFamily: 'monospace' }}>
+                {JSON.stringify(genResult.checklist_json).slice(0, 300)}…
+              </div>
+            )}
+          </div>
+
+          {/* Workflow JSON Panel */}
+{/* Workflow Panel */}
+<div style={s.panel}>
+
+  {/* HEADER */}
+  <div style={{
+    display: 'flex',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 12
+  }}>
+    <h2 style={{ ...s.title, fontSize: 16 }}>
+      <i className="bi bi-diagram-3" style={{ marginRight: 8, color: '#7c3aed' }} />
+      Workflow Configuration
+    </h2>
+
+    {workflowJson && (
+      <button
+        style={s.btnPri}
+        onClick={() => setShowWorkflow(prev => !prev)}
+      >
+        {showWorkflow ? (
+          <><i className="bi bi-eye-slash" /> Hide Workflow</>
+        ) : (
+          <><i className="bi bi-eye" /> Show Workflow</>
+        )}
+      </button>
+    )}
+  </div>
+
+  {/* EMPTY STATE */}
+  {!workflowJson && (
+    <div style={{
+      color: '#94a3b8',
+      fontSize: 13,
+      textAlign: 'center',
+      padding: '20px 0'
+    }}>
+      Click "Generate Workflow" to generate workflow steps
+    </div>
+  )}
+
+  {/* 👉 SHOW ONLY WHEN BUTTON CLICKED */}
+  {workflowJson && showWorkflow && (
+    <>
+      {/* DIAGRAM */}
+      <div style={{
+        marginBottom: 16,
+        padding: 12,
+        background: '#f8fafc',
+        borderRadius: 10,
+        border: '1px solid #e2e8f0'
+      }}>
+        <WorkflowDiagram workflowJson={workflowJson} />
+      </div>
+
+      {/* META INFO */}
+      <div style={{
+        display: 'flex',
+        gap: 16,
+        marginBottom: 12,
+        fontSize: 13,
+        color: '#64748b'
+      }}>
+        <span>
+          <i className="bi bi-list-ol" style={{ marginRight: 4 }} />
+          {workflowJson.workflow_steps?.length ?? 0} workflow steps
+        </span>
+
+        <span>
+          <i className="bi bi-file-earmark-text" style={{ marginRight: 4 }} />
+          {workflowJson.officer_forms?.length ?? 0} officer forms
+        </span>
+      </div>
+
+      {/* JSON TOGGLE */}
+      <button
+        style={{ ...s.btnSec, marginBottom: 10 }}
+        onClick={() => setWorkflowExpanded(x => !x)}
+      >
+        {workflowExpanded ? "Collapse JSON" : "Expand JSON"}
+      </button>
+
+      {/* JSON VIEW */}
+      {workflowExpanded ? (
+        <textarea
+          style={{
+            ...s.textarea,
+            minHeight: 400,
+            fontSize: 12,
+            background: '#faf5ff'
+          }}
+          value={JSON.stringify(workflowJson, null, 2)}
+          readOnly
+        />
+      ) : (
+        <div style={{
+          background: '#faf5ff',
+          borderRadius: 8,
+          padding: 12,
+          fontSize: 12,
+          color: '#64748b',
+          fontFamily: 'monospace'
+        }}>
+          {JSON.stringify(workflowJson).slice(0, 300)}…
+        </div>
+      )}
+    </>
+  )}
+
+</div>
+
           {/* Approve */}
           <div style={s.panel}>
             {insertErr && <div style={{ ...s.alert('error'), marginBottom: 16 }}><i className="bi bi-exclamation-triangle" /> {insertErr}</div>}
             <div style={{ display: 'flex', gap: 12, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
+              <a
+                href="/AI_TestCases_20260324.xlsx"
+                download="AI_TestCases_20260324.xlsx"
+                style={{ ...s.btnSec, textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 6 }}
+              >
+                <i className="bi bi-file-earmark-excel" /> Download Test Cases
+              </a>
               <button style={s.btnSec} onClick={() => setStep('upload')}>
                 <i className="bi bi-arrow-left" /> Edit SRS Text
               </button>

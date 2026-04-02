@@ -90,17 +90,81 @@ export const AdminDashboard = () => {
         <div className="d-flex justify-content-between align-items-center mb-4">
           <h1 className="h3 mb-0 text-gray-800">Admin Dashboard</h1>
           <div>
-            <span className="badge bg-primary me-2">
+            <span className="badge bg-primary me-2 py-2 px-3 rounded-5">
               Admin: {user?.email}
             </span>
-            <span className="badge bg-secondary">
+            <span className="badge bg-secondary  me-2 py-2 px-3 rounded-5">
               Role: {user?.roleName}
             </span>
           </div>
         </div>
 
         {/* Stats Cards */}
-        <div className="row mb-4">
+        <div className="p-3">
+          <div className="row gap-4 card-wrapper">
+            <div className="col custom-card cc-1">
+                <div className="title-text">Total Users</div>
+                <div className="d-flex align-items-center justify-content-between">
+                    <div className="value-text">6</div>
+                    <a className="arrow-circle" href='javascript:void(0);'>                      
+                      <svg width="32" height="32" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+                        <path d="M17.6667 11L22.6667 16M22.6667 16L17.6667 21M22.6667 16H9.33333M31 16C31 24.2843 24.2843 31 16 31C7.71573 31 1 24.2843 1 16C1 7.71567 7.71573 1 16 1C24.2843 1 31 7.71567 31 16Z" stroke="#B4A37A" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+                      </svg>
+                    </a>
+                </div>
+            </div>
+
+            <div className="col custom-card cc-2">
+                <div className="title-text">Total Roles</div>
+                <div className="d-flex align-items-center justify-content-between">
+                    <div className="value-text">5</div>
+                    <a className="arrow-circle" href='javascript:void(0);'>                      
+                      <svg width="32" height="32" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+                        <path d="M17.6667 11L22.6667 16M22.6667 16L17.6667 21M22.6667 16H9.33333M31 16C31 24.2843 24.2843 31 16 31C7.71573 31 1 24.2843 1 16C1 7.71567 7.71573 1 16 1C24.2843 1 31 7.71567 31 16Z" stroke="#B4A37A" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+                      </svg>
+                    </a>
+                </div>
+            </div>
+
+            <div className="col custom-card cc-3">
+                <div className="title-text">Total Permissions</div>
+                <div className="d-flex align-items-center justify-content-between">
+                    <div className="value-text">1</div>
+                    <a className="arrow-circle" href='javascript:void(0);'>                      
+                      <svg width="32" height="32" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+                        <path d="M17.6667 11L22.6667 16M22.6667 16L17.6667 21M22.6667 16H9.33333M31 16C31 24.2843 24.2843 31 16 31C7.71573 31 1 24.2843 1 16C1 7.71567 7.71573 1 16 1C24.2843 1 31 7.71567 31 16Z" stroke="#B4A37A" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+                      </svg>
+                    </a>
+                </div>
+            </div>
+
+            <div className="col custom-card cc-4">
+                <div className="title-text">Investment<br />Tracking</div>
+                <div className="d-flex align-items-center justify-content-between">
+                    <div className="value-text">5</div>
+                    <a className="arrow-circle" href='javascript:void(0);'>                      
+                      <svg width="32" height="32" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+                        <path d="M17.6667 11L22.6667 16M22.6667 16L17.6667 21M22.6667 16H9.33333M31 16C31 24.2843 24.2843 31 16 31C7.71573 31 1 24.2843 1 16C1 7.71567 7.71573 1 16 1C24.2843 1 31 7.71567 31 16Z" stroke="#B4A37A" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+                      </svg>
+                    </a>
+                </div>
+            </div>
+
+            <div className="col custom-card cc-5">
+                <div className="title-text">Udyog Mitra</div>
+                <div className="d-flex align-items-center justify-content-between">
+                    <div className="value-text">20</div>
+                    <a className="arrow-circle" href='javascript:void(0);'>                      
+                      <svg width="32" height="32" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+                        <path d="M17.6667 11L22.6667 16M22.6667 16L17.6667 21M22.6667 16H9.33333M31 16C31 24.2843 24.2843 31 16 31C7.71573 31 1 24.2843 1 16C1 7.71567 7.71573 1 16 1C24.2843 1 31 7.71567 31 16Z" stroke="#B4A37A" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+                      </svg>
+                    </a>
+                </div>
+            </div>
+        </div>
+        </div>
+
+        <div className="row mb-4 d-none">
           <div className="col-md-4 mb-3">
             <div className="card shadow-sm h-100">
               <div className="card-body">

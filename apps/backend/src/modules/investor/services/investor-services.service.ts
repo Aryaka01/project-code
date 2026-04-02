@@ -1,7 +1,11 @@
 import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../../database/prisma.service';
 import { YnFlag, OptionSourceType } from '@prisma/client';
-import { DraftApplicationDto } from './dto/submit-application.dto';
+import {
+  DraftApplicationDto,
+  FinalSubmitDto,
+  SaveProgressDto,
+} from './dto/submit-application.dto';
 import { CommonDocumentService } from '../../common/document/document.service';
 
 // Configuration Constants
@@ -145,6 +149,477 @@ export class InvestorServicesService {
     });
 
     return created.sno;
+  }
+
+  private buildBuilderEditUrl(serviceId: string, formTypeId: number, submissionId: number) {
+    return `/investor/services/${serviceId}/apply/${formTypeId}?submissionId=${submissionId}&mode=edit`;
+  }
+
+  private buildBuilderDocumentsUrl(serviceId: string, formTypeId: number, submissionId: number) {
+    return `/investor/services/${serviceId}/apply/${formTypeId}/documents?submissionId=${submissionId}`;
+  }
+
+  private sanitizeBuilderFormData(formData: any, currentStep?: number) {
+    const next =
+      formData && typeof formData === 'object'
+        ? JSON.parse(JSON.stringify(formData))
+        : { fields: {}, addMore: {} };
+    if (!next.fields || typeof next.fields !== 'object') next.fields = {};
+    if (!next.addMore || typeof next.addMore !== 'object') next.addMore = {};
+    if (currentStep !== undefined) {
+      const step = Number(currentStep);
+      next.__currentStep = Number.isFinite(step) && step >= 0 ? step : 0;
+    }
+    return next;
+  }
+
+  private resolveBuilderUnitName(formData: any, fallback?: string | null) {
+    const fields = formData?.fields && typeof formData.fields === 'object' ? formData.fields : {};
+    const preferredCodes = [
+      'UK-FCL-00007_0',
+      'UK-FCL-00038_1',
+      'UK-FCL-00002_0',
+      'UK-FCL-00120_0',
+    ];
+    for (const code of preferredCodes) {
+      const value = String(fields?.[code] ?? '').trim();
+      if (value) return value;
+    }
+    const firstText = Object.values(fields).find(
+      (value) => typeof value === 'string' && value.trim().length > 0,
+    );
+    return typeof firstText === 'string' && firstText.trim() ? firstText.trim() : String(fallback ?? '').trim();
+  }
+
+  private resolveBuilderDistrictId(formData: any) {
+    const fields = formData?.fields && typeof formData.fields === 'object' ? formData.fields : {};
+    const candidateCodes = [
+      'UK-FCL-00194_0',
+      'UK-FCL-00015_0',
+      'UK-FCL-00015_1',
+      'UK-FCL-00015_2',
+      'UK-FCL-00076_0',
+    ];
+    for (const code of candidateCodes) {
+      const raw = fields?.[code];
+      const parsed = Number(Array.isArray(raw) ? raw[0] : raw);
+      if (Number.isFinite(parsed) && parsed > 0) return parsed;
+    }
+    return 0;
+  }
+
+  private async resolveBuilderLandRegionId(serviceId: string, formData: any) {
+    const fields =
+      formData?.fields && typeof formData.fields === 'object' ? formData.fields : {};
+
+    try {
+      const rows = await this.prisma.$queryRawUnsafe<any[]>(`
+        SELECT id, use_for, field_code, service_id
+        FROM public."m_fb_config_values"
+        WHERE "isActive" = 't'
+          AND LOWER(COALESCE(use_for, '')) = 'landrigion_id'
+          AND COALESCE(service_id, '0') IN ('0', $1)
+        ORDER BY CASE WHEN COALESCE(service_id, '0') = $1 THEN 0 ELSE 1 END, id ASC
+      `, String(serviceId || ''));
+
+      for (const row of rows || []) {
+        const fieldCode = String(row?.field_code || '').trim();
+        if (!fieldCode) continue;
+        const raw = fields?.[fieldCode];
+        const parsed = Number(Array.isArray(raw) ? raw[0] : raw);
+        if (Number.isFinite(parsed) && parsed > 0) return parsed;
+      }
+    } catch {
+      // Fallback to legacy heuristic when config table is unavailable or not populated.
+    }
+
+    return this.resolveBuilderDistrictId(formData);
+  }
+
+  private async createBuilderHistory(options: {
+    sno?: number | null;
+    serviceId: string;
+    spTag: string;
+    submissionId: number;
+    status: string;
+    comments: string;
+    roleId?: number | null;
+    nextRoleId?: number | null;
+    ipAddress?: string;
+    userAgent?: string;
+  }) {
+    await this.prisma.applicationHistory.create({
+      data: {
+        sno: options.sno ?? null,
+        serviceId: options.serviceId,
+        spTag: options.spTag || '',
+        appId: String(options.submissionId),
+        applicationStatus: options.status,
+        comments: options.comments,
+        approverId: null,
+        approverDetails: null,
+        nextApprover: options.nextRoleId ? String(options.nextRoleId) : null,
+        addedDateTime: new Date(),
+        sentDatedTime: null,
+        roleId: options.roleId ? String(options.roleId) : null,
+        roleName: null,
+        roleUserInfo: null,
+        nextRoleId: options.nextRoleId ? String(options.nextRoleId) : null,
+        remoteServer: options.ipAddress || '',
+        userAgent: options.userAgent || '',
+      },
+    });
+  }
+
+  private async validateMandatoryDocuments(
+    submissionId: number,
+    serviceId: string,
+    userId: number,
+  ) {
+    const checklist = await this.commonDocumentService.getDocumentChecklist(serviceId);
+    const requiredIds = checklist
+      .filter((item: any) => String(item?.isRequired || '').toUpperCase() === 'Y')
+      .map((item: any) => Number(item.id))
+      .filter((id) => Number.isFinite(id));
+
+    if (!requiredIds.length) return;
+
+    const uploads = await this.commonDocumentService.getUploadedDocuments({
+      submissionId,
+      serviceId,
+      userId: BigInt(userId),
+    });
+    const uploadedMap = new Map<number, any>();
+    for (const item of uploads?.uploads || []) {
+      uploadedMap.set(Number(item.documentMasterId), item);
+    }
+
+    const missing = checklist.filter((item: any) => {
+      if (String(item?.isRequired || '').toUpperCase() !== 'Y') return false;
+      return !uploadedMap.get(Number(item.id));
+    });
+
+    if (missing.length) {
+      throw new BadRequestException(
+        `Missing mandatory documents: ${missing.map((item: any) => item.name).join(', ')}`,
+      );
+    }
+  }
+
+  private async saveBuilderDraftInternal(
+    userId: number,
+    dto: SaveProgressDto,
+    ipAddress: string,
+    userAgent: string,
+  ) {
+    const service = await this.prisma.service.findFirst({
+      where: { service_id: dto.serviceId },
+      select: { department_id: true, service_name: true, swcs_service_id: true },
+    });
+    if (!service) {
+      throw new NotFoundException('Service not found');
+    }
+
+    const department = service.department_id
+      ? await this.prisma.department.findUnique({
+          where: { id: service.department_id },
+          select: { uniqueTag: true },
+        })
+      : null;
+
+    const sanitizedFormData = this.sanitizeBuilderFormData(dto.formData, dto.currentStep);
+    const unitName = this.resolveBuilderUnitName(sanitizedFormData, service.service_name);
+    const landrigionId = await this.resolveBuilderLandRegionId(dto.serviceId, sanitizedFormData);
+    const now = new Date();
+
+    let submission = null as any;
+    const requestedSubmissionId = Number(dto.submissionId || 0);
+    if (requestedSubmissionId > 0) {
+      submission = await this.prisma.applicationSubmission.findFirst({
+        where: {
+          submissionId: requestedSubmissionId,
+          userId: BigInt(userId),
+          serviceId: dto.serviceId,
+        },
+      });
+      if (!submission) {
+        throw new BadRequestException('Draft submission not found.');
+      }
+
+      submission = await this.prisma.applicationSubmission.update({
+        where: { submissionId: requestedSubmissionId },
+        data: {
+          fieldValue: sanitizedFormData,
+          formId: dto.formTypeId,
+          deptId: service.department_id ?? 0,
+          parentSubId: dto.cafId ? Number(dto.cafId) : submission.parentSubId || 0,
+          landrigionId,
+          applicationStatus: 'I',
+          unitName,
+          applicationUpdatedDateTime: now,
+          ipAddress,
+          userAgent,
+          processingLevel: submission.processingLevel || 'District',
+        },
+      });
+    } else {
+      submission = await this.prisma.applicationSubmission.create({
+        data: {
+          serviceId: dto.serviceId,
+          userId: BigInt(userId),
+          applicationStatus: 'I',
+          fieldValue: sanitizedFormData,
+          formId: dto.formTypeId,
+          deptId: service.department_id ?? 0,
+          parentSubId: dto.cafId ? Number(dto.cafId) : 0,
+          landrigionId,
+          unitName,
+          processingLevel: 'District',
+          applicationCreatedDate: now,
+          applicationUpdatedDateTime: now,
+          ipAddress,
+          userAgent,
+        },
+      });
+    }
+
+    let spApp = await this.prisma.spApplication.findFirst({
+      where: { appId: BigInt(submission.submissionId) },
+      select: { sno: true },
+    });
+
+    const spPayload = {
+      spTag: department?.uniqueTag || '',
+      spAppId: service.swcs_service_id ? String(service.swcs_service_id) : dto.serviceId,
+      appId: BigInt(submission.submissionId),
+      appName: service.service_name || 'Service Application',
+      appFields: {},
+      appStatus: 'I',
+      appComments: `Draft saved at step ${Number(dto.currentStep ?? 0) + 1}`,
+      appDistt: landrigionId ? String(landrigionId) : '0',
+      appDisttName: '',
+      appLocation: '',
+      isAppliedByCaf: null as any,
+      cafId: dto.cafId ? Number(dto.cafId) : 0,
+      cafType: null as string | null,
+      unitName: unitName || '',
+      revertedCallBackUrl: this.buildBuilderEditUrl(dto.serviceId, dto.formTypeId, submission.submissionId),
+      printAppCallBackUrl: `/investor/applications/${submission.submissionId}`,
+      downloadCertificateCallBackUrl: '',
+      userId: BigInt(userId),
+      updatedOn: now,
+      isActive: 'Y' as any,
+      remoteServer: ipAddress || '',
+      userAgent: userAgent || '',
+      param1: BigInt(0),
+      param2: '',
+      param3: '',
+      param4: '',
+      param5: '',
+      isOfflineApplication: 'N' as any,
+      isUploadedSignedCertificate: 'N' as any,
+      deemedApproved: '0',
+    };
+
+    if (!spApp?.sno) {
+      const created = await this.prisma.spApplication.create({
+        data: {
+          ...spPayload,
+          createdOn: now,
+        },
+        select: { sno: true },
+      });
+      spApp = created;
+    } else {
+      await this.prisma.spApplication.update({
+        where: { sno: spApp.sno },
+        data: spPayload,
+      });
+    }
+
+    const user = await this.prisma.users.findUnique({
+      where: { id: Number(userId) as any },
+      select: { role_id: true },
+    });
+
+    await this.createBuilderHistory({
+      sno: spApp?.sno ?? null,
+      serviceId: dto.serviceId,
+      spTag: department?.uniqueTag || '',
+      submissionId: submission.submissionId,
+      status: 'I',
+      comments: `Draft saved at step ${Number(dto.currentStep ?? 0) + 1}`,
+      roleId: Number(user?.role_id || 0) || null,
+      ipAddress,
+      userAgent,
+    });
+
+    return {
+      success: true,
+      submissionId: Number(submission.submissionId),
+      status: 'I',
+      redirectToDocuments: this.buildBuilderDocumentsUrl(
+        dto.serviceId,
+        dto.formTypeId,
+        Number(submission.submissionId),
+      ),
+    };
+  }
+
+  async markDocumentsProgress(
+    userId: number,
+    dto: FinalSubmitDto,
+    ipAddress: string = '127.0.0.1',
+    userAgent: string = 'System',
+  ) {
+    const submission = await this.prisma.applicationSubmission.findFirst({
+      where: {
+        submissionId: dto.submissionId,
+        userId: BigInt(userId),
+        serviceId: dto.serviceId,
+      },
+      select: {
+        submissionId: true,
+        serviceId: true,
+        formId: true,
+        parentSubId: true,
+        unitName: true,
+        landrigionId: true,
+        applicationStatus: true,
+      },
+    });
+    if (!submission) {
+      throw new BadRequestException('Draft submission not found.');
+    }
+
+    const currentStatus = String(submission.applicationStatus || '').toUpperCase();
+    if (!['I', 'DP', 'PD', 'RBI'].includes(currentStatus)) {
+      throw new BadRequestException('Application is not editable in current status.');
+    }
+
+    const service = await this.prisma.service.findFirst({
+      where: { service_id: dto.serviceId },
+      select: { department_id: true, service_name: true, swcs_service_id: true },
+    });
+    if (!service) {
+      throw new NotFoundException('Service not found.');
+    }
+
+    const department = service.department_id
+      ? await this.prisma.department.findUnique({
+          where: { id: service.department_id },
+          select: { uniqueTag: true },
+        })
+      : null;
+
+    const now = new Date();
+    const nextStatus = 'DP';
+    const nextComments = 'Documents page opened';
+
+    const updatedSubmission =
+      currentStatus === nextStatus
+        ? submission
+        : await this.prisma.applicationSubmission.update({
+            where: { submissionId: dto.submissionId },
+            data: {
+              applicationStatus: nextStatus,
+              applicationUpdatedDateTime: now,
+              ipAddress,
+              userAgent,
+            },
+            select: {
+              submissionId: true,
+              serviceId: true,
+              formId: true,
+              parentSubId: true,
+              unitName: true,
+              landrigionId: true,
+              applicationStatus: true,
+            },
+          });
+
+    let spApp = await this.prisma.spApplication.findFirst({
+      where: { appId: BigInt(dto.submissionId) },
+      select: { sno: true, appStatus: true },
+    });
+
+    if (!spApp?.sno) {
+      const created = await this.prisma.spApplication.create({
+        data: {
+          spTag: department?.uniqueTag || '',
+          spAppId: service.swcs_service_id ? String(service.swcs_service_id) : dto.serviceId,
+          appId: BigInt(dto.submissionId),
+          appName: service.service_name || 'Service Application',
+          appFields: {},
+          appStatus: nextStatus,
+          appComments: nextComments,
+          appDistt: updatedSubmission.landrigionId ? String(updatedSubmission.landrigionId) : '0',
+          appDisttName: '',
+          appLocation: '',
+          isAppliedByCaf: null,
+          cafId: Number(updatedSubmission.parentSubId || 0),
+          cafType: null,
+          unitName: updatedSubmission.unitName || service.service_name || '',
+          revertedCallBackUrl: this.buildBuilderEditUrl(dto.serviceId, dto.formTypeId, dto.submissionId),
+          printAppCallBackUrl: `/investor/applications/${dto.submissionId}`,
+          downloadCertificateCallBackUrl: '',
+          userId: BigInt(userId),
+          createdOn: now,
+          updatedOn: now,
+          isActive: 'Y',
+          remoteServer: ipAddress || '',
+          userAgent: userAgent || '',
+          param1: BigInt(0),
+          param2: '',
+          param3: '',
+          param4: '',
+          param5: '',
+          isOfflineApplication: 'N',
+          isUploadedSignedCertificate: 'N',
+          deemedApproved: '0',
+        },
+        select: { sno: true, appStatus: true },
+      });
+      spApp = created;
+    } else if (String(spApp.appStatus || '').toUpperCase() !== nextStatus) {
+      spApp = await this.prisma.spApplication.update({
+        where: { sno: spApp.sno },
+        data: {
+          appStatus: nextStatus,
+          appComments: nextComments,
+          appDistt: updatedSubmission.landrigionId ? String(updatedSubmission.landrigionId) : '0',
+          updatedOn: now,
+          remoteServer: ipAddress || '',
+          userAgent: userAgent || '',
+        },
+        select: { sno: true, appStatus: true },
+      });
+    }
+
+    if (currentStatus !== nextStatus) {
+      const user = await this.prisma.users.findUnique({
+        where: { id: Number(userId) as any },
+        select: { role_id: true },
+      });
+
+      await this.createBuilderHistory({
+        sno: spApp?.sno ?? null,
+        serviceId: dto.serviceId,
+        spTag: department?.uniqueTag || '',
+        submissionId: dto.submissionId,
+        status: nextStatus,
+        comments: nextComments,
+        roleId: Number(user?.role_id || 0) || null,
+        ipAddress,
+        userAgent,
+      });
+    }
+
+    return {
+      success: true,
+      submissionId: dto.submissionId,
+      status: nextStatus,
+    };
   }
 
   private async loadMasterTableOptionsById(
@@ -300,10 +775,23 @@ export class InvestorServicesService {
   async getServices(departmentId: number, categoryType: string, locale?: string) {
     const normalizedLocale = this.normalizeLocale(locale);
     const normalizeServiceId = (id: string | null | undefined) => String(id ?? '').trim().replace(/\.0$/, '');
+    const normalizedCategory = String(categoryType || '').trim().toLowerCase();
+    const requiredServiceLevel =
+      normalizedCategory === 'pre-establishment'
+        ? '1'
+        : normalizedCategory === 'pre-operation'
+          ? '2'
+          : normalizedCategory === 'post-operation'
+            ? '3'
+            : null;
 
     // 1) Base list from department services (same source as admin page)
     const services = await this.prisma.service.findMany({
-      where: { department_id: departmentId, isActive: true },
+      where: {
+        department_id: departmentId,
+        isActive: true,
+        ...(requiredServiceLevel ? { service_level: requiredServiceLevel } : {}),
+      },
       orderBy: { id: 'asc' },
       select: {
         id: true,
@@ -387,10 +875,47 @@ export class InvestorServicesService {
         fee: details?.feeStructureDocument ?? 'As per rules',
         timeline: details?.timeline ? `${details.timeline} Days` : 'Not Specified',
         formTypeId: mapping?.form_type_id ?? 0,
+        firstPageId: null as number | null,
         isCafRequired: s.is_caf_required ?? false,
         category: details?.serviceCategory || ''
       };
     });
+
+    const pagePairs = mappedServices
+      .filter((service) => service.formTypeId)
+      .map((service) => ({
+        serviceId: String(service.serviceCode),
+        formId: Number(service.formTypeId),
+      }));
+
+    if (pagePairs.length) {
+      const pageRows = await this.prisma.formPageMaster.findMany({
+        where: {
+          OR: pagePairs.map((item) => ({
+            service_id: item.serviceId,
+            form_id: item.formId,
+            is_active: YnFlag.Y,
+          })),
+        },
+        orderBy: [{ service_id: 'asc' }, { form_id: 'asc' }, { preference: 'asc' }],
+        select: { service_id: true, form_id: true, id: true },
+      });
+
+      const firstPageMap = new Map<string, number>();
+      for (const row of pageRows) {
+        const key = `${row.service_id}__${row.form_id}`;
+        if (!firstPageMap.has(key)) {
+          firstPageMap.set(key, row.id);
+        }
+      }
+
+      mappedServices = mappedServices.map((service) => ({
+        ...service,
+        firstPageId: service.formTypeId
+          ? (firstPageMap.get(`${service.serviceCode}__${service.formTypeId}`) ?? null)
+          : null,
+      }));
+    }
 
     return mappedServices;
   }
@@ -411,6 +936,393 @@ export class InvestorServicesService {
       cafId: c.submissionId.toString(),
       label: c.unitName ? `${c.unitName} (CAF ID: ${c.submissionId})` : `CAF ID - ${c.submissionId}`
     }));
+  }
+
+  async saveProgress(
+    userId: number,
+    dto: SaveProgressDto,
+    ipAddress: string = '127.0.0.1',
+    userAgent: string = 'System',
+  ) {
+    return this.saveBuilderDraftInternal(userId, dto, ipAddress, userAgent);
+  }
+
+  async getDraft(submissionId: number, userId: number) {
+    const submission = await this.prisma.applicationSubmission.findFirst({
+      where: {
+        submissionId,
+        userId: BigInt(userId),
+      },
+      select: {
+        submissionId: true,
+        serviceId: true,
+        formId: true,
+        deptId: true,
+        applicationStatus: true,
+        fieldValue: true,
+        unitName: true,
+        applicationCreatedDate: true,
+        applicationUpdatedDateTime: true,
+      },
+    });
+
+    if (!submission) {
+      throw new NotFoundException('Draft submission not found.');
+    }
+
+    const status = String(submission.applicationStatus || '').toUpperCase();
+    if (!['I', 'DP', 'PD', 'RBI', 'H'].includes(status)) {
+      throw new BadRequestException('Application is not editable in current status.');
+    }
+
+    return {
+      submissionId: Number(submission.submissionId),
+      serviceId: submission.serviceId,
+      formTypeId: submission.formId,
+      departmentId: submission.deptId,
+      status,
+      formData: submission.fieldValue || { fields: {}, addMore: {} },
+      unitName: submission.unitName || '',
+      applicationCreatedDate: submission.applicationCreatedDate,
+      applicationUpdatedDateTime: submission.applicationUpdatedDateTime,
+    };
+  }
+
+  async getEditableSubmission(options: {
+    userId: number;
+    serviceId: string;
+    formTypeId?: number;
+    cafId?: number;
+  }) {
+    const editableStatuses = ['I', 'DP', 'PD', 'RBI'];
+    const serviceId = String(options.serviceId || '').trim();
+    if (!serviceId) {
+      throw new BadRequestException('serviceId is required.');
+    }
+
+    const submissions = await this.prisma.applicationSubmission.findMany({
+      where: {
+        userId: BigInt(options.userId),
+        serviceId,
+        ...(Number.isFinite(options.formTypeId) && Number(options.formTypeId) > 0
+          ? { formId: Number(options.formTypeId) }
+          : {}),
+        ...(Number.isFinite(options.cafId) && Number(options.cafId) > 0
+          ? { parentSubId: Number(options.cafId) }
+          : {}),
+      },
+      orderBy: [{ applicationUpdatedDateTime: 'desc' }, { submissionId: 'desc' }],
+      select: {
+        submissionId: true,
+        serviceId: true,
+        formId: true,
+        parentSubId: true,
+        applicationStatus: true,
+        applicationUpdatedDateTime: true,
+      },
+    });
+
+    if (!submissions.length) {
+      return null;
+    }
+
+    const spApplications = await this.prisma.spApplication.findMany({
+      where: {
+        userId: BigInt(options.userId),
+        appId: { in: submissions.map((item) => BigInt(item.submissionId)) },
+        appStatus: { in: editableStatuses },
+      },
+      orderBy: [{ updatedOn: 'desc' }, { sno: 'desc' }],
+      select: {
+        appId: true,
+        appStatus: true,
+        cafId: true,
+        updatedOn: true,
+      },
+    });
+
+    const spBySubmissionId = new Map<number, (typeof spApplications)[number]>();
+    for (const row of spApplications) {
+      const submissionId = Number(row.appId);
+      if (!spBySubmissionId.has(submissionId)) {
+        spBySubmissionId.set(submissionId, row);
+      }
+    }
+
+    const matched = submissions.find((submission) => {
+      const linkedSpApplication = spBySubmissionId.get(Number(submission.submissionId));
+      const submissionStatus = String(submission.applicationStatus || '').toUpperCase();
+      return Boolean(linkedSpApplication) || editableStatuses.includes(submissionStatus);
+    });
+
+    if (!matched) {
+      return null;
+    }
+
+    const linkedSpApplication = spBySubmissionId.get(Number(matched.submissionId));
+    return {
+      submissionId: Number(matched.submissionId),
+      serviceId: matched.serviceId,
+      formTypeId: matched.formId ? Number(matched.formId) : null,
+      cafId: Number(linkedSpApplication?.cafId ?? matched.parentSubId ?? 0) || null,
+      status: String(
+        linkedSpApplication?.appStatus || matched.applicationStatus || '',
+      ).toUpperCase(),
+      updatedAt:
+        linkedSpApplication?.updatedOn || matched.applicationUpdatedDateTime || null,
+    };
+  }
+
+  async finalSubmit(
+    userId: number,
+    dto: FinalSubmitDto,
+    ipAddress: string = '127.0.0.1',
+    userAgent: string = 'System',
+  ) {
+    const submission = await this.prisma.applicationSubmission.findFirst({
+      where: {
+        submissionId: dto.submissionId,
+        userId: BigInt(userId),
+        serviceId: dto.serviceId,
+      },
+    });
+    if (!submission) {
+      throw new BadRequestException('Draft submission not found.');
+    }
+
+    const service = await this.prisma.service.findFirst({
+      where: { service_id: dto.serviceId },
+      select: { department_id: true, service_name: true, swcs_service_id: true },
+    });
+    if (!service) {
+      throw new NotFoundException('Service not found.');
+    }
+
+    await this.validateMandatoryDocuments(dto.submissionId, dto.serviceId, userId);
+
+    await this.commonDocumentService.syncDocumentMappings({
+      submissionId: dto.submissionId,
+      userId: BigInt(userId),
+      serviceId: dto.serviceId,
+      deptId: Number(service.department_id || 0),
+      ipAddress,
+      userAgent,
+    });
+
+    const now = new Date();
+    const department = service.department_id
+      ? await this.prisma.department.findUnique({
+          where: { id: service.department_id },
+          select: { uniqueTag: true },
+        })
+      : null;
+    const spTag = department?.uniqueTag || '';
+
+    const user = await this.prisma.users.findUnique({
+      where: { id: Number(userId) as any },
+      select: { role_id: true },
+    });
+
+    const processingLevel = String(submission.processingLevel || 'District');
+    const workflowConfig = await this.prisma.applicationWorkflowConfiguration.findFirst({
+      where: {
+        departmentId: Number(service.department_id || 0),
+        serviceId: dto.serviceId,
+        processingLevel: processingLevel as any,
+        currentRoleId: Number(user?.role_id || 0),
+        formTypeId: dto.formTypeId || submission.formId || 1,
+      },
+      orderBy: { step: 'asc' },
+    });
+
+    // ── Resolve nextRoleId via transition_map_json (SUBMIT action) ────────────
+    let nextRoleId: number | null = workflowConfig?.nextRoleId || null;
+    if (workflowConfig?.transitionMapJson) {
+      const transitionMap = (workflowConfig.transitionMapJson as Record<string, any>);
+      const submitKey = Object.keys(transitionMap).find(
+        (k) => k.toUpperCase() === 'SUBMIT' || k.toUpperCase() === 'P',
+      );
+      if (submitKey) {
+        const transition = transitionMap[submitKey];
+        const resolved = Number(transition?.nextRoleId ?? transition?.next_role_id ?? NaN);
+        if (Number.isFinite(resolved) && resolved > 0) nextRoleId = resolved;
+      }
+    }
+
+    const verifierUserId = workflowConfig?.approverId || null;
+    const forwardedDistId = Number(submission.landrigionId || 0) || 0;
+    const assignmentStrategy = String(workflowConfig?.assignmentStrategy || 'ROLE').toUpperCase();
+    const jurisdictionLevel = String(workflowConfig?.jurisdictionLevel || 'DISTRICT').toUpperCase();
+
+    // ── Resolve next officer based on assignment_strategy ─────────────────────
+    let nextOfficer: any = null;
+    if (nextRoleId) {
+      if (assignmentStrategy === 'ROLE') {
+        // Find officer by role within the department, optionally matching district
+        const districtFilter = jurisdictionLevel === 'DISTRICT' && forwardedDistId
+          ? { district_id: forwardedDistId }
+          : {};
+        nextOfficer = await this.prisma.department_users.findFirst({
+          where: {
+            dept_id: Number(service.department_id || 0),
+            ...districtFilter,
+            user: { role_id: nextRoleId },
+          },
+          include: { user: true },
+        });
+      } else if (assignmentStrategy === 'USER') {
+        // Specific user assigned via approverId
+        if (verifierUserId) {
+          nextOfficer = await this.prisma.department_users.findFirst({
+            where: { user_id: BigInt(verifierUserId) },
+            include: { user: true },
+          });
+        }
+      } else if (assignmentStrategy === 'OFFICE') {
+        // Any officer in the department with the required role (no district filter)
+        nextOfficer = await this.prisma.department_users.findFirst({
+          where: {
+            dept_id: Number(service.department_id || 0),
+            user: { role_id: nextRoleId },
+          },
+          include: { user: true },
+        });
+      }
+      // RULE strategy: nextOfficer resolved via assignmentRuleJson — not yet implemented
+    }
+
+    // Only save nextUserId for USER strategy (assignment_strategy_id = 2)
+    // For ROLE/OFFICE, leave null so any matching officer in the dept can claim it
+    const nextUserId = assignmentStrategy === 'USER' && nextOfficer?.user_id
+      ? Number(nextOfficer.user_id)
+      : null;
+    const forwardedDeptId = nextOfficer?.dept_id ?? Number(service.department_id || 0);
+    const resolvedForwardedDistId = nextOfficer?.district_id ?? forwardedDistId;
+
+    await this.prisma.applicationSubmission.update({
+      where: { submissionId: dto.submissionId },
+      data: {
+        applicationStatus: 'P',
+        approvalId: nextRoleId,
+        submittedOn: now,
+        applicationUpdatedDateTime: now,
+        ipAddress,
+        userAgent,
+      },
+    });
+
+    let spApp = await this.prisma.spApplication.findFirst({
+      where: { appId: BigInt(dto.submissionId) },
+      select: { sno: true },
+    });
+
+    if (!spApp?.sno) {
+      const created = await this.prisma.spApplication.create({
+        data: {
+          spTag,
+          spAppId: service.swcs_service_id ? String(service.swcs_service_id) : dto.serviceId,
+          appId: BigInt(dto.submissionId),
+          appName: service.service_name || 'Service Application',
+          appFields: {},
+          appStatus: 'P',
+          appComments: 'Application submitted',
+          appDistt: resolvedForwardedDistId ? String(resolvedForwardedDistId) : '0',
+          appDisttName: '',
+          appLocation: '',
+          isAppliedByCaf: null,
+          cafId: Number(submission.parentSubId || 0),
+          cafType: null,
+          unitName: submission.unitName || service.service_name || '',
+          revertedCallBackUrl: this.buildBuilderEditUrl(dto.serviceId, dto.formTypeId, dto.submissionId),
+          printAppCallBackUrl: `/investor/applications/${dto.submissionId}`,
+          downloadCertificateCallBackUrl: '',
+          userId: BigInt(userId),
+          createdOn: now,
+          updatedOn: now,
+          isActive: 'Y',
+          remoteServer: ipAddress || '',
+          userAgent: userAgent || '',
+          param1: BigInt(0),
+          param2: '',
+          param3: '',
+          param4: '',
+          param5: '',
+          isOfflineApplication: 'N',
+          isUploadedSignedCertificate: 'N',
+          deemedApproved: '0',
+        },
+        select: { sno: true },
+      });
+      spApp = created;
+    } else {
+      await this.prisma.spApplication.update({
+        where: { sno: spApp.sno },
+        data: {
+          appStatus: 'P',
+          appComments: 'Application submitted',
+          updatedOn: now,
+          remoteServer: ipAddress || '',
+          userAgent: userAgent || '',
+        },
+      });
+    }
+
+    await this.prisma.forwardApplication.create({
+      data: {
+        nextRoleId,
+        nextUserId,
+        verifierUserId: verifierUserId ? Number(verifierUserId) : null,
+        appSubId: dto.submissionId,
+        forwardedDeptId,
+        forwardedDistId: resolvedForwardedDistId || 0,
+        formId: dto.formTypeId || submission.formId || null,
+        postInfo: 'Application submitted by investor',
+        actionTaken: null,
+        actionStatus: 'P',
+        verifierUserComment: null,
+        supportiveDocument: null,
+        createdOn: now,
+        updatedDateTime: null,
+        userAgent: userAgent || '',
+        commentDate: null,
+        inspectionDate: null,
+        inspectionStartDate: null,
+        inspectionEndDate: null,
+        reasonForDelay: null,
+        supportDocument: null,
+        inspectionReport: null,
+        educationAakhyaDocument: null,
+        ipAddress: ipAddress || '',
+        approvStatus: 'P',
+        scrutinyCommitteeMeetingDate: null,
+        claimReceipt: null,
+        lineDeptCafApprovalStatus: null,
+        geoReport: null,
+        megaIncentiveClaimedAmount: null,
+        rowRejectionCode: null,
+        evaluationMatrixDocument: null,
+      },
+    });
+
+    await this.createBuilderHistory({
+      sno: spApp?.sno ?? null,
+      serviceId: dto.serviceId,
+      spTag,
+      submissionId: dto.submissionId,
+      status: 'P',
+      comments: 'Application submitted by investor',
+      roleId: Number(user?.role_id || 0) || null,
+      nextRoleId,
+      ipAddress,
+      userAgent,
+    });
+
+    return {
+      success: true,
+      submissionId: dto.submissionId,
+      status: 'P',
+      message: 'Application submitted successfully.',
+    };
   }
 
   async submitApplication(userId: number, dto: any, ipAddress: string = '127.0.0.1', userAgent: string = 'System') {
@@ -830,6 +1742,7 @@ export class InvestorServicesService {
       select: {
         submissionId: true,
         serviceId: true,
+        formId: true,
         applicationStatus: true,
         applicationCreatedDate: true,
       }
@@ -838,21 +1751,31 @@ export class InvestorServicesService {
     if (submissions.length === 0) return [];
 
     const serviceIds = [...new Set(submissions.map(s => s.serviceId))];
-    const services = await this.prisma.service.findMany({
-      where: { service_id: { in: serviceIds } },
-      select: { service_id: true, service_name: true }
+    const [services, actionMasters] = await Promise.all([
+      this.prisma.service.findMany({
+        where: { service_id: { in: serviceIds } },
+        select: { service_id: true, service_name: true },
+      }),
+      this.prisma.workflowActionMaster.findMany({
+        select: { code: true, name: true },
+      }),
+    ]);
+
+    const serviceMap    = new Map(services.map(s => [s.service_id, s.service_name]));
+    const actionLabelMap = new Map(actionMasters.map(a => [a.code.toUpperCase(), a.name]));
+
+    return submissions.map(sub => {
+      const statusCode = String(sub.applicationStatus || '').toUpperCase();
+      return {
+        submissionId: sub.submissionId.toString(),
+        serviceCode:  sub.serviceId,
+        serviceName:  serviceMap.get(sub.serviceId) || 'Unknown Service',
+        formId:       sub.formId ?? null,
+        status:       statusCode,
+        statusLabel:  actionLabelMap.get(statusCode) || statusCode,
+        submittedOn:  sub.applicationCreatedDate,
+      };
     });
-
-    const serviceMap = new Map();
-    services.forEach(s => serviceMap.set(s.service_id, s.service_name));
-
-    return submissions.map(sub => ({
-      submissionId: sub.submissionId.toString(),
-      serviceCode: sub.serviceId,
-      serviceName: serviceMap.get(sub.serviceId) || 'Unknown Service',
-      status: sub.applicationStatus,
-      submittedOn: sub.applicationCreatedDate,
-    }));
   }
 
   async getSubmissionDetails(submissionId: number, userId: number) {

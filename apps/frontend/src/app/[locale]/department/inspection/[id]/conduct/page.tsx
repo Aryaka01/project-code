@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, use, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
-import { useCISInspectionDetail, useSubmitReport, useUploadInspectorEvidence, useDeleteInspectorEvidence, useFileUpload } from '@/hooks/useInspections';
+import { useCISInspectionDetail, useSubmitReport, useUploadInspectorEvidence, useDeleteInspectorEvidence, useFileUpload, useGenerateRecommendation } from '@/hooks/useInspections';
 import { format } from 'date-fns';
 import Link from 'next/link';
 import DocumentUpload from '@/components/common/DocumentUpload';
@@ -15,6 +15,7 @@ export default function ConductInspectionPage({ params }: { params: Promise<{ id
     const { mutateAsync: uploadEvidence } = useUploadInspectorEvidence();
     const { mutateAsync: deleteEvidence } = useDeleteInspectorEvidence();
     const { mutateAsync: uploadFile } = useFileUpload();
+    const { mutate: generateRecommendation, isPending: isGenerating } = useGenerateRecommendation();
 
     // State
     const [responses, setResponses] = useState<Record<number, { response: string; remarks: string; evidenceUrls: string[] }>>({});
@@ -166,6 +167,36 @@ export default function ConductInspectionPage({ params }: { params: Promise<{ id
             document.body.innerHTML = originalContents;
             window.location.reload(); // Reload to restore event listeners destroyed by innerHTML replacement
         }
+    };
+
+    const handleGenerateRecommendation = () => {
+        const allResponses = Object.entries(responses).map(([key, val]) => {
+            const item = inspection?.checklist?.items.find((i: any) => i.id === Number(key));
+            return {
+                checklistItemId: Number(key),
+                response: val.response,
+                remarks: val.remarks,
+                question: item?.question || '',
+            };
+        }).filter(r => r.response);
+
+        if (allResponses.length === 0) {
+            showToast('danger', 'Please fill out the checklist first.');
+            return;
+        }
+
+        generateRecommendation(
+            { inspectionId: id, responses: allResponses, unitName: inspection?.unit?.name },
+            {
+                onSuccess: (data) => {
+                    setRecommendation(data.recommendation);
+                    showToast('success', 'AI recommendation generated successfully!');
+                },
+                onError: () => {
+                    showToast('danger', 'Failed to generate recommendation. Please try again.');
+                },
+            }
+        );
     };
 
     const handleSubmit = () => {
@@ -602,7 +633,20 @@ export default function ConductInspectionPage({ params }: { params: Promise<{ id
                             </div>
 
                             <div className="mb-3">
-                                <label className="form-label fw-bold">Recommendation / Final Remarks</label>
+                                <div className="d-flex justify-content-between align-items-center mb-2">
+                                    <label className="form-label fw-bold mb-0">Recommendation / Final Remarks</label>
+                                    <button
+                                        className="btn btn-sm btn-outline-success"
+                                        onClick={handleGenerateRecommendation}
+                                        disabled={isGenerating}
+                                    >
+                                        {isGenerating ? (
+                                            <><span className="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span> Generating...</>
+                                        ) : (
+                                            <><i className="bi bi-stars me-1"></i> Generate with AI</>
+                                        )}
+                                    </button>
+                                </div>
                                 <textarea
                                     className="form-control"
                                     rows={4}
@@ -610,6 +654,12 @@ export default function ConductInspectionPage({ params }: { params: Promise<{ id
                                     value={recommendation}
                                     onChange={(e) => setRecommendation(e.target.value)}
                                 ></textarea>
+                                {recommendation && (
+                                    <div className="form-text text-muted mt-1">
+                                        <i className="bi bi-info-circle me-1"></i>
+                                        You can edit the AI-generated text before submitting.
+                                    </div>
+                                )}
                             </div>
                         </div>
 

@@ -13,12 +13,17 @@ def read_pdf(file_bytes: bytes) -> str:
     text_parts = []
     with pdfplumber.open(io.BytesIO(file_bytes)) as pdf:
         for page_num, page in enumerate(pdf.pages, 1):
-            # Extract tables first (they often contain field specs)
+            text_parts.append(f"\n--- Page {page_num} ---")
+
+            # Extract tables first (structured format so Gemini identifies headers)
             tables = page.extract_tables()
             for table in tables:
-                for row in table:
-                    row_text = " | ".join(cell or "" for cell in row)
-                    text_parts.append(row_text)
+                if not table:
+                    continue
+                header = table[0]
+                text_parts.append("TABLE: " + " | ".join(cell or "" for cell in header))
+                for row in table[1:]:
+                    text_parts.append(" | ".join(cell or "" for cell in row))
 
             # Extract plain text
             text = page.extract_text()

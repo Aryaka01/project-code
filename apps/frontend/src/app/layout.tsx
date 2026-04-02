@@ -15,8 +15,8 @@ export default function RootLayout({
     <html lang="en">
       <head>
         {/* Global scripts that must load before hydration */}
-        <Script src="/js/tweenMax.min.js" strategy="beforeInteractive" />
-        <Script src="/js/wow.min.js" strategy="beforeInteractive" />
+        <Script src="/js/tweenMax.min.js" strategy="lazyOnload" />
+        <Script src="/js/wow.min.js" strategy="lazyOnload" />
       </head>
 
       <body

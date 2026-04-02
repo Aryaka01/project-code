@@ -26,7 +26,9 @@ apiClient.interceptors.request.use(
       // config.headers = { ...config.headers, 'Content-Type': 'application/json' };
     }
 
-    console.log(`${config.method?.toUpperCase()} ${config.baseURL}${config.url}`);
+    if (process.env.NODE_ENV !== 'production') {
+      console.log(`${config.method?.toUpperCase()} ${config.baseURL}${config.url}`);
+    }
 
     return config;
   },
@@ -43,7 +45,7 @@ apiClient.interceptors.response.use(
     if (error.response?.status === 401) {
       if (typeof window !== 'undefined') {
         console.log('Unauthorized - redirecting to login');
-       //indow.location.href = '/${locale}/login';
+        //indow.location.href = '/${locale}/login';
       }
     }
 

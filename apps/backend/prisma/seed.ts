@@ -52,6 +52,7 @@ import { seedWorkflowActions } from './seeds/workflow-action-master.seed';
 import { seedInprincipleLiveSnapshot } from './seeds/inprinciple-live-snapshot.seed';
 
 import { seedServiceDetails } from './seeds/service-details.seed';
+import { seedKyaData } from './seeds/kya-data.seed';
 import { seedInspections } from './seeds/inspections.seed';
 import { seedCISInspections } from './seeds/cis-inspections.seed';
 import { seedUpclSupplyCategories } from './seeds/upcl-supply-categories.seed';
@@ -78,6 +79,8 @@ import { seedDemoSso } from './seeds/demo-sso.seed';
 
 // KYA (Know Your Approval) seed
 import { seedKya } from './seeds/kya.seed';
+
+import { seedUttarakhandInspectors } from './seeds/uttarakhand-inspectors.seed';
 
 const prisma = new PrismaClient();
 
@@ -123,6 +126,11 @@ async function truncateAllTables(prisma: PrismaClient) {
     'm_servicetype',
     'm_servicesector',
     'm_serviceincidence', // ← ensure this matches actual table
+    'kya_service_mappings',
+    'kya_options',
+    'kya_questions',
+    'm_kya_categories',
+    'm_service_details',
     'm_service',
     'm_workflow_action_master',
     'm_workflow_assignment_strategy',
@@ -187,6 +195,11 @@ async function resetAllSequences(prisma: PrismaClient) {
     { tableName: 'm_servicesector', seqName: 'm_servicesector_id_seq' },
     { tableName: 'm_serviceincidence', seqName: 'm_serviceincidence_id_seq' }, // ← fixed
     { tableName: 'm_service', seqName: 'm_service_id_seq' },
+    { tableName: 'm_kya_categories', seqName: 'm_kya_categories_id_seq' },
+    { tableName: 'kya_questions', seqName: 'kya_questions_id_seq' },
+    { tableName: 'kya_options', seqName: 'kya_options_id_seq' },
+    { tableName: 'kya_service_mappings', seqName: 'kya_service_mappings_id_seq' },
+    { tableName: 'm_service_details', seqName: 'm_service_details_id_seq' },
     { tableName: 'm_workflow_action_master', seqName: 'm_workflow_action_master_id_seq' },
     { tableName: 'm_workflow_assignment_strategy', seqName: 'm_workflow_assignment_strategy_id_seq' },
     { tableName: 'm_workflow_jurisdiction_level', seqName: 'm_workflow_jurisdiction_level_id_seq' },
@@ -371,6 +384,9 @@ async function main() {
     // Inspections module
     await seedInspections(prisma);
     await seedCISInspections(prisma); // CIS: Application Submissions + Inspectors + Inspection Transactions
+    
+    // Seed Uttarakhand Inspectors
+    await seedUttarakhandInspectors(prisma);
 
     // --- Step 4: Ensure demo SSO rows exist (safe upserts) ---
     await seedDemoSso(prisma);
