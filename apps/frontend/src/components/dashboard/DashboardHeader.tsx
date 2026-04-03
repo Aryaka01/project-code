@@ -224,7 +224,7 @@ export default function DashboardHeader() {
                 </div>
             </div>
 
-            <div className="d-flex gap-4 justify-content-center px-4 py-2 main-navbar position-relative">
+            <div className="d-flex gap-4 justify-content-center px-4 py-3 main-navbar position-relative">
                 <div className="d-flex align-items-center gap-3">
                     {navigationItems.map((item) => (
                         <div key={item.id} className="position-relative h-100">

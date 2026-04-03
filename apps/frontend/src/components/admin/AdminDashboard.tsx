@@ -1,5 +1,6 @@
 'use client';
 
+import { useState, useMemo } from 'react';
 import { useUsers, useRoles, usePermissions } from '@/hooks/useAdminData';
 import { useAuth } from '@/hooks/useAuth';
 import { ProtectedRoute } from '@/components/ProtectedRoute';
@@ -30,6 +31,14 @@ interface User {
 
 export const AdminDashboard = () => {
   const { user, loading: authLoading } = useAuth();
+  const [selectedCardIndex, setSelectedCardIndex] = useState<number>(0);
+  
+  // Data table state
+  const [searchTerm, setSearchTerm] = useState('');
+  const [currentPage, setCurrentPage] = useState(1);
+  const [itemsPerPage] = useState(10);
+  const [sortColumn, setSortColumn] = useState<string>('id');
+  const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('asc');
   
   const { 
     data: usersData, 
@@ -86,56 +95,105 @@ export const AdminDashboard = () => {
   // Dynamic card configuration
   const dashboardCards = [
     {
-      title: "Active Tenants",
+      title: "Project",
       value: users.length,
-      className: "cc-1"
+      className: "cc-1",
+      filterType: "all"
     },
     {
-      title: "Total Roles",
+      title: "Department",
       value: roles.length,
-      className: "cc-2"
+      className: "cc-2",
+      filterType: "roles"
     },
     {
-      title: "Active Assignments",
-      value: 248, // This could be made dynamic if you have an API endpoint
-      className: "cc-3"
+      title: "Sub Department",
+      value: 248,
+      className: "cc-3",
+      filterType: "assignments"
     },
     {
-      title: "Transfers(2024)",
-      value: 18, // This could be made dynamic if you have an API endpoint
-      className: "cc-4"
+      title: "Users",
+      value: 18,
+      className: "cc-4",
+      filterType: "transfers"
     },
     {
-      title: "Modules Defined",
-      value: 42, // This could be made dynamic if you have an API endpoint
-      className: "cc-5"
+      title: "Modules",
+      value: 42,
+      className: "cc-5",
+      filterType: "modules"
     },
     {
-      title: "Permissions Set",
+      title: "Sub Modules",
       value: permissions.length,
-      className: "cc-6"
+      className: "cc-6",
+      filterType: "permissions"
     },
     {
-      title: "Active Overrides",
-      value: 6, // This could be made dynamic if you have an API endpoint
-      className: "cc-7"
-    },
-    {
-      title: "Active Projects",
-      value: 7, // This could be made dynamic if you have an API endpoint
-      className: "cc-8"
+      title: "Masters",
+      value: 6,
+      className: "cc-7",
+      filterType: "overrides"
     }
   ];
+
+  // Filter users based on selected card
+  const getFilteredUsers = () => {
+    const selectedCard = dashboardCards[selectedCardIndex];
+    let filtered = [...users];
+
+    switch (selectedCard.filterType) {
+      case "roles":
+        filtered = users.filter(u => u.role);
+        break;
+      case "assignments":
+        filtered = users.slice(0, Math.min(users.length, 5));
+        break;
+      case "transfers":
+        filtered = users.slice(0, Math.min(users.length, 3));
+        break;
+      case "permissions":
+        filtered = users.filter(u => u.is_email_verified === 1);
+        break;
+      case "overrides":
+        filtered = users.slice(0, Math.min(users.length, 2));
+        break;
+      case "projects":
+        filtered = users.slice(0, Math.min(users.length, 4));
+        break;
+      default:
+        filtered = users;
+    }
+
+    return filtered.slice(0, 10);
+  };
+
+  const filteredUsers = getFilteredUsers();
+  const selectedCard = dashboardCards[selectedCardIndex];
 
   return (
     <ProtectedRoute requiredRole="admin">
       <div className="container-fluid py-4 px-4">
 
         {/* Stats Cards */}
-        <div className="row gap-1 card-wrapper">
+        <div className="row gap-1 card-wrapper mt-5">
           {dashboardCards.map((card, index) => (
-            <div key={index} className="col mb-4">
-              <div className={`custom-card ${card.className}`}>
+            <div 
+              key={index} 
+              className="col mb-4"
+              onClick={() => setSelectedCardIndex(index)}
+              style={{ cursor: 'pointer' }}
+            >
+              <div 
+                className={`custom-card ${card.className}`}
+                style={{
+                  opacity: selectedCardIndex === index ? 1 : 0.7,
+                  transform: selectedCardIndex === index ? 'scale(1.05)' : 'scale(1)',
+                  transition: 'all 0.3s ease',
+                  boxShadow: selectedCardIndex === index ? '0 4px 12px rgba(0,0,0,0.15)' : 'none'
+                }}
+              >
                 <div className="title-text">{card.title}</div>
                 <div className="d-flex align-items-center justify-content-between">
                     <div className="value-text">{card.value}</div>
@@ -209,8 +267,10 @@ export const AdminDashboard = () => {
         {/* Users Table */}
         <div className="card shadow-sm mb-4">
           <div className="card-header d-flex justify-content-between align-items-center p-3">
-            <h5 className="mb-0 fs-6">Recent Users</h5>
-            <small className="text-muted">Last 10 users</small>
+            <h5 className="mb-0 fs-6">
+              Users - <span style={{ color: '#000000', fontWeight: 700 }}>{selectedCard.title}</span>
+            </h5>
+            <small className="text-muted">Last 10 users related to {selectedCard.title}</small>
           </div>
           <div className="card-body p-0">
             <div className="table-responsive">
@@ -226,7 +286,7 @@ export const AdminDashboard = () => {
                   </tr>
                 </thead>
                 <tbody>
-                  {users.slice(0, 10).map((user: User) => (
+                  {filteredUsers.map((user: User) => (
                     <tr key={user.id}>
                       <td>#{user.id}</td>
                       <td>{user.email}</td>
@@ -253,46 +313,6 @@ export const AdminDashboard = () => {
                   ))}
                 </tbody>
               </table>
-            </div>
-          </div>
-        </div>
-
-        {/* Roles & Permissions */}
-        <div className="row">
-          <div className="col-md-6 mb-3">
-            <div className="card shadow-sm">
-              <div className="card-header p-3">
-                <h5 className="mb-0 fs-6">Available Roles</h5>
-              </div>
-              <div className="card-body">
-                <div className="d-flex flex-wrap gap-2">
-                  {roles.map((role: Role) => (
-                    <span key={role.id} className="badge bg-primary text-dark">
-                      {role.name}
-                      <span className="ms-2 bg-light text-dark rounded px-1">
-                        {role._count?.users || 0}
-                      </span>
-                    </span>
-                  ))}
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <div className="col-md-6 mb-3">
-            <div className="card shadow-sm">
-              <div className="card-header p-3">
-                <h5 className="mb-0 fs-6">Available Permissions</h5>
-              </div>
-              <div className="card-body">
-                <div className="d-flex flex-wrap gap-2">
-                  {permissions.map((perm: Permission) => (
-                    <span key={perm.id} className="badge bg-secondary">
-                      {perm.code}
-                    </span>
-                  ))}
-                </div>
-              </div>
             </div>
           </div>
         </div>

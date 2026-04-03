@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
-import { useInspectionDetail, useSubmitChecklistResponse } from '@/hooks/useInspections';
+import { useInspectionDetail, useSubmitChecklistResponse, InspectionTransactionExtended } from '@/hooks/useInspections';
 import { Link } from '@/navigation';
 
 export default function ChecklistPage() {
@@ -11,6 +11,7 @@ export default function ChecklistPage() {
     const inspectionId = params.id as string;
 
     const { data: inspection, isLoading } = useInspectionDetail(inspectionId);
+    const inspectionExtended = inspection as InspectionTransactionExtended;
     const submitResponseMutation = useSubmitChecklistResponse();
 
     const [responses, setResponses] = useState<Record<number, { response: string; remarks: string; evidenceUrls: string[]; evidenceFiles?: { name: string; type: string; base64: string }[] }>>({});
@@ -18,10 +19,10 @@ export default function ChecklistPage() {
 
     // Initialize local state with existing responses if available
     React.useEffect(() => {
-        if (inspection?.checklist?.items) {
+        if (inspectionExtended?.checklist?.items) {
             const initialResponses: Record<number, { response: string; remarks: string; evidenceUrls: string[]; evidenceFiles?: { name: string; type: string; base64: string }[] }> = {};
-            inspection.checklist.items.forEach((item: any) => {
-                const existingResponse = inspection.checklistResponses?.find((r: any) => r.checklistItemId === item.id);
+            inspectionExtended.checklist.items.forEach((item: any) => {
+                const existingResponse = inspectionExtended.checklistResponses?.find((r: any) => r.checklistItemId === item.id);
                 if (existingResponse) {
                     initialResponses[item.id] = {
                         response: existingResponse.response || '',
@@ -129,7 +130,7 @@ export default function ChecklistPage() {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
             <div className="mb-6 flex items-center justify-between">
                 <div>
-                    <h1 className="text-2xl font-bold text-gray-900">Applicant Self-Reporting: {inspection.checklist.name}</h1>
+                    <h1 className="text-2xl font-bold text-gray-900">Applicant Self-Reporting: {inspectionExtended.checklist?.service?.service_name || 'Inspection Checklist'}</h1>
                     <p className="mt-1 text-sm text-gray-500">
                         Provide your responses and upload evidence before the final report is generated.
                         <br />
