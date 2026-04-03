@@ -12,14 +12,8 @@ import { MasterModule } from './modules/master/master.module';
 import { UploadModule } from './modules/upload/upload.module';
 import { InvestorDocumentModule } from './modules/investor/document/investor-document.module';
 import { SsoModule } from './modules/sso/sso.module';
-import { KyaModule } from './modules/kya/kya.module';
 import { RolesResourcesGuard } from './common/roles-resources.guard';
 import { JwtGuard } from './modules/auth/guards/jwt.guard';
-import { KnowYourIncentiveModule } from './modules/knowYourIncentive/know-your-incentive.module';
-import { IncentiveCalculatorModule } from './modules/incentiveCalculator/incentive-calculator.module';
-import { InspectionsModule } from './modules/inspections/inspections.module';
-import { InformationWizardModule } from './modules/informationwizard/information-wizard.module';
-import { InprincipleModule } from './modules/investor/inprinciple/inprinciple.module';
 import { WorkflowConfigModule } from './modules/admin/workflow-config/workflow-config.module';
 import { CommonDocumentModule } from './modules/common/document/document.module';
 import { ProjectStatusUpdateModule } from './modules/investor/projectStatusUpdate/project-status-update.module';
@@ -29,10 +23,9 @@ import { InvestorServicesModule } from './modules/investor/services/investor-ser
 import { FbDashboardModule } from './modules/fb-dashboard/fb-dashboard.module';
 
 // root-alias candidates
-import { DocumentTypeModule } from './modules/master/documentType/document-type.module';
-import { DocumentTypeRootModule } from './modules/master/documentType/document-type.root.module'; 
-import { FormTypeModule } from './modules/master/formType/form-type.module';
-import { CommonIncentiveModule } from './modules/commonIncentive/common-incentive.module';
+import { DocumentTypeModule } from './modules/master_backup/documentType/document-type.module';
+import { DocumentTypeRootModule } from './modules/master_backup/documentType/document-type.root.module';
+import { FormTypeModule } from './modules/master_backup/formType/form-type.module';
 import { AiModule } from './ai/ai.module';
 
 @Module({
@@ -67,14 +60,7 @@ import { AiModule } from './ai/ai.module';
     UploadModule,
     InvestorDocumentModule,
     SsoModule,
-    KnowYourIncentiveModule,
-    IncentiveCalculatorModule,
-    KyaModule,
-    InspectionsModule,
-    InformationWizardModule,
-    InprincipleModule,
     WorkflowConfigModule,
-    CommonIncentiveModule,
     CommonDocumentModule,
     ProjectStatusUpdateModule,
     UnifiedApplicationModule,
