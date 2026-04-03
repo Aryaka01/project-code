@@ -1,110 +1,101 @@
-/* FOOTER BASE */
 .footer {
-  background: linear-gradient(to bottom, #0b1a2b, #020617) !important;
-  color: #cbd5e1 !important;
-  padding: 60px 40px 20px !important;
-  position: relative !important;
-  overflow: hidden !important;
+  background: linear-gradient(to bottom, #0a1624, #020617);
+  color: #cbd5e1;
+  padding: 30px 50px 15px;
+  position: relative;
+  font-family: "Segoe UI", sans-serif;
 }
 
-/* WORLD MAP EFFECT */
+/* WORLD MAP (SUBTLE) */
 .footer::before {
-  content: "" !important;
-  position: absolute !important;
-  inset: 0 !important;
+  content: "";
+  position: absolute;
+  inset: 0;
 
   background: url("https://upload.wikimedia.org/wikipedia/commons/8/80/World_map_-_low_resolution_gray.png")
-    center center / 80% no-repeat !important;
+    center / 60% no-repeat;
 
-  opacity: 0.08 !important;  /* 👈 subtle like EY */
-  filter: grayscale(100%) !important;
+  opacity: 0.05;
 }
 
-
-/* GRID */
-.footer-container {
-  display: grid !important;
-  grid-template-columns: repeat(4, 1fr) !important;
-  gap: 40px !important;
-  margin-bottom: 40px !important;
-  position: relative !important;
-  z-index: 1 !important;
+/* MAIN ROW */
+.footer-bottom {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  z-index: 2;
+  position: relative;
 }
 
-/* COLUMN */
-.footer-col h4 {
-  color: #ffffff !important;
-  margin-bottom: 14px !important;
-  font-size: 19px !important;
+/* CONTACT LEFT */
+.contact p {
+  margin: 2px 0;
+  font-size: 14px;
+  color: #cbd5e1;
 }
 
-.footer-col p {
-  font-size: 17px !important;
-  margin: 6px 0 !important;
-  color: #94a3b8 !important;
-  cursor: pointer !important;
+/* CENTER BADGE */
+.ey-badge {
+  display: flex;
+  justify-content: center;
 }
 
-.footer-col p:hover {
-  color: #f5c400 !important;
-}
-
-/* CENTER SECTION */
-.footer-middle {
-  display: flex !important;
-  justify-content: space-between !important;
-  align-items: center !important;
-  margin: 40px 0 !important;
-  position: relative !important;
-  z-index: 1 !important;
-}
-
-/* EY BADGE */
 .circle {
-  width: 100px !important;
-  height: 100px !important;
-  border-radius: 50% !important;
-  background: radial-gradient(circle at top, #444, #111) !important;
-  display: flex !important;
-  flex-direction: column !important;
-  justify-content: center !important;
-  align-items: center !important;
-  color: #f5c400 !important;
-  font-weight: bold !important;
-  border: 2px solid #c9a200 !important;
-  box-shadow: 0 0 20px rgba(245,196,0,0.2) !important;
+  width: 85px;
+  height: 85px;
+  border-radius: 50%;
+  background: radial-gradient(circle at top, #3a3a3a, #0d0d0d);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  color: #ffd700;
+  border: 2px solid #c9a200;
+  box-shadow: 0 0 20px rgba(255, 215, 0, 0.2);
+}
+
+.circle span {
+  font-size: 18px;
+  font-weight: bold;
 }
 
 .circle small {
-  color: #cbd5e1 !important;
+  font-size: 11px;
+  color: #cbd5e1;
 }
 
-/* CONTACT */
-.contact {
-  font-size: 18px !important;
-  color: #e2e8f0 !important;
-}
-
-/* BOTTOM */
-.footer-bottom {
-  border-top: 1px solid #1e293b !important;
-  padding-top: 15px !important;
-  display: flex !important;
-  justify-content: space-between !important;
-  font-size: 16px !important;
-  position: relative !important;
-  z-index: 1 !important;
+/* RIGHT LINKS */
+.links {
+  text-align: right;
 }
 
 .links span {
-  margin-left: 12px !important;
-  cursor: pointer !important;
+  margin-left: 10px;
+  cursor: pointer;
+  font-size: 14px;
 }
 
 .links span:hover {
-  color: #f5c400 !important;
+  color: #ffd700;
 }
-.footer * {
-  position: relative !important;
-  z-index: 1 !important;
+
+/* COPYRIGHT */
+.copyright {
+  text-align: center;
+  margin-top: 12px;
+  font-size: 13px;
+  color: #94a3b8;
+}
+
+/* RESPONSIVE */
+@media (max-width: 768px) {
+  .footer-bottom {
+    grid-template-columns: 1fr;
+    gap: 15px;
+    text-align: center;
+  }
+
+  .links {
+    text-align: center;
+  }
 }
