@@ -114,3 +114,84 @@
 .header {
   backdrop-filter: blur(6px) !important;
 }
+/* DROPDOWN WRAPPER */
+.login-dropdown {
+  position: relative !important;
+  display: inline-block !important;
+}
+
+/* BUTTON */
+.login-btn {
+  padding: 8px 18px !important;
+  border-radius: 25px !important;
+  border: none !important;
+  font-weight: 500 !important;
+  background: linear-gradient(90deg, #FFDB00, #e6c800) !important;
+  color: #000 !important;
+  cursor: pointer !important;
+  transition: 0.3s !important;
+}
+
+/* HOVER EFFECT */
+.login-btn:hover {
+  background: linear-gradient(90deg, #ffe34d, #ffd000) !important;
+  box-shadow: 0 4px 12px rgba(255, 219, 0, 0.4) !important;
+}
+
+/* DROPDOWN MENU */
+.dropdown-menu {
+  position: absolute !important;
+  top: 100% !important;
+  right: 0 !important;
+
+  background: #fff !important;
+  min-width: 160px !important;
+  border-radius: 10px !important;
+
+  box-shadow: 0 10px 25px rgba(0,0,0,0.15) !important;
+
+  opacity: 0 !important;
+  visibility: hidden !important;
+
+  transform: translateY(10px) !important;
+  transition: all 0.25s ease !important;
+
+  z-index: 9999 !important; /* VERY IMPORTANT */
+}
+
+/* SHOW ON HOVER */
+.login-dropdown:hover .dropdown-menu {
+  opacity: 1 !important;
+  visibility: visible !important;
+  transform: translateY(0) !important;
+}
+
+/* SHOW ON CLICK */
+.dropdown-menu.show {
+  opacity: 1 !important;
+  visibility: visible !important;
+  transform: translateY(0) !important;
+}
+
+/* ITEMS */
+.dropdown-item {
+  display: block !important;
+  padding: 10px 14px !important;
+  font-size: 14px !important;
+  color: #797878 !important;
+  text-decoration: none !important;
+  transition: 0.2s !important;
+}
+
+/* ITEM HOVER */
+.dropdown-item:hover {
+  background: #797878 !important;
+  color: #FFDB00 !important;
+  padding-left: 18px !important;
+}
+.topbar,
+.header {
+  overflow: visible !important;
+}
+
+/* DEBUG (TEMP) */

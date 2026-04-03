@@ -1,9 +1,34 @@
 "use client";
 
+import { useState, useEffect, useRef } from "react";
 import "./header.css";
 import Image from "next/image";
 
 export default function Header() {
+  const [isDropdownOpen, setIsDropdownOpen] = useState(false);
+  const dropdownRef = useRef<HTMLDivElement>(null);
+
+  const toggleDropdown = () => {
+    setIsDropdownOpen(!isDropdownOpen);
+  };
+
+  const closeDropdown = () => {
+    setIsDropdownOpen(false);
+  };
+
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
+        setIsDropdownOpen(false);
+      }
+    };
+
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+    };
+  }, []);
+
   return (
     <header className="header">
 
@@ -23,7 +48,7 @@ export default function Header() {
             />
           </div>
 
-          
+
         </div>
 
         <div className="top-right">
@@ -33,11 +58,19 @@ export default function Header() {
           <span className="divider">|</span>
           <span>Email: support@example.com</span>
 
-          <button className="login-btn">Login as</button>
+          <div className="login-dropdown" ref={dropdownRef}>
+            <button className="login-btn" onClick={toggleDropdown}>Login as ▾</button>
+
+            <div className={`dropdown-menu ${isDropdownOpen ? 'show' : ''}`}>
+              <a href="/login" className="dropdown-item" onClick={closeDropdown}>Investor</a>
+              <a href="/login" className="dropdown-item" onClick={closeDropdown}>Department</a>
+            </div>
+          </div>
+
         </div>
 
-      </div>
 
+      </div>
       {/* NAVBAR */}
       {/* <div className="navbar">
 
