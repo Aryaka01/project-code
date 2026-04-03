@@ -193,5 +193,42 @@
 .header {
   overflow: visible !important;
 }
-
+/* CENTER ALIGNMENT */
+.top-center {
+  display: flex;
+  justify-content: center;
+}
 /* DEBUG (TEMP) */
+.premium-title {
+  font-size: 20px;
+  font-weight: 500;
+  letter-spacing: 1px;
+  color: #1f2937;
+  position: relative;
+  font-family: "Segoe UI", sans-serif;
+}
+
+/* EY STYLE ACCENT LINE */
+.premium-title::before {
+  content: "";
+  position: absolute;
+  top: -8px;
+  left: 0;
+  width: 40px;
+  height: 4px;
+  background: linear-gradient(90deg, #ffd700, #e6c200);
+  border-radius: 2px;
+}
+
+/* VERSION HIGHLIGHT */
+.premium-title strong {
+  color: #ffd700;
+  font-weight: 700;
+  margin-left: 5px;
+}
+
+/* OPTIONAL SUBTLE HOVER */
+.premium-title:hover {
+  letter-spacing: 1.5px;
+  transition: 0.3s ease;
+}

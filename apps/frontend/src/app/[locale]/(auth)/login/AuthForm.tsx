@@ -272,7 +272,7 @@ export default function AuthForm() {
         <div className="login-left">
           <div className="accent"></div>
 
-          <h1>Investor Login</h1>
+          <h1>Login</h1>
           <p className="subtitle">
             Welcome back! Please sign in to continue.
           </p>
@@ -286,7 +286,7 @@ export default function AuthForm() {
             {/* Email */}
             <div className="mb-3">
               <label htmlFor="emailInput" className="form-label">
-                {t("IUIDI/Email/Unique Business ID")}
+                Username or Email
               </label>
               <input
                 id="emailInput"

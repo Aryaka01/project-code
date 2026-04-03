@@ -40,23 +40,27 @@ export default function Header() {
           {/* ✅ EY LOGO IMAGE */}
           <div className="logo">
             <Image
-              src="/ey-logo.png"
+              src="/ey.png"
               alt="EY Logo"
-              width={120}   // bigger width
-              height={60}   // keep height
+              width={80}   // bigger width
+              height={50}   // keep height
               priority
             />
           </div>
 
 
         </div>
-
+  <div className="top-center">
+    <span className="premium-title">
+      Business Aggregating Platform <strong>V2.0</strong>
+    </span>
+  </div>
         <div className="top-right">
-          <span>Helpdesk (9:00 AM - 5:00 PM IST)</span>
+          {/* <span>Helpdesk (9:00 AM - 5:00 PM IST)</span>
           <span className="divider">|</span>
           <span>Toll Free: +91-XXXXXXXXXX</span>
           <span className="divider">|</span>
-          <span>Email: support@example.com</span>
+          <span>Email: support@example.com</span> */}
 
           <div className="login-dropdown" ref={dropdownRef}>
             <button className="login-btn" onClick={toggleDropdown}>Login as ▾</button>
