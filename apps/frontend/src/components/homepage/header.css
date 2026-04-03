@@ -1,0 +1,116 @@
+/* HEADER BASE */
+.header {
+    width: 100% !important;
+    background: #f3f4f6 !important;
+    /* 👈 gray like your image */
+    border-bottom: 1px solid #e5e7eb !important;
+    font-family: "Segoe UI", sans-serif !important;
+
+    position: sticky !important;
+    /* 👈 FIXED HEADER */
+    top: 0 !important;
+    z-index: 999 !important;
+}
+
+
+/* TOP BAR */
+.topbar {
+    display: flex !important;
+    justify-content: space-between !important;
+    align-items: center !important;
+    padding: 6px 30px !important;
+    font-size: 16px !important;
+    color: #000000 !important;
+    background: #f3f4f6 !important;
+
+}
+
+.top-right {
+    display: flex !important;
+    align-items: center !important;
+    gap: 12px !important;
+}
+
+/* LOGIN BUTTON */
+.login-btn {
+    margin-left: 10px !important;
+    padding: 8px 18px !important;
+    border-radius: 25px !important;
+    border: none !important;
+    font-weight: 500 !important;
+    background: linear-gradient(90deg, #ffd000, #d4a900) !important;
+    cursor: pointer !important;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1) !important;
+}
+
+/* NAVBAR */
+.navbar {
+    display: flex !important;
+    align-items: center !important;
+    padding: 14px 30px !important;
+    background: #797878 !important;
+    font-color: black;
+    border-top: 1px solid #e5e7eb !important;
+
+}
+
+/* LOGO */
+.logo {
+    display: flex !important;
+    align-items: center !important;
+    font-weight: 700 !important;
+    font-size: 24px !important;
+    margin-right: 40px !important;
+}
+
+.ey-mark {
+    width: 40px !important;
+    height: 6px !important;
+    background: #f5c400 !important;
+    transform: skewX(-25deg) !important;
+    margin-right: 8px !important;
+}
+
+/* NAV LINKS */
+.nav-links {
+    display: flex !important;
+    gap: 26px !important;
+    list-style: none !important;
+    font-size: 18px !important;
+    color: #010101 !important;
+}
+
+.nav-links li {
+    cursor: pointer !important;
+    position: relative !important;
+    transition: 0.2s !important;
+}
+
+.nav-links li:hover {
+    color: #000 !important;
+}
+
+/* UNDERLINE EFFECT */
+.nav-links li::after {
+    content: "" !important;
+    position: absolute !important;
+    bottom: -6px !important;
+    left: 0 !important;
+    width: 0% !important;
+    height: 2px !important;
+    background: #f5c400 !important;
+    transition: 0.3s !important;
+}
+
+.nav-links li:hover::after {
+    width: 100% !important;
+}
+.logo {
+  display: flex !important;
+  align-items: center !important;
+  margin-right: 20px !important;
+}
+
+.header {
+  backdrop-filter: blur(6px) !important;
+}

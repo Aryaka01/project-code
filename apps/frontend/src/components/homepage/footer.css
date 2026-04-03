@@ -1,0 +1,110 @@
+/* FOOTER BASE */
+.footer {
+  background: linear-gradient(to bottom, #0b1a2b, #020617) !important;
+  color: #cbd5e1 !important;
+  padding: 60px 40px 20px !important;
+  position: relative !important;
+  overflow: hidden !important;
+}
+
+/* WORLD MAP EFFECT */
+.footer::before {
+  content: "" !important;
+  position: absolute !important;
+  inset: 0 !important;
+
+  background: url("https://upload.wikimedia.org/wikipedia/commons/8/80/World_map_-_low_resolution_gray.png")
+    center center / 80% no-repeat !important;
+
+  opacity: 0.08 !important;  /* 👈 subtle like EY */
+  filter: grayscale(100%) !important;
+}
+
+
+/* GRID */
+.footer-container {
+  display: grid !important;
+  grid-template-columns: repeat(4, 1fr) !important;
+  gap: 40px !important;
+  margin-bottom: 40px !important;
+  position: relative !important;
+  z-index: 1 !important;
+}
+
+/* COLUMN */
+.footer-col h4 {
+  color: #ffffff !important;
+  margin-bottom: 14px !important;
+  font-size: 19px !important;
+}
+
+.footer-col p {
+  font-size: 17px !important;
+  margin: 6px 0 !important;
+  color: #94a3b8 !important;
+  cursor: pointer !important;
+}
+
+.footer-col p:hover {
+  color: #f5c400 !important;
+}
+
+/* CENTER SECTION */
+.footer-middle {
+  display: flex !important;
+  justify-content: space-between !important;
+  align-items: center !important;
+  margin: 40px 0 !important;
+  position: relative !important;
+  z-index: 1 !important;
+}
+
+/* EY BADGE */
+.circle {
+  width: 100px !important;
+  height: 100px !important;
+  border-radius: 50% !important;
+  background: radial-gradient(circle at top, #444, #111) !important;
+  display: flex !important;
+  flex-direction: column !important;
+  justify-content: center !important;
+  align-items: center !important;
+  color: #f5c400 !important;
+  font-weight: bold !important;
+  border: 2px solid #c9a200 !important;
+  box-shadow: 0 0 20px rgba(245,196,0,0.2) !important;
+}
+
+.circle small {
+  color: #cbd5e1 !important;
+}
+
+/* CONTACT */
+.contact {
+  font-size: 18px !important;
+  color: #e2e8f0 !important;
+}
+
+/* BOTTOM */
+.footer-bottom {
+  border-top: 1px solid #1e293b !important;
+  padding-top: 15px !important;
+  display: flex !important;
+  justify-content: space-between !important;
+  font-size: 16px !important;
+  position: relative !important;
+  z-index: 1 !important;
+}
+
+.links span {
+  margin-left: 12px !important;
+  cursor: pointer !important;
+}
+
+.links span:hover {
+  color: #f5c400 !important;
+}
+.footer * {
+  position: relative !important;
+  z-index: 1 !important;
+}
