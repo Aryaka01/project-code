@@ -83,85 +83,71 @@ export const AdminDashboard = () => {
   const roles: Role[] = rolesData || [];
   const permissions: Permission[] = permissionsData || [];
 
+  // Dynamic card configuration
+  const dashboardCards = [
+    {
+      title: "Active Tenants",
+      value: users.length,
+      className: "cc-1"
+    },
+    {
+      title: "Total Roles",
+      value: roles.length,
+      className: "cc-2"
+    },
+    {
+      title: "Active Assignments",
+      value: 248, // This could be made dynamic if you have an API endpoint
+      className: "cc-3"
+    },
+    {
+      title: "Transfers(2024)",
+      value: 18, // This could be made dynamic if you have an API endpoint
+      className: "cc-4"
+    },
+    {
+      title: "Modules Defined",
+      value: 42, // This could be made dynamic if you have an API endpoint
+      className: "cc-5"
+    },
+    {
+      title: "Permissions Set",
+      value: permissions.length,
+      className: "cc-6"
+    },
+    {
+      title: "Active Overrides",
+      value: 6, // This could be made dynamic if you have an API endpoint
+      className: "cc-7"
+    },
+    {
+      title: "Active Projects",
+      value: 7, // This could be made dynamic if you have an API endpoint
+      className: "cc-8"
+    }
+  ];
+
   return (
     <ProtectedRoute requiredRole="admin">
-      <div className="container-fluid py-4">
-        {/* Header */}
-        <div className="d-flex justify-content-between align-items-center mb-4">
-          <h1 className="h3 mb-0 text-gray-800">Admin Dashboard</h1>
-          <div>
-            <span className="badge bg-primary me-2 py-2 px-3 rounded-5">
-              Admin: {user?.email}
-            </span>
-            <span className="badge bg-secondary  me-2 py-2 px-3 rounded-5">
-              Role: {user?.roleName}
-            </span>
-          </div>
-        </div>
+      <div className="container-fluid py-4 px-4">
 
         {/* Stats Cards */}
-        <div className="p-3">
-          <div className="row gap-4 card-wrapper">
-            <div className="col custom-card cc-1">
-                <div className="title-text">Total Users</div>
+        <div className="row gap-1 card-wrapper">
+          {dashboardCards.map((card, index) => (
+            <div key={index} className="col mb-4">
+              <div className={`custom-card ${card.className}`}>
+                <div className="title-text">{card.title}</div>
                 <div className="d-flex align-items-center justify-content-between">
-                    <div className="value-text">6</div>
+                    <div className="value-text">{card.value}</div>
                     <a className="arrow-circle" href='javascript:void(0);'>                      
                       <svg width="32" height="32" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
                         <path d="M17.6667 11L22.6667 16M22.6667 16L17.6667 21M22.6667 16H9.33333M31 16C31 24.2843 24.2843 31 16 31C7.71573 31 1 24.2843 1 16C1 7.71567 7.71573 1 16 1C24.2843 1 31 7.71567 31 16Z" stroke="#B4A37A" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
                       </svg>
                     </a>
                 </div>
+              </div>
             </div>
-
-            <div className="col custom-card cc-2">
-                <div className="title-text">Total Roles</div>
-                <div className="d-flex align-items-center justify-content-between">
-                    <div className="value-text">5</div>
-                    <a className="arrow-circle" href='javascript:void(0);'>                      
-                      <svg width="32" height="32" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
-                        <path d="M17.6667 11L22.6667 16M22.6667 16L17.6667 21M22.6667 16H9.33333M31 16C31 24.2843 24.2843 31 16 31C7.71573 31 1 24.2843 1 16C1 7.71567 7.71573 1 16 1C24.2843 1 31 7.71567 31 16Z" stroke="#B4A37A" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
-                      </svg>
-                    </a>
-                </div>
-            </div>
-
-            <div className="col custom-card cc-3">
-                <div className="title-text">Total Permissions</div>
-                <div className="d-flex align-items-center justify-content-between">
-                    <div className="value-text">1</div>
-                    <a className="arrow-circle" href='javascript:void(0);'>                      
-                      <svg width="32" height="32" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
-                        <path d="M17.6667 11L22.6667 16M22.6667 16L17.6667 21M22.6667 16H9.33333M31 16C31 24.2843 24.2843 31 16 31C7.71573 31 1 24.2843 1 16C1 7.71567 7.71573 1 16 1C24.2843 1 31 7.71567 31 16Z" stroke="#B4A37A" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
-                      </svg>
-                    </a>
-                </div>
-            </div>
-
-            <div className="col custom-card cc-4">
-                <div className="title-text">Investment<br />Tracking</div>
-                <div className="d-flex align-items-center justify-content-between">
-                    <div className="value-text">5</div>
-                    <a className="arrow-circle" href='javascript:void(0);'>                      
-                      <svg width="32" height="32" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
-                        <path d="M17.6667 11L22.6667 16M22.6667 16L17.6667 21M22.6667 16H9.33333M31 16C31 24.2843 24.2843 31 16 31C7.71573 31 1 24.2843 1 16C1 7.71567 7.71573 1 16 1C24.2843 1 31 7.71567 31 16Z" stroke="#B4A37A" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
-                      </svg>
-                    </a>
-                </div>
-            </div>
-
-            <div className="col custom-card cc-5">
-                <div className="title-text">Udyog Mitra</div>
-                <div className="d-flex align-items-center justify-content-between">
-                    <div className="value-text">20</div>
-                    <a className="arrow-circle" href='javascript:void(0);'>                      
-                      <svg width="32" height="32" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
-                        <path d="M17.6667 11L22.6667 16M22.6667 16L17.6667 21M22.6667 16H9.33333M31 16C31 24.2843 24.2843 31 16 31C7.71573 31 1 24.2843 1 16C1 7.71567 7.71573 1 16 1C24.2843 1 31 7.71567 31 16Z" stroke="#B4A37A" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
-                      </svg>
-                    </a>
-                </div>
-            </div>
-        </div>
+          ))}
         </div>
 
         <div className="row mb-4 d-none">
@@ -222,8 +208,8 @@ export const AdminDashboard = () => {
 
         {/* Users Table */}
         <div className="card shadow-sm mb-4">
-          <div className="card-header d-flex justify-content-between align-items-center">
-            <h5 className="mb-0">Recent Users</h5>
+          <div className="card-header d-flex justify-content-between align-items-center p-3">
+            <h5 className="mb-0 fs-6">Recent Users</h5>
             <small className="text-muted">Last 10 users</small>
           </div>
           <div className="card-body p-0">
@@ -275,13 +261,13 @@ export const AdminDashboard = () => {
         <div className="row">
           <div className="col-md-6 mb-3">
             <div className="card shadow-sm">
-              <div className="card-header">
-                <h5 className="mb-0">Available Roles</h5>
+              <div className="card-header p-3">
+                <h5 className="mb-0 fs-6">Available Roles</h5>
               </div>
               <div className="card-body">
                 <div className="d-flex flex-wrap gap-2">
                   {roles.map((role: Role) => (
-                    <span key={role.id} className="badge bg-primary">
+                    <span key={role.id} className="badge bg-primary text-dark">
                       {role.name}
                       <span className="ms-2 bg-light text-dark rounded px-1">
                         {role._count?.users || 0}
@@ -295,8 +281,8 @@ export const AdminDashboard = () => {
 
           <div className="col-md-6 mb-3">
             <div className="card shadow-sm">
-              <div className="card-header">
-                <h5 className="mb-0">Available Permissions</h5>
+              <div className="card-header p-3">
+                <h5 className="mb-0 fs-6">Available Permissions</h5>
               </div>
               <div className="card-body">
                 <div className="d-flex flex-wrap gap-2">
