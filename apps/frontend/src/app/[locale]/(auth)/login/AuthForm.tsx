@@ -1,5 +1,6 @@
 "use client";
 
+import "./style.css";
 import React, { FormEvent, useRef, useState } from "react";
 import { useRouter } from "@/navigation";
 import HCaptcha from "@hcaptcha/react-hcaptcha";
@@ -263,113 +264,153 @@ export default function AuthForm() {
   };
 
   return (
-    <div className="ab-lft">
-      <h2>{t("Investor Login")}</h2>
-      <p>{t("Hey, Welcome back to Investuttarakhand")}</p>
+    <div className="login-wrapper">
 
-      <div className="mt-5">
-        <form onSubmit={onSubmit} noValidate>
-          {errorMsg && (
-            <div className="alert alert-danger" role="alert">
-              {errorMsg}
-            </div>
-          )}
+      <div className="login-card">
 
-          {/* Email */}
-          <div className="mb-3">
-            <label htmlFor="emailInput" className="form-label">
-              {t("IUIDI/Email/Unique Business ID")}
-            </label>
-            <input
-              id="emailInput"
-              name="email"
-              type="email"
-              className="form-control"
-              placeholder="Enter your email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              onFocus={() => emailHelp.setFocused(true)}
-              onBlur={() => emailHelp.setFocused(false)}
-              required
-            />
-            {emailHelp.show && (
-              <div className="form-text text-danger">
-                We&apos;ll never share your email with anyone else.
+        {/* LEFT SIDE */}
+        <div className="login-left">
+          <div className="accent"></div>
+
+          <h1>Investor Login</h1>
+          <p className="subtitle">
+            Welcome back! Please sign in to continue.
+          </p>
+          <form onSubmit={onSubmit} noValidate>
+            {errorMsg && (
+              <div className="alert alert-danger" role="alert">
+                {errorMsg}
               </div>
             )}
-          </div>
 
-          {/* Password */}
-          <div className="mb-3">
-            <div className="d-flex justify-content-between align-items-center">
-              <label htmlFor="passwordInput" className="form-label">
-                {t("Password")}
+            {/* Email */}
+            <div className="mb-3">
+              <label htmlFor="emailInput" className="form-label">
+                {t("IUIDI/Email/Unique Business ID")}
               </label>
-              <a href="/forgot-password">{t("Forgot Password")}</a>
-            </div>
-            <div className="input-group">
               <input
-                id="passwordInput"
-                name="password"
-                type={showPassword ? "text" : "password"}
+                id="emailInput"
+                name="email"
+                type="email"
                 className="form-control"
-                placeholder="Enter your password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                onFocus={() => passwordHelp.setFocused(true)}
-                onBlur={() => passwordHelp.setFocused(false)}
+                placeholder="Enter your email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                onFocus={() => emailHelp.setFocused(true)}
+                onBlur={() => emailHelp.setFocused(false)}
                 required
-                minLength={6}
-                maxLength={128}
-                autoComplete="current-password"
               />
+              {emailHelp.show && (
+                <div className="form-text text-danger">
+                  We&apos;ll never share your email with anyone else.
+                </div>
+              )}
+            </div>
+
+            {/* Password */}
+            <div className="mb-3">
+              <div className="d-flex justify-content-between align-items-center">
+                <label htmlFor="passwordInput" className="form-label">
+                  {t("Password")}
+                </label>
+                <a className="forgot" href="/forgot-password">{t("Forgot Password")}</a>
+
+              </div>
+              <div className="input-group">
+                <input
+                  id="passwordInput"
+                  name="password"
+                  type={showPassword ? "text" : "password"}
+                  className="form-control"
+                  placeholder="Enter your password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  onFocus={() => passwordHelp.setFocused(true)}
+                  onBlur={() => passwordHelp.setFocused(false)}
+                  required
+                  minLength={6}
+                  maxLength={128}
+                  autoComplete="current-password"
+                />
+                <button
+                  type="button"
+                  className="btn btn-outline-secondary"
+                  onClick={() => setShowPassword(!showPassword)}
+                  tabIndex={-1}
+                  aria-label={showPassword ? "Hide password" : "Show password"}
+                >
+                  {showPassword ? "Hide" : "Show"}
+                </button>
+              </div>
+              {passwordHelp.show && (
+                <div className="form-text text-danger">
+                  Use at least 6 characters; longer passphrases are stronger.
+                </div>
+              )}
+            </div>
+
+            {/* CAPTCHA (only in production) */}
+            {IS_PROD && (
+              <div className="mb-4">
+                <label className="form-label">CAPTCHA</label>
+                <HCaptcha
+                  ref={captchaRef}
+                  sitekey={SITEKEY}
+                  onVerify={(token) => setCaptchaToken(token)}
+                  onExpire={() => setCaptchaToken(null)}
+                  onError={() => setCaptchaToken(null)}
+                />
+              </div>
+            )}
+
+            <button
+              type="submit"
+              className="btn login-btn w-100 justify-content-center"
+              disabled={submitting}
+            >
+              {submitting ? t("Logging in") : t("Log In")}
+            </button>
+
+            <div className="signup-section">
+              <p className="signup" >
+                {t("Don't have an account")}?{" "}
+                <a style={{ color: "#FFDB00" }} href="/register">Sign up</a>
+              </p>
+
+              <div className="divider">
+                <span>or</span>
+              </div>
+
               <button
                 type="button"
-                className="btn btn-outline-secondary"
-                onClick={() => setShowPassword(!showPassword)}
-                tabIndex={-1}
-                aria-label={showPassword ? "Hide password" : "Show password"}
+                className="resend-btn"
+                onClick={() => router.push("/resend-activation")}
               >
-                {showPassword ? "Hide" : "Show"}
+                {t("Resend Activation Link")}
               </button>
             </div>
-            {passwordHelp.show && (
-              <div className="form-text text-danger">
-                Use at least 6 characters; longer passphrases are stronger.
-              </div>
-            )}
-          </div>
+          </form>
 
-          {/* CAPTCHA (only in production) */}
-          {IS_PROD && (
-            <div className="mb-4">
-              <label className="form-label">CAPTCHA</label>
-              <HCaptcha
-                ref={captchaRef}
-                sitekey={SITEKEY}
-                onVerify={(token) => setCaptchaToken(token)}
-                onExpire={() => setCaptchaToken(null)}
-                onError={() => setCaptchaToken(null)}
-              />
-            </div>
-          )}
+        </div>
 
-          <button
-            type="submit"
-            className="btn btn-primary w-100 justify-content-center"
-            disabled={submitting}
-          >
-            {submitting ? t("Logging in") : t("Log In")}
-          </button>
-
-          <div className="text-center mt-3">
-            <p className="mb-4">
-              {t("Don't have an account")}?{" "}
-              <a href="/register">{t("Sign up")}</a>
+        {/* RIGHT SIDE IMAGE */}
+        <div className="login-right">
+          <div className="overlay">
+            <div className="quote-icon">“</div>
+            <p style={{ color: "#ffffff" }}>
+              Investing is not about timing the market,
+              it's about time in the market.
             </p>
-            <a href="/resend-activation">{t("Resend Activation Link")}</a>
+            <span>- Anonymous</span>
+
+            <div className="dots">
+              <span className="active"></span>
+              <span></span>
+              <span></span>
+            </div>
           </div>
-        </form>
+        </div>
+
       </div>
     </div>
   );
