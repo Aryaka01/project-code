@@ -364,7 +364,7 @@ export const AdminSidebar = () => {
   };
 
   return (
-    <div className="sidebar d-flex flex-column">
+    <div className="sidebar d-flex flex-column d-none">
       <h2 className="mb-0">
         <Link href="/" prefetch>
               <Image

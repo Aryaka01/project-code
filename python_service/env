@@ -1,0 +1,28 @@
+DATABASE_URL=postgresql://postgres:P1stgr3sDB@2024@localhost:5432/swcs_form_builder
+
+# ── AI Mode ───────────────────────────────────────────────────────────────────
+# Mock mode (no AI call, uses static sample JSON):
+AI_MODE=mock
+
+# Gemini mode (real AI, free key from aistudio.google.com):AIzaSyC-FCQ-tSOUBY9DLPrMpOazlPWHdvprRN0 
+#AI_MODE=gemini
+#GEMINI_API_KEY=AIzaSyCaz5FN2dVVXFrg4qAGK4mGi717k9c3_gc
+
+#AI_MODE=openwebui
+#OPENWEBUI_HOST=http://93.127.194.188:8080
+#OPENWEBUI_API_KEY=sk-paste-your-key-here
+
+# Direct Ollama (blocked on this server)
+#AI_MODE=ollama
+# OLLAMA_HOST=http://93.127.194.188:11434
+# OLLAMA_MODEL=qwen2.5-coder:7b-instruct-q4_K_M
+
+#OLLAMA_HOST=http://localhost:11434/api/generate
+#OLLAMA_MODEL=minimax-m2.5:cloud
+
+PORT=8001
+FRONTEND_URL=http://localhost:3000
+
+
+
+
