@@ -83,26 +83,53 @@ export const AdminSidebar = () => {
         },
       ],
     },
-    /** ✅ Split “Know Your Approvals” into its own item */
-    {
-      href: "/admin/information-wizard",
-      label: "Information Wizard",
-      icon: "bi-journal-text",
-    },
-    {
-      id: 'kya-management',
-      label: 'Know Your Approvals',
-      icon: 'bi-question-circle',
-      submenu: [
-        { href: '/admin/kya/add', label: 'Configuration', icon: 'bi-gear' },
-        { href: '/admin/kya/questions', label: 'Questions (v1)', icon: 'bi-card-list' },
-        { href: '/admin/kya/questions-v2', label: 'Questions (v2)', icon: 'bi-star-fill' },
-      ],
-    },
+    // {
+    //   href: “/admin/information-wizard”,
+    //   label: “Information Wizard”,
+    //   icon: “bi-journal-text”,
+    // },
+    // {
+    //   id: 'kya-management',
+    //   label: 'Know Your Approvals',
+    //   icon: 'bi-question-circle',
+    //   submenu: [
+    //     { href: '/admin/kya/add', label: 'Configuration', icon: 'bi-gear' },
+    //     { href: '/admin/kya/questions', label: 'Questions (v1)', icon: 'bi-card-list' },
+    //     { href: '/admin/kya/questions-v2', label: 'Questions (v2)', icon: 'bi-star-fill' },
+    //   ],
+    // },
     {
       href: '/admin/workflow-forms',
       label: 'Workflow & Forms',
       icon: 'bi-diagram-3',
+    },
+    /** ✅ Dynamic Master Management — new system */
+    {
+      id: 'dynamic-master',
+      label: 'Dynamic Masters',
+      icon: 'bi-database-gear',
+      submenu: [
+        {
+          href: '/admin/dynamic-master/definitions',
+          label: 'Master Definitions',
+          icon: 'bi-box',
+        },
+        {
+          href: '/admin/dynamic-master/columns',
+          label: 'Column Setup',
+          icon: 'bi-layout-three-columns',
+        },
+        {
+          href: '/admin/dynamic-master/data',
+          label: 'Master Data',
+          icon: 'bi-table',
+        },
+        {
+          href: '/admin/dynamic-master/references',
+          label: 'Data References',
+          icon: 'bi-link-45deg',
+        },
+      ],
     },
     /** ✅ Keep a single “Master Management” item */
     {
@@ -330,33 +357,18 @@ export const AdminSidebar = () => {
         { href: '/admin/master/service', label: 'Service Master', icon: 'bi-list-task' },
       ]
     },    
-    {
-      id: 'incentive-form-engine',
-      label: 'Incentive Form Engine',
-      icon: 'bi-cpu',
-      submenu: [
-        {
-          href: '/admin/master/field',
-          label: 'Field Master',
-          icon: 'bi-input-cursor-text',
-          code: 'MASTER_ALL',
-        },
-        {
-          href: '/admin/master/policy',
-          label: 'Policy Master',
-          icon: 'bi-journal-text',
-          code: 'MASTER_ALL',
-        },
-        {
-          href: '/admin/master/scheme',
-          label: 'Scheme Definitions',
-          icon: 'bi-diagram-3',
-          code: 'MASTER_ALL',
-        },
-        { type: 'divider' },
-        { href: '/admin/masters/checklists', label: 'Inspection Checklists', icon: 'bi-check2-square' },
-      ],
-    },
+    // {
+    //   id: 'incentive-form-engine',
+    //   label: 'Incentive Form Engine',
+    //   icon: 'bi-cpu',
+    //   submenu: [
+    //     { href: '/admin/master/field', label: 'Field Master', icon: 'bi-input-cursor-text', code: 'MASTER_ALL' },
+    //     { href: '/admin/master/policy', label: 'Policy Master', icon: 'bi-journal-text', code: 'MASTER_ALL' },
+    //     { href: '/admin/master/scheme', label: 'Scheme Definitions', icon: 'bi-diagram-3', code: 'MASTER_ALL' },
+    //     { type: 'divider' },
+    //     { href: '/admin/masters/checklists', label: 'Inspection Checklists', icon: 'bi-check2-square' },
+    //   ],
+    // },
   ];
 
   const toggleSubmenu = (id: string) => {
