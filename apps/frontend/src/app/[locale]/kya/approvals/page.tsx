@@ -467,45 +467,50 @@ export default function KyaApprovalsPage() {
                             </div>
 
                             {/* Approvals Summary Cards */}
-                            <div className="row mb-4">
-                                <div className="col-12">
-                                    <div className="card border-0 shadow-sm bg-light">
-                                        <div className="card-body">
-                                            <div className="row g-3 text-center">
-                                                <div className="col-md-4">
-                                                    <div className="p-3 bg-white rounded">
-                                                        <h3 className="text-primary mb-1 fw-bold">{approvals.length}</h3>
-                                                        <p className="text-muted mb-0 small">Total Approvals Required</p>
+                            {isOpen && (
+                                <div className="row mb-4">
+                                    <div className="col-12">
+                                        <div className="card border-0 shadow-sm bg-light">
+                                            <div className="card-body">
+                                                <div className="row g-3 text-center">
+                                                    <div className="col-md-4">
+                                                        <div className="p-3 bg-white rounded">
+                                                            <h3 className="text-primary mb-1 fw-bold">{approvals.length}</h3>
+                                                            <p className="text-muted mb-0 small">Total Approvals Required</p>
+                                                        </div>
                                                     </div>
-                                                </div>
-                                                <div className="col-md-4">
-                                                    <div className="p-3 bg-white rounded">
-                                                        <h3 className="text-success mb-1 fw-bold">{groupedApprovals ? Object.keys(groupedApprovals).length : 0}</h3>
-                                                        <p className="text-muted mb-0 small">Stage Categories</p>
+                                                    <div className="col-md-4">
+                                                        <div className="p-3 bg-white rounded">
+                                                            <h3 className="text-success mb-1 fw-bold">{groupedApprovals ? Object.keys(groupedApprovals).length : 0}</h3>
+                                                            <p className="text-muted mb-0 small">Stage Categories</p>
+                                                        </div>
                                                     </div>
-                                                </div>
-                                                <div className="col-md-4">
-                                                    <div className="p-3 bg-white rounded">
-                                                        <h3 className="text-info mb-1 fw-bold">
-                                                            {approvals.length > 0 ? Math.max(...approvals.map(a => a.timeline || 0)) : 0}
-                                                        </h3>
-                                                        <p className="text-muted mb-0 small">Max Timeline (Days)</p>
+                                                    <div className="col-md-4">
+                                                        <div className="p-3 bg-white rounded">
+                                                            <h3 className="text-info mb-1 fw-bold">
+                                                                {approvals.length > 0 ? Math.max(...approvals.map(a => a.timeline || 0)) : 0}
+                                                            </h3>
+                                                            <p className="text-muted mb-0 small">Max Timeline (Days)</p>
+                                                        </div>
                                                     </div>
                                                 </div>
                                             </div>
-                            )}
                                         </div>
-                                        );
+                                    </div>
+                                </div>
+                            )}
+                        </div>
+                    );
                 })}
 
-                                        {/* No results fallback */}
-                                        {!loading && approvals.length === 0 && approvalIds.length > 0 && (
-                                            <div style={styles.emptyState}>
-                                                <p style={{ fontSize: '1.1rem', color: '#64748b' }}>
-                                                    No service details found for the selected approvals. Please check your KYA configuration.
-                                                </p>
-                                            </div>
-                </div>
+                {/* No results fallback */}
+                {!loading && approvals.length === 0 && approvalIds.length > 0 && (
+                    <div style={styles.emptyState}>
+                        <p style={{ fontSize: '1.1rem', color: '#64748b' }}>
+                            No service details found for the selected approvals. Please check your KYA configuration.
+                        </p>
+                    </div>
+                )}
 
                                     {/* Stage Filter Tabs + Search */}
                                     <div className="row mb-4">
