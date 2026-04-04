@@ -135,12 +135,10 @@ export default function DashboardHeader() {
             label: 'Agentic AI',
             iconPath: '/img/icons/kp-1.svg',
             hoverIconPath: '/img/icons/profile.svg',
-            href: '/permission',
+            href: '/admin/ai-form-generate',
             submenus: [
-                { label: 'Permission List', href: '/permission/list' },
-                { label: 'Create Permission', href: '/permission/create' },
-                { label: 'Permission Groups', href: '/permission/groups' },
-                { label: 'Bulk Assign', href: '/permission/bulk-assign' },
+                { label: 'AI Form Generate', href: '/admin/ai-form-generate' },
+                { label: 'Test Cases Generate', href: '/admin/generate_test_case' }
             ]
         },
     ];
