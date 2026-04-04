@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "primereact/button";
 import { Dialog } from "primereact/dialog";
 import { Toast } from "primereact/toast";
@@ -24,6 +24,7 @@ import {
 import { useDepartments } from "@/hooks/master/useDepartments";
 import { useRoles as useAdminRoles } from "@/hooks/useAdminData";
 import { User } from "@/types/user";
+import apiClient from "@/lib/api-client";
 
 const DEFAULT_USER_TYPE = "DEPARTMENT";
 
@@ -87,6 +88,7 @@ export const UserManagement = () => {
   const { data: users = [], isLoading } = useUsers();
   const { data: departments = [] } = useDepartments();
   const { data: roles = [] } = useAdminRoles();
+  const [tenants, setTenants] = useState<any[]>([]);
   const createMutation = useCreateUser();
   const updateMutation = useUpdateUser();
   const deleteMutation = useDeleteUser();
@@ -105,8 +107,41 @@ export const UserManagement = () => {
     clearFilters,
   } = useDataTableManager<User>(users);
 
+  useEffect(() => {
+    const loadTenants = async () => {
+      try {
+        const response = await apiClient.get("/admin/user-management/tenants");
+        setTenants(response.data?.data ?? []);
+      } catch (error) {
+        console.error("Failed to load tenants", error);
+        setTenants([]);
+      }
+    };
+
+    loadTenants();
+  }, []);
+
+  const tenantOptions = tenants
+    .filter((tenant: any) => tenant?.is_active !== false)
+    .map((tenant: any) => ({
+      label: `${tenant.name} (${tenant.id})`,
+      value: Number(tenant.id),
+    }));
+
   const departmentOptions = departments
     .filter((department: any) => department?.isActive !== false)
+    .filter((department: any) => {
+      if (!Number.isFinite(Number(formData.tenantId)) || Number(formData.tenantId) <= 0) {
+        return true;
+      }
+
+      const departmentTenantId = Number(department?.tenant_id);
+      if (!Number.isFinite(departmentTenantId) || departmentTenantId <= 0) {
+        return Number(formData.tenantId) === 1;
+      }
+
+      return departmentTenantId === Number(formData.tenantId);
+    })
     .map((department: any) => ({
       label: department.name,
       value: department.id,
@@ -510,6 +545,28 @@ export const UserManagement = () => {
       >
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="mb-3">
+            <label htmlFor="tenantId" className="form-label">
+              Tenant ID *
+            </label>
+            <Dropdown
+              id="tenantId"
+              value={formData.tenantId}
+              options={tenantOptions}
+              onChange={(e) =>
+                setFormData({
+                  ...formData,
+                  tenantId: Number(e.value),
+                  deptId: null,
+                })
+              }
+              placeholder="Select Tenant ID"
+              className="w-100"
+              filter
+              required
+            />
+          </div>
+
+          <div className="mb-3">
             <label htmlFor="deptId" className="form-label">
               Department *
             </label>
@@ -521,39 +578,12 @@ export const UserManagement = () => {
                 setFormData({
                   ...formData,
                   deptId: e.value,
-                  tenantId: resolveTenantIdFromDepartment(e.value),
                 })
               }
               placeholder="Select Department"
               className="w-100"
               filter
               required
-            />
-          </div>
-
-          <div className="mb-3">
-            <label htmlFor="departmentIdDisplay" className="form-label">
-              Department ID
-            </label>
-            <InputText
-              id="departmentIdDisplay"
-              value={formData.deptId != null ? String(formData.deptId) : ""}
-              placeholder="Department ID"
-              className="w-100"
-              readOnly
-            />
-          </div>
-
-          <div className="mb-3">
-            <label htmlFor="tenantId" className="form-label">
-              Tenant ID
-            </label>
-            <InputText
-              id="tenantId"
-              value={String(formData.tenantId)}
-              placeholder="Tenant ID"
-              className="w-100"
-              readOnly
             />
           </div>
 
