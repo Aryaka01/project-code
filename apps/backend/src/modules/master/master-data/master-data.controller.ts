@@ -4,8 +4,7 @@ import {
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { MasterDataService } from './master-data.service';
-import { CreateMasterDataDto } from './dto/create-master-data.dto';
-import { UpdateMasterDataDto } from './dto/update-master-data.dto';
+import { CreateMasterDataDto, UpdateMasterDataDto } from './dto/master-data.dto';
 
 @Controller('master/data')
 export class MasterDataController {
@@ -17,17 +16,15 @@ export class MasterDataController {
     return this.service.create(dto, userId);
   }
 
-  @Get(':masterId')
+  @Get(':masterDefinitionId')
   findAll(
-    @Param('masterId') masterId: string,
-    @Query('tenant_id') tenantId?: string,
+    @Param('masterDefinitionId') masterId: string,
     @Query('search') search?: string,
     @Query('page') page?: string,
     @Query('limit') limit?: string,
     @Query('is_active') isActive?: string,
   ) {
     return this.service.findAll(Number(masterId), {
-      tenantId: tenantId ? Number(tenantId) : undefined,
       search,
       page: page ? Number(page) : 1,
       limit: limit ? Number(limit) : 25,
@@ -35,16 +32,9 @@ export class MasterDataController {
     });
   }
 
-  @Get(':masterId/cascaded')
-  findCascaded(
-    @Param('masterId') masterId: string,
-    @Query('parent_column_key') parentColumnKey: string,
-    @Query('parent_data_id') parentDataId: string,
-  ) {
-    if (!parentColumnKey || !parentDataId) {
-      throw new BadRequestException('parent_column_key and parent_data_id are required');
-    }
-    return this.service.findCascaded(Number(masterId), parentColumnKey, BigInt(parentDataId));
+  @Patch(':id/toggle-active')
+  toggleActive(@Param('id') id: string) {
+    return this.service.toggleActive(BigInt(id));
   }
 
   @Patch(':id')
@@ -58,20 +48,17 @@ export class MasterDataController {
     return this.service.remove(BigInt(id));
   }
 
-  // CSV import — expects JSON array (parsed from CSV by frontend)
-  @Post(':masterId/import')
+  @Post(':masterDefinitionId/import')
   @UseInterceptors(FileInterceptor('file'))
   async importCsv(
-    @Param('masterId') masterId: string,
+    @Param('masterDefinitionId') masterId: string,
     @UploadedFile() file: Express.Multer.File,
     @Request() req: any,
   ) {
     if (!file) throw new BadRequestException('CSV file is required');
     const userId = req.user?.id ? BigInt(req.user.id) : undefined;
-
-    // Parse CSV to JSON rows
     const rows = this.parseCsv(file.buffer.toString('utf8'));
-    return this.service.bulkImport(Number(masterId), rows, userId);
+    return this.service.bulkImport(Number(masterId), rows as any[], userId);
   }
 
   private parseCsv(content: string): Record<string, any>[] {

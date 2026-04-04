@@ -115,19 +115,9 @@ export const AdminSidebar = () => {
           icon: 'bi-box',
         },
         {
-          href: '/admin/dynamic-master/columns',
-          label: 'Column Setup',
-          icon: 'bi-layout-three-columns',
-        },
-        {
           href: '/admin/dynamic-master/data',
           label: 'Master Data',
           icon: 'bi-table',
-        },
-        {
-          href: '/admin/dynamic-master/references',
-          label: 'Data References',
-          icon: 'bi-link-45deg',
         },
       ],
     },

@@ -5,14 +5,9 @@ import { Button } from 'primereact/button';
 import { Dialog } from 'primereact/dialog';
 import { Toast } from 'primereact/toast';
 import { Tag } from 'primereact/tag';
-import { Toolbar } from 'primereact/toolbar';
 import { InputText } from 'primereact/inputtext';
-import { InputTextarea } from 'primereact/inputtextarea';
-import { Dropdown } from 'primereact/dropdown';
 import { InputSwitch } from 'primereact/inputswitch';
-import { Badge } from 'primereact/badge';
-import { useRouter } from 'next/navigation';
-import { useLocale } from 'next-intl';
+import { Dropdown } from 'primereact/dropdown';
 import {
   useMasterDefinitions,
   useCreateMasterDefinition,
@@ -20,302 +15,346 @@ import {
   useDeleteMasterDefinition,
   useToggleMasterDefinition,
   MasterDefinition,
+  ExtraField,
 } from '@/hooks/master/useDynamicMaster';
-import { ReusableDataTable } from '@/components/DataTable/ReusableDataTable';
-import { ReusableDataTableConfig, RowAction } from '@/components/DataTable/types';
+
+const FIELD_TYPES = [
+  { label: 'Text', value: 'text' },
+  { label: 'Number', value: 'number' },
+  { label: 'Date', value: 'date' },
+  { label: 'Yes / No', value: 'boolean' },
+  { label: 'Dropdown', value: 'select' },
+];
 
 const emptyForm = {
   name: '',
-  code: '',
-  description: '',
-  icon: 'bi-table',
+  abbr: '',
+  parent_code: '',
   is_active: true,
-  is_system: false,
-  allow_import: true,
-  display_order: 0,
-  tenant_id: null as number | null,
 };
 
+// Preview generated code (mirrors backend logic)
+const previewCode = (name: string) => {
+  if (!name.trim()) return 'M_???_001';
+  const namePart = name.toUpperCase().trim().replace(/[^A-Z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+  return `M_${namePart}_001`;
+};
+
+const emptyField: ExtraField = { key: '', label: '', type: 'text', required: false };
+
 export const DynamicMasterDefinition = () => {
-  const locale = useLocale();
-  const router = useRouter();
-  const { data: masters = [], isLoading } = useMasterDefinitions();
+  const toastRef = useRef<Toast>(null);
+  const [search, setSearch] = useState('');
+  const [showDialog, setShowDialog] = useState(false);
+  const [editingId, setEditingId] = useState<number | null>(null);
+  const [formData, setFormData] = useState({ ...emptyForm });
+  const [extraFields, setExtraFields] = useState<ExtraField[]>([]);
+  const [activeTab, setActiveTab] = useState<'basic' | 'fields'>('basic');
+
+  const { data: definitions = [], isLoading } = useMasterDefinitions();
   const createMutation = useCreateMasterDefinition();
   const updateMutation = useUpdateMasterDefinition();
   const deleteMutation = useDeleteMasterDefinition();
   const toggleMutation = useToggleMasterDefinition();
 
-  const toastRef = useRef<Toast>(null);
-  const [showDialog, setShowDialog] = useState(false);
-  const [editingId, setEditingId] = useState<number | null>(null);
-  const [formData, setFormData] = useState({ ...emptyForm });
+  const filtered = useMemo(() => {
+    if (!search) return definitions;
+    const q = search.toLowerCase();
+    return definitions.filter(
+      (d) => d.name.toLowerCase().includes(q) || d.code.toLowerCase().includes(q)
+    );
+  }, [definitions, search]);
 
-  const tableConfig: ReusableDataTableConfig<MasterDefinition> = useMemo(
-    () => ({
-      columns: [
-        { field: 'id', header: 'ID', width: '5%', filterType: 'none' },
-        {
-          field: 'name',
-          header: 'Master Name',
-          width: '20%',
-          filterType: 'text',
-          body: (row) => (
-            <div className="d-flex align-items-center gap-2">
-              <i className={`${row.icon || 'bi-table'} text-primary`} />
-              <span className="fw-semibold">{row.name}</span>
-              {row.is_system && <Badge value="System" severity="warning" />}
-            </div>
-          ),
-        },
-        {
-          field: 'code',
-          header: 'Code',
-          width: '12%',
-          filterType: 'text',
-          body: (row) => <code className="bg-light px-2 py-1 rounded small">{row.code}</code>,
-        },
-        {
-          field: 'tenant_id',
-          header: 'Scope',
-          width: '10%',
-          filterType: 'none',
-          body: (row) =>
-            row.tenant_id ? (
-              <Tag value={`Tenant #${row.tenant_id}`} severity="info" />
-            ) : (
-              <Tag value="Global" severity="success" />
-            ),
-        },
-        {
-          field: '_count' as any,
-          header: 'Columns / Rows',
-          width: '14%',
-          filterType: 'none',
-          body: (row) => (
-            <span className="small text-muted">
-              <b className="text-primary">{row._count?.columns ?? 0}</b> cols &nbsp;·&nbsp;
-              <b className="text-success">{row._count?.data ?? 0}</b> rows
-            </span>
-          ),
-        },
-        {
-          field: 'is_active',
-          header: 'Status',
-          width: '9%',
-          filterType: 'select',
-          filterOptions: [{ label: 'Active', value: true }, { label: 'Inactive', value: false }],
-          body: (row) => (
-            <Tag value={row.is_active ? 'Active' : 'Inactive'} severity={row.is_active ? 'success' : 'danger'} />
-          ),
-        },
-      ],
-      dataKey: 'id',
-      rows: 15,
-      rowsPerPageOptions: [10, 15, 25, 50],
-      globalFilterFields: ['name', 'code'],
-      selectable: false,
-      paginator: true,
-      stripedRows: true,
-      showGridlines: true,
-      emptyMessage: 'No master definitions found.',
-    }),
-    []
+  const parentOptions = useMemo(
+    () => definitions
+      .filter((d) => !editingId || d.id !== editingId)
+      .map((d) => ({ label: `${d.name} (${d.code})`, value: d.code })),
+    [definitions, editingId]
   );
 
-  const rowActions: RowAction<MasterDefinition>[] = useMemo(
-    () => [
-      {
-        icon: 'pi pi-list',
-        label: 'Columns',
-        severity: 'info',
-        tooltip: 'Manage Columns',
-        onClick: (row) => router.push(`/${locale}/admin/dynamic-master/columns?masterId=${row.id}`),
-      },
-      {
-        icon: 'pi pi-database',
-        label: 'Data',
-        severity: 'success',
-        tooltip: 'View Data',
-        onClick: (row) => router.push(`/${locale}/admin/dynamic-master/data?masterId=${row.id}`),
-      },
-      {
-        icon: 'pi pi-pencil',
-        label: 'Edit',
-        severity: 'secondary',
-        tooltip: 'Edit',
-        onClick: (row) => handleEdit(row),
-        visible: (row) => !row.is_system,
-      },
-      {
-        icon: 'pi pi-eye',
-        label: 'Toggle',
-        severity: row => row.is_active ? 'warn' : 'success',
-        tooltip: 'Toggle Active',
-        onClick: (row) => handleToggle(row),
-        visible: (row) => !row.is_system,
-      },
-      {
-        icon: 'pi pi-trash',
-        label: 'Delete',
-        severity: 'danger',
-        tooltip: 'Delete',
-        onClick: (row) => handleDelete(row),
-        visible: (row) => !row.is_system,
-      },
-    ],
-    [locale, router]
-  );
+  const openAdd = () => {
+    setFormData({ ...emptyForm });
+    setExtraFields([]);
+    setEditingId(null);
+    setActiveTab('basic');
+    setShowDialog(true);
+  };
 
-  const handleEdit = useCallback((row: MasterDefinition) => {
+  const openEdit = useCallback((row: MasterDefinition) => {
     setFormData({
       name: row.name,
-      code: row.code,
-      description: row.description || '',
-      icon: row.icon || 'bi-table',
+      abbr: row.abbr || '',
+      parent_code: row.parent_code || '',
       is_active: row.is_active,
-      is_system: row.is_system,
-      allow_import: row.allow_import,
-      display_order: row.display_order,
-      tenant_id: row.tenant_id,
     });
+    setExtraFields(row.json_definition?.extra_fields || []);
     setEditingId(row.id);
+    setActiveTab('basic');
     setShowDialog(true);
   }, []);
 
-  const handleDelete = useCallback(
-    async (row: MasterDefinition) => {
-      if (!confirm(`Delete "${row.name}"? This will also delete all columns and data.`)) return;
-      try {
-        await deleteMutation.mutateAsync(row.id);
-        toastRef.current?.show({ severity: 'success', summary: 'Deleted', detail: `${row.name} deleted` });
-      } catch (e: any) {
-        toastRef.current?.show({ severity: 'error', summary: 'Error', detail: e.response?.data?.message || 'Delete failed' });
-      }
-    },
-    [deleteMutation]
-  );
+  const handleDelete = useCallback(async (row: MasterDefinition) => {
+    if (!confirm(`Delete master "${row.name}"? This cannot be undone.`)) return;
+    try {
+      await deleteMutation.mutateAsync(row.id);
+      toastRef.current?.show({ severity: 'success', summary: 'Deleted', detail: `"${row.name}" deleted` });
+    } catch (e: any) {
+      toastRef.current?.show({ severity: 'error', summary: 'Error', detail: e.response?.data?.message || 'Delete failed' });
+    }
+  }, [deleteMutation]);
 
-  const handleToggle = useCallback(
-    async (row: MasterDefinition) => {
-      try {
-        await toggleMutation.mutateAsync(row.id);
-        toastRef.current?.show({ severity: 'success', summary: 'Updated', detail: `${row.name} status changed` });
-      } catch {
-        toastRef.current?.show({ severity: 'error', summary: 'Error', detail: 'Toggle failed' });
-      }
-    },
-    [toggleMutation]
-  );
+  const handleToggle = useCallback(async (row: MasterDefinition) => {
+    try {
+      await toggleMutation.mutateAsync(row.id);
+    } catch (e: any) {
+      toastRef.current?.show({ severity: 'error', summary: 'Error', detail: 'Toggle failed' });
+    }
+  }, [toggleMutation]);
 
-  const handleSubmit = useCallback(
-    async (e: React.FormEvent) => {
-      e.preventDefault();
-      try {
-        const payload = { ...formData, code: formData.code.toUpperCase() };
-        if (editingId) {
-          await updateMutation.mutateAsync({ id: editingId, data: payload });
-          toastRef.current?.show({ severity: 'success', summary: 'Updated', detail: 'Master definition updated' });
-        } else {
-          await createMutation.mutateAsync(payload);
-          toastRef.current?.show({ severity: 'success', summary: 'Created', detail: 'Master definition created' });
-        }
-        setShowDialog(false);
-        setFormData({ ...emptyForm });
-        setEditingId(null);
-      } catch (e: any) {
-        toastRef.current?.show({ severity: 'error', summary: 'Error', detail: e.response?.data?.message || 'Save failed' });
+  const handleSubmit = useCallback(async (e: React.FormEvent) => {
+    e.preventDefault();
+    const payload = {
+      name: formData.name,
+      abbr: formData.abbr || undefined,
+      parent_code: formData.parent_code || undefined,
+      is_active: formData.is_active,
+      json_definition: extraFields.length > 0 ? { extra_fields: extraFields } : null,
+    };
+    try {
+      if (editingId) {
+        await updateMutation.mutateAsync({ id: editingId, data: payload });
+        toastRef.current?.show({ severity: 'success', summary: 'Updated', detail: `"${formData.name}" updated` });
+      } else {
+        await createMutation.mutateAsync(payload);
+        toastRef.current?.show({ severity: 'success', summary: 'Created', detail: `"${formData.name}" created` });
       }
-    },
-    [formData, editingId, createMutation, updateMutation]
-  );
+      setShowDialog(false);
+    } catch (e: any) {
+      toastRef.current?.show({ severity: 'error', summary: 'Error', detail: e.response?.data?.message || 'Save failed' });
+    }
+  }, [formData, extraFields, editingId, createMutation, updateMutation]);
+
+  // Extra fields management
+  const addField = () => setExtraFields(f => [...f, { ...emptyField }]);
+  const removeField = (i: number) => setExtraFields(f => f.filter((_, idx) => idx !== i));
+  const updateField = (i: number, key: keyof ExtraField, val: any) =>
+    setExtraFields(f => f.map((field, idx) => idx === i ? { ...field, [key]: val } : field));
 
   return (
     <div className="p-4">
       <Toast ref={toastRef} />
-      <div className="mb-3">
-        <h1 className="h3 mb-1">Dynamic Master Definitions</h1>
-        <p className="text-muted small mb-3">Masters ka blueprint — naam, code, aur tenant define karo. Columns agle step mein.</p>
-        <Toolbar
-          left={
-            <Button label="Add Master" icon="pi pi-plus" severity="success"
-              onClick={() => { setFormData({ ...emptyForm }); setEditingId(null); setShowDialog(true); }} />
-          }
-          right={
-            <div className="d-flex gap-2">
-              <Button label="Column Setup" icon="pi pi-list" severity="info" outlined
-                onClick={() => router.push(`/${locale}/admin/dynamic-master/columns`)} />
-              <Button label="Master Data" icon="pi pi-database" severity="secondary" outlined
-                onClick={() => router.push(`/${locale}/admin/dynamic-master/data`)} />
-            </div>
-          }
-        />
+
+      <div className="d-flex justify-content-between align-items-start mb-4">
+        <div>
+          <h1 className="h3 mb-1">Master Definitions</h1>
+          <p className="text-muted small mb-0">
+            Define master types — e.g. Country, State, District. Set extra fields that each record should have.
+          </p>
+        </div>
+        <Button label="Add Master" icon="pi pi-plus" severity="success" onClick={openAdd} />
       </div>
 
-      <ReusableDataTable<MasterDefinition>
-        data={masters}
-        config={tableConfig}
-        loading={isLoading}
-        rowActions={rowActions}
-      />
+      {/* Search */}
+      <div className="mb-3" style={{ maxWidth: 320 }}>
+        <span className="p-input-icon-left w-100">
+          <i className="pi pi-search" />
+          <InputText value={search} onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search by name or code..." className="w-100" />
+        </span>
+      </div>
 
+      {/* Table */}
+      <div className="card border-0 shadow-sm">
+        <div className="table-responsive">
+          <table className="table table-hover mb-0">
+            <thead className="table-light">
+              <tr>
+                <th className="px-3 py-2" style={{ width: 50 }}>#</th>
+                <th className="px-3 py-2">Master Name</th>
+                <th className="px-3 py-2">Code</th>
+                <th className="px-3 py-2">Abbreviation</th>
+                <th className="px-3 py-2">Parent</th>
+                <th className="px-3 py-2">Extra Fields</th>
+                <th className="px-3 py-2">Records</th>
+                <th className="px-3 py-2">Status</th>
+                <th className="px-3 py-2">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {isLoading && (
+                <tr><td colSpan={9} className="text-center py-4 text-muted">Loading...</td></tr>
+              )}
+              {!isLoading && filtered.length === 0 && (
+                <tr>
+                  <td colSpan={9} className="text-center py-5 text-muted">
+                    <i className="pi pi-inbox fs-2 d-block mb-2" />
+                    No masters found. Click "Add Master" to create one.
+                  </td>
+                </tr>
+              )}
+              {filtered.map((row, idx) => (
+                <tr key={row.id}>
+                  <td className="px-3 py-2 text-muted small">{idx + 1}</td>
+                  <td className="px-3 py-2">
+                    <div className="fw-semibold">{row.name}</div>
+                    {row.parent && (
+                      <div className="text-muted" style={{ fontSize: '0.72rem' }}>
+                        <i className="pi pi-arrow-up me-1" />under {row.parent.name}
+                      </div>
+                    )}
+                  </td>
+                  <td className="px-3 py-2">
+                    <code className="bg-light px-2 py-1 rounded text-primary">{row.code}</code>
+                  </td>
+                  <td className="px-3 py-2 text-muted">{row.abbr || '—'}</td>
+                  <td className="px-3 py-2">
+                    {row.parent
+                      ? <Tag value={row.parent.code} severity="warning" />
+                      : <span className="text-muted small">Root</span>}
+                  </td>
+                  <td className="px-3 py-2">
+                    {row.json_definition?.extra_fields?.length
+                      ? <Tag value={`${row.json_definition.extra_fields.length} fields`} severity="info" />
+                      : <span className="text-muted small">None</span>}
+                  </td>
+                  <td className="px-3 py-2">
+                    <span className="fw-semibold text-success">{row._count?.data ?? 0}</span>
+                    <span className="text-muted small ms-1">records</span>
+                  </td>
+                  <td className="px-3 py-2">
+                    <InputSwitch checked={row.is_active} onChange={() => handleToggle(row)} />
+                  </td>
+                  <td className="px-3 py-2">
+                    <div className="d-flex gap-1">
+                      <Button icon="pi pi-pencil" severity="info" size="small" rounded text
+                        tooltip="Edit" onClick={() => openEdit(row)} />
+                      <Button icon="pi pi-trash" severity="danger" size="small" rounded text
+                        tooltip="Delete" onClick={() => handleDelete(row)} />
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* Dialog */}
       <Dialog visible={showDialog} onHide={() => setShowDialog(false)}
-        header={editingId ? 'Edit Master Definition' : 'Add Master Definition'}
-        modal style={{ width: '520px' }}>
+        header={editingId ? `Edit — ${formData.name}` : 'Add New Master'}
+        modal style={{ width: '600px' }}
+        contentStyle={{ overflowY: 'auto', maxHeight: 'calc(90vh - 130px)' }}>
+
+        {/* Tabs */}
+        <div className="d-flex border-bottom mb-3">
+          {(['basic', 'fields'] as const).map((tab) => (
+            <button key={tab} type="button"
+              className={`btn btn-sm px-4 py-2 rounded-0 border-0 border-bottom ${activeTab === tab ? 'border-primary text-primary fw-semibold' : 'text-muted'}`}
+              style={{ borderBottomWidth: activeTab === tab ? 2 : 0, borderBottomStyle: 'solid' }}
+              onClick={() => setActiveTab(tab)}>
+              {tab === 'basic' ? 'Basic Info' : `Extra Fields (${extraFields.length})`}
+            </button>
+          ))}
+        </div>
+
         <form onSubmit={handleSubmit}>
-          <div className="row g-3">
-            <div className="col-md-8">
-              <label className="form-label fw-semibold">Master Name <span className="text-danger">*</span></label>
-              <InputText value={formData.name} onChange={(e) => setFormData(p => ({ ...p, name: e.target.value }))}
-                placeholder="e.g. District Master" className="w-100" required />
-            </div>
-            <div className="col-md-4">
-              <label className="form-label fw-semibold">Code <span className="text-danger">*</span></label>
-              <InputText value={formData.code} onChange={(e) => setFormData(p => ({ ...p, code: e.target.value.toUpperCase() }))}
-                placeholder="DISTRICT" className="w-100" required />
-              <small className="text-muted">Unique, auto-uppercase</small>
-            </div>
-            <div className="col-12">
-              <label className="form-label fw-semibold">Description</label>
-              <InputTextarea value={formData.description} rows={2}
-                onChange={(e) => setFormData(p => ({ ...p, description: e.target.value }))}
-                placeholder="Brief description..." className="w-100" />
-            </div>
-            <div className="col-md-6">
-              <label className="form-label fw-semibold">Icon (Bootstrap)</label>
-              <InputText value={formData.icon} onChange={(e) => setFormData(p => ({ ...p, icon: e.target.value }))}
-                placeholder="bi-map" className="w-100" />
-            </div>
-            <div className="col-md-6">
-              <label className="form-label fw-semibold">Display Order</label>
-              <InputText type="number" value={String(formData.display_order)}
-                onChange={(e) => setFormData(p => ({ ...p, display_order: Number(e.target.value) }))}
-                className="w-100" />
-            </div>
-            <div className="col-12">
-              <div className="d-flex gap-4 flex-wrap">
+          {activeTab === 'basic' && (
+            <div className="row g-3">
+              <div className="col-md-8">
+                <label className="form-label fw-semibold">Master Name <span className="text-danger">*</span></label>
+                <InputText value={formData.name} onChange={(e) => setFormData(p => ({ ...p, name: e.target.value }))}
+                  placeholder="e.g. Country" className="w-100" required />
+              </div>
+              <div className="col-md-4">
+                <label className="form-label fw-semibold">Abbreviation</label>
+                <InputText value={formData.abbr} onChange={(e) => setFormData(p => ({ ...p, abbr: e.target.value }))}
+                  placeholder="e.g. ctry" className="w-100" />
+              </div>
+              <div className="col-md-6">
+                <label className="form-label fw-semibold">System Code</label>
+                <div className="d-flex align-items-center gap-2 p-2 bg-light rounded border">
+                  <i className="pi pi-lock text-muted small" />
+                  <code className="text-primary fw-semibold">
+                    {editingId
+                      ? definitions.find(d => d.id === editingId)?.code
+                      : previewCode(formData.name)}
+                  </code>
+                </div>
+                <small className="text-muted">Auto-generated by system. Cannot be changed.</small>
+              </div>
+              <div className="col-md-6">
+                <label className="form-label fw-semibold">Parent Master</label>
+                <Dropdown value={formData.parent_code || null}
+                  options={[{ label: '— None (Root) —', value: null }, ...parentOptions]}
+                  onChange={(e) => setFormData(p => ({ ...p, parent_code: e.value || '' }))}
+                  placeholder="Select parent (optional)" className="w-100" filter />
+                <small className="text-muted">e.g. State's parent is Country</small>
+              </div>
+              <div className="col-12">
                 <div className="d-flex align-items-center gap-2">
                   <InputSwitch checked={formData.is_active}
                     onChange={(e) => setFormData(p => ({ ...p, is_active: e.value }))} />
-                  <span className="small">Active</span>
-                </div>
-                <div className="d-flex align-items-center gap-2">
-                  <InputSwitch checked={formData.allow_import}
-                    onChange={(e) => setFormData(p => ({ ...p, allow_import: e.value }))} />
-                  <span className="small">Allow CSV Import</span>
-                </div>
-                <div className="d-flex align-items-center gap-2">
-                  <InputSwitch checked={formData.is_system}
-                    onChange={(e) => setFormData(p => ({ ...p, is_system: e.value }))} />
-                  <span className="small">System (cannot delete)</span>
+                  <span className="small fw-semibold">Active</span>
                 </div>
               </div>
             </div>
-            <div className="col-12 d-flex gap-2 pt-2">
-              <Button label={editingId ? 'Update' : 'Create'} icon="pi pi-check" type="submit"
-                loading={createMutation.isPending || updateMutation.isPending} className="flex-grow-1" />
-              <Button label="Cancel" icon="pi pi-times" severity="secondary" type="button"
-                onClick={() => setShowDialog(false)} />
+          )}
+
+          {activeTab === 'fields' && (
+            <div>
+              <p className="text-muted small mb-3">
+                Define extra fields for each record in this master (beyond Name and Abbreviation).
+                <br />Example: For Country, you may want "Phone Code", "ISO Code", "Currency".
+              </p>
+              {extraFields.map((field, i) => (
+                <div key={i} className="border rounded p-3 mb-2 bg-light">
+                  <div className="d-flex justify-content-between align-items-center mb-2">
+                    <span className="small fw-semibold text-muted">Field {i + 1}</span>
+                    <Button icon="pi pi-times" severity="danger" size="small" text rounded
+                      type="button" onClick={() => removeField(i)} />
+                  </div>
+                  <div className="row g-2">
+                    <div className="col-5">
+                      <label className="form-label small">Label</label>
+                      <InputText value={field.label}
+                        onChange={(e) => {
+                          updateField(i, 'label', e.target.value);
+                          if (!editingId) updateField(i, 'key', e.target.value.toLowerCase().replace(/\s+/g, '_'));
+                        }}
+                        placeholder="e.g. Phone Code" className="w-100" />
+                    </div>
+                    <div className="col-3">
+                      <label className="form-label small">Key</label>
+                      <InputText value={field.key}
+                        onChange={(e) => updateField(i, 'key', e.target.value.toLowerCase().replace(/\s/g, '_'))}
+                        placeholder="phone_code" className="w-100" />
+                    </div>
+                    <div className="col-3">
+                      <label className="form-label small">Type</label>
+                      <Dropdown value={field.type} options={FIELD_TYPES}
+                        onChange={(e) => updateField(i, 'type', e.value)}
+                        className="w-100" />
+                    </div>
+                    <div className="col-1 d-flex align-items-end pb-1">
+                      <div className="text-center">
+                        <small className="d-block text-muted" style={{ fontSize: '0.65rem' }}>Req.</small>
+                        <InputSwitch checked={field.required || false}
+                          onChange={(e) => updateField(i, 'required', e.value)} />
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              ))}
+              <Button label="Add Field" icon="pi pi-plus" severity="secondary" type="button"
+                className="w-100 mt-1" onClick={addField} outlined />
             </div>
+          )}
+
+          <div className="d-flex gap-2 pt-3 mt-3 border-top">
+            <Button label={editingId ? 'Save Changes' : 'Create Master'} icon="pi pi-check" type="submit"
+              loading={createMutation.isPending || updateMutation.isPending} className="flex-grow-1" />
+            <Button label="Cancel" icon="pi pi-times" severity="secondary" type="button"
+              onClick={() => setShowDialog(false)} />
           </div>
         </form>
       </Dialog>

@@ -1,6 +1,10 @@
 'use client';
-import { Suspense } from 'react';
-import { DynamicMasterColumn } from '@/components/admin/master/DynamicMasterColumn';
-export default function MasterColumnsPage() {
-  return <Suspense><DynamicMasterColumn /></Suspense>;
+import { useParams, useRouter } from 'next/navigation';
+import { useEffect } from 'react';
+export default function ColumnsPage() {
+  const router = useRouter();
+  const params = useParams();
+  const locale = params?.locale ?? 'en';
+  useEffect(() => { router.replace(`/${locale}/admin/dynamic-master/definitions`); }, [router, locale]);
+  return null;
 }
