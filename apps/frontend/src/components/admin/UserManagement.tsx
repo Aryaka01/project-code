@@ -25,6 +25,7 @@ import { useDepartments } from "@/hooks/master/useDepartments";
 import { useDistricts } from "@/hooks/master/useDistricts";
 import { useTehsils } from "@/hooks/master/useTehsils";
 import { useBlocks } from "@/hooks/master/useBlocks";
+import { useUjsDivisions } from "@/hooks/master/useUjsDivisions";
 import { useRoles as useAdminRoles } from "@/hooks/useAdminData";
 import { User } from "@/types/user";
 import apiClient from "@/lib/api-client";
@@ -93,8 +94,10 @@ export const UserManagement = () => {
   const { data: districts = [] } = useDistricts({ isActive: true });
   const { data: tehsils = [] } = useTehsils();
   const { data: blocks = [] } = useBlocks({ isActive: true });
+  const { data: ujsDivisions = [] } = useUjsDivisions({ isActive: true });
   const { data: roles = [] } = useAdminRoles();
   const [tenants, setTenants] = useState<any[]>([]);
+  const [circleOptions, setCircleOptions] = useState<{ label: string; value: string }[]>([]);
   const createMutation = useCreateUser();
   const updateMutation = useUpdateUser();
   const deleteMutation = useDeleteUser();
@@ -125,6 +128,31 @@ export const UserManagement = () => {
     };
 
     loadTenants();
+  }, []);
+
+  useEffect(() => {
+    const loadCircleOptions = async () => {
+      try {
+        const response = await apiClient.get(
+          "/admin/user-management/assignment-scope-options",
+          {
+            params: { scopeType: "CIRCLE" },
+          },
+        );
+
+        const options = (response.data?.data ?? []).map((item: any) => ({
+          label: String(item?.name || item?.value || "").trim(),
+          value: String(item?.value || item?.name || "").trim(),
+        }));
+
+        setCircleOptions(options.filter((option: any) => option.value));
+      } catch (error) {
+        console.error("Failed to load circle options", error);
+        setCircleOptions([]);
+      }
+    };
+
+    loadCircleOptions();
   }, []);
 
   const tenantOptions = tenants
@@ -181,6 +209,27 @@ export const UserManagement = () => {
       value: String(block.id),
     }));
 
+  const officeOptions = (ujsDivisions as any[])
+    .filter((division: any) => division?.isActive !== false)
+    .map((division: any) => ({
+      label: `${division.officeName}${division?.id ? ` (${division.id})` : ""}`,
+      value: String(division.id),
+    }));
+
+  const divisionOptions = Array.from(
+    new Map(
+      (ujsDivisions as any[])
+        .filter((division: any) => division?.isActive !== false)
+        .map((division: any) => [
+          String(division.divisionId),
+          {
+            label: `Division ${division.divisionId}`,
+            value: String(division.divisionId),
+          },
+        ]),
+    ).values(),
+  );
+
   const resolveTenantIdFromDepartment = (deptId: number | null | undefined) => {
     if (!Number.isFinite(Number(deptId)) || Number(deptId) <= 0) {
       return 1;
@@ -198,7 +247,10 @@ export const UserManagement = () => {
 
   const roleOptions = roles
     .filter(
-      (role: any) => role?.id != null && String(role?.name || "").trim() !== "",
+      (role: any) =>
+        role?.id != null &&
+        String(role?.name || "").trim() !== "" &&
+        String(role?.name || "").trim().toLowerCase() !== "investor",
     )
     .map((role: any) => ({
       label: String(role.name).trim(),
@@ -599,7 +651,7 @@ export const UserManagement = () => {
       <Dialog
         visible={showDialog}
         onHide={() => setShowDialog(false)}
-        header={editingId ? "Edit User" : "Add New User"}
+        header={editingId ? "Edit User" : "User Identity and Role Control"}
         modal
         style={{ width: "50vw" }}
       >
@@ -701,26 +753,29 @@ export const UserManagement = () => {
             "Select Tahsil",
             tehsilOptions,
           )}
-          {renderTextField("circleId", "Circle ID", "Circle ID")}
+          {renderDropdownField(
+            "circleId",
+            "Circle ID",
+            "Select Circle",
+            circleOptions,
+          )}
           {renderDropdownField(
             "blockId",
             "Block ID",
             "Select Block",
             blockOptions,
           )}
-          {renderTextField(
+          {renderDropdownField(
             "officeId",
             "Office ID",
-            "Office ID",
-            false,
-            "number",
+            "Select Office",
+            officeOptions,
           )}
-          {renderTextField(
+          {renderDropdownField(
             "divisionId",
             "Division ID",
-            "Division ID",
-            false,
-            "number",
+            "Select Division",
+            divisionOptions,
           )}
           {renderTextField(
             "delegateOfficerNumber",
