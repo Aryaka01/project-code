@@ -39,7 +39,7 @@
     "@nestjs/mapped-types": "^2.1.1",
     "@nestjs/passport": "^11.0.5",
     "@nestjs/platform-express": "^11.1.16",
-    "@prisma/client": "^6.19.0",
+    "@prisma/client": "^6.19.3",
     "bcrypt": "^6.0.0",
     "chart.js": "^4.5.1",
     "class-transformer": "^0.5.1",

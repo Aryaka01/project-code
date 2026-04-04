@@ -17,6 +17,12 @@ import {
   MasterDefinition,
   ExtraField,
 } from '@/hooks/master/useDynamicMaster';
+import {
+  useDepartmentsForMasterDefinition,
+  useProjectsForMasterDefinition,
+  useSubDepartmentsForMasterDefinition,
+} from '@/hooks/master/useMasterDefinitionDropdowns';
+import { useTenants } from '@/hooks/common/useTenants';
 
 const FIELD_TYPES = [
   { label: 'Text', value: 'text' },
@@ -31,6 +37,10 @@ const emptyForm = {
   abbr: '',
   parent_code: '',
   is_active: true,
+  tenant_id: null,
+  project_id: null,
+  department_id: null,
+  sub_department_id: null,
 };
 
 // Preview generated code (mirrors backend logic)
@@ -56,6 +66,29 @@ export const DynamicMasterDefinition = () => {
   const updateMutation = useUpdateMasterDefinition();
   const deleteMutation = useDeleteMasterDefinition();
   const toggleMutation = useToggleMasterDefinition();
+
+  // Fetch tenants, departments, projects and sub-departments for dropdowns
+  const { data: tenants = [] } = useTenants({ isActive: true });
+  const tenantOptions = tenants.map((t: any) => ({
+    label: t.tenant_ID || `Tenant ${t.id}`,
+    value: t.id,
+    id: t.id,
+  }));
+
+  const { data: projectOptions = [] } = useProjectsForMasterDefinition(
+    formData.tenant_id,
+    showDialog
+  );
+
+  const { data: departmentOptions = [] } = useDepartmentsForMasterDefinition(
+    formData.tenant_id,
+    showDialog
+  );
+
+  const { data: subdepartmentOptions = [] } = useSubDepartmentsForMasterDefinition(
+    formData.department_id,
+    showDialog
+  );
 
   const filtered = useMemo(() => {
     if (!search) return definitions;
@@ -86,6 +119,10 @@ export const DynamicMasterDefinition = () => {
       abbr: row.abbr || '',
       parent_code: row.parent_code || '',
       is_active: row.is_active,
+      tenant_id: null,
+      project_id: null,
+      department_id: null,
+      sub_department_id: null,
     });
     setExtraFields(row.json_definition?.extra_fields || []);
     setEditingId(row.id);
@@ -270,6 +307,85 @@ export const DynamicMasterDefinition = () => {
                 <InputText value={formData.abbr} onChange={(e) => setFormData(p => ({ ...p, abbr: e.target.value }))}
                   placeholder="e.g. ctry" className="w-100" />
               </div>
+
+              {/* Context Information - For Master Org/Tenant */}
+              <div className="col-md-6">
+                <label className="form-label fw-semibold">Tenant ID <span className="text-danger">*</span></label>
+                <Dropdown
+                  value={formData.tenant_id}
+                  options={tenantOptions}
+                  onChange={(e) => setFormData(p => ({
+                    ...p,
+                    tenant_id: e.value,
+                    project_id: null,
+                    department_id: null,
+                    sub_department_id: null,
+                  }))}
+                  placeholder="Select Tenant"
+                  className="w-100"
+                  filter
+                  required
+                />
+              </div>
+
+              {/* Project Name - Shows projects for selected Tenant */}
+              {formData.tenant_id !== null && (
+                <div className="col-md-6">
+                  <label className="form-label fw-semibold">Project Name</label>
+                  <Dropdown
+                    value={formData.project_id || null}
+                    options={projectOptions}
+                    onChange={(e) => setFormData(p => ({
+                      ...p,
+                      project_id: e.value,
+                    }))}
+                    placeholder="Select Project"
+                    className="w-100"
+                    filter
+                  />
+                </div>
+              )}
+
+              {/* Department - Mandatory if Tenant is selected */}
+              {formData.tenant_id !== null && (
+                <div className="col-md-6">
+                  <label className="form-label fw-semibold">
+                    Department <span className="text-danger">*</span>
+                  </label>
+                  <Dropdown
+                    value={formData.department_id}
+                    options={departmentOptions}
+                    onChange={(e) => setFormData(p => ({
+                      ...p,
+                      department_id: e.value,
+                      sub_department_id: null,
+                    }))}
+                    placeholder="Select Department..."
+                    className="w-100"
+                    filter
+                    required
+                  />
+                </div>
+              )}
+
+              {/* Sub-Department - Dropdown, only if Department is selected */}
+              {formData.department_id !== null && (
+                <div className="col-md-6">
+                  <label className="form-label fw-semibold">Sub-Department</label>
+                  <Dropdown
+                    value={formData.sub_department_id || null}
+                    options={subdepartmentOptions}
+                    onChange={(e) => setFormData(p => ({
+                      ...p,
+                      sub_department_id: e.value,
+                    }))}
+                    placeholder="Select Sub-Department (optional)..."
+                    className="w-100"
+                    filter
+                  />
+                </div>
+              )}
+
               <div className="col-md-6">
                 <label className="form-label fw-semibold">System Code</label>
                 <div className="d-flex align-items-center gap-2 p-2 bg-light rounded border">
@@ -290,6 +406,7 @@ export const DynamicMasterDefinition = () => {
                   placeholder="Select parent (optional)" className="w-100" filter />
                 <small className="text-muted">e.g. State's parent is Country</small>
               </div>
+
               <div className="col-12">
                 <div className="d-flex align-items-center gap-2">
                   <InputSwitch checked={formData.is_active}

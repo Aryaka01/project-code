@@ -119,7 +119,7 @@ export const useMasterData = (
       if (options?.page) params.append('page', String(options.page));
       if (options?.limit) params.append('limit', String(options.limit));
       if (options?.isActive !== undefined) params.append('is_active', String(options.isActive));
-      const res = await apiClient.get(`/master/data/${masterDefinitionId}?${params}`);
+      const res = await apiClient.get(`/master/data/by-master/${masterDefinitionId}?${params}`);
       return res.data;
     },
     enabled: !!masterDefinitionId,

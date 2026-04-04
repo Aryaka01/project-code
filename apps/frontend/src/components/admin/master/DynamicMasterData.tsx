@@ -230,7 +230,7 @@ export const DynamicMasterData = () => {
                     </td>
                   </tr>
                 )}
-                {dataPage?.data?.map((row, idx) => (
+                {Array.isArray(dataPage?.data) && dataPage?.data?.map((row, idx) => (
                   <tr key={row.id}>
                     <td className="px-3 py-2 text-muted small">{(page - 1) * 20 + idx + 1}</td>
                     <td className="px-3 py-2">
