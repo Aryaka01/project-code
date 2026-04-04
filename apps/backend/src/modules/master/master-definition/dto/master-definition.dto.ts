@@ -8,36 +8,19 @@ export class CreateMasterDefinitionDto {
 
   @IsOptional()
   @IsString()
-  abbr?: string;
-
-  // code is system-generated — do not pass from client
+  description?: string;
 
   @IsOptional()
   @IsString()
-  parent_code?: string;
+  icon?: string;
+
+  @IsOptional()
+  @IsInt()
+  display_order?: number;
 
   @IsOptional()
   @IsInt()
   tenant_id?: number;
-
-  @IsOptional()
-  @IsInt()
-  project_id?: number;
-
-  @IsOptional()
-  @IsInt()
-  department_id?: number;
-
-  @IsOptional()
-  @IsInt()
-  sub_department_id?: number;
-
-  @IsOptional()
-  @IsInt()
-  order?: number;
-
-  @IsOptional()
-  json_definition?: any;
 
   @IsOptional()
   @IsBoolean()
@@ -51,34 +34,15 @@ export class UpdateMasterDefinitionDto {
 
   @IsOptional()
   @IsString()
-  abbr?: string;
+  description?: string;
 
   @IsOptional()
   @IsString()
-  parent_code?: string;
+  icon?: string;
 
   @IsOptional()
   @IsInt()
-  tenant_id?: number;
-
-  @IsOptional()
-  @IsInt()
-  project_id?: number;
-
-  @IsOptional()
-  @IsInt()
-  department_id?: number;
-
-  @IsOptional()
-  @IsInt()
-  sub_department_id?: number;
-
-  @IsOptional()
-  @IsInt()
-  order?: number;
-
-  @IsOptional()
-  json_definition?: any;
+  display_order?: number;
 
   @IsOptional()
   @IsBoolean()

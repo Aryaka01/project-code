@@ -115,8 +115,6 @@ export class ServiceService {
         comments: dto.comments,
         service_name: dto.service_name,
         nameInHindi: dto.nameInHindi,
-        service_url: dto.service_url,
-        development_url: dto.development_url,
         is_in_SWCS_act: dto.is_in_SWCS_act,
         is_integrated_with_dms: dto.is_integrated_with_dms,
         service_status: dto.service_status as ServiceStatus,

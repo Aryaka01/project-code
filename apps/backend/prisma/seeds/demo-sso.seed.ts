@@ -42,7 +42,6 @@ export async function seedDemoSso(prisma: PrismaClient) {
       where: { id: existing.id },
       data: {
         department_id: dept.id,
-        service_url: 'http://localhost:3001/mock',
         service_status: 'INTEGRATED',
         isActive: true,
       },
@@ -52,7 +51,6 @@ export async function seedDemoSso(prisma: PrismaClient) {
       data: {
         service_id: '21',
         department_id: dept.id,
-        service_url: 'http://localhost:3001/mock',
         service_status: 'INTEGRATED',
         isActive: true,
       },

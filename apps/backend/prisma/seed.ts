@@ -49,7 +49,7 @@ import { seedWorkflowConfig } from './seeds/workflow-config.seed';
 import { seedWorkflowJurisdictionLevels } from './seeds/workflow-jurisdiction-level.seed';
 import { seedWorkflowAssignmentStrategies } from './seeds/workflow-assignment-strategy.seed';
 import { seedWorkflowActions } from './seeds/workflow-action-master.seed';
-//import { seedInprincipleLiveSnapshot } from './seeds/inprinciple-live-snapshot.seed';
+import { seedInprincipleLiveSnapshot } from './seeds/inprinciple-live-snapshot.seed';
 
 import { seedServiceDetails } from './seeds/service-details.seed';
 import { seedKyaData } from './seeds/kya-data.seed';

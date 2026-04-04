@@ -14,23 +14,18 @@ export class MasterDefinitionService {
     const where: any = {};
     if (isActive !== undefined) where.is_active = isActive;
     if (filters?.tenantId) where.tenant_id = filters.tenantId;
-    if (filters?.projectId) where.project_id = filters.projectId;
-    if (filters?.departmentId) where.department_id = filters.departmentId;
-    if (filters?.subDepartmentId) where.sub_department_id = filters.subDepartmentId;
     if (search) {
       where.OR = [
         { name: { contains: search, mode: 'insensitive' } },
         { code: { contains: search, mode: 'insensitive' } },
-        { abbr: { contains: search, mode: 'insensitive' } },
       ];
     }
     return this.prisma.masterDefinition.findMany({
       where,
       include: {
-        _count: { select: { data: true, children: true } },
-        parent: { select: { id: true, name: true, code: true } },
+        _count: { select: { data: true } },
       },
-      orderBy: [{ order: 'asc' }, { parent_code: 'asc' }, { name: 'asc' }],
+      orderBy: [{ display_order: 'asc' }, { name: 'asc' }],
     });
   }
 
@@ -38,9 +33,9 @@ export class MasterDefinitionService {
     const row = await this.prisma.masterDefinition.findUnique({
       where: { id },
       include: {
-        _count: { select: { data: true, children: true } },
-        parent: { select: { id: true, name: true, code: true } },
-        children: { select: { id: true, name: true, code: true, is_active: true } },
+        _count: { select: { data: true } },
+        columns: true,
+        data: { take: 10 },
       },
     });
     if (!row) throw new NotFoundException(`Master definition #${id} not found`);
@@ -48,7 +43,7 @@ export class MasterDefinitionService {
   }
 
   async findByCode(code: string) {
-    const row = await this.prisma.masterDefinition.findUnique({
+    const row = await this.prisma.masterDefinition.findFirst({
       where: { code: code.toUpperCase() },
       include: { _count: { select: { data: true } } },
     });
@@ -75,28 +70,18 @@ export class MasterDefinitionService {
     if (!dto?.name) throw new BadRequestException('Name is required');
     const code = await this.generateDefinitionCode(dto.name);
 
-    if (dto.parent_code) {
-      const parent = await this.prisma.masterDefinition.findUnique({
-        where: { code: dto.parent_code.toUpperCase() },
-      });
-      if (!parent) throw new NotFoundException(`Parent code "${dto.parent_code}" not found`);
-    }
-
     return this.prisma.masterDefinition.create({
       data: {
         name: dto.name,
-        abbr: dto.abbr ?? null,
         code,
-        parent_code: dto.parent_code?.toUpperCase() ?? null,
+        description: dto.description ?? null,
+        icon: dto.icon ?? null,
         tenant_id: dto.tenant_id ?? null,
-        project_id: dto.project_id ?? null,
-        department_id: dto.department_id ?? null,
-        sub_department_id: dto.sub_department_id ?? null,
-        order: dto.order ?? 0,
-        json_definition: dto.json_definition ?? null,
         is_active: dto.is_active ?? true,
-        created_by: userId ?? null,
-        updated_by: userId ?? null,
+        is_system: false,
+        allow_import: true,
+        display_order: dto.display_order ?? 0,
+        created_by: userId ?? BigInt(0),
       },
     });
   }
@@ -104,38 +89,23 @@ export class MasterDefinitionService {
   async update(id: number, dto: UpdateMasterDefinitionDto, userId?: bigint) {
     await this.findOne(id);
 
-    if (dto.parent_code) {
-      const parent = await this.prisma.masterDefinition.findUnique({
-        where: { code: dto.parent_code.toUpperCase() },
-      });
-      if (!parent) throw new NotFoundException(`Parent code "${dto.parent_code}" not found`);
-    }
+    const updateData: any = {};
+    if (dto.name !== undefined) updateData.name = dto.name;
+    if (dto.description !== undefined) updateData.description = dto.description;
+    if (dto.icon !== undefined) updateData.icon = dto.icon;
+    if (dto.display_order !== undefined) updateData.display_order = dto.display_order;
+    if (dto.is_active !== undefined) updateData.is_active = dto.is_active;
 
     return this.prisma.masterDefinition.update({
       where: { id },
-      data: {
-        ...(dto.name && { name: dto.name }),
-        ...(dto.abbr !== undefined && { abbr: dto.abbr }),
-        ...(dto.parent_code !== undefined && { parent_code: dto.parent_code?.toUpperCase() ?? null }),
-        ...(dto.tenant_id !== undefined && { tenant_id: dto.tenant_id }),
-        ...(dto.project_id !== undefined && { project_id: dto.project_id }),
-        ...(dto.department_id !== undefined && { department_id: dto.department_id }),
-        ...(dto.sub_department_id !== undefined && { sub_department_id: dto.sub_department_id }),
-        ...(dto.order !== undefined && { order: dto.order }),
-        ...(dto.json_definition !== undefined && { json_definition: dto.json_definition }),
-        ...(dto.is_active !== undefined && { is_active: dto.is_active }),
-        updated_by: userId ?? null,
-      },
+      data: updateData,
     });
   }
 
   async remove(id: number) {
     const row = await this.findOne(id);
-    if (row._count.data > 0) {
+    if (row._count?.data > 0) {
       throw new ConflictException(`Cannot delete — ${row._count.data} data records exist. Delete data first.`);
-    }
-    if (row._count.children > 0) {
-      throw new ConflictException(`Cannot delete — ${row._count.children} child masters exist.`);
     }
     return this.prisma.masterDefinition.delete({ where: { id } });
   }

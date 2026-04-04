@@ -1302,7 +1302,7 @@ model Service {
 
   // NEW fields from requirement
   act_id Int?
-  act ActPolicyNotification? @relation(fields: [act_id], references: [id])
+  act ActPolicyNotification? @relation("ActPolicyNotificationServices", fields: [act_id], references: [id])
 
 
   srs_module_id String? @db.VarChar(100)
@@ -1780,6 +1780,7 @@ model ActPolicyNotification {
 
   departments ActPolicyNotificationDepartment[]
   amendments  ActPolicyNotificationAmendment[]
+  services    Service[] @relation("ActPolicyNotificationServices")
 
   @@map("m_act_policy_notification")
 }
