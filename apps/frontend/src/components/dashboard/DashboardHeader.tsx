@@ -138,10 +138,8 @@ export default function DashboardHeader() {
             hoverIconPath: '/img/icons/profile.svg',
             href: '/permission',
             submenus: [
-                { label: 'Permission List', href: '/permission/list' },
-                { label: 'Create Permission', href: '/permission/create' },
-                { label: 'Permission Groups', href: '/permission/groups' },
-                { label: 'Bulk Assign', href: '/permission/bulk-assign' },
+                { label: 'AI Form Generate', href: '/admin/ai-form-generate' },
+                { label: 'Test Cases Execution', href: '/admin/test-case-execution' }
             ]
         },
     ];
