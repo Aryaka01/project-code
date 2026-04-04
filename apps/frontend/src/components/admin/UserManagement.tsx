@@ -22,6 +22,9 @@ import {
   useDeleteUser,
 } from "@/hooks/useUsers";
 import { useDepartments } from "@/hooks/master/useDepartments";
+import { useDistricts } from "@/hooks/master/useDistricts";
+import { useTehsils } from "@/hooks/master/useTehsils";
+import { useBlocks } from "@/hooks/master/useBlocks";
 import { useRoles as useAdminRoles } from "@/hooks/useAdminData";
 import { User } from "@/types/user";
 import apiClient from "@/lib/api-client";
@@ -87,6 +90,9 @@ type UserPayload = Omit<
 export const UserManagement = () => {
   const { data: users = [], isLoading } = useUsers();
   const { data: departments = [] } = useDepartments();
+  const { data: districts = [] } = useDistricts({ isActive: true });
+  const { data: tehsils = [] } = useTehsils();
+  const { data: blocks = [] } = useBlocks({ isActive: true });
   const { data: roles = [] } = useAdminRoles();
   const [tenants, setTenants] = useState<any[]>([]);
   const createMutation = useCreateUser();
@@ -128,23 +134,51 @@ export const UserManagement = () => {
       value: Number(tenant.id),
     }));
 
-  const departmentOptions = departments
-    .filter((department: any) => department?.isActive !== false)
-    .filter((department: any) => {
-      if (!Number.isFinite(Number(formData.tenantId)) || Number(formData.tenantId) <= 0) {
-        return true;
-      }
+  const allActiveDepartments = departments.filter(
+    (department: any) => department?.isActive !== false,
+  );
 
-      const departmentTenantId = Number(department?.tenant_id);
-      if (!Number.isFinite(departmentTenantId) || departmentTenantId <= 0) {
-        return Number(formData.tenantId) === 1;
-      }
+  const tenantFilteredDepartments = allActiveDepartments.filter((department: any) => {
+    if (!Number.isFinite(Number(formData.tenantId)) || Number(formData.tenantId) <= 0) {
+      return true;
+    }
 
-      return departmentTenantId === Number(formData.tenantId);
-    })
-    .map((department: any) => ({
-      label: department.name,
-      value: department.id,
+    const departmentTenantId = Number(department?.tenant_id);
+    if (!Number.isFinite(departmentTenantId) || departmentTenantId <= 0) {
+      return true;
+    }
+
+    return departmentTenantId === Number(formData.tenantId);
+  });
+
+  const departmentOptions = (
+    tenantFilteredDepartments.length > 0
+      ? tenantFilteredDepartments
+      : allActiveDepartments
+  ).map((department: any) => ({
+    label: `${department.name}${department?.id ? ` (${department.id})` : ""}`,
+    value: department.id,
+  }));
+
+  const districtOptions = (districts as any[])
+    .filter((district: any) => district?.isActive !== false)
+    .map((district: any) => ({
+      label: `${district.name}${district?.id ? ` (${district.id})` : ""}`,
+      value: String(district.id),
+    }));
+
+  const tehsilOptions = (tehsils as any[])
+    .filter((tehsil: any) => tehsil?.isActive !== false)
+    .map((tehsil: any) => ({
+      label: `${tehsil.name}${tehsil?.id ? ` (${tehsil.id})` : ""}`,
+      value: String(tehsil.id),
+    }));
+
+  const blockOptions = (blocks as any[])
+    .filter((block: any) => block?.isActive !== false)
+    .map((block: any) => ({
+      label: `${block.name}${block?.id ? ` (${block.id})` : ""}`,
+      value: String(block.id),
     }));
 
   const resolveTenantIdFromDepartment = (deptId: number | null | undefined) => {
@@ -497,6 +531,32 @@ export const UserManagement = () => {
     </div>
   );
 
+  const renderDropdownField = (
+    name: keyof FormData,
+    label: string,
+    placeholder: string,
+    options: { label: string; value: string | number }[],
+    required = false,
+  ) => (
+    <div className="mb-3">
+      <label htmlFor={name} className="form-label">
+        {label}
+        {required ? " *" : ""}
+      </label>
+      <Dropdown
+        id={name}
+        value={formData[name] as string | number | null}
+        options={options}
+        onChange={(e) => setFormData({ ...formData, [name]: e.value })}
+        placeholder={placeholder}
+        className="w-100"
+        filter
+        required={required}
+        showClear={!required}
+      />
+    </div>
+  );
+
   const leftToolbarTemplate = () => (
     <Button
       label="Add User"
@@ -629,22 +689,25 @@ export const UserManagement = () => {
 
           {renderTextField("officeNo", "Office No", "Office Number")}
           {renderTextField("mobile", "Mobile", "Mobile Number")}
-          {renderTextField(
+          {renderDropdownField(
             "districtId",
             "District ID",
-            "District ID",
-            false,
-            "number",
+            "Select District",
+            districtOptions,
           )}
-          {renderTextField(
+          {renderDropdownField(
             "tahsilId",
             "Tahsil ID",
-            "Tahsil ID",
-            false,
-            "number",
+            "Select Tahsil",
+            tehsilOptions,
           )}
           {renderTextField("circleId", "Circle ID", "Circle ID")}
-          {renderTextField("blockId", "Block ID", "Block ID", false, "number")}
+          {renderDropdownField(
+            "blockId",
+            "Block ID",
+            "Select Block",
+            blockOptions,
+          )}
           {renderTextField(
             "officeId",
             "Office ID",
