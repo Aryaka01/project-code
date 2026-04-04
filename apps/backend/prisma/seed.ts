@@ -49,7 +49,7 @@ import { seedWorkflowConfig } from './seeds/workflow-config.seed';
 import { seedWorkflowJurisdictionLevels } from './seeds/workflow-jurisdiction-level.seed';
 import { seedWorkflowAssignmentStrategies } from './seeds/workflow-assignment-strategy.seed';
 import { seedWorkflowActions } from './seeds/workflow-action-master.seed';
-//import { seedInprincipleLiveSnapshot } from './seeds/inprinciple-live-snapshot.seed';
+import { seedInprincipleLiveSnapshot } from './seeds/inprinciple-live-snapshot.seed';
 
 import { seedServiceDetails } from './seeds/service-details.seed';
 import { seedKyaData } from './seeds/kya-data.seed';
@@ -78,9 +78,20 @@ import { seedServiceBackfill } from './seeds/service-backfill.seed';
 import { seedDemoSso } from './seeds/demo-sso.seed';
 
 // KYA (Know Your Approval) seed
-//import { seedKya } from './seeds/kya.seed';
+import { seedKya } from './seeds/kya.seed';
 
 import { seedUttarakhandInspectors } from './seeds/uttarakhand-inspectors.seed';
+
+// Multi-tenancy and RBAC seeds
+import { seedTenant } from './seeds/tenant.seed';
+import { seedTenantProject } from './seeds/tenant-project.seed';
+import { seedModule } from './seeds/module.seed';
+import { seedPermission } from './seeds/permission.seed';
+import { seedRolePermission } from './seeds/role-permission.seed';
+import { seedUserRoleAssignment } from './seeds/user-role-assignment.seed';
+import { seedUserAssignmentScope } from './seeds/user-assignment-scope.seed';
+import { seedUserAssignmentPermissionOverride } from './seeds/user-assignment-permission-override.seed';
+import { seedMasterDepartmentStructure } from './seeds/master-department-structure.seed';
 
 const prisma = new PrismaClient();
 
@@ -89,6 +100,15 @@ async function truncateAllTables(prisma: PrismaClient) {
   console.log('\n🗑️  Truncating all tables...');
 
   const tablesToTruncate = [
+    // Multi-tenancy and RBAC (must come before users and roles)
+    'user_assignment_permission_overrides',
+    'user_assignment_scopes',
+    'user_role_assignments',
+    'role_permissions',
+    'permissions',
+    'modules',
+    'tenant_projects',
+    'tenants',
     // Inspection module (has FK to services)
     'inspection_observation_responses',
     'inspection_observations',
@@ -123,6 +143,10 @@ async function truncateAllTables(prisma: PrismaClient) {
     'm_nic_code',
     'm_hsn_code',
     'master_tables',
+    'master_data_reference',
+    'master_column_definition',
+    'master_data',
+    'master_definition',
     'm_servicetype',
     'm_servicesector',
     'm_serviceincidence', // ← ensure this matches actual table
@@ -154,7 +178,9 @@ async function truncateAllTables(prisma: PrismaClient) {
       await prisma.$executeRawUnsafe(`TRUNCATE TABLE "${tableName}" CASCADE;`);
       console.log(`  ✓ Truncated ${tableName}`);
     } catch (error) {
-      console.warn(`  ⚠️  Could not truncate ${tableName}: ${(error as Error).message}`);
+      console.warn(
+        `  ⚠️  Could not truncate ${tableName}: ${(error as Error).message}`,
+      );
     }
   }
 
@@ -167,6 +193,23 @@ async function resetAllSequences(prisma: PrismaClient) {
 
   const tables = [
     { tableName: 'users', seqName: 'users_id_seq' },
+    { tableName: 'tenants', seqName: 'tenants_id_seq' },
+    { tableName: 'tenant_projects', seqName: 'tenant_projects_id_seq' },
+    { tableName: 'modules', seqName: 'modules_id_seq' },
+    { tableName: 'permissions', seqName: 'permissions_id_seq' },
+    { tableName: 'role_permissions', seqName: 'role_permissions_id_seq' },
+    {
+      tableName: 'user_role_assignments',
+      seqName: 'user_role_assignments_id_seq',
+    },
+    {
+      tableName: 'user_assignment_scopes',
+      seqName: 'user_assignment_scopes_id_seq',
+    },
+    {
+      tableName: 'user_assignment_permission_overrides',
+      seqName: 'user_assignment_permission_overrides_id_seq',
+    },
     { tableName: 'roles', seqName: 'roles_id_seq' },
     { tableName: 'resources', seqName: 'resources_id_seq' },
     { tableName: 'role_resources', seqName: 'role_resources_id_seq' },
@@ -250,6 +293,23 @@ async function main() {
     // --- Step 2: Reset sequences to 1 before seeding ---
     console.log('\n🔄 Resetting sequences to prepare for fresh seeding...');
     const resetTables = [
+      { tableName: 'tenants', seqName: 'tenants_id_seq' },
+      { tableName: 'tenant_projects', seqName: 'tenant_projects_id_seq' },
+      { tableName: 'modules', seqName: 'modules_id_seq' },
+      { tableName: 'permissions', seqName: 'permissions_id_seq' },
+      { tableName: 'role_permissions', seqName: 'role_permissions_id_seq' },
+      {
+        tableName: 'user_role_assignments',
+        seqName: 'user_role_assignments_id_seq',
+      },
+      {
+        tableName: 'user_assignment_scopes',
+        seqName: 'user_assignment_scopes_id_seq',
+      },
+      {
+        tableName: 'user_assignment_permission_overrides',
+        seqName: 'user_assignment_permission_overrides_id_seq',
+      },
       { tableName: 'roles', seqName: 'roles_id_seq' },
       { tableName: 'resources', seqName: 'resources_id_seq' },
       { tableName: 'role_resources', seqName: 'role_resources_id_seq' },
@@ -324,7 +384,18 @@ async function main() {
     await seedDepartments(prisma);
     await seedLegacyDepartmentUsers(prisma);
 
+    // Users must be seeded BEFORE UserRoleAssignment
+    await seedUsers(prisma);
 
+    // Multi-tenancy and Permissions (depends on roles, users being seeded)
+    await seedTenant(prisma);
+    await seedTenantProject(prisma);
+    await seedModule(prisma);
+    await seedPermission(prisma);
+    await seedRolePermission(prisma);
+    await seedUserRoleAssignment(prisma);
+    await seedUserAssignmentScope(prisma);
+    await seedUserAssignmentPermissionOverride(prisma);
 
     // Document master depends on departments & document types
     await seedDocumentMaster(prisma);
@@ -334,8 +405,10 @@ async function main() {
     await seedHsnCodes(prisma);
     await seedMasterTables(prisma);
 
-    // Users & form/services
-    await seedUsers(prisma);
+    // Master Department Structure (Uses Master tables)
+    await seedMasterDepartmentStructure(prisma);
+
+    // Form/services
     await seedFormTypes(prisma);
     await seedFormCategories(prisma);
     await seedFormFields(prisma);

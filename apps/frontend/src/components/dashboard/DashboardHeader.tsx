@@ -136,10 +136,10 @@ export default function DashboardHeader() {
             label: 'Agentic AI',
             iconPath: '/img/icons/kp-1.svg',
             hoverIconPath: '/img/icons/profile.svg',
-            href: '/permission',
+            href: '/admin/ai-form-generate',
             submenus: [
                 { label: 'AI Form Generate', href: '/admin/ai-form-generate' },
-                { label: 'Test Cases Execution', href: '/admin/test-case-execution' }
+                { label: 'Test Cases Execution', href: '/admin/test-case-execution' }              
             ]
         },
     ];

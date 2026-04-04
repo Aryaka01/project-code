@@ -1,75 +1,125 @@
 import {
-  Controller, Get, Post, Patch, Delete, Body, Param, Query, Request,
-  UploadedFile, UseInterceptors, BadRequestException,
+  Controller,
+  Get,
+  Post,
+  Put,
+  Delete,
+  Body,
+  Param,
+  Query,
+  UseGuards,
 } from '@nestjs/common';
-import { FileInterceptor } from '@nestjs/platform-express';
 import { MasterDataService } from './master-data.service';
-import { CreateMasterDataDto, UpdateMasterDataDto } from './dto/master-data.dto';
+import { JwtGuard } from '../../auth/guards/jwt.guard';
+import { Public } from '../../../common/public.decorator';
 
-@Controller('master/data')
+@Controller('master-data')
 export class MasterDataController {
-  constructor(private readonly service: MasterDataService) {}
+  constructor(private masterDataService: MasterDataService) {}
 
-  @Post()
-  create(@Body() dto: CreateMasterDataDto, @Request() req: any) {
-    const userId = req.user?.id ? BigInt(req.user.id) : undefined;
-    return this.service.create(dto, userId);
+  /**
+   * Get master data by master definition code
+   * Query param: master_code (e.g., 'DEPARTMENT', 'SUB_DEPARTMENT')
+   * This is public so frontend can fetch dropdown options
+   */
+  @Public()
+  @Get()
+  async findByMasterCode(
+    @Query('master_code') masterCode: string,
+    @Query('is_active') isActive?: string,
+    @Query('tenant_id') tenantId?: string,
+  ) {
+    const filters: any = {};
+
+    if (isActive !== undefined) {
+      filters.is_active = isActive === 'true';
+    }
+
+    if (tenantId !== undefined) {
+      filters.tenant_id = parseInt(tenantId, 10);
+    }
+
+    if (!masterCode) {
+      return {
+        error: 'master_code query parameter is required',
+      };
+    }
+
+    return this.masterDataService.findByMasterCode(masterCode, filters);
   }
 
-  @Get(':masterDefinitionId')
-  findAll(
-    @Param('masterDefinitionId') masterId: string,
-    @Query('search') search?: string,
-    @Query('page') page?: string,
-    @Query('limit') limit?: string,
+  /**
+   * Get master data by master definition ID
+   */
+  @Public()
+  @Get('by-master/:masterId')
+  async findByMasterId(
+    @Param('masterId') masterId: string,
     @Query('is_active') isActive?: string,
   ) {
-    return this.service.findAll(Number(masterId), {
-      search,
-      page: page ? Number(page) : 1,
-      limit: limit ? Number(limit) : 25,
-      isActive: isActive !== undefined ? isActive === 'true' : undefined,
-    });
+    const filters: any = {};
+
+    if (isActive !== undefined) {
+      filters.is_active = isActive === 'true';
+    }
+
+    return this.masterDataService.findByMasterId(parseInt(masterId, 10), filters);
   }
 
-  @Patch(':id/toggle-active')
-  toggleActive(@Param('id') id: string) {
-    return this.service.toggleActive(BigInt(id));
+  /**
+   * Get single master data record by ID
+   */
+  @Public()
+  @Get(':id')
+  async findOne(@Param('id') id: string) {
+    return this.masterDataService.findOne(BigInt(id));
   }
 
-  @Patch(':id')
-  update(@Param('id') id: string, @Body() dto: UpdateMasterDataDto, @Request() req: any) {
-    const userId = req.user?.id ? BigInt(req.user.id) : undefined;
-    return this.service.update(BigInt(id), dto, userId);
-  }
-
-  @Delete(':id')
-  remove(@Param('id') id: string) {
-    return this.service.remove(BigInt(id));
-  }
-
-  @Post(':masterDefinitionId/import')
-  @UseInterceptors(FileInterceptor('file'))
-  async importCsv(
-    @Param('masterDefinitionId') masterId: string,
-    @UploadedFile() file: Express.Multer.File,
-    @Request() req: any,
+  /**
+   * Get linked master data (for cascading dropdowns)
+   * Example: Get sub-departments linked to a selected department
+   * @param fromDataId - The source master data ID
+   * @param columnKey - The column key in MasterDataReference
+   * @param toMasterCode - The target master code (e.g., 'SUB_DEPARTMENT')
+   */
+  @Public()
+  @Get('linked/:fromDataId/:toMasterCode')
+  async getLinkedData(
+    @Param('fromDataId') fromDataId: string,
+    @Param('toMasterCode') toMasterCode: string,
+    @Query('columnKey') columnKey: string = 'parent_id',
   ) {
-    if (!file) throw new BadRequestException('CSV file is required');
-    const userId = req.user?.id ? BigInt(req.user.id) : undefined;
-    const rows = this.parseCsv(file.buffer.toString('utf8'));
-    return this.service.bulkImport(Number(masterId), rows as any[], userId);
+    return this.masterDataService.getLinkedData(
+      BigInt(fromDataId),
+      columnKey,
+      toMasterCode,
+    );
   }
 
-  private parseCsv(content: string): Record<string, any>[] {
-    const lines = content.trim().split('\n');
-    if (lines.length < 2) throw new BadRequestException('CSV must have header + at least 1 row');
-    const headers = lines[0].split(',').map((h) => h.trim().replace(/"/g, ''));
-    return lines.slice(1).map((line) => {
-      const values = line.split(',').map((v) => v.trim().replace(/"/g, ''));
-      const row: Record<string, any> = {};
-      headers.forEach((h, i) => { row[h] = values[i] ?? ''; });
-      return row;
-    });
+  /**
+   * Create new master data record (requires auth)
+   */
+  @UseGuards(JwtGuard)
+  @Post()
+  async create(@Body() data: any) {
+    return this.masterDataService.create(data);
+  }
+
+  /**
+   * Update master data record (requires auth)
+   */
+  @UseGuards(JwtGuard)
+  @Put(':id')
+  async update(@Param('id') id: string, @Body() data: any) {
+    return this.masterDataService.update(BigInt(id), data);
+  }
+
+  /**
+   * Delete master data record (requires auth)
+   */
+  @UseGuards(JwtGuard)
+  @Delete(':id')
+  async delete(@Param('id') id: string) {
+    return this.masterDataService.delete(BigInt(id));
   }
 }

@@ -1,3 +1,5 @@
+
+
 import { Module, NestModule, MiddlewareConsumer } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { SysMiddleware } from './sys.bootstrap';
@@ -8,6 +10,7 @@ import { PrismaModule } from './modules/database/prisma.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { AdminModule } from './modules/admin/admin.module';
 import { RbacModule } from './modules/rbac/rbac.module';
+import { TenantModule } from './modules/tenant/tenant.module';
 import { MasterModule } from './modules/master/master.module';
 import { UploadModule } from './modules/upload/upload.module';
 import { InvestorDocumentModule } from './modules/investor/document/investor-document.module';
@@ -50,6 +53,7 @@ import { AiModule } from './ai/ai.module';
     AuthModule,
     AdminModule,
     RbacModule,
+    TenantModule,
 
     MasterModule,
 

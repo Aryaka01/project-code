@@ -105,7 +105,7 @@ export class SsoService {
       }
 
       // Prefer Department.baseUrl, fallback to service.service_url
-      const baseUrl = service.department.baseUrl || service.service_url;
+      const baseUrl = service.department?.baseUrl;
       if (!baseUrl) {
         return { statusCode: 404, message: 'No base URL configured for department/service' };
       }
@@ -216,7 +216,7 @@ export class SsoService {
       return { statusCode: 404, message: 'Service not found' };
     }
 
-    const url = `${service.department.baseUrl || service.service_url}/status/pull`;
+    const url = `${service.department?.baseUrl}/status/pull`;
     const body = {
       dept_id: service.department.id,
       app_id,
@@ -268,7 +268,7 @@ export class SsoService {
       return { statusCode: 404, message: 'Service not found' };
     }
 
-    const url = `${service.department.baseUrl || service.service_url}/status/update`;
+    const url = `${service.department?.baseUrl}/status/update`;
 
     await this.logAccess({
       sp_tag: dept_tag,
