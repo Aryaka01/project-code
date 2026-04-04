@@ -44,7 +44,7 @@ interface Service {
   id: number;
   service_id: string;
   department_id: number;
-  department_name ?: string;
+  department_name?: string;
   issuer_id?: number | null;
   issuer_name?: string | null;
   service_level?: string | null;
@@ -55,14 +55,14 @@ interface Service {
   comments?: string | null;
   service_name: string;
   nameInHindi?: string | null;
-  service_url ?: string;
-  development_url ?: string;
-  is_in_SWCS_act:  boolean;
-  description?:  string;
-  is_integrated_with_dms:  boolean;
+  service_url?: string;
+  development_url?: string;
+  is_in_SWCS_act: boolean;
+  description?: string;
+  is_integrated_with_dms: boolean;
   service_status: ServiceStatus;
-  service_go_live_date ?: string | null;
-  service_end_date ?: string | null;
+  service_go_live_date?: string | null;
+  service_end_date?: string | null;
   isActive: boolean;
   createdAt: string;
   updatedAt: string;
@@ -73,7 +73,7 @@ interface Service {
   id: number;
   service_id: string;
   department_id: number;
-  department_name ?: string;
+  department_name?: string;
   issuer_id?: number | null;
   issuer_name?: string | null;
   service_level?: string | null;
@@ -84,14 +84,14 @@ interface Service {
   comments?: string | null;
   service_name: string;
   nameInHindi?: string | null;
-  service_url ?: string;
-  development_url ?: string;
-  is_in_SWCS_act:  boolean;
-  description?:  string;
-  is_integrated_with_dms:  boolean;
+  service_url?: string;
+  development_url?: string;
+  is_in_SWCS_act: boolean;
+  description?: string;
+  is_integrated_with_dms: boolean;
   service_status: ServiceStatus;
-  service_go_live_date ?: string | null;
-  service_end_date ?: string | null;
+  service_go_live_date?: string | null;
+  service_end_date?: string | null;
   isActive: boolean;
   createdAt: string;
   updatedAt: string;
@@ -101,19 +101,36 @@ interface ServiceFormData {
   service_id: string;
   department_id: number;
   issuer_id?: number | null;
-  service_type_id?: number | null;
   service_level: number[];
   comments: string;
   service_name: string;
   nameInHindi: string;
-  service_url ?: string;
-  development_url ?: string;
   is_in_SWCS_act: boolean;
-  description?:  string;
-  service_status: ServiceStatus;
-  service_go_live_date ?: string | null;
-  service_end_date ?: string | null;
+  description?: string;
+  // service_status: ServiceStatus;
+  service_go_live_date?: string | null;
+  service_end_date?: string | null;
   isActive: boolean;
+  sub_department?: string;
+
+  module_name: {
+    en: string;
+    bn?: string;
+    hi?: string;
+  };
+
+  form_type: "Applicant" | "Department";
+
+  act_name?: string;
+  srs_module_id?: string;
+
+  service_stage?: string;
+
+  service_status: "INTEGRATED" | "ONBOARDED" | "NOT_APPLICABLE";
+
+  module_go_live_date?: string | null;
+  module_valid_till?: string | null;
+
 }
 
 export const ServiceMaster = () => {
@@ -139,19 +156,46 @@ export const ServiceMaster = () => {
     service_id: "",
     department_id: 0,
     issuer_id: null,
-    service_type_id: null,
     service_level: [],
     comments: '',
     service_name: "",
     nameInHindi: "",
-    service_url: "",
-    development_url: "",
     is_in_SWCS_act: false,
     service_status: "NOT_APPLICABLE",
     service_go_live_date: null,
     service_end_date: null,
     isActive: true,
+    sub_department: "",
+    service_stage: "",
+    module_go_live_date: null,
+    module_valid_till: null,
+
+
+    module_name: {
+      en: "",
+      bn: "",
+      hi: ""
+    },
+
+    form_type: "Applicant",
+
+    act_name: "",
+    srs_module_id: "",
   });
+
+  const serviceStatusOptions = [
+
+    {
+      label: "Integrated",
+      value: "INTEGRATED"
+    },
+
+    {
+      label: "Onboarded",
+      value: "ONBOARDED"
+    }
+
+  ];
 
   const findBaseServiceTypeId = () => {
     const base = servicetypes.find((item: any) =>
@@ -247,13 +291,13 @@ export const ServiceMaster = () => {
 
   useEffect(() => {
     if (editingId) return;
-    if (serviceData.service_type_id) return;
+    if (serviceData.service_id) return;
     if (!servicetypes.length) return;
     const baseId = findBaseServiceTypeId();
     if (baseId) {
       applyServiceIdFromType(baseId);
     }
-  }, [servicetypes, editingId, serviceData.service_type_id]);
+  }, [servicetypes, editingId, serviceData.service_id]);
 
   const filteredDepartments = useMemo(() => {
     if (!serviceData.issuer_id) return departments;
@@ -369,10 +413,10 @@ export const ServiceMaster = () => {
         type === 'checkbox'
           ? checked
           : numericFields.includes(name)
-          ? value === ''
-            ? null
-            : Number(value)
-          : value,
+            ? value === ''
+              ? null
+              : Number(value)
+            : value,
     });
   };
 
@@ -386,7 +430,6 @@ export const ServiceMaster = () => {
           ? serviceData.service_level.join(',')
           : undefined,
       };
-      delete submitData.service_type_id;
 
       const nextServiceId = String(submitData.service_id || '');
       if (nextServiceId) {
@@ -404,16 +447,22 @@ export const ServiceMaster = () => {
           return;
         }
       }
-      if (serviceData.service_go_live_date) { 
+      if (serviceData.service_go_live_date) {
         submitData.service_go_live_date = new Date(serviceData.service_go_live_date).toISOString();
       } else {
         delete submitData.service_go_live_date;
       }
-  
       if (serviceData.service_end_date) {
         submitData.service_end_date = new Date(serviceData.service_end_date).toISOString();
       } else {
         delete submitData.service_end_date;
+      }
+      if (serviceData.module_go_live_date) {
+        submitData.module_go_live_date = new Date(serviceData.module_go_live_date).toISOString();
+      }
+
+      if (serviceData.module_valid_till) {
+        submitData.module_valid_till = new Date(serviceData.module_valid_till).toISOString();
       }
 
       if (editingId) {
@@ -439,9 +488,9 @@ export const ServiceMaster = () => {
 
     const parsedLevels = service.service_level
       ? service.service_level
-          .split(',')
-          .map((value) => Number(value))
-          .filter((value) => !Number.isNaN(value))
+        .split(',')
+        .map((value) => Number(value))
+        .filter((value) => !Number.isNaN(value))
       : [];
 
     const issuerId =
@@ -452,16 +501,16 @@ export const ServiceMaster = () => {
       : findServiceTypeIdByDecimal(parts.decimal);
 
     setformData({
-      service_id: service.service_id || '',
+      // service_id: service.service_id || '',
       department_id: service.department_id,
       issuer_id: issuerId,
-      service_type_id: serviceTypeId,
+      // service_type_id: serviceTypeId,
       service_level: parsedLevels,
       comments: service.comments || '',
       service_name: service.service_name || '',
       nameInHindi: service.nameInHindi || '',
-      service_url: service.service_url || '',
-      development_url: service.development_url || '',
+      // service_url: service.service_url || '',
+      // development_url: service.development_url || '',
       is_in_SWCS_act: service.is_in_SWCS_act,
       service_status: service.service_status,
       service_go_live_date: formatDateForInput(service.service_go_live_date),
@@ -522,7 +571,6 @@ export const ServiceMaster = () => {
     }
   };
 
-  
   /** 🔥 Row Actions */
   const rowActions: RowAction<Service>[] = [
     { icon: 'pi pi-eye', label: 'View', severity: 'secondary', onClick: handleView, tooltip: 'View Details' },
@@ -557,29 +605,43 @@ export const ServiceMaster = () => {
 
   /** 🔥 Reset Form */
   const resetForm = () => {
-    const baseTypeId = findBaseServiceTypeId();
     const nextBase = getNextServiceIdBase();
-    const decimal = resolveServiceTypeDecimal(baseTypeId);
+
     setformData({
-      service_id: `${nextBase}.${decimal}`,
+      service_id: `${nextBase}.0`,   // simple default
+
       department_id: 0,
       issuer_id: null,
-      service_type_id: baseTypeId,
+
       service_level: [],
       comments: '',
       service_name: '',
       nameInHindi: '',
-      service_url: '',
-      development_url: '',
+
+      // ✅ NEW FIELDS
+      sub_department: '',
+      module_name: { en: '', bn: '', hi: '' },
+      form_type: 'Applicant',
+      act_name: '',
+      srs_module_id: '',
+
       is_in_SWCS_act: false,
-      service_end_date: null,
+
       service_go_live_date: null,
+      service_end_date: null,
+      service_stage: "",
+
       service_status: 'NOT_APPLICABLE',
+      module_go_live_date: null,
+      module_valid_till: null,
+
       isActive: true,
     });
 
     setEditingId(null);
   };
+  //   setEditingId(null);
+  // };
 
   /** 🔥 Export handlers */
   const handleExportCSV = () => {
@@ -668,190 +730,304 @@ export const ServiceMaster = () => {
         <form onSubmit={handleSubmit}>
           <div className="row">
             <div className="col-md-6 mb-3">
-              <label className="form-label">Service Type *</label>
+              <label className="form-label">Issuer Type *</label>
               <select
-                name="service_type_id"
+                name="issuer_id"
                 className="form-select"
-                value={serviceData.service_type_id ?? ''}
+                value={serviceData.issuer_id ?? ''}
                 onChange={(e) => {
-                  const id = e.target.value === '' ? null : Number(e.target.value);
-                  const baseNumber = editingId
-                    ? getServiceIdParts(serviceData.service_id).base
-                    : null;
-                  applyServiceIdFromType(id, baseNumber);
+                  const issuerId = e.target.value === '' ? null : Number(e.target.value);
+                  setformData({
+                    ...serviceData,
+                    issuer_id: issuerId,
+                    department_id: 0,
+                  });
                 }}
                 required
               >
-                <option value="">Select Service Type</option>
-                <option value={0}>Base Service</option>
-                {servicetypes.map((item: any) => (
-                  <option key={item.id} value={item.id}>
-                    {item.name}
+                <option value="">Select Issuer Type</option>
+                {activeIssuers.map((issuer) => (
+                  <option key={issuer.id} value={issuer.id}>
+                    {issuer.name}
                   </option>
                 ))}
               </select>
             </div>
 
-              <div className="col-md-6 mb-3">
-                <label className="form-label">Issuer Type *</label>
-                <select
-                  name="issuer_id"
-                  className="form-select"
-                  value={serviceData.issuer_id ?? ''}
-                  onChange={(e) => {
-                    const issuerId = e.target.value === '' ? null : Number(e.target.value);
-                    setformData({
-                      ...serviceData,
-                      issuer_id: issuerId,
-                      department_id: 0,
-                    });
-                  }}
-                  required
-                >
-                  <option value="">Select Issuer Type</option>
-                  {activeIssuers.map((issuer) => (
-                    <option key={issuer.id} value={issuer.id}>
-                      {issuer.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-  
-              <div className="col-md-6 mb-3">
-                <label className="form-label">Department *</label>
-                <select
-                  name="department_id"
-                  className="form-select"
-                  value={serviceData.department_id ?? ''}
-                  onChange={handleInputChange}
-                  required
-                  disabled={!serviceData.issuer_id}
-                >
-                  <option value="">
-                    {serviceData.issuer_id ? 'Select Department' : 'Select Issuer Type first'}
+            <div className="col-md-6 mb-3">
+              <label className="form-label">Department *</label>
+              <select
+                name="department_id"
+                className="form-select"
+                value={serviceData.department_id ?? ''}
+                onChange={handleInputChange}
+                required
+                disabled={!serviceData.issuer_id}
+              >
+                <option value="">
+                  {serviceData.issuer_id ? 'Select Department' : 'Select Issuer Type first'}
+                </option>
+                {filteredDepartments?.map((d: any) => (
+                  <option key={d.id} value={d.id}>
+                    {d.name}
                   </option>
-                  {filteredDepartments?.map((d: any) => (
-                    <option key={d.id} value={d.id}>
-                      {d.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-  
-              <div className="col-md-6 mb-3">
-                <label htmlFor="name" className="form-label">Service Name *</label>
-                <InputText id="name" name="service_name" value={serviceData.service_name} onChange={handleInputChange} placeholder="Enter Service Name" className="w-100" required />
-              </div>
+                ))}
+              </select>
+            </div>
 
-              <div className="col-md-6 mb-3">
-                <label htmlFor="nameInHindi" className="form-label">Service Name (Hindi)</label>
-                <InputText
-                  id="nameInHindi"
-                  name="nameInHindi"
-                  value={serviceData.nameInHindi}
-                  onChange={handleInputChange}
-                  placeholder="सेवा का नाम हिंदी में"
-                  className="w-100"
-                />
-              </div>
-  
-              <div className="col-md-6 mb-3">
-                <label htmlFor="service_url" className="form-label">Service URL</label>
-                <InputText id="service_url" name="service_url" value={serviceData.service_url} onChange={handleInputChange} placeholder="Enter Service URL" className="w-100" />
-              </div>
-  
-              <div className="col-md-6 mb-3">
-                <label htmlFor="development_url" className="form-label">Development URL</label>
-                <InputText id="development_url" name="development_url" value={serviceData.development_url} onChange={handleInputChange} placeholder="Enter Development URL" className="w-100" />
-              </div>
-  
-              <div className="col-md-6 mb-3">
+                <div className="col-md-6 mb-3">
+              <label className="form-label">Sub Department</label>
+              <InputText
+                name="sub_department"
+                value={serviceData.sub_department}
+                onChange={handleInputChange}
+                placeholder="Enter Sub Department"
+                className="w-100"
+              />
+            </div>
+            <div className="col-md-6 mb-3">
+              <label htmlFor="name" className="form-label">Service Name *</label>
+              <InputText id="name" name="service_name" value={serviceData.service_name} onChange={handleInputChange} placeholder="Enter Service Name" className="w-100" required />
+            </div>
+
+
+
+            <div className="col-md-6 mb-3">
+              <label htmlFor="nameInHindi" className="form-label">Service Name (Hindi)</label>
+              <InputText
+                id="nameInHindi"
+                name="nameInHindi"
+                value={serviceData.nameInHindi}
+                onChange={handleInputChange}
+                placeholder="सेवा का नाम हिंदी में"
+                className="w-100"
+              />
+            </div>
+            
+
+            <div className="col-md-6 mb-3">
+              <label className="form-label">Module Name (English) *</label>
+              <InputText
+                value={serviceData.module_name?.en}
+                onChange={(e) =>
+                  setformData({
+                    ...serviceData,
+                    module_name: { ...serviceData.module_name, en: e.target.value }
+                  })
+                }
+                className="w-100"
+              />
+            </div>
+
+            <div className="col-md-6 mb-3">
+              <label className="form-label">Module Name (Hindi)</label>
+              <InputText
+                value={serviceData.module_name?.hi}
+                onChange={(e) =>
+                  setformData({
+                    ...serviceData,
+                    module_name: { ...serviceData.module_name, hi: e.target.value }
+                  })
+                }
+                className="w-100"
+              />
+            </div>
+
+            <div className="col-md-6 mb-3">
+              <label className="form-label">Form Type *</label>
+              <select
+                name="form_type"
+                className="form-select"
+                value={serviceData.form_type}
+                onChange={handleInputChange}
+                required
+              >
+                <option value="Applicant">Applicant</option>
+                <option value="Department">Department</option>
+              </select>
+            </div>
+
+            {/* Service Stage */}
+            <div className="col-md-6 mb-3">
+              <label className="form-label">Service Stage</label>
+              <InputText
+                name="service_stage"
+                value={serviceData.service_stage}
+                onChange={handleInputChange}
+                placeholder="Enter Service Stage"
+                className="w-100"
+              />
+            </div>
+
+            {/* Service Status */}
+            <div className="col-md-6 mb-3">
+              <label className="form-label">Service Status</label>
+
+              <select
+                name="service_status"
+                className="form-select"
+                value={serviceData.service_status}
+                onChange={handleInputChange}
+              >
+
+                <option value="NOT_APPLICABLE">
+                  Not Applicable
+                </option>
+
+                <option value="INTEGRATED">
+                  Integrated
+                </option>
+
+                <option value="ONBOARDED">
+                  Onboarded
+                </option>
+
+              </select>
+
+            </div>
+
+            {/* Module Go Live Date */}
+            <div className="col-md-6 mb-3">
+              <label className="form-label">Module Go-Live Date</label>
+              <input
+                type="date"
+                name="module_go_live_date"
+                className="form-control"
+                value={serviceData.module_go_live_date ?? ''}
+                onChange={(e) =>
+                  setformData({
+                    ...serviceData,
+                    module_go_live_date: e.target.value || null,
+                  })
+                }
+              />
+            </div>
+
+            {/* Module Valid Till */}
+            <div className="col-md-6 mb-3">
+              <label className="form-label">Module Valid Till</label>
+              <input
+                type="date"
+                name="module_valid_till"
+                className="form-control"
+                value={serviceData.module_valid_till ?? ''}
+                onChange={(e) =>
+                  setformData({
+                    ...serviceData,
+                    module_valid_till: e.target.value || null,
+                  })
+                }
+              />
+            </div>
+
+            <div className="col-md-6 mb-3">
+              <label className="form-label">Act / Rules</label>
+              <InputText
+                name="act_name"
+                value={serviceData.act_name}
+                onChange={handleInputChange}
+                className="w-100"
+              />
+            </div>
+
+            <div className="col-md-6 mb-3">
+              <label className="form-label">SRS Module ID</label>
+              <InputText
+                name="srs_module_id"
+                value={serviceData.srs_module_id}
+                onChange={handleInputChange}
+                className="w-100"
+              />
+            </div>
+
+
+            <div className="col-md-6 mb-3">
               <label className="form-label">Service Incidence *</label>
-                <MultiSelect
-                  value={serviceData.service_level}
-                  options={serviceLevelOptions}
-                  display="chip"
-                  className="w-100"
-                  placeholder="Select Service Level"
-                  onChange={(e) =>
-                    setformData({ ...serviceData, service_level: e.value })
-                  }
-                />
-              </div>
-  
-              <div className="col-md-6 mb-3">
-                <label className="form-label">Service Status *</label>
-                <select name="service_status" className="form-select" value={serviceData.service_status} onChange={handleInputChange} required>
-                  <option value="">Select Service Status</option>
-                  <option value="NOT_APPLICABLE">NOT APPLICABLE</option>
-                  <option value="ONLINE_ON_DEPT_PORTAL">Online on Department Portal</option>
-                  <option value="INTEGRATED">Integrated</option>
-                  <option value="ONBOARDED">Onboarded</option>
-                  <option value="OFFLINE">Offline</option>
-                  <option value="INCENTIVE">Incentive</option>
-                </select>
-              </div>
-  
-              <div className="col-md-6 mb-3">
-                <label className="form-label">Service Go-Live Date</label>
-                <input
-                  type="date"
-                  name="service_go_live_date"
-                  className="form-control"
-                  value={serviceData.service_go_live_date ?? ''}
-                  onChange={(e) =>
-                    setformData({
-                      ...serviceData,
-                      service_go_live_date: e.target.value || null,
-                    })
-                  }
-                />
-              </div>
-  
-              <div className="col-md-6 mb-3">
-                <label className="form-label">Service End Date</label>
-                <input
-                  type="date"
-                  name="service_end_date"
-                  className="form-control"
-                  value={serviceData.service_end_date ?? ''}
-                  onChange={(e) =>
-                    setformData({
-                      ...serviceData,
-                      service_end_date: e.target.value || null,
-                    })
-                  }
-                />
-              </div>
-  
-              <div className="col-md-6 mb-3">
-                <label className="form-label">Comments</label>
-                <InputText
-                  name="comments"
-                  value={serviceData.comments}
-                  onChange={handleInputChange}
-                  placeholder="Enter comments"
-                  className="w-100"
-                />
-              </div>
-  
-              <div className="col-md-4 mb-3 form-check">
-                <input id="is_in_SWCS_act" name="is_in_SWCS_act" type="checkbox" className="form-check-input" checked={serviceData.is_in_SWCS_act} onChange={handleInputChange} />
-                <label className="form-check-label" htmlFor="is_in_SWCS_act">Is in SWCS Act</label>
-              </div>
-  
-              <div className="col-md-4 mb-3 form-check">
-                <input id="isActive" name="isActive" type="checkbox" className="form-check-input" checked={serviceData.isActive} onChange={handleInputChange} />
-                <label className="form-check-label" htmlFor="isActive">Active</label>
-              </div>
+              <MultiSelect
+                value={serviceData.service_level}
+                options={serviceLevelOptions}
+                display="chip"
+                className="w-100"
+                placeholder="Select Service Level"
+                onChange={(e) =>
+                  setformData({ ...serviceData, service_level: e.value })
+                }
+              />
             </div>
-  
-            <div className="d-flex gap-2">
-              <Button label={editingId ? 'Update' : 'Create'} icon="pi pi-check" type="submit" loading={createMutation.isPending || updateMutation.isPending} className="flex-grow-1" />
-              <Button label="Cancel" icon="pi pi-times" severity="secondary" onClick={() => setShowDialog(false)} />
+
+            <div className="col-md-6 mb-3">
+              <label className="form-label">Service Status *</label>
+              <select name="service_status" className="form-select" value={serviceData.service_status} onChange={handleInputChange} required>
+                <option value="">Select Service Status</option>
+                <option value="NOT_APPLICABLE">NOT APPLICABLE</option>
+                {/* <option value="ONLINE_ON_DEPT_PORTAL">Online on Department Portal</option> */}
+                <option value="INTEGRATED">Integrated</option>
+                <option value="ONBOARDED">Onboarded</option>
+                {/* <option value="OFFLINE">Offline</option>
+                <option value="INCENTIVE">Incentive</option> */}
+              </select>
             </div>
-          </form>
-        </Dialog>
+
+            <div className="col-md-6 mb-3">
+              <label className="form-label">Service Go-Live Date</label>
+              <input
+                type="date"
+                name="service_go_live_date"
+                className="form-control"
+                value={serviceData.service_go_live_date ?? ''}
+                onChange={(e) =>
+                  setformData({
+                    ...serviceData,
+                    service_go_live_date: e.target.value || null,
+                  })
+                }
+              />
+            </div>
+
+            <div className="col-md-6 mb-3">
+              <label className="form-label">Service End Date</label>
+              <input
+                type="date"
+                name="service_end_date"
+                className="form-control"
+                value={serviceData.service_end_date ?? ''}
+                onChange={(e) =>
+                  setformData({
+                    ...serviceData,
+                    service_end_date: e.target.value || null,
+                  })
+                }
+              />
+            </div>
+
+            <div className="col-md-6 mb-3">
+              <label className="form-label">Comments</label>
+              <InputText
+                name="comments"
+                value={serviceData.comments}
+                onChange={handleInputChange}
+                placeholder="Enter comments"
+                className="w-100"
+              />
+            </div>
+
+            <div className="col-md-4 mb-3 form-check">
+              <input id="is_in_SWCS_act" name="is_in_SWCS_act" type="checkbox" className="form-check-input" checked={serviceData.is_in_SWCS_act} onChange={handleInputChange} />
+              <label className="form-check-label" htmlFor="is_in_SWCS_act">Is in SWCS Act</label>
+            </div>
+
+            <div className="col-md-4 mb-3 form-check">
+              <input id="isActive" name="isActive" type="checkbox" className="form-check-input" checked={serviceData.isActive} onChange={handleInputChange} />
+              <label className="form-check-label" htmlFor="isActive">Active</label>
+            </div>
+          </div>
+
+          <div className="d-flex gap-2">
+            <Button label={editingId ? 'Update' : 'Create'} icon="pi pi-check" type="submit" loading={createMutation.isPending || updateMutation.isPending} className="flex-grow-1" />
+            <Button label="Cancel" icon="pi pi-times" severity="secondary" onClick={() => setShowDialog(false)} />
+          </div>
+        </form>
+      </Dialog>
 
       <Dialog
         visible={showViewDialog}

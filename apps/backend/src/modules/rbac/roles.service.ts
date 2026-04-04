@@ -15,9 +15,7 @@ export class RolesService {
   }
 
   async findAll() {
-    return this.prisma.roles.findMany({
-      orderBy: { id: 'asc' },
-    });
+    return this.prisma.roles.findMany();
   }
 
   async findOne(id: number) {

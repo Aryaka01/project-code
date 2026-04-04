@@ -53,8 +53,6 @@ export async function seedServices(prisma: PrismaClient) {
           (item as any).document_checkpoint_mapping ?? null,
         comments: (item as any).comments ?? null,
         service_name: item.service_name ?? null,
-        service_url: item.service_url ?? null,
-        development_url: item.development_url ?? null,
         is_in_SWCS_act:
           item.is_in_SWCS_act === null ? undefined : item.is_in_SWCS_act === 1,
         is_integrated_with_dms:

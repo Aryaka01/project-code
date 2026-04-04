@@ -1,5 +1,10 @@
 import { PrismaClient } from '@prisma/client';
 
+// Helper function to generate Project ID
+function generateProjectId(id: number): string {
+  return `PR_${String(id).padStart(3, '0')}`;
+}
+
 export async function seedTenantProject(prisma: PrismaClient) {
   console.log('🌱 Seeding TenantProject table...');
 
@@ -42,7 +47,23 @@ export async function seedTenantProject(prisma: PrismaClient) {
     },
   ];
 
-  for (const project of projects) {
+  // Get max ID to calculate next IDs
+  let maxId = 0;
+  try {
+    const maxProject = await prisma.tenantProject.findFirst({
+      orderBy: { id: 'desc' },
+      select: { id: true },
+    });
+    maxId = maxProject?.id ?? 0;
+  } catch (error) {
+    // Table might be empty
+  }
+
+  for (let i = 0; i < projects.length; i++) {
+    const project = projects[i];
+    const nextId = maxId + i + 1;
+    const projectId = generateProjectId(nextId);
+
     try {
       await prisma.tenantProject.upsert({
         where: {
@@ -51,10 +72,10 @@ export async function seedTenantProject(prisma: PrismaClient) {
             code: project.code,
           },
         },
-        update: project,
-        create: project,
+        update: { ...project, project_ID: projectId },
+        create: { ...project, project_ID: projectId },
       });
-      console.log(`  ✓ Project created: ${project.name}`);
+      console.log(`  ✓ Project created: ${project.name} (ID: ${projectId})`);
     } catch (error) {
       console.error(`  ✗ Error seeding project ${project.name}:`, error);
     }

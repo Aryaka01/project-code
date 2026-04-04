@@ -11,7 +11,6 @@ import { RegisterDto } from './dto/register.dto';
 import { ResponseHelper } from 'src/common/response.helper';
 import { MailService } from '../mail/mail.service';
 import { v4 as uuidv4 } from 'uuid';
-import { AUTH_SERVER_BOOT_ID } from './auth-runtime';
 
 type UserLogType =
   | 'LOGIN_SUCCESS'
@@ -205,7 +204,6 @@ export class AuthService {
       sub: user.id.toString(),
       email: user.email,
       userType: user.user_type,
-      bootId: AUTH_SERVER_BOOT_ID,
     };
     return this.jwtService.sign(payload);
   }

@@ -1,7 +1,7 @@
 
 'use client';
 
-import { Link, useRouter } from '@/navigation';
+import { Link } from '@/navigation';
 import { usePathname } from 'next/navigation';
 import { useState } from 'react';
 import Image from 'next/image';
@@ -27,7 +27,6 @@ type DividerItem = {
 
 type ParentItem = BaseItem & {
   id: string;
-  href?: string;
   submenu: (LeafItem | DividerItem)[];
 };
 
@@ -38,7 +37,6 @@ type LinkItem = LeafItem | ParentItem;
  *  ------------------------------ */
 export const AdminSidebar = () => {
   const pathname = usePathname();
-  const router = useRouter();
 
   const locale = pathname.split('/')[1] || 'en';
   const L = (p: string) => `/${locale}${p}`;
@@ -55,37 +53,10 @@ export const AdminSidebar = () => {
       code: 'DASHBOARD_VIEW',
     },
     {
-      id: 'user-management',
       href: '/admin/users',
       label: 'User Management',
       icon: 'bi-people',
-      submenu: [
-        {
-          href: '/admin/users/roles',
-          label: 'Role Management',
-          icon: 'bi-person-badge',
-        },
-        {
-          href: '/admin/users/permissions',
-          label: 'Permission Management',
-          icon: 'bi-key',
-        },
-        {
-          href: '/admin/users/assignments',
-          label: 'User Role Assignment',
-          icon: 'bi-link-45deg',
-        },
-        {
-          href: '/admin/users/transfers',
-          label: 'Transfer & History Management',
-          icon: 'bi-arrow-left-right',
-        },
-        {
-          href: '/admin/users/permission-overrides',
-          label: 'Permission Override Management',
-          icon: 'bi-sliders',
-        },
-      ],
+      code: 'USER_MANAGE',
     },
     {
       id: 'rbac-management',
@@ -112,26 +83,43 @@ export const AdminSidebar = () => {
         },
       ],
     },
-    /** ✅ Split “Know Your Approvals” into its own item */
-    {
-      href: "/admin/information-wizard",
-      label: "Information Wizard",
-      icon: "bi-journal-text",
-    },
-    {
-      id: 'kya-management',
-      label: 'Know Your Approvals',
-      icon: 'bi-question-circle',
-      submenu: [
-        { href: '/admin/kya/add', label: 'Configuration', icon: 'bi-gear' },
-        { href: '/admin/kya/questions', label: 'Questions (v1)', icon: 'bi-card-list' },
-        { href: '/admin/kya/questions-v2', label: 'Questions (v2)', icon: 'bi-star-fill' },
-      ],
-    },
+    // {
+    //   href: “/admin/information-wizard”,
+    //   label: “Information Wizard”,
+    //   icon: “bi-journal-text”,
+    // },
+    // {
+    //   id: 'kya-management',
+    //   label: 'Know Your Approvals',
+    //   icon: 'bi-question-circle',
+    //   submenu: [
+    //     { href: '/admin/kya/add', label: 'Configuration', icon: 'bi-gear' },
+    //     { href: '/admin/kya/questions', label: 'Questions (v1)', icon: 'bi-card-list' },
+    //     { href: '/admin/kya/questions-v2', label: 'Questions (v2)', icon: 'bi-star-fill' },
+    //   ],
+    // },
     {
       href: '/admin/workflow-forms',
       label: 'Workflow & Forms',
       icon: 'bi-diagram-3',
+    },
+    /** ✅ Dynamic Master Management — new system */
+    {
+      id: 'dynamic-master',
+      label: 'Dynamic Masters',
+      icon: 'bi-database-gear',
+      submenu: [
+        {
+          href: '/admin/dynamic-master/definitions',
+          label: 'Master Definitions',
+          icon: 'bi-box',
+        },
+        {
+          href: '/admin/dynamic-master/data',
+          label: 'Master Data',
+          icon: 'bi-table',
+        },
+      ],
     },
     /** ✅ Keep a single “Master Management” item */
     {
@@ -359,44 +347,26 @@ export const AdminSidebar = () => {
         { href: '/admin/master/service', label: 'Service Master', icon: 'bi-list-task' },
       ]
     },    
-    {
-      id: 'incentive-form-engine',
-      label: 'Incentive Form Engine',
-      icon: 'bi-cpu',
-      submenu: [
-        {
-          href: '/admin/master/field',
-          label: 'Field Master',
-          icon: 'bi-input-cursor-text',
-          code: 'MASTER_ALL',
-        },
-        {
-          href: '/admin/master/policy',
-          label: 'Policy Master',
-          icon: 'bi-journal-text',
-          code: 'MASTER_ALL',
-        },
-        {
-          href: '/admin/master/scheme',
-          label: 'Scheme Definitions',
-          icon: 'bi-diagram-3',
-          code: 'MASTER_ALL',
-        },
-        { type: 'divider' },
-        { href: '/admin/masters/checklists', label: 'Inspection Checklists', icon: 'bi-check2-square' },
-      ],
-    },
+    // {
+    //   id: 'incentive-form-engine',
+    //   label: 'Incentive Form Engine',
+    //   icon: 'bi-cpu',
+    //   submenu: [
+    //     { href: '/admin/master/field', label: 'Field Master', icon: 'bi-input-cursor-text', code: 'MASTER_ALL' },
+    //     { href: '/admin/master/policy', label: 'Policy Master', icon: 'bi-journal-text', code: 'MASTER_ALL' },
+    //     { href: '/admin/master/scheme', label: 'Scheme Definitions', icon: 'bi-diagram-3', code: 'MASTER_ALL' },
+    //     { type: 'divider' },
+    //     { href: '/admin/masters/checklists', label: 'Inspection Checklists', icon: 'bi-check2-square' },
+    //   ],
+    // },
   ];
 
-  const handleParentClick = (link: ParentItem) => {
-    setOpenSubmenu(link.id);
-    if (link.href) {
-      router.push(link.href);
-    }
+  const toggleSubmenu = (id: string) => {
+    setOpenSubmenu(openSubmenu === id ? null : id);
   };
 
   return (
-    <div className="sidebar d-flex flex-column">
+    <div className="sidebar d-flex flex-column d-none">
       <h2 className="mb-0">
         <Link href="/" prefetch>
               <Image
@@ -414,16 +384,14 @@ export const AdminSidebar = () => {
           // Parent item (has submenu)
           if ('submenu' in link) {
             const isOpen = openSubmenu === link.id;
-            const isActive =
-              pathname === link.href ||
-              link.submenu.some(
-                (sublink) => 'href' in sublink && sublink.href && pathname === sublink.href
-              );
+            const isActive = link.submenu.some(
+              (sublink) => 'href' in sublink && sublink.href && pathname === sublink.href
+            );
 
             return (
               <div key={link.id}>
                 <button
-                  onClick={() => handleParentClick(link)}
+                  onClick={() => toggleSubmenu(link.id)}
                   className={`nav-link d-flex align-items-center justify-content-between w-100 text-start ${isActive ? 'active' : ''
                     }`}
                   style={{ border: 'none', background: 'transparent' }}

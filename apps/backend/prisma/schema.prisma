@@ -75,7 +75,7 @@ enum TenantPlan {
 enum ModulePortal {
   ADMIN // admin panel sidebar
   DEPARTMENT // department officer sidebar
-  INVESTOR // investor/applicant sidebar
+  APPLICANT // applicant/investor sidebar
 
   @@map("module_portal")
 }
@@ -149,11 +149,14 @@ model users {
   user_logs         user_logs[]
 
   // Relation to roles - CRITICAL for RBAC
-  role                roles?               @relation(fields: [role_id], references: [id])
-  tenant              Tenant?              @relation(fields: [tenant_id], references: [id])
-  investorDocuments   InvestorDocument[]
-  thirdPartyInspector ThirdPartyInspector?
-  assignments         UserRoleAssignment[]
+  role                       roles?               @relation(fields: [role_id], references: [id])
+  tenant                     Tenant?              @relation(fields: [tenant_id], references: [id])
+  investorDocuments          InvestorDocument[]
+  thirdPartyInspector        ThirdPartyInspector?
+  assignments                UserRoleAssignment[]
+  masterDefinitionsCreated   MasterDefinition[]   @relation("MasterDefinitionCreatedBy")
+  masterDataCreated          MasterData[]         @relation("MasterDataCreatedBy")
+  masterDataUpdated          MasterData[]         @relation("MasterDataUpdatedBy")
 
   @@map("users")
 }
@@ -338,6 +341,9 @@ model Department {
   kyiIcCalculators KyiIcCalculator[]
   actMappings      ActPolicyNotificationDepartment[]
   workflowConfigs  ApplicationWorkflowConfiguration[]
+
+  // ADD THIS LINE
+  subDepartments SubDepartment[]
 
   @@map("m_departments")
 }
@@ -551,13 +557,13 @@ model FormFieldOptionConfig {
 }
 
 model FormBuilderConfigValue {
-  id        Int     @id @default(autoincrement())
-  useFor    String? @map("use_for") @db.VarChar(255)
-  fieldCode String? @map("field_code") @db.VarChar(255)
-  tableName String? @map("table_name") @db.VarChar(255)
-  serviceId String  @default("0") @map("service_id") @db.Char(20)
-  rawQuery  String? @map("raw_query") @db.Text
-  isActive  String  @default("t") @map("isActive") @db.Char(1)
+  id         Int     @id @default(autoincrement())
+  useFor     String? @map("use_for") @db.VarChar(255)
+  fieldCode  String? @map("field_code") @db.VarChar(255)
+  tableName  String? @map("table_name") @db.VarChar(255)
+  serviceId  String  @default("0") @map("service_id") @db.Char(20)
+  rawQuery   String? @map("raw_query") @db.Text
+  isActive   String  @default("t") @map("isActive") @db.Char(1)
 
   @@index([serviceId, isActive])
   @@index([useFor])
@@ -818,7 +824,8 @@ model Tenant {
   id Int @id @default(autoincrement())
 
   name          String
-  slag          String     @unique
+  slug          String     @unique
+  tenant_ID     String?    @map("tenant_id_code") // Format: TN_001, TN_002, etc.
   domain        String?
   logo_url      String?
   primary_color String?
@@ -843,19 +850,23 @@ model Tenant {
 model TenantProject {
   id Int @id @default(autoincrement())
 
-  tenant_id   Int
-  name        String
-  code        String
-  description String?
-  start_date  DateTime?
-  end_date    DateTime?
-  is_active   Boolean   @default(true)
-  created_at  DateTime  @default(now())
-  updated_at  DateTime  @updatedAt
+  tenant_id        Int
+  project_ID       String?   @map("project_id_code") // Format: PR_001, PR_002, etc.
+  name             String
+  code             String
+  description      String?
+  start_date       DateTime?
+  end_date         DateTime?
+  department_id    BigInt?   @map("department_id") // FK to MasterData (Department)
+  sub_department_id BigInt?  @map("sub_department_id") // FK to MasterData (SubDepartment)
+  is_active        Boolean   @default(true)
+  created_at       DateTime  @default(now())
+  updated_at       DateTime  @updatedAt
 
   // Relations
-  tenant      Tenant               @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
-  assignments UserRoleAssignment[]
+  tenant           Tenant               @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  assignments      UserRoleAssignment[]
+  modules          Module[]
 
   @@unique([tenant_id, code])
   @@map("tenant_projects")
@@ -865,25 +876,30 @@ model TenantProject {
 model Module {
   id Int @id @default(autoincrement())
 
-  tenant_id  Int?
-  parent_id  Int?
-  code       String       @unique
-  name       String
-  name_hindi String?
-  route      String?
-  icon       String?
-  portal     ModulePortal
-  order      Int          @default(0)
-  is_leaf    Boolean      @default(true)
-  is_active  Boolean      @default(true)
-  created_at DateTime     @default(now())
-  updated_at DateTime     @updatedAt
+  tenant_id         Int?
+  tenant_project_id Int?     @map("tenant_project_id") // FK to TenantProject
+  parent_id         Int?
+  module_ID         String?  @map("module_id_code") // Format: MOD_001, MOD_002, etc.
+  code              String   @unique
+  name              String
+  name_hindi        String?
+  route             String? // Module path
+  icon              String? // Icon selection (empty dropdown for now)
+  portal            ModulePortal
+  order             Int      @default(0)
+  department_id     BigInt?  @map("department_id") // FK to MasterData (Department)
+  sub_department_id BigInt?  @map("sub_department_id") // FK to MasterData (SubDepartment)
+  is_leaf           Boolean  @default(true) // Does this module have no sub-modules?
+  is_active         Boolean  @default(true)
+  created_at        DateTime @default(now())
+  updated_at        DateTime @updatedAt
 
   // Relations
-  tenant      Tenant?      @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
-  parent      Module?      @relation("ModuleHierarchy", fields: [parent_id], references: [id], onDelete: Cascade)
-  children    Module[]     @relation("ModuleHierarchy")
-  permissions Permission[]
+  tenant        Tenant?        @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  tenantProject TenantProject? @relation(fields: [tenant_project_id], references: [id], onDelete: Cascade)
+  parent        Module?        @relation("ModuleHierarchy", fields: [parent_id], references: [id], onDelete: Cascade)
+  children      Module[]       @relation("ModuleHierarchy")
+  permissions   Permission[]
 
   @@map("modules")
 }
@@ -1210,45 +1226,132 @@ model Issuerby {
 // ------------------------------------------------------
 
 model Service {
-  id                          Int                                @id @default(autoincrement())
-  service_id                  String?                            @unique // float-like IDs should be stored as string
-  department_id               Int?
-  department                  Department?                        @relation(fields: [department_id], references: [id], onDelete: Cascade)
-  issuer_id                   Int?
-  issuer                      Issuer?                            @relation(fields: [issuer_id], references: [id], onDelete: SetNull)
-  swcs_service_id             Int?
-  service_level               String? // Central / State / Other categories
-  document_checklist          String?                            @db.Char(1)
-  document_checklist_mapping  Json?
-  document_type_mapping       Json?
+
+  id Int @id @default(autoincrement())
+
+  service_id String? @unique
+
+
+  // Department
+  department_id Int?
+  department Department? @relation(fields: [department_id], references: [id], onDelete: Cascade)
+
+
+  // Sub Department (NEW)
+  sub_department_id Int?
+  subDepartment SubDepartment? @relation(fields: [sub_department_id], references: [id])
+
+
+  issuer_id Int?
+  issuer Issuer? @relation(fields: [issuer_id], references: [id], onDelete: SetNull)
+
+
+  swcs_service_id Int?
+
+  service_level String?
+
+
+  document_checklist String? @db.Char(1)
+
+  document_checklist_mapping Json?
+  document_type_mapping Json?
   document_checkpoint_mapping Json?
-  dms                         Json?                              @db.JsonB
-  comments                    String?                            @db.Text
-  service_name                String?
-  nameInHindi                 String?                            @map("name_in_hindi")
-  service_url                 String?
-  development_url             String?
-  is_in_SWCS_act              Boolean                            @default(false)
-  is_integrated_with_dms      Boolean                            @default(false)
-  service_status              ServiceStatus                      @default(NOT_APPLICABLE)
-  isActive                    Boolean                            @default(true)
-  user_agent                  String?
-  ipaddress                   String?
-  is_caf_required             Boolean                            @default(false)
-  createdAt                   DateTime                           @default(now())
-  updatedAt                   DateTime                           @updatedAt
-  service_go_live_date        DateTime?
-  service_end_date            DateTime?
-  kyaServiceMappings          KyaServiceMapping[]
-  serviceDetail               ServiceDetail?
-  inspectionChecklists        InspectionChecklist[]
-  inspectionTransactions      InspectionTransaction[]
-  informationWizard           InformationWizard?
-  workflowConfigs             ApplicationWorkflowConfiguration[]
-  scheme_definitions          scheme_definitions[]
-  form_mappings               FormMapping[]                      @relation("ServiceToFormMapping")
+
+  dms Json? @db.JsonB
+
+
+  comments String? @db.Text
+
+
+  // KEEP EXISTING FIELDS (DO NOT RENAME)
+  service_name String?
+
+  nameInHindi String? @map("name_in_hindi")
+
+
+  // additional language support
+  module_name_bn String?
+
+
+  is_in_SWCS_act Boolean @default(false)
+
+  is_integrated_with_dms Boolean @default(false)
+
+
+  // optional field (Integrated / Onboarded)
+  service_status ServiceStatus @default(NOT_APPLICABLE)
+
+
+  isActive Boolean @default(true)
+
+  user_agent String?
+  ipaddress String?
+
+  is_caf_required Boolean @default(false)
+
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+
+  // KEEP EXISTING DATE COLUMN NAMES
+  service_go_live_date DateTime?
+
+  service_end_date DateTime?
+
+
+  // NEW fields from requirement
+  act_id Int?
+  act ActPolicyNotification? @relation("ActPolicyNotificationServices", fields: [act_id], references: [id])
+
+
+  srs_module_id String? @db.VarChar(100)
+
+
+  // relations
+  kyaServiceMappings KyaServiceMapping[]
+
+  serviceDetail ServiceDetail?
+
+  inspectionChecklists InspectionChecklist[]
+
+  inspectionTransactions InspectionTransaction[]
+
+  informationWizard InformationWizard?
+
+  workflowConfigs ApplicationWorkflowConfiguration[]
+
+  scheme_definitions scheme_definitions[]
+
+  form_mappings FormMapping[] @relation("ServiceToFormMapping")
+
 
   @@map("m_service")
+}
+model SubDepartment {
+
+  id Int @id @default(autoincrement())
+
+  department_id Int
+
+
+  name_en String
+  name_hi String?
+  name_bn String?
+
+
+  isActive Boolean @default(true)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+
+  department Department @relation(fields: [department_id], references: [id])
+
+  services Service[]
+
+
+  @@map("m_sub_departments")
 }
 
 enum ServiceStatus {
@@ -1567,15 +1670,15 @@ model FinancialParameter {
 }
 
 model KyiIcCalculator {
-  id                       Int     @id @default(autoincrement())
-  benefit_percent_amount   Float?
-  cap_limit                Float?
-  extra_fixed_amount       Float?
-  above_calculating_amount Float?
-  years_of_recurring       Int?
-  eligibility_notes        String? @db.VarChar(255)
-  description              String? @db.VarChar(255)
-  limitation               String? @db.VarChar(255)
+  id                     Int     @id @default(autoincrement())
+  benefit_percent_amount       Float?
+  cap_limit                    Float?
+  extra_fixed_amount           Float?
+  above_calculating_amount     Float?
+  years_of_recurring     Int?
+  eligibility_notes      String? @db.VarChar(255)
+  description            String? @db.VarChar(255)
+  limitation             String? @db.VarChar(255)
 
   policy_id Int?
   policy    policy_master? @relation(fields: [policy_id], references: [id])
@@ -1677,6 +1780,7 @@ model ActPolicyNotification {
 
   departments ActPolicyNotificationDepartment[]
   amendments  ActPolicyNotificationAmendment[]
+  services    Service[] @relation("ActPolicyNotificationServices")
 
   @@map("m_act_policy_notification")
 }
@@ -1974,7 +2078,7 @@ model InspectionTransaction {
   financialYear String? @map("financial_year") // "2025-2026"
 
   // AI Integration: Summary of completion
-  aiSummary String? @map("ai_summary") @db.Text
+  aiSummary String? @db.Text @map("ai_summary")
 
   // Relations to existing models
   observations InspectionObservation[]
@@ -2200,58 +2304,58 @@ enum AssignmentStrategy {
 }
 
 model ApplicationWorkflowConfiguration {
-  id                         Int                  @id @default(autoincrement())
-  step                       Int                  @default(0)
-  departmentId               Int                  @map("department_id")
-  serviceId                  String               @map("service_id") @db.VarChar(20)
-  configVersion              Int                  @default(1) @map("config_version")
+  id                         Int             @id @default(autoincrement())
+  step                       Int             @default(0)
+  departmentId               Int             @map("department_id")
+  serviceId                  String          @map("service_id") @db.VarChar(20)
+  configVersion              Int             @default(1) @map("config_version")
   status                     WorkflowConfigStatus @default(DRAFT) @map("status")
-  startDate                  DateTime             @default(now()) @map("start_date")
-  endDate                    DateTime?            @map("end_date")
-  roleId                     Int                  @default(0) @map("role_id")
-  jurisdictionLevelId        Int?                 @map("jurisdiction_level_id")
-  assignmentStrategyId       Int?                 @map("assignment_strategy_id")
-  actionMasterIdsJson        Json                 @default("[]") @map("action_master_ids_json") @db.JsonB
-  jurisdictionLevel          JurisdictionLevel    @default(DISTRICT) @map("jurisdiction_level")
-  assignmentStrategy         AssignmentStrategy   @default(ROLE) @map("assignment_strategy")
-  assignmentRuleJson         Json?                @map("assignment_rule_json") @db.JsonB
-  actionAllowedJson          Json                 @default("[]") @map("action_allowed_json") @db.JsonB
-  transitionMapJson          Json                 @default("{}") @map("transition_map_json") @db.JsonB
-  slaHours                   Int                  @default(0) @map("sla_hours")
-  slaBreachRequiresReason    Boolean              @default(true) @map("sla_breach_requires_reason")
-  nextAllocationRoleId       Int?                 @map("next_allocation_role_id")
-  createdBy                  String?              @map("created_by") @db.VarChar(100)
-  createdAt                  DateTime             @default(now()) @map("created_at")
-  updatedBy                  String?              @map("updated_by") @db.VarChar(100)
-  updatedAt                  DateTime             @default(now()) @updatedAt @map("updated_at")
-  processingLevel            ProcessingLevel      @default(District) @map("processing_level")
-  currentRoleId              Int                  @map("current_role_id")
-  formTypeId                 Int                  @map("form_type_id")
-  nextRoleId                 Int                  @map("next_role_id")
-  approverId                 Int                  @map("approver_id")
-  forwardRoleId              Int                  @map("forward_role_id")
-  revertRoleId               Int                  @map("revert_role_id")
-  isDelayReasonRequired      ActiveStatus         @default(N) @map("is_delay_reason_required")
-  timeInHours                String               @default("0") @map("time_in_hours") @db.VarChar(10)
-  canRevertToInvestor        ActiveStatus         @default(N) @map("can_revert_to_investor")
-  canVerifyDocument          ActiveStatus         @default(N) @map("can_verify_document")
-  canForwardToMultipleRoleId String?              @map("can_forward_to_multiple_role_id") @db.VarChar(255)
-  canForwardToMultipleUserId String?              @map("can_forward_to_multiple_user_id") @db.VarChar(255)
-  isOwnDepartment            ActiveStatus         @default(N) @map("is_own_department")
-  permissableTabFormId       String               @map("permissable_tab_form_id") @db.VarChar(255)
-  documentShowLast           ActiveStatus         @default(N) @map("document_show_last")
-  processAnytime             ActiveStatus         @default(N) @map("process_anytime")
-  showLiceneceList           String               @default("0") @map("show_licenece_list") @db.Char(1)
-  showFieldEditableOrNot     String               @default("0") @map("show_field_editable_or_not") @db.Char(1)
-  formServiceJs              String               @default("") @map("form_service_js") @db.VarChar(255)
-  formActionController       String               @default("") @map("form_action_controller") @db.VarChar(255)
-  subformActionName          String               @map("subform_action_name") @db.VarChar(255)
-  licenceNumberFormat        String?              @map("licence_number_format") @db.VarChar(255)
+  startDate                  DateTime        @default(now()) @map("start_date")
+  endDate                    DateTime?       @map("end_date")
+  roleId                     Int             @default(0) @map("role_id")
+  jurisdictionLevelId        Int?            @map("jurisdiction_level_id")
+  assignmentStrategyId       Int?            @map("assignment_strategy_id")
+  actionMasterIdsJson        Json            @default("[]") @map("action_master_ids_json") @db.JsonB
+  jurisdictionLevel          JurisdictionLevel @default(DISTRICT) @map("jurisdiction_level")
+  assignmentStrategy         AssignmentStrategy @default(ROLE) @map("assignment_strategy")
+  assignmentRuleJson         Json?           @map("assignment_rule_json") @db.JsonB
+  actionAllowedJson          Json            @default("[]") @map("action_allowed_json") @db.JsonB
+  transitionMapJson          Json            @default("{}") @map("transition_map_json") @db.JsonB
+  slaHours                   Int             @default(0) @map("sla_hours")
+  slaBreachRequiresReason    Boolean         @default(true) @map("sla_breach_requires_reason")
+  nextAllocationRoleId       Int?            @map("next_allocation_role_id")
+  createdBy                  String?         @map("created_by") @db.VarChar(100)
+  createdAt                  DateTime        @default(now()) @map("created_at")
+  updatedBy                  String?         @map("updated_by") @db.VarChar(100)
+  updatedAt                  DateTime        @default(now()) @updatedAt @map("updated_at")
+  processingLevel            ProcessingLevel @default(District) @map("processing_level")
+  currentRoleId              Int             @map("current_role_id")
+  formTypeId                 Int             @map("form_type_id")
+  nextRoleId                 Int             @map("next_role_id")
+  approverId                 Int             @map("approver_id")
+  forwardRoleId              Int             @map("forward_role_id")
+  revertRoleId               Int             @map("revert_role_id")
+  isDelayReasonRequired      ActiveStatus    @default(N) @map("is_delay_reason_required")
+  timeInHours                String          @default("0") @map("time_in_hours") @db.VarChar(10)
+  canRevertToInvestor        ActiveStatus    @default(N) @map("can_revert_to_investor")
+  canVerifyDocument          ActiveStatus    @default(N) @map("can_verify_document")
+  canForwardToMultipleRoleId String?         @map("can_forward_to_multiple_role_id") @db.VarChar(255)
+  canForwardToMultipleUserId String?         @map("can_forward_to_multiple_user_id") @db.VarChar(255)
+  isOwnDepartment            ActiveStatus    @default(N) @map("is_own_department")
+  permissableTabFormId       String          @map("permissable_tab_form_id") @db.VarChar(255)
+  documentShowLast           ActiveStatus    @default(N) @map("document_show_last")
+  processAnytime             ActiveStatus    @default(N) @map("process_anytime")
+  showLiceneceList           String          @default("0") @map("show_licenece_list") @db.Char(1)
+  showFieldEditableOrNot     String          @default("0") @map("show_field_editable_or_not") @db.Char(1)
+  formServiceJs              String          @default("") @map("form_service_js") @db.VarChar(255)
+  formActionController       String          @default("") @map("form_action_controller") @db.VarChar(255)
+  subformActionName          String          @map("subform_action_name") @db.VarChar(255)
+  licenceNumberFormat        String?         @map("licence_number_format") @db.VarChar(255)
 
-  department               Department?                       @relation(fields: [departmentId], references: [id])
-  service                  Service?                          @relation(fields: [serviceId], references: [service_id])
-  formType                 FormType?                         @relation(fields: [formTypeId], references: [id])
-  jurisdictionLevelMaster  WorkflowJurisdictionLevelMaster?  @relation(fields: [jurisdictionLevelId], references: [id])
+  department Department? @relation(fields: [departmentId], references: [id])
+  service    Service?    @relation(fields: [serviceId], references: [service_id])
+  formType   FormType?   @relation(fields: [formTypeId], references: [id])
+  jurisdictionLevelMaster WorkflowJurisdictionLevelMaster? @relation(fields: [jurisdictionLevelId], references: [id])
   assignmentStrategyMaster WorkflowAssignmentStrategyMaster? @relation(fields: [assignmentStrategyId], references: [id])
 
   @@index([departmentId])
@@ -2323,31 +2427,31 @@ model ApplicationSubmission {
 }
 
 model WorkflowInstance {
-  id                        BigInt    @id @default(autoincrement()) @map("id")
-  applicationId             BigInt    @map("application_id")
-  workflowDefinitionVersion Int       @map("workflow_definition_version")
-  currentStep               Int       @map("current_step")
-  currentRoleId             Int       @map("current_role_id")
-  jurisdictionLevel         String    @map("jurisdiction_level")
-  status                    String    @map("status")
+  id                        BigInt   @id @default(autoincrement()) @map("id")
+  applicationId             BigInt   @map("application_id")
+  workflowDefinitionVersion Int      @map("workflow_definition_version")
+  currentStep               Int      @map("current_step")
+  currentRoleId             Int      @map("current_role_id")
+  jurisdictionLevel         String   @map("jurisdiction_level")
+  status                    String   @map("status")
   dueAt                     DateTime? @map("due_at")
-  createdAt                 DateTime  @default(now()) @map("created_at")
-  updatedAt                 DateTime  @default(now()) @updatedAt @map("updated_at")
+  createdAt                 DateTime @default(now()) @map("created_at")
+  updatedAt                 DateTime @default(now()) @updatedAt @map("updated_at")
 
   @@index([applicationId])
   @@map("t_workflow_instance")
 }
 
 model WorkflowAudit {
-  id            BigInt   @id @default(autoincrement()) @map("id")
-  applicationId BigInt   @map("application_id")
-  fromStep      Int?     @map("from_step")
-  toStep        Int?     @map("to_step")
-  action        String   @map("action") @db.VarChar(64)
-  actorUserId   BigInt   @map("actor_user_id")
-  remarks       String?  @map("remarks") @db.Text
-  payload       Json?    @map("payload") @db.JsonB
-  createdAt     DateTime @default(now()) @map("created_at")
+  id           BigInt   @id @default(autoincrement()) @map("id")
+  applicationId BigInt  @map("application_id")
+  fromStep     Int?     @map("from_step")
+  toStep       Int?     @map("to_step")
+  action       String   @map("action") @db.VarChar(64)
+  actorUserId  BigInt   @map("actor_user_id")
+  remarks      String?  @map("remarks") @db.Text
+  payload      Json?    @map("payload") @db.JsonB
+  createdAt    DateTime @default(now()) @map("created_at")
 
   @@index([applicationId])
   @@map("t_workflow_audit")
@@ -2519,18 +2623,18 @@ model ApplicationDmsDocumentsMapping {
 }
 
 model ApplicationDmsDocumentsMappingLog {
-  id                  BigInt   @id @default(autoincrement()) @map("d")
-  mappingId           BigInt   @map("mapping_id")
-  documentsId         BigInt   @map("documents_id")
-  status              String   @default("U") @db.VarChar(1)
-  deptUserId          Int      @map("dept_user_id")
-  verifierName        String?  @map("verifier_name") @db.VarChar(100)
-  verifierDesignation String?  @map("verifier_designation") @db.VarChar(100)
-  verifierComments    String?  @map("verifier_comments") @db.VarChar(255)
-  createdTime         DateTime @map("created_time")
-  isDraft             String   @default("0") @map("is_draft") @db.VarChar(1)
-  remoteIp            String?  @map("remote_ip") @db.VarChar(20)
-  userAgent           String?  @map("user_agent") @db.VarChar(255)
+  id                 BigInt   @id @default(autoincrement()) @map("d")
+  mappingId          BigInt   @map("mapping_id")
+  documentsId        BigInt   @map("documents_id")
+  status             String   @default("U") @db.VarChar(1)
+  deptUserId         Int      @map("dept_user_id")
+  verifierName       String?  @map("verifier_name") @db.VarChar(100)
+  verifierDesignation String? @map("verifier_designation") @db.VarChar(100)
+  verifierComments   String?  @map("verifier_comments") @db.VarChar(255)
+  createdTime        DateTime @map("created_time")
+  isDraft            String   @default("0") @map("is_draft") @db.VarChar(1)
+  remoteIp           String?  @map("remote_ip") @db.VarChar(20)
+  userAgent          String?  @map("user_agent") @db.VarChar(255)
 
   @@index([mappingId])
   @@index([documentsId])
@@ -2825,9 +2929,9 @@ model IncentiveApplicationFlowlog {
 
   approvedAmountByDepartment  String? @map("approved_amount_by_department") @db.VarChar(64)
   disbursedAmountByDepartment String? @map("disbursed_amount_by_department") @db.VarChar(64)
-  remarks                     String?
-  delayRemarks                String? @map("delay_remarks")
-  additionalPostData          String? @map("additional_post_data")
+  remarks                    String?
+  delayRemarks               String? @map("delay_remarks")
+  additionalPostData         String? @map("additional_post_data")
 
   approvalStatus ApprovalStatus
   actionStatus   ApplicationStatus @map("action_status")
@@ -2876,4 +2980,100 @@ model IncentiveApplicationDocument {
   modifiedOn DateTime @default(now()) @updatedAt @map("modified_on")
 
   @@map("t_incentive_application_document")
+}
+
+//MASTER DEFINITION 
+
+enum MasterColumnDataType {
+  TEXT
+  NUMBER
+  BOOLEAN
+  DATE
+  SELECT
+  MULTI_SELECT
+  FILE
+}
+
+model MasterDefinition {
+  id            Int      @id @default(autoincrement())
+  tenant_id     Int?     @map("tenant_id")
+  name          String   @db.VarChar(100)
+  code          String   @db.VarChar(50)
+  description   String?  @db.Text
+  icon          String?  @db.VarChar(50)
+  is_active     Boolean  @default(true) @map("is_active")
+  is_system     Boolean  @default(false) @map("is_system")
+  allow_import  Boolean  @default(true) @map("allow_import")
+  display_order Int      @default(0) @map("display_order")
+  created_by    BigInt   @map("created_by")
+  created_at    DateTime @default(now()) @map("created_at")
+  updated_at    DateTime @updatedAt @map("updated_at")
+
+  columns MasterColumnDefinition[]
+  data    MasterData[]
+
+  createdBy users @relation("MasterDefinitionCreatedBy", fields: [created_by], references: [id])
+
+  @@unique([tenant_id, code])
+  @@map("master_definition")
+}
+
+model MasterColumnDefinition {
+  id            Int                  @id @default(autoincrement())
+  master_id     Int                  @map("master_id")
+  column_key    String               @db.VarChar(50)
+  column_label  String               @db.VarChar(100)
+  data_type     MasterColumnDataType @map("data_type")
+  is_required   Boolean              @default(false) @map("is_required")
+  is_unique     Boolean              @default(false) @map("is_unique")
+  is_searchable Boolean              @default(false) @map("is_searchable")
+  is_listable   Boolean              @default(true) @map("is_listable")
+  is_filterable Boolean              @default(false) @map("is_filterable")
+  display_order Int                  @default(0) @map("display_order")
+  options       Json?
+  validation    Json?
+  default_value String?              @map("default_value") @db.VarChar(255)
+  placeholder   String?              @db.VarChar(255)
+
+  master MasterDefinition @relation(fields: [master_id], references: [id], onDelete: Cascade)
+
+  @@unique([master_id, column_key])
+  @@map("master_column_definition")
+}
+
+model MasterData {
+  id         BigInt   @id @default(autoincrement())
+  master_id  Int      @map("master_id")
+  tenant_id  Int?     @map("tenant_id")
+  data       Json
+  is_active  Boolean  @default(true) @map("is_active")
+  created_by BigInt?  @map("created_by")
+  updated_by BigInt?  @map("updated_by")
+  created_at DateTime @default(now()) @map("created_at")
+  updated_at DateTime @updatedAt @map("updated_at")
+
+  master             MasterDefinition        @relation(fields: [master_id], references: [id], onDelete: Cascade)
+  createdBy          users?                  @relation("MasterDataCreatedBy", fields: [created_by], references: [id])
+  updatedBy          users?                  @relation("MasterDataUpdatedBy", fields: [updated_by], references: [id])
+  referencesFrom     MasterDataReference[]   @relation("FromData")
+  referencesTo       MasterDataReference[]   @relation("ToData")
+
+  @@index([master_id, is_active])
+  @@index([master_id, tenant_id])
+  @@map("master_data")
+}
+
+model MasterDataReference {
+  id           BigInt @id @default(autoincrement())
+  from_data_id BigInt @map("from_data_id")
+  to_data_id   BigInt @map("to_data_id")
+  column_key   String @db.VarChar(50) @map("column_key")
+
+  fromData MasterData @relation("FromData", fields: [from_data_id], references: [id], onDelete: Cascade)
+  toData   MasterData @relation("ToData", fields: [to_data_id], references: [id], onDelete: Cascade)
+
+  @@unique([from_data_id, to_data_id, column_key])
+  @@index([from_data_id])
+  @@index([to_data_id])
+  @@map("master_data_reference")
 }

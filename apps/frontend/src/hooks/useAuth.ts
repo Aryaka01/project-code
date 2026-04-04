@@ -42,6 +42,7 @@ export function useAuth() {
     pathname?.includes('/incentive-report') ||
     pathname?.includes('/kya');
 
+  // Fetch User Profile Query
   const {
     data: profileData,
     isLoading: isProfileLoading,
@@ -55,32 +56,35 @@ export function useAuth() {
         return response.data;
       } catch (err: any) {
         if (err.response?.status === 401) {
+          // Return an explicit unauthenticated object instead of throwing
+          // This allows React Query to cache the 'logged out' state
+          // and prevents infinite unmount/remount loops from failed fetches
           return { unauthenticated: true };
         }
         throw err;
       }
     },
-    staleTime: 10 * 60 * 1000,
+    staleTime: 10 * 60 * 1000, // 10 minutes cache
     gcTime: 15 * 60 * 1000,
     retry: false,
     refetchOnWindowFocus: false,
   });
 
-  const isActuallyUnauthorized =
-    profileData?.unauthenticated ||
-    (profileAuthError as any)?.response?.status === 401;
+  const isActuallyUnauthorized = profileData?.unauthenticated || (profileAuthError as any)?.response?.status === 401;
 
+  // Fetch Roles Query
   const { data: rolesData, refetch: fetchRolesQuery } = useQuery({
     queryKey: ['auth', 'roles'],
     queryFn: async () => {
       const response = await apiClient.get('/auth/roles');
       return response.data.data || [];
     },
-    staleTime: 60 * 60 * 1000,
+    staleTime: 60 * 60 * 1000, // 1 hour cache, roles rarely change
     retry: 1,
-    enabled: !!profileData && !profileData.unauthenticated,
+    enabled: !!profileData && !profileData.unauthenticated, // Only fetch roles if authenticated
   });
 
+  // Sync Query Data to Zustand Store
   useEffect(() => {
     if (isProfileLoading) {
       setLoading(true);
@@ -113,41 +117,31 @@ export function useAuth() {
     if (rolesData) {
       setRoles(rolesData);
     }
-  }, [
-    profileData,
-    rolesData,
-    isProfileLoading,
-    setUser,
-    setResources,
-    setRoles,
-    setLoading,
-    setError,
-    setHasFetched,
-  ]);
+  }, [profileData, rolesData, isProfileLoading, setUser, setResources, setRoles, setLoading, setError, setHasFetched]);
 
+  // Handle Auth Errors (401 Redirects)
   useEffect(() => {
     if (isProfileError || profileData?.unauthenticated) {
+      // Guard: if the store already has a user from a prior successful fetch,
+      // do NOT clear state — trigger a refetch instead to re-verify.
+      const existingUser = useAuthStore.getState().user;
+      if (existingUser) {
+        queryClient.invalidateQueries({ queryKey: ['auth', 'profile'] });
+        return;
+      }
+
       setUser(null);
-      setRoles([]);
       setResources([]);
+
       setError(isActuallyUnauthorized ? 'Not authenticated' : 'Access denied');
 
       if (isActuallyUnauthorized && !isPublicRoute) {
         router.replace('/login');
       }
     }
-  }, [
-    isProfileError,
-    isActuallyUnauthorized,
-    profileData,
-    setUser,
-    setRoles,
-    setResources,
-    setError,
-    isPublicRoute,
-    router,
-  ]);
+  }, [isProfileError, isActuallyUnauthorized, profileData, setUser, setResources, setError, isPublicRoute, router, queryClient]);
 
+  // Logout Function
   const logout = useCallback(async () => {
     try {
       await apiClient.post('/auth/logout');
@@ -168,27 +162,31 @@ export function useAuth() {
       }
       router.replace('/login');
     }
-  }, [
-    queryClient,
-    setUser,
-    setRoles,
-    setResources,
-    setError,
-    setLoading,
-    setHasFetched,
-    router,
-    locale,
-  ]);
+  }, [queryClient, setUser, setRoles, setResources, setError, setLoading, setHasFetched, router, locale]);
 
+  // Handle Auto-Logout
+  // Guard: skip auto-logout if the Zustand store already holds a valid user.
+  // This prevents false logouts caused by stale React Query cache returning
+  // { unauthenticated: true } momentarily during client-side navigation.
   useEffect(() => {
     if (autoLogoutRef.current) return;
 
     if (!isProfileLoading && isActuallyUnauthorized && !isPublicRoute) {
+      // If we already have a user in the store (from a previous successful fetch),
+      // do NOT auto-logout — instead trigger a fresh refetch to confirm.
+      const existingUser = useAuthStore.getState().user;
+      if (existingUser) {
+        queryClient.invalidateQueries({ queryKey: ['auth', 'profile'] });
+        return;
+      }
       autoLogoutRef.current = true;
       logout();
     }
-  }, [isProfileLoading, isActuallyUnauthorized, isPublicRoute, logout]);
+  }, [isProfileLoading, isActuallyUnauthorized, isPublicRoute, logout, queryClient]);
 
+  // loading stays true until React Query finishes AND the useEffect has
+  // synced profileData into the Zustand store (hasFetched becomes true).
+  // This prevents a brief window where loading=false but user=null.
   const isLoading = isProfileLoading || !hasFetched;
 
   return {

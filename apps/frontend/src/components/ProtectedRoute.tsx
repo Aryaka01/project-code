@@ -2,7 +2,7 @@
 
 import { useAuth } from '@/hooks/useAuth';
 import { useRouter } from '@/navigation';
-import { ReactNode, useEffect, useMemo } from 'react';
+import { ReactNode, useEffect, useMemo,useState,useRef } from 'react';
 
 interface ProtectedRouteProps {
   children: ReactNode;
@@ -12,37 +12,17 @@ interface ProtectedRouteProps {
 export const ProtectedRoute = ({ children, requiredRole }: ProtectedRouteProps) => {
   const { user, roles, loading } = useAuth();
   const router = useRouter();
+  const [mounted, setMounted] = useState(false);
+  const redirectTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
   const isAuthorized = useMemo(() => {
     if (loading) return true; // Wait for loading to finish
     if (!user) return false; // Not logged in
     if (!requiredRole) return true; // No specific role required
 
-    const normalizedRequiredRole = requiredRole.toLowerCase();
-    const normalizedUserRoleName = String(user.roleName || '').trim().toLowerCase();
-    const normalizedEmail = String(user.email || '').trim().toLowerCase();
-    const isAdminRole =
-      normalizedUserRoleName.includes('admin') ||
-      Number(user.roleId || 0) === 9 ||
-      normalizedEmail.startsWith('admin@') ||
-      normalizedEmail.includes('.admin@') ||
-      normalizedEmail.includes('_admin@');
-
-    if (normalizedRequiredRole === 'admin' && (user.userType === 'INVESTOR' || user.email.includes('investor'))) {
-      return false;
-    }
-
-    if (normalizedRequiredRole === 'admin' && isAdminRole) {
-      return true;
-    }
-
-    if (normalizedUserRoleName && normalizedUserRoleName === normalizedRequiredRole) {
-      return true;
-    }
-
     if (!roles || roles.length === 0) return false; // Roles not loaded yet
 
-    const role = roles.find(r => r.name.toLowerCase() === normalizedRequiredRole);
+    const role = roles.find(r => r.name.toLowerCase() === requiredRole.toLowerCase());
 
     // If the required role doesn't exist in the system, deny access
     if (!role) {

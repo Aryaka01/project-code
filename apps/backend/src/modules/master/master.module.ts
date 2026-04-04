@@ -33,6 +33,7 @@ import { SubSectorsModule } from './subSectors/sub-sectors.module';
 import { UnitCategoriesModule } from './unitCategories/unit-categories.module';
 import { UnitTypesModule } from './unitTypes/unit-types.module';
 import { MasterTablesModule } from './master-tables/master-tables.module';
+import { MasterDataModule } from './master-data/master-data.module';
 import { KyiIcCalculatorModule } from './kyiIcCalculator/kyi-ic-calculator.module';
 import { ActPolicyNotificationModule } from './actPolicyNotification/act-policy-notification.module';
 import { NicCodeModule } from './nicCode/nic-code.module';
@@ -57,7 +58,6 @@ import { WorkflowAssignmentStrategyModule } from './workflowAssignmentStrategy/w
 import { WorkflowActionMasterModule } from './workflowActionMaster/workflow-action-master.module';
 
 @Module({
-
   imports: [
     CountryModule,
     StateModule,
@@ -67,7 +67,6 @@ import { WorkflowActionMasterModule } from './workflowActionMaster/workflow-acti
     VillageModule,
     DepartmentModule,
     IssuerModule,
-    // DocumentTypeModule,
     FormCategoryModule,
     FormFieldModule,
     ServiceModule,
@@ -79,9 +78,6 @@ import { WorkflowActionMasterModule } from './workflowActionMaster/workflow-acti
     DocumentMasterModule,
     ActPolicyNotificationModule,
     AnchorTypesModule,
-    FieldModule,
-    PolicyModule,
-    SchemeModule,
     BeneficiaryTypesModule,
     RegionCategoriesModule,
     FinancialParameterModule,
@@ -95,6 +91,7 @@ import { WorkflowActionMasterModule } from './workflowActionMaster/workflow-acti
     UnitCategoriesModule,
     UnitTypesModule,
     MasterTablesModule,
+    MasterDataModule,
     NicCodeModule,
     HsnCodeModule,
     KyiIcCalculatorModule,
@@ -120,4 +117,4 @@ import { WorkflowActionMasterModule } from './workflowActionMaster/workflow-acti
   providers: [],
   exports: [],
 })
-export class MasterModule { }
+export class MasterModule {}

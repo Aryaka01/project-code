@@ -3,7 +3,6 @@ import { PassportStrategy } from '@nestjs/passport';
 import { Strategy } from 'passport-jwt';
 import { Request } from 'express';
 import { PrismaService } from '../../database/prisma.service';
-import { AUTH_SERVER_BOOT_ID } from '../auth-runtime';
 
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy) {
@@ -16,10 +15,6 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
   }
 
   async validate(payload: any) {
-    if (!payload?.bootId || payload.bootId !== AUTH_SERVER_BOOT_ID) {
-      throw new UnauthorizedException('Session expired. Please log in again.');
-    }
-
     // Your token uses `sub` for user id
     const userId = BigInt(payload.sub);
 

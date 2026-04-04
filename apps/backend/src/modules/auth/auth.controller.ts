@@ -114,8 +114,9 @@ export class AuthController {
     return ResponseHelper.success('Roles fetched successfully', roles);
   }
 
-  @Public()
+  @SkipResourceCheck()
   @Post('logout')
+  @UseGuards(JwtGuard)
   async logout(@Res({ passthrough: true }) res: Response) {
     res.cookie('accessToken', '', {
       httpOnly: true,

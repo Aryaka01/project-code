@@ -70,11 +70,6 @@ export class RolesResourcesGuard implements CanActivate {
       throw new ForbiddenException('User has no role assigned');
     }
 
-    const roleName = String(user?.roleName || user?.role?.name || '').trim().toLowerCase();
-    if (roleName.includes('admin')) {
-      return true;
-    }
-
     const roleResource = await this.prisma.roleResource.findFirst({
       where: {
         role_id: roleId,

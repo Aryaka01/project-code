@@ -1,5 +1,10 @@
 import { PrismaClient, ModulePortal } from '@prisma/client';
 
+// Helper function to generate Module ID
+function generateModuleId(id: number): string {
+  return `MOD_${String(id).padStart(3, '0')}`;
+}
+
 export async function seedModule(prisma: PrismaClient) {
   console.log('🌱 Seeding Module table...');
 
@@ -104,7 +109,7 @@ export async function seedModule(prisma: PrismaClient) {
       name_hindi: 'निवेशक पोर्टल',
       route: '/investor',
       icon: 'FiHome',
-      portal: 'INVESTOR' as ModulePortal,
+      portal: 'APPLICANT' as ModulePortal,
       order: 1,
       is_leaf: false,
       is_active: true,
@@ -117,7 +122,7 @@ export async function seedModule(prisma: PrismaClient) {
       name_hindi: 'आवेदन सबमिशन',
       route: '/investor/submit',
       icon: 'FiPlusCircle',
-      portal: 'INVESTOR' as ModulePortal,
+      portal: 'APPLICANT' as ModulePortal,
       order: 1,
       is_leaf: true,
       is_active: true,
@@ -130,21 +135,37 @@ export async function seedModule(prisma: PrismaClient) {
       name_hindi: 'मेरे आवेदन',
       route: '/investor/applications',
       icon: 'FiList',
-      portal: 'INVESTOR' as ModulePortal,
+      portal: 'APPLICANT' as ModulePortal,
       order: 2,
       is_leaf: true,
       is_active: true,
     },
   ];
 
-  for (const module of modules) {
+  // Get max ID to calculate next IDs
+  let maxId = 0;
+  try {
+    const maxModule = await prisma.module.findFirst({
+      orderBy: { id: 'desc' },
+      select: { id: true },
+    });
+    maxId = maxModule?.id ?? 0;
+  } catch (error) {
+    // Table might be empty
+  }
+
+  for (let i = 0; i < modules.length; i++) {
+    const module = modules[i];
+    const nextId = maxId + i + 1;
+    const moduleId = generateModuleId(nextId);
+
     try {
       await prisma.module.upsert({
         where: { code: module.code },
-        update: module,
-        create: module,
+        update: { ...module, module_ID: moduleId },
+        create: { ...module, module_ID: moduleId },
       });
-      console.log(`  ✓ Module created: ${module.name}`);
+      console.log(`  ✓ Module created: ${module.name} (ID: ${moduleId})`);
     } catch (error) {
       console.error(`  ✗ Error seeding module ${module.name}:`, error);
     }

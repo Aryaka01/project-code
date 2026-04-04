@@ -38,11 +38,11 @@ import { seedOccurrences } from './seeds/occurrences.seed';
 import { seedIncentiveTypes } from './seeds/incentive-types.seed';
 import { seedFinancialParameter } from './seeds/financial-parameter.seed';
 import { seedUnitTypes } from './seeds/unit-types.seed';
-import { seedPolicies } from './seeds/policy.seed';
+//import { seedPolicies } from './seeds/policy.seed';
 import { seedActPolicyNotifications } from './seeds/act-policy-notification.seed';
 import { seedActPolicyNotificationDepartments } from './seeds/act-policy-notification-department.seed';
 import { seedActPolicyNotificationAmendments } from './seeds/act-policy-notification-amendment.seed';
-import { seedFields } from './seeds/field.seed';
+//import { seedFields } from './seeds/field.seed';
 import { seedNicCodes } from './seeds/nic-code.seed';
 import { seedHsnCodes } from './seeds/hsn-code.seed';
 import { seedWorkflowConfig } from './seeds/workflow-config.seed';
@@ -53,8 +53,8 @@ import { seedInprincipleLiveSnapshot } from './seeds/inprinciple-live-snapshot.s
 
 import { seedServiceDetails } from './seeds/service-details.seed';
 import { seedKyaData } from './seeds/kya-data.seed';
-import { seedInspections } from './seeds/inspections.seed';
-import { seedCISInspections } from './seeds/cis-inspections.seed';
+//import { seedInspections } from './seeds/inspections.seed';
+//import { seedCISInspections } from './seeds/cis-inspections.seed';
 import { seedUpclSupplyCategories } from './seeds/upcl-supply-categories.seed';
 import { seedUpclSupplySubcategories } from './seeds/upcl-supply-subcategories.seed';
 import { seedUpclDivisionSubdivisions } from './seeds/upcl-division-subdivisions.seed';
@@ -69,8 +69,8 @@ import { seedLandAllotmentStage } from './seeds/land-allotment-stage.seed';
 import { seedServices } from './seeds/service.seed';
 import { seedOrganisationNature } from './seeds/organization-nature.seed';
 import { seedPollutionCategories } from './seeds/pollution-categories.seed';
-import { seedSchemeDefinitions } from './seeds/scheme-definitions.seed';
-import { seedKycIcCalculator } from './seeds/kyi-ic-calculator.seed';
+//import { seedSchemeDefinitions } from './seeds/scheme-definitions.seed';
+//import { seedKycIcCalculator } from './seeds/kyi-ic-calculator.seed';
 
 import { seedServiceBackfill } from './seeds/service-backfill.seed';
 
@@ -91,6 +91,7 @@ import { seedRolePermission } from './seeds/role-permission.seed';
 import { seedUserRoleAssignment } from './seeds/user-role-assignment.seed';
 import { seedUserAssignmentScope } from './seeds/user-assignment-scope.seed';
 import { seedUserAssignmentPermissionOverride } from './seeds/user-assignment-permission-override.seed';
+import { seedMasterDepartmentStructure } from './seeds/master-department-structure.seed';
 
 const prisma = new PrismaClient();
 
@@ -142,6 +143,10 @@ async function truncateAllTables(prisma: PrismaClient) {
     'm_nic_code',
     'm_hsn_code',
     'master_tables',
+    'master_data_reference',
+    'master_column_definition',
+    'master_data',
+    'master_definition',
     'm_servicetype',
     'm_servicesector',
     'm_serviceincidence', // ← ensure this matches actual table
@@ -173,7 +178,9 @@ async function truncateAllTables(prisma: PrismaClient) {
       await prisma.$executeRawUnsafe(`TRUNCATE TABLE "${tableName}" CASCADE;`);
       console.log(`  ✓ Truncated ${tableName}`);
     } catch (error) {
-      console.warn(`  ⚠️  Could not truncate ${tableName}: ${(error as Error).message}`);
+      console.warn(
+        `  ⚠️  Could not truncate ${tableName}: ${(error as Error).message}`,
+      );
     }
   }
 
@@ -191,9 +198,18 @@ async function resetAllSequences(prisma: PrismaClient) {
     { tableName: 'modules', seqName: 'modules_id_seq' },
     { tableName: 'permissions', seqName: 'permissions_id_seq' },
     { tableName: 'role_permissions', seqName: 'role_permissions_id_seq' },
-    { tableName: 'user_role_assignments', seqName: 'user_role_assignments_id_seq' },
-    { tableName: 'user_assignment_scopes', seqName: 'user_assignment_scopes_id_seq' },
-    { tableName: 'user_assignment_permission_overrides', seqName: 'user_assignment_permission_overrides_id_seq' },
+    {
+      tableName: 'user_role_assignments',
+      seqName: 'user_role_assignments_id_seq',
+    },
+    {
+      tableName: 'user_assignment_scopes',
+      seqName: 'user_assignment_scopes_id_seq',
+    },
+    {
+      tableName: 'user_assignment_permission_overrides',
+      seqName: 'user_assignment_permission_overrides_id_seq',
+    },
     { tableName: 'roles', seqName: 'roles_id_seq' },
     { tableName: 'resources', seqName: 'resources_id_seq' },
     { tableName: 'role_resources', seqName: 'role_resources_id_seq' },
@@ -282,9 +298,18 @@ async function main() {
       { tableName: 'modules', seqName: 'modules_id_seq' },
       { tableName: 'permissions', seqName: 'permissions_id_seq' },
       { tableName: 'role_permissions', seqName: 'role_permissions_id_seq' },
-      { tableName: 'user_role_assignments', seqName: 'user_role_assignments_id_seq' },
-      { tableName: 'user_assignment_scopes', seqName: 'user_assignment_scopes_id_seq' },
-      { tableName: 'user_assignment_permission_overrides', seqName: 'user_assignment_permission_overrides_id_seq' },
+      {
+        tableName: 'user_role_assignments',
+        seqName: 'user_role_assignments_id_seq',
+      },
+      {
+        tableName: 'user_assignment_scopes',
+        seqName: 'user_assignment_scopes_id_seq',
+      },
+      {
+        tableName: 'user_assignment_permission_overrides',
+        seqName: 'user_assignment_permission_overrides_id_seq',
+      },
       { tableName: 'roles', seqName: 'roles_id_seq' },
       { tableName: 'resources', seqName: 'resources_id_seq' },
       { tableName: 'role_resources', seqName: 'role_resources_id_seq' },
@@ -339,12 +364,12 @@ async function main() {
     // --- Step 3: Seed data in proper order ---
     console.log('\n📌 Starting fresh seeding process...\n');
 
-    // RBAC (roles must be seeded first)
+    // RBAC
     await seedRoles(prisma);
     await seedResources(prisma);
     await seedRoleResources(prisma);
 
-    // Geographic masters (needed for other masters)
+    // Geographic masters
     await seedCountries(prisma);
     await seedStates(prisma);
     await seedDistricts(prisma);
@@ -358,7 +383,6 @@ async function main() {
     await seedDocumentCheckpoints(prisma);
     await seedDepartments(prisma);
     await seedLegacyDepartmentUsers(prisma);
-    
     // Users must be seeded BEFORE UserRoleAssignment
     await seedUsers(prisma);
 
@@ -379,6 +403,9 @@ async function main() {
     await seedNicCodes(prisma);
     await seedHsnCodes(prisma);
     await seedMasterTables(prisma);
+
+    // Master Department Structure (Uses Master tables)
+    await seedMasterDepartmentStructure(prisma);
 
     // Form/services
     await seedFormTypes(prisma);
@@ -418,17 +445,17 @@ async function main() {
     await seedServiceDetails(prisma);
 
     // Policies depend on departments
-    await seedPolicies(prisma);
-    await seedFields(prisma);
-    await seedSchemeDefinitions(prisma);
-    await seedKycIcCalculator(prisma);
+    //await seedPolicies(prisma);
+    //await seedFields(prisma);
+    //await seedSchemeDefinitions(prisma);
+    //await seedKycIcCalculator(prisma);
 
     // KYA module
-    await seedKya(prisma);
+    //await seedKya(prisma);
 
     // Inspections module
-    await seedInspections(prisma);
-    await seedCISInspections(prisma); // CIS: Application Submissions + Inspectors + Inspection Transactions
+    //await seedInspections(prisma);
+    //await seedCISInspections(prisma); // CIS: Application Submissions + Inspectors + Inspection Transactions
     
     // Seed Uttarakhand Inspectors
     await seedUttarakhandInspectors(prisma);

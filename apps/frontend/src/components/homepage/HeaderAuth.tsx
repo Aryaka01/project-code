@@ -49,15 +49,6 @@ export default function HeaderAuth() {
     );
   }
 
-  const normalizedRoleName = String(user.roleName || '').toLowerCase();
-  const normalizedEmail = String(user.email || '').toLowerCase();
-  const isAdminRole =
-    normalizedRoleName.includes('admin') ||
-    Number((user as any).roleId || 0) === 9 ||
-    normalizedEmail.startsWith('admin@') ||
-    normalizedEmail.includes('.admin@') ||
-    normalizedEmail.includes('_admin@');
-
   return (
     <div className="header-cta-wrap" ref={profileRef}>
       <div className="dropdown me-2 me-sm-4">
@@ -80,10 +71,10 @@ export default function HeaderAuth() {
             </div>
           </li>
           <li><hr className="dropdown-divider" /></li>
-          {isAdminRole && (
+          {user.roleName === 'admin' && (
             <li>
-              <Link className="dropdown-item" href="/admin/users">
-                <i className="bi bi-speedometer2 me-2"></i> User Management
+              <Link className="dropdown-item" href="/admin/dashboard">
+                <i className="bi bi-speedometer2 me-2"></i> Admin Dashboard
               </Link>
             </li>
           )}
