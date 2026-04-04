@@ -38,23 +38,23 @@ import { seedOccurrences } from './seeds/occurrences.seed';
 import { seedIncentiveTypes } from './seeds/incentive-types.seed';
 import { seedFinancialParameter } from './seeds/financial-parameter.seed';
 import { seedUnitTypes } from './seeds/unit-types.seed';
-import { seedPolicies } from './seeds/policy.seed';
+//import { seedPolicies } from './seeds/policy.seed';
 import { seedActPolicyNotifications } from './seeds/act-policy-notification.seed';
 import { seedActPolicyNotificationDepartments } from './seeds/act-policy-notification-department.seed';
 import { seedActPolicyNotificationAmendments } from './seeds/act-policy-notification-amendment.seed';
-import { seedFields } from './seeds/field.seed';
+//import { seedFields } from './seeds/field.seed';
 import { seedNicCodes } from './seeds/nic-code.seed';
 import { seedHsnCodes } from './seeds/hsn-code.seed';
 import { seedWorkflowConfig } from './seeds/workflow-config.seed';
 import { seedWorkflowJurisdictionLevels } from './seeds/workflow-jurisdiction-level.seed';
 import { seedWorkflowAssignmentStrategies } from './seeds/workflow-assignment-strategy.seed';
 import { seedWorkflowActions } from './seeds/workflow-action-master.seed';
-import { seedInprincipleLiveSnapshot } from './seeds/inprinciple-live-snapshot.seed';
+//import { seedInprincipleLiveSnapshot } from './seeds/inprinciple-live-snapshot.seed';
 
 import { seedServiceDetails } from './seeds/service-details.seed';
 import { seedKyaData } from './seeds/kya-data.seed';
-import { seedInspections } from './seeds/inspections.seed';
-import { seedCISInspections } from './seeds/cis-inspections.seed';
+//import { seedInspections } from './seeds/inspections.seed';
+//import { seedCISInspections } from './seeds/cis-inspections.seed';
 import { seedUpclSupplyCategories } from './seeds/upcl-supply-categories.seed';
 import { seedUpclSupplySubcategories } from './seeds/upcl-supply-subcategories.seed';
 import { seedUpclDivisionSubdivisions } from './seeds/upcl-division-subdivisions.seed';
@@ -69,8 +69,8 @@ import { seedLandAllotmentStage } from './seeds/land-allotment-stage.seed';
 import { seedServices } from './seeds/service.seed';
 import { seedOrganisationNature } from './seeds/organization-nature.seed';
 import { seedPollutionCategories } from './seeds/pollution-categories.seed';
-import { seedSchemeDefinitions } from './seeds/scheme-definitions.seed';
-import { seedKycIcCalculator } from './seeds/kyi-ic-calculator.seed';
+//import { seedSchemeDefinitions } from './seeds/scheme-definitions.seed';
+//import { seedKycIcCalculator } from './seeds/kyi-ic-calculator.seed';
 
 import { seedServiceBackfill } from './seeds/service-backfill.seed';
 
@@ -226,23 +226,14 @@ async function resetAllSequences(prisma: PrismaClient) {
     { tableName: 'm_departments', seqName: 'm_departments_id_seq' },
     { tableName: 'm_issuers', seqName: 'm_issuers_id_seq' },
     { tableName: 'm_documenttypes', seqName: 'm_documenttypes_id_seq' },
-    {
-      tableName: 'm_document_checkpoints',
-      seqName: 'm_document_checkpoints_id_seq',
-    },
+    { tableName: 'm_document_checkpoints', seqName: 'm_document_checkpoints_id_seq' },
     { tableName: 'm_document_master', seqName: 'm_document_master_id_seq' },
     { tableName: 'm_fb_form_types', seqName: 'm_fb_form_types_id_seq' },
-    {
-      tableName: 'm_fb_form_categories',
-      seqName: 'm_fb_form_categories_id_seq',
-    },
+    { tableName: 'm_fb_form_categories', seqName: 'm_fb_form_categories_id_seq' },
     { tableName: 'm_fb_form_field', seqName: 'm_fb_form_field_id_seq' },
     { tableName: 'm_fb_form_mapping', seqName: 'm_fb_form_mapping_id_seq' },
     { tableName: 'm_fb_page_master', seqName: 'm_fb_page_master_id_seq' },
-    {
-      tableName: 'm_fb_page_category_mapping',
-      seqName: 'm_fb_page_category_mapping_id_seq',
-    },
+    { tableName: 'm_fb_page_category_mapping', seqName: 'm_fb_page_category_mapping_id_seq' },
     { tableName: 'm_servicetype', seqName: 'm_servicetype_id_seq' },
     { tableName: 'm_servicesector', seqName: 'm_servicesector_id_seq' },
     { tableName: 'm_serviceincidence', seqName: 'm_serviceincidence_id_seq' }, // ← fixed
@@ -250,65 +241,22 @@ async function resetAllSequences(prisma: PrismaClient) {
     { tableName: 'm_kya_categories', seqName: 'm_kya_categories_id_seq' },
     { tableName: 'kya_questions', seqName: 'kya_questions_id_seq' },
     { tableName: 'kya_options', seqName: 'kya_options_id_seq' },
-    {
-      tableName: 'kya_service_mappings',
-      seqName: 'kya_service_mappings_id_seq',
-    },
+    { tableName: 'kya_service_mappings', seqName: 'kya_service_mappings_id_seq' },
     { tableName: 'm_service_details', seqName: 'm_service_details_id_seq' },
-    {
-      tableName: 'm_workflow_action_master',
-      seqName: 'm_workflow_action_master_id_seq',
-    },
-    {
-      tableName: 'm_workflow_assignment_strategy',
-      seqName: 'm_workflow_assignment_strategy_id_seq',
-    },
-    {
-      tableName: 'm_workflow_jurisdiction_level',
-      seqName: 'm_workflow_jurisdiction_level_id_seq',
-    },
-    {
-      tableName: 'm_pollution_categories',
-      seqName: 'm_pollution_categories_id_seq',
-    },
+    { tableName: 'm_workflow_action_master', seqName: 'm_workflow_action_master_id_seq' },
+    { tableName: 'm_workflow_assignment_strategy', seqName: 'm_workflow_assignment_strategy_id_seq' },
+    { tableName: 'm_workflow_jurisdiction_level', seqName: 'm_workflow_jurisdiction_level_id_seq' },
+    { tableName: 'm_pollution_categories', seqName: 'm_pollution_categories_id_seq' },
     { tableName: 'm_project_status', seqName: 'm_project_status_id_seq' },
-    {
-      tableName: 'm_land_allotment_stage',
-      seqName: 'm_land_allotment_stage_id_seq',
-    },
+    { tableName: 'm_land_allotment_stage', seqName: 'm_land_allotment_stage_id_seq' },
     { tableName: 'm_policy', seqName: 'm_policy_id_seq' },
     { tableName: 'm_nic_code', seqName: 'm_nic_code_id_seq' },
     { tableName: 'm_hsn_code', seqName: 'm_hsn_code_id_seq' },
-    { tableName: 'master_definition', seqName: 'master_definition_id_seq' },
-    {
-      tableName: 'master_column_definition',
-      seqName: 'master_column_definition_id_seq',
-    },
-    { tableName: 'master_data', seqName: 'master_data_id_seq' },
-    {
-      tableName: 'master_data_reference',
-      seqName: 'master_data_reference_id_seq',
-    },
-    {
-      tableName: 'm_information_wizard',
-      seqName: 'm_information_wizard_id_seq',
-    },
-    {
-      tableName: 'm_act_policy_notification',
-      seqName: 'm_act_policy_notification_id_seq',
-    },
-    {
-      tableName: 'm_act_policy_notification_departments',
-      seqName: 'm_act_policy_notification_departments_id_seq',
-    },
-    {
-      tableName: 'm_act_policy_notification_amendments',
-      seqName: 'm_act_policy_notification_amendments_id_seq',
-    },
-    {
-      tableName: 'c_application_workflow_configuration',
-      seqName: 'c_application_workflow_configuration_id_seq',
-    },
+    { tableName: 'm_information_wizard', seqName: 'm_information_wizard_id_seq' },
+    { tableName: 'm_act_policy_notification', seqName: 'm_act_policy_notification_id_seq' },
+    { tableName: 'm_act_policy_notification_departments', seqName: 'm_act_policy_notification_departments_id_seq' },
+    { tableName: 'm_act_policy_notification_amendments', seqName: 'm_act_policy_notification_amendments_id_seq' },
+    { tableName: 'c_application_workflow_configuration', seqName: 'c_application_workflow_configuration_id_seq' },
     // NOTE: Skip all t_* transactional tables
   ];
 
@@ -318,22 +266,16 @@ async function resetAllSequences(prisma: PrismaClient) {
       await prisma.$executeRawUnsafe(query);
       console.log(`  ✓ Sequence for ${tableName} reset.`);
     } catch (error) {
-      console.warn(
-        `  ⚠️  Could not reset sequence for ${tableName}: ${(error as Error).message}`,
-      );
+      console.warn(`  ⚠️  Could not reset sequence for ${tableName}: ${(error as Error).message}`);
     }
   }
 
   // Ensure CAF/submission IDs start after 10000
   try {
-    await prisma.$executeRawUnsafe(
-      `SELECT setval('t_application_submission_submission_id_seq', 10000, false);`,
-    );
+    await prisma.$executeRawUnsafe(`SELECT setval('t_application_submission_submission_id_seq', 10000, false);`);
     console.log('  ✓ Set t_application_submission sequence to start at 10000');
   } catch (error) {
-    console.warn(
-      `  ⚠️  Could not set submission sequence to 10000: ${(error as Error).message}`,
-    );
+    console.warn(`  ⚠️  Could not set submission sequence to 10000: ${(error as Error).message}`);
   }
 
   console.log('✅ All sequences have been reset correctly.');
@@ -380,107 +322,54 @@ async function main() {
       { tableName: 'm_issuers', seqName: 'm_issuers_id_seq' },
       { tableName: 'm_departments', seqName: 'm_departments_id_seq' },
       { tableName: 'm_documenttypes', seqName: 'm_documenttypes_id_seq' },
-      {
-        tableName: 'm_document_checkpoints',
-        seqName: 'm_document_checkpoints_id_seq',
-      },
+      { tableName: 'm_document_checkpoints', seqName: 'm_document_checkpoints_id_seq' },
       { tableName: 'm_document_master', seqName: 'm_document_master_id_seq' },
       { tableName: 'm_fb_form_types', seqName: 'm_fb_form_types_id_seq' },
-      {
-        tableName: 'm_fb_form_categories',
-        seqName: 'm_fb_form_categories_id_seq',
-      },
+      { tableName: 'm_fb_form_categories', seqName: 'm_fb_form_categories_id_seq' },
       { tableName: 'm_fb_form_field', seqName: 'm_fb_form_field_id_seq' },
       { tableName: 'm_fb_form_mapping', seqName: 'm_fb_form_mapping_id_seq' },
       { tableName: 'm_fb_page_master', seqName: 'm_fb_page_master_id_seq' },
-      {
-        tableName: 'm_fb_page_category_mapping',
-        seqName: 'm_fb_page_category_mapping_id_seq',
-      },
+      { tableName: 'm_fb_page_category_mapping', seqName: 'm_fb_page_category_mapping_id_seq' },
       { tableName: 'm_servicetype', seqName: 'm_servicetype_id_seq' },
       { tableName: 'm_servicesector', seqName: 'm_servicesector_id_seq' },
       { tableName: 'm_serviceincidence', seqName: 'm_serviceincidence_id_seq' }, // ← fixed
       { tableName: 'm_service', seqName: 'm_service_id_seq' },
-      {
-        tableName: 'm_workflow_action_master',
-        seqName: 'm_workflow_action_master_id_seq',
-      },
-      {
-        tableName: 'm_workflow_assignment_strategy',
-        seqName: 'm_workflow_assignment_strategy_id_seq',
-      },
-      {
-        tableName: 'm_workflow_jurisdiction_level',
-        seqName: 'm_workflow_jurisdiction_level_id_seq',
-      },
-      {
-        tableName: 'm_pollution_categories',
-        seqName: 'm_pollution_categories_id_seq',
-      },
+      { tableName: 'm_workflow_action_master', seqName: 'm_workflow_action_master_id_seq' },
+      { tableName: 'm_workflow_assignment_strategy', seqName: 'm_workflow_assignment_strategy_id_seq' },
+      { tableName: 'm_workflow_jurisdiction_level', seqName: 'm_workflow_jurisdiction_level_id_seq' },
+      { tableName: 'm_pollution_categories', seqName: 'm_pollution_categories_id_seq' },
       { tableName: 'm_project_status', seqName: 'm_project_status_id_seq' },
-      {
-        tableName: 'm_land_allotment_stage',
-        seqName: 'm_land_allotment_stage_id_seq',
-      },
+      { tableName: 'm_land_allotment_stage', seqName: 'm_land_allotment_stage_id_seq' },
       { tableName: 'm_policy', seqName: 'm_policy_id_seq' },
       { tableName: 'm_nic_code', seqName: 'm_nic_code_id_seq' },
       { tableName: 'm_hsn_code', seqName: 'm_hsn_code_id_seq' },
-      { tableName: 'master_definition', seqName: 'master_definition_id_seq' },
-      {
-        tableName: 'master_column_definition',
-        seqName: 'master_column_definition_id_seq',
-      },
-      { tableName: 'master_data', seqName: 'master_data_id_seq' },
-      {
-        tableName: 'master_data_reference',
-        seqName: 'master_data_reference_id_seq',
-      },
-      {
-        tableName: 'm_information_wizard',
-        seqName: 'm_information_wizard_id_seq',
-      },
+      { tableName: 'm_information_wizard', seqName: 'm_information_wizard_id_seq' },
       { tableName: 'users', seqName: 'users_id_seq' },
-      {
-        tableName: 'm_act_policy_notification',
-        seqName: 'm_act_policy_notification_id_seq',
-      },
-      {
-        tableName: 'm_act_policy_notification_departments',
-        seqName: 'm_act_policy_notification_departments_id_seq',
-      },
-      {
-        tableName: 'm_act_policy_notification_amendments',
-        seqName: 'm_act_policy_notification_amendments_id_seq',
-      },
-      {
-        tableName: 'c_application_workflow_configuration',
-        seqName: 'c_application_workflow_configuration_id_seq',
-      },
+      { tableName: 'm_act_policy_notification', seqName: 'm_act_policy_notification_id_seq' },
+      { tableName: 'm_act_policy_notification_departments', seqName: 'm_act_policy_notification_departments_id_seq' },
+      { tableName: 'm_act_policy_notification_amendments', seqName: 'm_act_policy_notification_amendments_id_seq' },
+      { tableName: 'c_application_workflow_configuration', seqName: 'c_application_workflow_configuration_id_seq' },
       // NOTE: Skip all t_* transactional tables
     ];
 
     for (const { tableName, seqName } of resetTables) {
       try {
-        await prisma.$executeRawUnsafe(
-          `SELECT setval('${seqName}', 1, false);`,
-        );
+        await prisma.$executeRawUnsafe(`SELECT setval('${seqName}', 1, false);`);
         console.log(`  ✓ Reset ${tableName} sequence to 1`);
       } catch (error) {
-        console.warn(
-          `  ⚠️  Could not reset ${tableName} sequence: ${(error as Error).message}`,
-        );
+        console.warn(`  ⚠️  Could not reset ${tableName} sequence: ${(error as Error).message}`);
       }
     }
 
     // --- Step 3: Seed data in proper order ---
     console.log('\n📌 Starting fresh seeding process...\n');
 
-    // RBAC (roles must be seeded first)
+    // RBAC
     await seedRoles(prisma);
     await seedResources(prisma);
     await seedRoleResources(prisma);
 
-    // Geographic masters (needed for other masters)
+    // Geographic masters
     await seedCountries(prisma);
     await seedStates(prisma);
     await seedDistricts(prisma);
@@ -557,18 +446,18 @@ async function main() {
     await seedServiceDetails(prisma);
 
     // Policies depend on departments
-    await seedPolicies(prisma);
-    await seedFields(prisma);
-    await seedSchemeDefinitions(prisma);
-    await seedKycIcCalculator(prisma);
+    //await seedPolicies(prisma);
+    //await seedFields(prisma);
+    //await seedSchemeDefinitions(prisma);
+    //await seedKycIcCalculator(prisma);
 
     // KYA module
-    await seedKya(prisma);
+    //await seedKya(prisma);
 
     // Inspections module
-    await seedInspections(prisma);
-    await seedCISInspections(prisma); // CIS: Application Submissions + Inspectors + Inspection Transactions
-
+    //await seedInspections(prisma);
+    //await seedCISInspections(prisma); // CIS: Application Submissions + Inspectors + Inspection Transactions
+    
     // Seed Uttarakhand Inspectors
     await seedUttarakhandInspectors(prisma);
 

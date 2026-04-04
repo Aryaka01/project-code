@@ -235,9 +235,7 @@ export default function TrackApplicationsPage() {
             currentPageReportTemplate="Showing {first}–{last} of {totalRecords}"
             pt={{
               thead: { style: { background: '#f3f4f6' } },
-              headerCell: { style: { background: '#f3f4f6', color: '#374151', fontWeight: 600, fontSize: '0.85rem', borderBottom: '1px solid #e5e7eb' } },
               bodyRow: { style: { borderBottom: '1px solid #f3f4f6' } },
-              bodyCell: { style: { fontSize: '0.875rem', color: '#374151', padding: '10px 12px' } },
             }}
           >
             <Column field="submissionId" header="App ID" sortable style={{ width: '100px', fontWeight: 600 }} />

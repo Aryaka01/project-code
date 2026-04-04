@@ -1,0 +1,234 @@
+/* HEADER BASE */
+.header {
+    width: 100% !important;
+    background: #f3f4f6 !important;
+    /* 👈 gray like your image */
+    border-bottom: 1px solid #e5e7eb !important;
+    font-family: "Segoe UI", sans-serif !important;
+
+    position: sticky !important;
+    /* 👈 FIXED HEADER */
+    top: 0 !important;
+    z-index: 999 !important;
+}
+
+
+/* TOP BAR */
+.topbar {
+    display: flex !important;
+    justify-content: space-between !important;
+    align-items: center !important;
+    padding: 6px 30px !important;
+    font-size: 16px !important;
+    color: #000000 !important;
+    background: #f3f4f6 !important;
+
+}
+
+.top-right {
+    display: flex !important;
+    align-items: center !important;
+    gap: 12px !important;
+}
+
+/* LOGIN BUTTON */
+.login-btn {
+    margin-left: 10px !important;
+    padding: 8px 18px !important;
+    border-radius: 25px !important;
+    border: none !important;
+    font-weight: 500 !important;
+    background: linear-gradient(90deg, #ffd000, #d4a900) !important;
+    cursor: pointer !important;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1) !important;
+}
+
+/* NAVBAR */
+.navbar {
+    display: flex !important;
+    align-items: center !important;
+    padding: 14px 30px !important;
+    background: #797878 !important;
+    font-color: black;
+    border-top: 1px solid #e5e7eb !important;
+
+}
+
+/* LOGO */
+.logo {
+    display: flex !important;
+    align-items: center !important;
+    font-weight: 700 !important;
+    font-size: 24px !important;
+    margin-right: 40px !important;
+}
+
+.ey-mark {
+    width: 40px !important;
+    height: 6px !important;
+    background: #f5c400 !important;
+    transform: skewX(-25deg) !important;
+    margin-right: 8px !important;
+}
+
+/* NAV LINKS */
+.nav-links {
+    display: flex !important;
+    gap: 26px !important;
+    list-style: none !important;
+    font-size: 18px !important;
+    color: #010101 !important;
+}
+
+.nav-links li {
+    cursor: pointer !important;
+    position: relative !important;
+    transition: 0.2s !important;
+}
+
+.nav-links li:hover {
+    color: #000 !important;
+}
+
+/* UNDERLINE EFFECT */
+.nav-links li::after {
+    content: "" !important;
+    position: absolute !important;
+    bottom: -6px !important;
+    left: 0 !important;
+    width: 0% !important;
+    height: 2px !important;
+    background: #f5c400 !important;
+    transition: 0.3s !important;
+}
+
+.nav-links li:hover::after {
+    width: 100% !important;
+}
+.logo {
+  display: flex !important;
+  align-items: center !important;
+  margin-right: 20px !important;
+}
+
+.header {
+  backdrop-filter: blur(6px) !important;
+}
+/* DROPDOWN WRAPPER */
+.login-dropdown {
+  position: relative !important;
+  display: inline-block !important;
+}
+
+/* BUTTON */
+.login-btn {
+  padding: 8px 18px !important;
+  border-radius: 25px !important;
+  border: none !important;
+  font-weight: 500 !important;
+  background: linear-gradient(90deg, #FFDB00, #e6c800) !important;
+  color: #000 !important;
+  cursor: pointer !important;
+  transition: 0.3s !important;
+}
+
+/* HOVER EFFECT */
+.login-btn:hover {
+  background: linear-gradient(90deg, #ffe34d, #ffd000) !important;
+  box-shadow: 0 4px 12px rgba(255, 219, 0, 0.4) !important;
+}
+
+/* DROPDOWN MENU */
+.dropdown-menu {
+  position: absolute !important;
+  top: 100% !important;
+  right: 0 !important;
+
+  background: #fff !important;
+  min-width: 160px !important;
+  border-radius: 10px !important;
+
+  box-shadow: 0 10px 25px rgba(0,0,0,0.15) !important;
+
+  opacity: 0 !important;
+  visibility: hidden !important;
+
+  transform: translateY(10px) !important;
+  transition: all 0.25s ease !important;
+
+  z-index: 9999 !important; /* VERY IMPORTANT */
+}
+
+/* SHOW ON HOVER */
+.login-dropdown:hover .dropdown-menu {
+  opacity: 1 !important;
+  visibility: visible !important;
+  transform: translateY(0) !important;
+}
+
+/* SHOW ON CLICK */
+.dropdown-menu.show {
+  opacity: 1 !important;
+  visibility: visible !important;
+  transform: translateY(0) !important;
+}
+
+/* ITEMS */
+.dropdown-item {
+  display: block !important;
+  padding: 10px 14px !important;
+  font-size: 14px !important;
+  color: #797878 !important;
+  text-decoration: none !important;
+  transition: 0.2s !important;
+}
+
+/* ITEM HOVER */
+.dropdown-item:hover {
+  background: #797878 !important;
+  color: #FFDB00 !important;
+  padding-left: 18px !important;
+}
+.topbar,
+.header {
+  overflow: visible !important;
+}
+/* CENTER ALIGNMENT */
+.top-center {
+  display: flex;
+  justify-content: center;
+}
+/* DEBUG (TEMP) */
+.premium-title {
+  font-size: 20px;
+  font-weight: 500;
+  letter-spacing: 1px;
+  color: #1f2937;
+  position: relative;
+  font-family: "Segoe UI", sans-serif;
+}
+
+/* EY STYLE ACCENT LINE */
+.premium-title::before {
+  content: "";
+  position: absolute;
+  top: -8px;
+  left: 0;
+  width: 40px;
+  height: 4px;
+  background: linear-gradient(90deg, #ffd700, #e6c200);
+  border-radius: 2px;
+}
+
+/* VERSION HIGHLIGHT */
+.premium-title strong {
+  color: #ffd700;
+  font-weight: 700;
+  margin-left: 5px;
+}
+
+/* OPTIONAL SUBTLE HOVER */
+.premium-title:hover {
+  letter-spacing: 1.5px;
+  transition: 0.3s ease;
+}

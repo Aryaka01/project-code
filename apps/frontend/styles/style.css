@@ -11,7 +11,7 @@ body {
   }
 
   &.sticky-header-inner {
-    padding-top: 170px;
+    padding-top: 10px;
   }
 
   &.dashboard-page {
