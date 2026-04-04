@@ -394,7 +394,11 @@ export default function ProjectPage() {
           filterType: "date",
           body: (row) =>
             row.start_date
-              ? new Date(row.start_date).toLocaleDateString()
+              ? new Date(row.start_date).toLocaleDateString("en-US", {
+                  day: "2-digit",
+                  month: "short",
+                  year: "numeric",
+                })
               : "-",
         },
         {
@@ -403,7 +407,13 @@ export default function ProjectPage() {
           width: "12%",
           filterType: "date",
           body: (row) =>
-            row.end_date ? new Date(row.end_date).toLocaleDateString() : "-",
+            row.end_date
+              ? new Date(row.end_date).toLocaleDateString("en-US", {
+                  day: "2-digit",
+                  month: "short",
+                  year: "numeric",
+                })
+              : "-",
         },
         {
           field: "is_active",
@@ -426,7 +436,12 @@ export default function ProjectPage() {
           header: "Last Updated",
           width: "12%",
           filterType: "date",
-          body: (row) => new Date(row.updated_at).toLocaleDateString(),
+          body: (row) =>
+            new Date(row.updated_at).toLocaleDateString("en-US", {
+              day: "2-digit",
+              month: "short",
+              year: "numeric",
+            }),
         },
       ],
       dataKey: "id",
@@ -694,7 +709,7 @@ export default function ProjectPage() {
           <div className="row">
             <div className="col-md-6 mb-3">
               <label htmlFor="start_date" className="form-label">
-                Start Date *
+                Project Start Date *
               </label>
               <InputText
                 id="start_date"
@@ -712,7 +727,7 @@ export default function ProjectPage() {
 
             <div className="col-md-6 mb-3">
               <label htmlFor="end_date" className="form-label">
-                End Date
+                Project End Date
               </label>
               <InputText
                 id="end_date"
