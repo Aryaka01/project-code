@@ -32,30 +32,29 @@ interface User {
 export const AdminDashboard = () => {
   const { user, loading: authLoading } = useAuth();
   const [selectedCardIndex, setSelectedCardIndex] = useState<number>(0);
-  
+  const [tenantFilter, setTenantFilter] = useState<string>('all');
   // Data table state
   const [searchTerm, setSearchTerm] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage] = useState(10);
   const [sortColumn, setSortColumn] = useState<string>('id');
   const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('asc');
-  
-  const { 
-    data: usersData, 
-    isLoading: usersLoading, 
-    error: usersError 
+
+  const {
+    data: usersData,
+    isLoading: usersLoading,
+    error: usersError
   } = useUsers();
-  
-  const { 
-    data: rolesData, 
-    isLoading: rolesLoading, 
-    error: rolesError 
+  const {
+    data: rolesData,
+    isLoading: rolesLoading,
+    error: rolesError
   } = useRoles();
-  
-  const { 
-    data: permissionsData, 
-    isLoading: permsLoading, 
-    error: permsError 
+
+  const {
+    data: permissionsData,
+    isLoading: permsLoading,
+    error: permsError
   } = usePermissions();
 
   const isLoading = authLoading || usersLoading || rolesLoading || permsLoading;
@@ -79,8 +78,8 @@ export const AdminDashboard = () => {
         <hr />
         <p className="mb-0">
           <small>
-            Users: {usersError ? 'Failed' : 'OK'} | 
-            Roles: {rolesError ? 'Failed' : 'OK'} | 
+            Users: {usersError ? 'Failed' : 'OK'} |
+            Roles: {rolesError ? 'Failed' : 'OK'} |
             Permissions: {permsError ? 'Failed' : 'OK'}
           </small>
         </p>
@@ -112,12 +111,7 @@ export const AdminDashboard = () => {
       className: "cc-3",
       filterType: "assignments"
     },
-    {
-      title: "Users",
-      value: 18,
-      className: "cc-4",
-      filterType: "transfers"
-    },
+    
     {
       title: "Modules",
       value: 42,
@@ -135,6 +129,12 @@ export const AdminDashboard = () => {
       value: 6,
       className: "cc-7",
       filterType: "overrides"
+    },
+    {
+      title: "Users",
+      value: 18,
+      className: "cc-4",
+      filterType: "transfers"
     }
   ];
 
@@ -176,16 +176,30 @@ export const AdminDashboard = () => {
     <ProtectedRoute requiredRole="admin">
       <div className="container-fluid py-4 px-4">
 
+        <div className="row mb-3 justify-content-end">
+          <div className="col-md-3">
+            <select
+              className="form-select"
+              value={tenantFilter}
+              onChange={(e) => setTenantFilter(e.target.value)}
+            >
+              <option value="all">All Tenants</option>
+              <option value="tenant1">Single Window System</option>
+              <option value="tenant2">Forest Department</option>
+              <option value="tenant3">Urban Department</option>
+            </select>
+          </div>
+        </div>
         {/* Stats Cards */}
         <div className="row gap-1 card-wrapper mt-5">
           {dashboardCards.map((card, index) => (
-            <div 
-              key={index} 
+            <div
+              key={index}
               className="col mb-4"
               onClick={() => setSelectedCardIndex(index)}
               style={{ cursor: 'pointer' }}
             >
-              <div 
+              <div
                 className={`custom-card ${card.className}`}
                 style={{
                   opacity: selectedCardIndex === index ? 1 : 0.7,
@@ -196,12 +210,12 @@ export const AdminDashboard = () => {
               >
                 <div className="title-text">{card.title}</div>
                 <div className="d-flex align-items-center justify-content-between">
-                    <div className="value-text">{card.value}</div>
-                    <a className="arrow-circle" href='javascript:void(0);'>                      
-                      <svg width="32" height="32" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
-                        <path d="M17.6667 11L22.6667 16M22.6667 16L17.6667 21M22.6667 16H9.33333M31 16C31 24.2843 24.2843 31 16 31C7.71573 31 1 24.2843 1 16C1 7.71567 7.71573 1 16 1C24.2843 1 31 7.71567 31 16Z" stroke="#B4A37A" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
-                      </svg>
-                    </a>
+                  <div className="value-text">{card.value}</div>
+                  <a className="arrow-circle" href='javascript:void(0);'>
+                    <svg width="32" height="32" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+                      <path d="M17.6667 11L22.6667 16M22.6667 16L17.6667 21M22.6667 16H9.33333M31 16C31 24.2843 24.2843 31 16 31C7.71573 31 1 24.2843 1 16C1 7.71567 7.71573 1 16 1C24.2843 1 31 7.71567 31 16Z" stroke="#B4A37A" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                    </svg>
+                  </a>
                 </div>
               </div>
             </div>
@@ -304,8 +318,8 @@ export const AdminDashboard = () => {
                         )}
                       </td>
                       <td>
-                        {user.last_login_at ? 
-                          new Date(user.last_login_at).toLocaleDateString() : 
+                        {user.last_login_at ?
+                          new Date(user.last_login_at).toLocaleDateString() :
                           'Never'
                         }
                       </td>

@@ -610,6 +610,7 @@ CREATE TABLE "role_resources" (
 -- CreateTable
 CREATE TABLE "tenants" (
     "id" SERIAL NOT NULL,
+    "uid" VARCHAR(100),
     "name" TEXT NOT NULL,
     "slug" TEXT NOT NULL,
     "tenant_id_code" TEXT,
@@ -628,6 +629,7 @@ CREATE TABLE "tenants" (
 -- CreateTable
 CREATE TABLE "tenant_projects" (
     "id" SERIAL NOT NULL,
+    "uid" VARCHAR(100),
     "tenant_id" INTEGER NOT NULL,
     "project_id_code" TEXT,
     "name" TEXT NOT NULL,
@@ -647,6 +649,7 @@ CREATE TABLE "tenant_projects" (
 -- CreateTable
 CREATE TABLE "modules" (
     "id" SERIAL NOT NULL,
+    "uid" VARCHAR(100),
     "tenant_id" INTEGER,
     "tenant_project_id" INTEGER,
     "parent_id" INTEGER,
@@ -2321,10 +2324,19 @@ CREATE UNIQUE INDEX "resources_code_key" ON "resources"("code");
 CREATE UNIQUE INDEX "uniq_role_resource" ON "role_resources"("role_id", "resource_id");
 
 -- CreateIndex
+CREATE UNIQUE INDEX "tenants_uid_key" ON "tenants"("uid");
+
+-- CreateIndex
 CREATE UNIQUE INDEX "tenants_slug_key" ON "tenants"("slug");
 
 -- CreateIndex
+CREATE UNIQUE INDEX "tenant_projects_uid_key" ON "tenant_projects"("uid");
+
+-- CreateIndex
 CREATE UNIQUE INDEX "tenant_projects_tenant_id_code_key" ON "tenant_projects"("tenant_id", "code");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "modules_uid_key" ON "modules"("uid");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "modules_code_key" ON "modules"("code");

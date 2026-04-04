@@ -46,7 +46,7 @@ export default function DashboardHeader() {
         {
             id: 'home',
             label: 'Home',
-            iconPath: '/img/icons/kp-1.svg',
+            iconPath: '/img/icons/profile.svg',
             hoverIconPath: '/img/icons/profile.svg',
             href: '/',
             submenus: [
@@ -58,7 +58,7 @@ export default function DashboardHeader() {
         {
             id: 'manageTenant',
             label: 'Manage Tenant',
-            iconPath: '/img/icons/kp-1.svg',
+            iconPath: '/img/icons/profile.svg',
             hoverIconPath: '/img/icons/profile.svg',
             href: '/en/admin/tenant/tenants',
             submenus: [
@@ -70,7 +70,7 @@ export default function DashboardHeader() {
         {
             id: 'roleAndUser',
             label: 'Role & User',
-            iconPath: '/img/icons/kp-1.svg',
+            iconPath: '/img/icons/profile.svg',
             hoverIconPath: '/img/icons/profile.svg',
             href: '/project',
             submenus: [
@@ -83,7 +83,7 @@ export default function DashboardHeader() {
         {
             id: 'manageMaster',
             label: 'Manage Master',
-            iconPath: '/img/icons/kp-1.svg',
+            iconPath: '/img/icons/profile.svg',
             hoverIconPath: '/img/icons/profile.svg',
             href: '/admin/dynamic-master/definitions',
             submenus: [
@@ -94,7 +94,7 @@ export default function DashboardHeader() {
         {
             id: 'buildForm',
             label: 'Build Form',
-            iconPath: '/img/icons/kp-1.svg',
+            iconPath: '/img/icons/profile.svg',
             hoverIconPath: '/img/icons/profile.svg',
             href: '/role',
             submenus: [
@@ -107,7 +107,7 @@ export default function DashboardHeader() {
         {
             id: 'manageWorkflow',
             label: 'Manage Workflow',
-            iconPath: '/img/icons/kp-1.svg',
+            iconPath: '/img/icons/profile.svg',
             hoverIconPath: '/img/icons/profile.svg',
             href: '/permission',
             submenus: [
@@ -120,7 +120,7 @@ export default function DashboardHeader() {
         {
             id: 'reportAndDashboard',
             label: 'Report & Dashboard',
-            iconPath: '/img/icons/kp-1.svg',
+            iconPath: '/img/icons/profile.svg',
             hoverIconPath: '/img/icons/profile.svg',
             href: '/permission',
             submenus: [
@@ -133,7 +133,7 @@ export default function DashboardHeader() {
         {
             id: 'agenticAI',
             label: 'Agentic AI',
-            iconPath: '/img/icons/kp-1.svg',
+            iconPath: '/img/icons/profile.svg',
             hoverIconPath: '/img/icons/profile.svg',
             href: '/admin/ai-form-generate',
             submenus: [
@@ -161,15 +161,12 @@ export default function DashboardHeader() {
                             priority
                         />
                     </Link>
-                    <Link href="/" prefetch className="ms-4">
-                        <Image
-                            src="/img/bap.svg"
-                            alt="Business Aggregator Platform 2.0"
-                            width={171}
-                            height={38}
-                            priority
-                        />
-                    </Link>
+
+                </div>
+                <div className="top-center">
+                    <span className="premium-title">
+                        Business Aggregating Platform <strong>V2.0</strong>
+                    </span>
                 </div>
                 {/* User Menu */}
                 <div ref={profileRef}>
