@@ -86,12 +86,10 @@ export default function DashboardHeader() {
             label: 'Manage Master',
             iconPath: '/img/icons/kp-1.svg',
             hoverIconPath: '/img/icons/profile.svg',
-            href: '/module',
+            href: '/admin/dynamic-master/definitions',
             submenus: [
-                { label: 'Module List', href: '/module/list' },
-                { label: 'Create Module', href: '/module/create' },
-                { label: 'Module Dependencies', href: '/module/dependencies' },
-                { label: 'Module Settings', href: '/module/settings' },
+                { label: 'Master Definition', href: '/admin/dynamic-master/definitions' },
+                { label: 'Master Data', href: '/admin/dynamic-master/data' },
             ]
         },
         {
