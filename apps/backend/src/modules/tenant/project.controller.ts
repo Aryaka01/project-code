@@ -34,7 +34,39 @@ interface CreateProjectDto {
   end_date?: string;
   is_active?: boolean;
   tenant_id?: number;
+  department_id?: string | number | bigint;
+  sub_department_id?: string | number | bigint;
 }
+
+const toOptionalBigInt = (value: unknown): bigint | undefined => {
+  if (value === null || value === undefined || value === '') {
+    return undefined;
+  }
+
+  if (typeof value === 'bigint') {
+    return value;
+  }
+
+  if (typeof value === 'number') {
+    if (!Number.isFinite(value)) {
+      return undefined;
+    }
+    return BigInt(Math.trunc(value));
+  }
+
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    if (!trimmed) {
+      return undefined;
+    }
+    if (!/^[-]?\d+$/.test(trimmed)) {
+      throw new BadRequestException(`Invalid bigint value: ${value}`);
+    }
+    return BigInt(trimmed);
+  }
+
+  return undefined;
+};
 
 @Controller('projects')
 @SkipResourceCheck()
@@ -67,6 +99,15 @@ export class ProjectController {
     if (createProjectDto.end_date) {
       submitData.end_date = new Date(createProjectDto.end_date);
     }
+    const departmentId = toOptionalBigInt(createProjectDto.department_id);
+    if (departmentId !== undefined) {
+      submitData.department_id = departmentId;
+    }
+
+    const subDepartmentId = toOptionalBigInt(createProjectDto.sub_department_id);
+    if (subDepartmentId !== undefined) {
+      submitData.sub_department_id = subDepartmentId;
+    }
 
     return this.projectService.create(submitData);
   }
@@ -82,8 +123,27 @@ export class ProjectController {
   }
 
   @Patch(':id')
-  update(@Param('id', ParseIntPipe) id: number, @Body() updateProjectDto: TenantProjectUpdateData) {
-    return this.projectService.update(id, updateProjectDto);
+  update(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() updateProjectDto: TenantProjectUpdateData & {
+      department_id?: string | number | bigint;
+      sub_department_id?: string | number | bigint;
+    },
+  ) {
+    const { department_id, sub_department_id, ...rest } = updateProjectDto;
+    const submitData: TenantProjectUpdateData = { ...rest };
+
+    const departmentId = toOptionalBigInt(department_id);
+    if (departmentId !== undefined) {
+      submitData.department_id = departmentId;
+    }
+
+    const subDepartmentId = toOptionalBigInt(sub_department_id);
+    if (subDepartmentId !== undefined) {
+      submitData.sub_department_id = subDepartmentId;
+    }
+
+    return this.projectService.update(id, submitData);
   }
 
   @Delete(':id')
