@@ -88,6 +88,7 @@ model users {
 
   // Dynamic Master Management
   masterDefinitionsCreated MasterDefinition[] @relation("MasterDefinitionCreatedBy")
+  masterDefinitionsUpdated MasterDefinition[] @relation("MasterDefinitionUpdatedBy")
   masterDataCreated        MasterData[]       @relation("MasterDataCreatedBy")
   masterDataUpdated        MasterData[]       @relation("MasterDataUpdatedBy")
 
@@ -2705,96 +2706,57 @@ model IncentiveApplicationDocument {
 // DYNAMIC MASTER MANAGEMENT
 // ------------------------------------------------------
 
-enum MasterColumnDataType {
-  TEXT
-  NUMBER
-  BOOLEAN
-  DATE
-  SELECT
-  MULTI_SELECT
-  FILE
-}
 
 model MasterDefinition {
-  id            Int      @id @default(autoincrement())
-  tenant_id     Int?     @map("tenant_id")
-  name          String   @db.VarChar(100)
-  code          String   @db.VarChar(50)
-  description   String?  @db.Text
-  icon          String?  @db.VarChar(50)
-  is_active     Boolean  @default(true) @map("is_active")
-  is_system     Boolean  @default(false) @map("is_system")
-  allow_import  Boolean  @default(true) @map("allow_import")
-  display_order Int      @default(0) @map("display_order")
-  created_by    BigInt   @map("created_by")
-  created_at    DateTime @default(now()) @map("created_at")
-  updated_at    DateTime @updatedAt @map("updated_at")
+  id                Int      @id @default(autoincrement())
+  uid               String   @unique @default(uuid()) @db.VarChar(100)
+  name              String   @db.VarChar(100)
+  abbr              String?  @db.VarChar(20)
+  code              String   @unique @db.VarChar(50)
+  parent_code       String?  @map("parent_code") @db.VarChar(50)
+  tenant_id         Int?     @map("tenant_id")
+  project_id        Int?     @map("project_id")
+  department_id     Int?     @map("department_id")
+  sub_department_id Int?     @map("sub_department_id")
+  order             Int      @default(0) @map("order")
+  json_definition   Json?    @map("json_definition")
+  is_active         Boolean  @default(true) @map("is_active")
+  created_by        BigInt?  @map("created_by")
+  updated_by        BigInt?  @map("updated_by")
+  created_at        DateTime @default(now()) @map("created_at")
+  updated_at        DateTime @updatedAt @map("updated_at")
 
-  columns MasterColumnDefinition[]
-  data    MasterData[]
+  parent    MasterDefinition?  @relation("MasterHierarchy", fields: [parent_code], references: [code])
+  children  MasterDefinition[] @relation("MasterHierarchy")
+  data      MasterData[]
 
-  createdBy users @relation("MasterDefinitionCreatedBy", fields: [created_by], references: [id])
+  createdBy users? @relation("MasterDefinitionCreatedBy", fields: [created_by], references: [id])
+  updatedBy users? @relation("MasterDefinitionUpdatedBy", fields: [updated_by], references: [id])
 
-  @@unique([tenant_id, code])
+  @@index([parent_code])
+  @@index([tenant_id])
+  @@index([department_id])
   @@map("master_definition")
 }
 
-model MasterColumnDefinition {
-  id            Int                  @id @default(autoincrement())
-  master_id     Int                  @map("master_id")
-  column_key    String               @db.VarChar(50)
-  column_label  String               @db.VarChar(100)
-  data_type     MasterColumnDataType @map("data_type")
-  is_required   Boolean              @default(false) @map("is_required")
-  is_unique     Boolean              @default(false) @map("is_unique")
-  is_searchable Boolean              @default(false) @map("is_searchable")
-  is_listable   Boolean              @default(true) @map("is_listable")
-  is_filterable Boolean              @default(false) @map("is_filterable")
-  display_order Int                  @default(0) @map("display_order")
-  options       Json?
-  validation    Json?
-  default_value String?              @map("default_value") @db.VarChar(255)
-  placeholder   String?              @db.VarChar(255)
-
-  master MasterDefinition @relation(fields: [master_id], references: [id], onDelete: Cascade)
-
-  @@unique([master_id, column_key])
-  @@map("master_column_definition")
-}
-
 model MasterData {
-  id         BigInt   @id @default(autoincrement())
-  master_id  Int      @map("master_id")
-  tenant_id  Int?     @map("tenant_id")
-  data       Json
-  is_active  Boolean  @default(true) @map("is_active")
-  created_by BigInt?  @map("created_by")
-  updated_by BigInt?  @map("updated_by")
-  created_at DateTime @default(now()) @map("created_at")
-  updated_at DateTime @updatedAt @map("updated_at")
+  id                   BigInt   @id @default(autoincrement())
+  uid                  String   @unique @default(uuid()) @db.VarChar(100)
+  code                 String   @db.VarChar(100)
+  name                 String   @db.VarChar(200)
+  abbr                 String?  @db.VarChar(50)
+  master_definition_id Int      @map("master_definition_id")
+  json_definition      Json?    @map("json_definition")
+  is_active            Boolean  @default(true) @map("is_active")
+  created_by           BigInt?  @map("created_by")
+  updated_by           BigInt?  @map("updated_by")
+  created_at           DateTime @default(now()) @map("created_at")
+  updated_at           DateTime @updatedAt @map("updated_at")
 
-  master             MasterDefinition        @relation(fields: [master_id], references: [id], onDelete: Cascade)
-  createdBy          users?                  @relation("MasterDataCreatedBy", fields: [created_by], references: [id])
-  updatedBy          users?                  @relation("MasterDataUpdatedBy", fields: [updated_by], references: [id])
-  referencesFrom     MasterDataReference[]   @relation("FromData")
-  referencesTo       MasterDataReference[]   @relation("ToData")
+  masterDefinition MasterDefinition @relation(fields: [master_definition_id], references: [id], onDelete: Cascade)
+  createdBy        users?           @relation("MasterDataCreatedBy", fields: [created_by], references: [id])
+  updatedBy        users?           @relation("MasterDataUpdatedBy", fields: [updated_by], references: [id])
 
-  @@index([master_id, is_active])
-  @@index([master_id, tenant_id])
+  @@index([master_definition_id, is_active])
   @@map("master_data")
-}
-
-model MasterDataReference {
-  id           BigInt @id @default(autoincrement())
-  from_data_id BigInt @map("from_data_id")
-  to_data_id   BigInt @map("to_data_id")
-  column_key   String @db.VarChar(50) @map("column_key")
-
-  fromData MasterData @relation("FromData", fields: [from_data_id], references: [id], onDelete: Cascade)
-  toData   MasterData @relation("ToData", fields: [to_data_id], references: [id], onDelete: Cascade)
-
-  @@unique([from_data_id, to_data_id, column_key])
-  @@index([from_data_id])
-  @@index([to_data_id])
-  @@map("master_data_reference")
 }

@@ -5,258 +5,257 @@ import { Button } from 'primereact/button';
 import { Dialog } from 'primereact/dialog';
 import { Toast } from 'primereact/toast';
 import { Tag } from 'primereact/tag';
-import { Toolbar } from 'primereact/toolbar';
 import { InputText } from 'primereact/inputtext';
-import { Dropdown } from 'primereact/dropdown';
 import { InputSwitch } from 'primereact/inputswitch';
-import { ProgressBar } from 'primereact/progressbar';
-import { useSearchParams } from 'next/navigation';
+import { Dropdown } from 'primereact/dropdown';
+import { InputNumber } from 'primereact/inputnumber';
+import { Calendar } from 'primereact/calendar';
 import {
   useMasterDefinitions,
-  useMasterColumns,
   useMasterData,
   useCreateMasterData,
   useUpdateMasterData,
   useDeleteMasterData,
-  useImportMasterData,
-  MasterColumnDefinition,
+  useToggleMasterData,
+  MasterDefinition,
   MasterData,
+  ExtraField,
 } from '@/hooks/master/useDynamicMaster';
 
 export const DynamicMasterData = () => {
-  const searchParams = useSearchParams();
-  const initialMasterId = Number(searchParams.get('masterId')) || 0;
+  const toastRef = useRef<Toast>(null);
+  const [selectedDefId, setSelectedDefId] = useState<number>(0);
+  const [search, setSearch] = useState('');
+  const [page, setPage] = useState(1);
+  const [showDialog, setShowDialog] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [formData, setFormData] = useState<Record<string, any>>({ name: '', abbr: '' });
 
   const { data: definitions = [] } = useMasterDefinitions();
-  const [selectedMasterId, setSelectedMasterId] = useState<number>(initialMasterId);
-  const [page, setPage] = useState(1);
-  const [search, setSearch] = useState('');
-  const [searchInput, setSearchInput] = useState('');
+  const selectedDef = useMemo(() => definitions.find((d) => d.id === selectedDefId), [definitions, selectedDefId]);
+  const extraFields: ExtraField[] = selectedDef?.json_definition?.extra_fields || [];
 
-  const { data: columns = [] } = useMasterColumns(selectedMasterId);
-  const { data: result, isLoading } = useMasterData(selectedMasterId, { page, limit: 20, search });
-  const rows = result?.data || [];
-  const total = result?.total || 0;
-
+  const { data: dataPage, isLoading } = useMasterData(selectedDefId, { search, page, limit: 20 });
   const createMutation = useCreateMasterData();
   const updateMutation = useUpdateMasterData();
   const deleteMutation = useDeleteMasterData();
-  const importMutation = useImportMasterData();
+  const toggleMutation = useToggleMasterData();
 
-  const toastRef = useRef<Toast>(null);
-  const fileRef = useRef<HTMLInputElement>(null);
-  const [showDialog, setShowDialog] = useState(false);
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [formData, setFormData] = useState<Record<string, any>>({});
-  const [importResult, setImportResult] = useState<any>(null);
-  const [showImportResult, setShowImportResult] = useState(false);
-
-  const masterOptions = useMemo(
-    () => definitions.map((d) => ({ label: `${d.name} (${d.code})`, value: d.id })),
+  const defOptions = useMemo(
+    () => definitions.map((d) => ({
+      label: d.name,
+      value: d.id,
+      parent: d.parent?.name,
+    })),
     [definitions]
   );
 
-  const selectedMaster = useMemo(
-    () => definitions.find((d) => d.id === selectedMasterId),
-    [definitions, selectedMasterId]
-  );
-
-  const listableColumns = useMemo(() => columns.filter((c) => c.is_listable), [columns]);
-
-  const openAdd = useCallback(() => {
-    const init: Record<string, any> = {};
-    columns.forEach((c) => { init[c.column_key] = c.default_value || ''; });
+  const openAdd = () => {
+    const init: Record<string, any> = { name: '', abbr: '' };
+    extraFields.forEach((f) => { init[f.key] = f.type === 'boolean' ? false : ''; });
     setFormData(init);
     setEditingId(null);
     setShowDialog(true);
-  }, [columns]);
+  };
 
-  const handleEdit = useCallback((row: MasterData) => {
-    setFormData({ ...row.data });
+  const openEdit = useCallback((row: MasterData) => {
+    setFormData({
+      name: row.name,
+      abbr: row.abbr || '',
+      ...(row.json_definition || {}),
+    });
     setEditingId(row.id);
     setShowDialog(true);
   }, []);
 
-  const handleDelete = useCallback(
-    async (row: MasterData) => {
-      if (!confirm('Delete this row?')) return;
-      try {
-        await deleteMutation.mutateAsync(row.id);
-        toastRef.current?.show({ severity: 'success', summary: 'Deleted', detail: 'Row deleted' });
-      } catch (e: any) {
-        toastRef.current?.show({ severity: 'error', summary: 'Error', detail: e.response?.data?.message || 'Delete failed' });
+  const handleDelete = useCallback(async (row: MasterData) => {
+    if (!confirm(`Delete "${row.name}"?`)) return;
+    try {
+      await deleteMutation.mutateAsync(row.id);
+      toastRef.current?.show({ severity: 'success', summary: 'Deleted', detail: `"${row.name}" deleted` });
+    } catch (e: any) {
+      toastRef.current?.show({ severity: 'error', summary: 'Error', detail: e.response?.data?.message || 'Delete failed' });
+    }
+  }, [deleteMutation]);
+
+  const handleToggle = useCallback(async (row: MasterData) => {
+    try {
+      await toggleMutation.mutateAsync(row.id);
+    } catch {
+      toastRef.current?.show({ severity: 'error', summary: 'Error', detail: 'Toggle failed' });
+    }
+  }, [toggleMutation]);
+
+  const handleSubmit = useCallback(async (e: React.FormEvent) => {
+    e.preventDefault();
+    const { name, abbr, ...rest } = formData;
+    const payload = {
+      name,
+      abbr: abbr || undefined,
+      master_definition_id: selectedDefId,
+      json_definition: extraFields.length > 0 ? rest : undefined,
+    };
+    try {
+      if (editingId) {
+        await updateMutation.mutateAsync({ id: editingId, data: payload });
+        toastRef.current?.show({ severity: 'success', summary: 'Updated', detail: `"${name}" updated` });
+      } else {
+        await createMutation.mutateAsync(payload);
+        toastRef.current?.show({ severity: 'success', summary: 'Created', detail: `"${name}" added` });
       }
-    },
-    [deleteMutation]
-  );
+      setShowDialog(false);
+    } catch (e: any) {
+      toastRef.current?.show({ severity: 'error', summary: 'Error', detail: e.response?.data?.message || 'Save failed' });
+    }
+  }, [formData, editingId, selectedDefId, extraFields, createMutation, updateMutation]);
 
-  const handleSubmit = useCallback(
-    async (e: React.FormEvent) => {
-      e.preventDefault();
-      try {
-        if (editingId) {
-          await updateMutation.mutateAsync({ id: editingId, data: { data: formData } });
-          toastRef.current?.show({ severity: 'success', summary: 'Updated', detail: 'Row updated' });
-        } else {
-          await createMutation.mutateAsync({ master_id: selectedMasterId, data: formData });
-          toastRef.current?.show({ severity: 'success', summary: 'Created', detail: 'Row added' });
-        }
-        setShowDialog(false);
-      } catch (e: any) {
-        const msg = e.response?.data?.message;
-        toastRef.current?.show({ severity: 'error', summary: 'Validation Error', detail: Array.isArray(msg) ? msg.join(', ') : msg || 'Save failed' });
-      }
-    },
-    [formData, editingId, selectedMasterId, createMutation, updateMutation]
-  );
-
-  const handleFileImport = useCallback(
-    async (e: React.ChangeEvent<HTMLInputElement>) => {
-      const file = e.target.files?.[0];
-      if (!file || !selectedMasterId) return;
-      try {
-        const result = await importMutation.mutateAsync({ masterId: selectedMasterId, file });
-        setImportResult(result);
-        setShowImportResult(true);
-        toastRef.current?.show({
-          severity: result.failed === 0 ? 'success' : 'warn',
-          summary: 'Import Done',
-          detail: `${result.success} success, ${result.failed} failed`,
-        });
-      } catch (e: any) {
-        toastRef.current?.show({ severity: 'error', summary: 'Import Error', detail: e.response?.data?.message || 'Import failed' });
-      }
-      if (fileRef.current) fileRef.current.value = '';
-    },
-    [selectedMasterId, importMutation]
-  );
-
-  const renderField = (col: MasterColumnDefinition) => {
-    const val = formData[col.column_key] ?? '';
-    const label = <label className="form-label fw-semibold small">{col.column_label}{col.is_required && <span className="text-danger"> *</span>}</label>;
-
-    if (col.data_type === 'BOOLEAN') {
-      return (
-        <div key={col.column_key} className="col-md-6">
-          {label}
-          <div>
-            <InputSwitch checked={!!val} onChange={(e) => setFormData(p => ({ ...p, [col.column_key]: e.value }))} />
+  const renderField = (field: ExtraField) => {
+    const val = formData[field.key];
+    const set = (v: any) => setFormData(p => ({ ...p, [field.key]: v }));
+    switch (field.type) {
+      case 'number':
+        return <InputNumber value={val} onValueChange={(e) => set(e.value)} className="w-100" />;
+      case 'date':
+        return <Calendar value={val ? new Date(val) : null} onChange={(e) => set(e.value)} className="w-100" dateFormat="dd/mm/yy" />;
+      case 'boolean':
+        return (
+          <div className="d-flex align-items-center gap-2 pt-1">
+            <InputSwitch checked={!!val} onChange={(e) => set(e.value)} />
+            <span className="small text-muted">{val ? 'Yes' : 'No'}</span>
           </div>
-        </div>
-      );
+        );
+      case 'select':
+        const opts = (field.options || []).map((o) => ({ label: o.label, value: o.value }));
+        return <Dropdown value={val} options={opts} onChange={(e) => set(e.value)} className="w-100" placeholder="Select..." />;
+      default:
+        return <InputText value={val || ''} onChange={(e) => set(e.target.value)} className="w-100" />;
     }
-    if (col.data_type === 'SELECT' && col.options) {
-      const opts = col.options as any;
-      const selectOpts = opts.source === 'STATIC'
-        ? (opts.items || []).map((i: any) => ({ label: i.label, value: i.value }))
-        : [];
-      return (
-        <div key={col.column_key} className="col-md-6">
-          {label}
-          <Dropdown value={val} options={selectOpts}
-            onChange={(e) => setFormData(p => ({ ...p, [col.column_key]: e.value }))}
-            placeholder={col.placeholder || `Select ${col.column_label}`}
-            className="w-100" />
-          {opts.source === 'MASTER' && (
-            <small className="text-muted">Master reference: {opts.master_code}</small>
-          )}
-        </div>
-      );
-    }
-
-    return (
-      <div key={col.column_key} className="col-md-6">
-        {label}
-        <InputText
-          value={String(val)}
-          type={col.data_type === 'NUMBER' ? 'number' : col.data_type === 'DATE' ? 'date' : 'text'}
-          onChange={(e) => setFormData(p => ({ ...p, [col.column_key]: e.target.value }))}
-          placeholder={col.placeholder || col.column_label}
-          className="w-100"
-          required={col.is_required}
-        />
-      </div>
-    );
   };
 
-  const totalPages = Math.ceil(total / 20);
+  const totalPages = dataPage ? Math.ceil(dataPage.total / 20) : 1;
 
   return (
     <div className="p-4">
       <Toast ref={toastRef} />
-      <h1 className="h3 mb-1">Master Data</h1>
-      <p className="text-muted small mb-3">Column definitions ke basis par dynamically generated form — actual data yahan fill karo.</p>
 
-      {/* Master selector + toolbar */}
-      <div className="d-flex align-items-center gap-3 mb-3 flex-wrap">
-        <Dropdown value={selectedMasterId} options={masterOptions}
-          onChange={(e) => { setSelectedMasterId(e.value); setPage(1); setSearch(''); setSearchInput(''); }}
-          placeholder="Select Master" style={{ minWidth: 280 }} filter />
-        {selectedMaster && (
-          <Tag value={`${total} rows`} severity="info" />
-        )}
-        <div className="ms-auto d-flex gap-2">
-          <div className="d-flex gap-1">
-            <InputText value={searchInput} onChange={(e) => setSearchInput(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && (setSearch(searchInput), setPage(1))}
-              placeholder="Search..." style={{ width: 180 }} />
-            <Button icon="pi pi-search" severity="secondary" onClick={() => { setSearch(searchInput); setPage(1); }} />
-            {search && <Button icon="pi pi-times" severity="secondary" outlined onClick={() => { setSearch(''); setSearchInput(''); setPage(1); }} />}
-          </div>
-          <Button label="Import CSV" icon="pi pi-upload" severity="info" outlined
-            disabled={!selectedMasterId || !selectedMaster?.allow_import}
-            onClick={() => fileRef.current?.click()} loading={importMutation.isPending} />
-          <Button label="Add Row" icon="pi pi-plus" severity="success"
-            disabled={!selectedMasterId || columns.length === 0} onClick={openAdd} />
+      <div className="d-flex justify-content-between align-items-start mb-4">
+        <div>
+          <h1 className="h3 mb-1">Master Data</h1>
+          <p className="text-muted small mb-0">
+            Select a master type and manage its records.
+          </p>
         </div>
       </div>
 
-      <input ref={fileRef} type="file" accept=".csv" className="d-none" onChange={handleFileImport} />
+      {/* Master selector */}
+      <div className="card border-0 shadow-sm p-3 mb-4">
+        <div className="row g-3 align-items-end">
+          <div className="col-md-5">
+            <label className="form-label fw-semibold small text-muted">SELECT MASTER TYPE</label>
+            <Dropdown
+              value={selectedDefId || null}
+              options={defOptions}
+              onChange={(e) => { setSelectedDefId(e.value); setPage(1); setSearch(''); }}
+              placeholder="Choose a master (e.g. Country, State...)"
+              className="w-100" filter
+              itemTemplate={(opt) => (
+                <div>
+                  <div className="fw-semibold">{opt.label}</div>
+                  {opt.parent && <div className="text-muted" style={{ fontSize: '0.72rem' }}>under {opt.parent}</div>}
+                </div>
+              )}
+            />
+          </div>
+          {selectedDefId > 0 && (
+            <>
+              <div className="col-md-4">
+                <label className="form-label fw-semibold small text-muted">SEARCH</label>
+                <span className="p-input-icon-left w-100">
+                  <i className="pi pi-search" />
+                  <InputText value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }}
+                    placeholder={`Search ${selectedDef?.name}...`} className="w-100" />
+                </span>
+              </div>
+              <div className="col-md-3">
+                <Button label={`Add ${selectedDef?.name}`} icon="pi pi-plus" severity="success"
+                  className="w-100" onClick={openAdd} />
+              </div>
+            </>
+          )}
+        </div>
+      </div>
 
-      {selectedMasterId && columns.length === 0 && !isLoading && (
-        <div className="alert alert-warning">
-          <i className="pi pi-exclamation-triangle me-2" />
-          No columns defined yet. <a href={`/admin/dynamic-master/columns?masterId=${selectedMasterId}`}>Define columns first →</a>
+      {/* No master selected */}
+      {!selectedDefId && (
+        <div className="text-center py-5 text-muted">
+          <i className="pi pi-arrow-up fs-2 d-block mb-2" />
+          Select a master type above to view and manage its records
         </div>
       )}
 
-      {/* Dynamic Table */}
-      {selectedMasterId && columns.length > 0 && (
+      {/* Data table */}
+      {selectedDefId > 0 && (
         <div className="card border-0 shadow-sm">
+          <div className="card-header bg-white d-flex justify-content-between align-items-center py-3">
+            <span className="fw-semibold">
+              <i className="pi pi-table me-2 text-primary" />
+              {selectedDef?.name} Records
+            </span>
+            <span className="badge bg-primary rounded-pill">{dataPage?.total ?? 0} total</span>
+          </div>
           <div className="table-responsive">
-            <table className="table table-hover table-striped mb-0 small">
+            <table className="table table-hover mb-0">
               <thead className="table-light">
                 <tr>
-                  <th style={{ width: 60 }}>ID</th>
-                  {listableColumns.map((c) => <th key={c.column_key}>{c.column_label}</th>)}
-                  <th style={{ width: 80 }}>Status</th>
-                  <th style={{ width: 100 }}>Actions</th>
+                  <th className="px-3 py-2" style={{ width: 50 }}>#</th>
+                  <th className="px-3 py-2">Code</th>
+                  <th className="px-3 py-2">Name</th>
+                  <th className="px-3 py-2">Abbreviation</th>
+                  {extraFields.map((f) => (
+                    <th key={f.key} className="px-3 py-2">{f.label}</th>
+                  ))}
+                  <th className="px-3 py-2">Status</th>
+                  <th className="px-3 py-2">Actions</th>
                 </tr>
               </thead>
               <tbody>
-                {isLoading ? (
-                  <tr><td colSpan={listableColumns.length + 3} className="text-center py-4">
-                    <i className="pi pi-spin pi-spinner me-2" />Loading...
-                  </td></tr>
-                ) : rows.length === 0 ? (
-                  <tr><td colSpan={listableColumns.length + 3} className="text-center py-5 text-muted">
-                    No data found
-                  </td></tr>
-                ) : rows.map((row) => (
+                {isLoading && (
+                  <tr><td colSpan={5 + extraFields.length} className="text-center py-4 text-muted">Loading...</td></tr>
+                )}
+                {!isLoading && (dataPage?.data?.length ?? 0) === 0 && (
+                  <tr>
+                    <td colSpan={5 + extraFields.length} className="text-center py-5 text-muted">
+                      <i className="pi pi-inbox fs-2 d-block mb-2" />
+                      No records found. Click "Add {selectedDef?.name}" to add one.
+                    </td>
+                  </tr>
+                )}
+                {dataPage?.data?.map((row, idx) => (
                   <tr key={row.id}>
-                    <td><code className="text-muted">{row.id.toString().slice(-6)}</code></td>
-                    {listableColumns.map((c) => (
-                      <td key={c.column_key}>
-                        {c.data_type === 'BOOLEAN'
-                          ? <Tag value={row.data[c.column_key] ? 'Yes' : 'No'} severity={row.data[c.column_key] ? 'success' : 'secondary'} />
-                          : String(row.data[c.column_key] ?? '—')}
+                    <td className="px-3 py-2 text-muted small">{(page - 1) * 20 + idx + 1}</td>
+                    <td className="px-3 py-2">
+                      <code className="bg-light px-2 py-1 rounded text-primary small">{row.code}</code>
+                    </td>
+                    <td className="px-3 py-2 fw-semibold">{row.name}</td>
+                    <td className="px-3 py-2 text-muted">{row.abbr || '—'}</td>
+                    {extraFields.map((f) => (
+                      <td key={f.key} className="px-3 py-2">
+                        {row.json_definition?.[f.key] !== undefined && row.json_definition?.[f.key] !== ''
+                          ? f.type === 'boolean'
+                            ? <Tag value={row.json_definition[f.key] ? 'Yes' : 'No'} severity={row.json_definition[f.key] ? 'success' : 'secondary'} />
+                            : String(row.json_definition[f.key])
+                          : <span className="text-muted small">—</span>}
                       </td>
                     ))}
-                    <td><Tag value={row.is_active ? 'Active' : 'Inactive'} severity={row.is_active ? 'success' : 'danger'} /></td>
-                    <td>
+                    <td className="px-3 py-2">
+                      <InputSwitch checked={row.is_active} onChange={() => handleToggle(row)} />
+                    </td>
+                    <td className="px-3 py-2">
                       <div className="d-flex gap-1">
-                        <Button icon="pi pi-pencil" severity="info" text size="small" onClick={() => handleEdit(row)} tooltip="Edit" />
-                        <Button icon="pi pi-trash" severity="danger" text size="small" onClick={() => handleDelete(row)} tooltip="Delete" />
+                        <Button icon="pi pi-pencil" severity="info" size="small" rounded text
+                          tooltip="Edit" onClick={() => openEdit(row)} />
+                        <Button icon="pi pi-trash" severity="danger" size="small" rounded text
+                          tooltip="Delete" onClick={() => handleDelete(row)} />
                       </div>
                     </td>
                   </tr>
@@ -264,68 +263,69 @@ export const DynamicMasterData = () => {
               </tbody>
             </table>
           </div>
+
           {/* Pagination */}
           {totalPages > 1 && (
-            <div className="d-flex align-items-center justify-content-between px-3 py-2 border-top small">
-              <span className="text-muted">Showing {(page - 1) * 20 + 1}–{Math.min(page * 20, total)} of {total}</span>
+            <div className="card-footer bg-white d-flex justify-content-between align-items-center py-2">
+              <span className="text-muted small">
+                Page {page} of {totalPages} — {dataPage?.total} records
+              </span>
               <div className="d-flex gap-1">
-                <Button icon="pi pi-chevron-left" text size="small" disabled={page === 1} onClick={() => setPage(p => p - 1)} />
-                <span className="px-2 py-1">Page {page} of {totalPages}</span>
-                <Button icon="pi pi-chevron-right" text size="small" disabled={page === totalPages} onClick={() => setPage(p => p + 1)} />
+                <Button icon="pi pi-chevron-left" size="small" outlined disabled={page === 1}
+                  onClick={() => setPage(p => p - 1)} />
+                <Button icon="pi pi-chevron-right" size="small" outlined disabled={page >= totalPages}
+                  onClick={() => setPage(p => p + 1)} />
               </div>
             </div>
           )}
         </div>
       )}
 
-      {/* Add/Edit Dialog — dynamically generated from column defs */}
+      {/* Add/Edit Dialog */}
       <Dialog visible={showDialog} onHide={() => setShowDialog(false)}
-        header={editingId ? 'Edit Row' : `Add Row — ${selectedMaster?.name}`}
-        modal style={{ width: '560px' }}>
+        header={editingId ? `Edit ${selectedDef?.name}` : `Add New ${selectedDef?.name}`}
+        modal style={{ width: '480px' }}
+        contentStyle={{ overflowY: 'auto', maxHeight: 'calc(90vh - 130px)' }}>
         <form onSubmit={handleSubmit}>
           <div className="row g-3">
-            {columns.map(renderField)}
+            <div className="col-8">
+              <label className="form-label fw-semibold">Name <span className="text-danger">*</span></label>
+              <InputText value={formData.name || ''} onChange={(e) => setFormData(p => ({ ...p, name: e.target.value }))}
+                placeholder={`Enter ${selectedDef?.name} name`} className="w-100" required />
+            </div>
+            <div className="col-4">
+              <label className="form-label fw-semibold">Abbr.</label>
+              <InputText value={formData.abbr || ''} onChange={(e) => setFormData(p => ({ ...p, abbr: e.target.value }))}
+                placeholder="Short form" className="w-100" />
+            </div>
+
+            {/* Extra fields */}
+            {extraFields.length > 0 && (
+              <>
+                <div className="col-12">
+                  <hr className="my-1" />
+                  <small className="text-muted text-uppercase fw-semibold">Additional Details</small>
+                </div>
+                {extraFields.map((field) => (
+                  <div key={field.key} className="col-12">
+                    <label className="form-label fw-semibold">
+                      {field.label}
+                      {field.required && <span className="text-danger ms-1">*</span>}
+                    </label>
+                    {renderField(field)}
+                  </div>
+                ))}
+              </>
+            )}
+
             <div className="col-12 d-flex gap-2 pt-1">
-              <Button label={editingId ? 'Update' : 'Save Row'} icon="pi pi-check" type="submit"
-                loading={createMutation.isPending || updateMutation.isPending} className="flex-grow-1" />
+              <Button label={editingId ? 'Save Changes' : `Add ${selectedDef?.name}`} icon="pi pi-check"
+                type="submit" loading={createMutation.isPending || updateMutation.isPending} className="flex-grow-1" />
               <Button label="Cancel" icon="pi pi-times" severity="secondary" type="button"
                 onClick={() => setShowDialog(false)} />
             </div>
           </div>
         </form>
-      </Dialog>
-
-      {/* Import Result Dialog */}
-      <Dialog visible={showImportResult} onHide={() => setShowImportResult(false)}
-        header="Import Result" modal style={{ width: '480px' }}>
-        {importResult && (
-          <div>
-            <div className="row g-3 mb-3">
-              <div className="col-6">
-                <div className="text-center p-3 bg-success bg-opacity-10 rounded">
-                  <div className="fs-2 fw-bold text-success">{importResult.success}</div>
-                  <div className="small text-muted">Rows imported</div>
-                </div>
-              </div>
-              <div className="col-6">
-                <div className="text-center p-3 bg-danger bg-opacity-10 rounded">
-                  <div className="fs-2 fw-bold text-danger">{importResult.failed}</div>
-                  <div className="small text-muted">Rows failed</div>
-                </div>
-              </div>
-            </div>
-            {importResult.errors?.length > 0 && (
-              <div className="border rounded p-2" style={{ maxHeight: 200, overflowY: 'auto' }}>
-                {importResult.errors.map((e: any, i: number) => (
-                  <div key={i} className="small text-danger border-bottom py-1">
-                    Row {e.row}: {Array.isArray(e.error) ? e.error.join(', ') : e.error}
-                  </div>
-                ))}
-              </div>
-            )}
-            <Button label="Close" className="w-100 mt-3" onClick={() => setShowImportResult(false)} />
-          </div>
-        )}
       </Dialog>
     </div>
   );

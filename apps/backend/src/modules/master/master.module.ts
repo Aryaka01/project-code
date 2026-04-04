@@ -2,9 +2,7 @@ import { Module } from '@nestjs/common';
 
 // ── Dynamic Master Management ──────────────────────────────────────────────
 import { MasterDefinitionModule } from './master-definition/master-definition.module';
-import { MasterColumnModule } from './master-column/master-column.module';
 import { MasterDataModule } from './master-data/master-data.module';
-import { MasterReferenceModule } from './master-reference/master-reference.module';
 
 // ── Legacy static masters (preserved from master_backup) ───────────────────
 import { CountryModule } from '../master_backup/country/country.module';
@@ -63,9 +61,7 @@ import { WorkflowActionMasterModule } from '../master_backup/workflowActionMaste
   imports: [
     // ── New Dynamic Master System ──────────────────────────────────────────
     MasterDefinitionModule,
-    MasterColumnModule,
     MasterDataModule,
-    MasterReferenceModule,
 
     // ── Legacy Static Masters ─────────────────────────────────────────────
     CountryModule,
@@ -122,9 +118,7 @@ import { WorkflowActionMasterModule } from '../master_backup/workflowActionMaste
   ],
   exports: [
     MasterDefinitionModule,
-    MasterColumnModule,
     MasterDataModule,
-    MasterReferenceModule,
   ],
 })
 export class MasterModule {}

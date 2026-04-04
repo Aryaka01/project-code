@@ -38,23 +38,23 @@ import { seedOccurrences } from './seeds/occurrences.seed';
 import { seedIncentiveTypes } from './seeds/incentive-types.seed';
 import { seedFinancialParameter } from './seeds/financial-parameter.seed';
 import { seedUnitTypes } from './seeds/unit-types.seed';
-import { seedPolicies } from './seeds/policy.seed';
+//import { seedPolicies } from './seeds/policy.seed';
 import { seedActPolicyNotifications } from './seeds/act-policy-notification.seed';
 import { seedActPolicyNotificationDepartments } from './seeds/act-policy-notification-department.seed';
 import { seedActPolicyNotificationAmendments } from './seeds/act-policy-notification-amendment.seed';
-import { seedFields } from './seeds/field.seed';
+//import { seedFields } from './seeds/field.seed';
 import { seedNicCodes } from './seeds/nic-code.seed';
 import { seedHsnCodes } from './seeds/hsn-code.seed';
 import { seedWorkflowConfig } from './seeds/workflow-config.seed';
 import { seedWorkflowJurisdictionLevels } from './seeds/workflow-jurisdiction-level.seed';
 import { seedWorkflowAssignmentStrategies } from './seeds/workflow-assignment-strategy.seed';
 import { seedWorkflowActions } from './seeds/workflow-action-master.seed';
-import { seedInprincipleLiveSnapshot } from './seeds/inprinciple-live-snapshot.seed';
+//import { seedInprincipleLiveSnapshot } from './seeds/inprinciple-live-snapshot.seed';
 
 import { seedServiceDetails } from './seeds/service-details.seed';
 import { seedKyaData } from './seeds/kya-data.seed';
-import { seedInspections } from './seeds/inspections.seed';
-import { seedCISInspections } from './seeds/cis-inspections.seed';
+//import { seedInspections } from './seeds/inspections.seed';
+//import { seedCISInspections } from './seeds/cis-inspections.seed';
 import { seedUpclSupplyCategories } from './seeds/upcl-supply-categories.seed';
 import { seedUpclSupplySubcategories } from './seeds/upcl-supply-subcategories.seed';
 import { seedUpclDivisionSubdivisions } from './seeds/upcl-division-subdivisions.seed';
@@ -69,8 +69,8 @@ import { seedLandAllotmentStage } from './seeds/land-allotment-stage.seed';
 import { seedServices } from './seeds/service.seed';
 import { seedOrganisationNature } from './seeds/organization-nature.seed';
 import { seedPollutionCategories } from './seeds/pollution-categories.seed';
-import { seedSchemeDefinitions } from './seeds/scheme-definitions.seed';
-import { seedKycIcCalculator } from './seeds/kyi-ic-calculator.seed';
+//import { seedSchemeDefinitions } from './seeds/scheme-definitions.seed';
+//import { seedKycIcCalculator } from './seeds/kyi-ic-calculator.seed';
 
 import { seedServiceBackfill } from './seeds/service-backfill.seed';
 
@@ -78,7 +78,7 @@ import { seedServiceBackfill } from './seeds/service-backfill.seed';
 import { seedDemoSso } from './seeds/demo-sso.seed';
 
 // KYA (Know Your Approval) seed
-import { seedKya } from './seeds/kya.seed';
+//import { seedKya } from './seeds/kya.seed';
 
 import { seedUttarakhandInspectors } from './seeds/uttarakhand-inspectors.seed';
 
@@ -373,17 +373,17 @@ async function main() {
     await seedServiceDetails(prisma);
 
     // Policies depend on departments
-    await seedPolicies(prisma);
-    await seedFields(prisma);
-    await seedSchemeDefinitions(prisma);
-    await seedKycIcCalculator(prisma);
+    //await seedPolicies(prisma);
+    //await seedFields(prisma);
+    //await seedSchemeDefinitions(prisma);
+    //await seedKycIcCalculator(prisma);
 
     // KYA module
-    await seedKya(prisma);
+    //await seedKya(prisma);
 
     // Inspections module
-    await seedInspections(prisma);
-    await seedCISInspections(prisma); // CIS: Application Submissions + Inspectors + Inspection Transactions
+    //await seedInspections(prisma);
+    //await seedCISInspections(prisma); // CIS: Application Submissions + Inspectors + Inspection Transactions
     
     // Seed Uttarakhand Inspectors
     await seedUttarakhandInspectors(prisma);
