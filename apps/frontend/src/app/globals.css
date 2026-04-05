@@ -433,7 +433,7 @@ label[for="plan"]::before { content: "\e9d9"; }          /* pi-credit-card */
 ===================================== */
 
 .p-dialog-content .row {
-  background: #f9fafb;
+  background: #ebeceeb7;
   border-radius: 12px;
   padding: 0.75rem 0.75rem;
   border: 1px solid #eef0f3;
@@ -441,7 +441,7 @@ label[for="plan"]::before { content: "\e9d9"; }          /* pi-credit-card */
 }
 
 .p-dialog-content .row:hover {
-  background: #f4f5f7;
+  background: #d3d6da;
 }
 
 /* Inputs sit nicely inside */

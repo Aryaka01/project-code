@@ -139,7 +139,7 @@ export const useMasterDataByCode = (
       if (tenantId !== undefined && tenantId !== null) {
         params.append('tenant_id', String(tenantId));
       }
-      const res = await apiClient.get(`/master-data?${params}`);
+      const res = await apiClient.get(`/master/data?${params}`);
       return res.data;
     },
     enabled: !!masterCode,
