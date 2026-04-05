@@ -125,6 +125,26 @@ export const useMasterData = (
     enabled: !!masterDefinitionId,
   });
 
+export const useMasterDataByCode = (
+  masterCode: string,
+  tenantId?: number,
+  options?: { isActive?: boolean }
+) =>
+  useQuery<MasterData[]>({
+    queryKey: ['master-data-by-code', masterCode, tenantId, options],
+    queryFn: async () => {
+      const params = new URLSearchParams();
+      params.append('master_code', masterCode);
+      if (options?.isActive !== undefined) params.append('is_active', String(options.isActive));
+      if (tenantId !== undefined && tenantId !== null) {
+        params.append('tenant_id', String(tenantId));
+      }
+      const res = await apiClient.get(`/master-data?${params}`);
+      return res.data;
+    },
+    enabled: !!masterCode,
+  });
+
 export const useCreateMasterData = () => {
   const qc = useQueryClient();
   return useMutation({
