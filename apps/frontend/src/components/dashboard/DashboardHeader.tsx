@@ -60,12 +60,11 @@ export default function DashboardHeader() {
             label: 'Manage Tenant',
             iconPath: '/img/icons/kp-1.svg',
             hoverIconPath: '/img/icons/profile.svg',
-            href: '/entity',
+            href: '/en/admin/tenant/tenants',
             submenus: [
-                { label: 'View Entities', href: '/entity/view' },
-                { label: 'Add Entity', href: '/entity/add' },
-                { label: 'Entity Types', href: '/entity/types' },
-                { label: 'Entity Hierarchy', href: '/entity/hierarchy' },
+                { label: 'Tenant', href: '/admin/tenant/tenants' },
+                { label: 'Modules', href: '/admin/tenant/module' },
+                { label: 'Projects', href: '/admin/tenant/project' },
             ]
         },
         {
@@ -136,12 +135,10 @@ export default function DashboardHeader() {
             label: 'Agentic AI',
             iconPath: '/img/icons/kp-1.svg',
             hoverIconPath: '/img/icons/profile.svg',
-            href: '/permission',
+            href: '/admin/ai-form-generate',
             submenus: [
-                { label: 'Permission List', href: '/permission/list' },
-                { label: 'Create Permission', href: '/permission/create' },
-                { label: 'Permission Groups', href: '/permission/groups' },
-                { label: 'Bulk Assign', href: '/permission/bulk-assign' },
+                { label: 'AI Form Generate', href: '/admin/ai-form-generate' },
+                { label: 'Test Cases Generate', href: '/admin/generate_test_case' }
             ]
         },
     ];
@@ -230,9 +227,8 @@ export default function DashboardHeader() {
                                 onClick={() => toggleSubmenu(item.id)}
                                 onMouseEnter={() => setHoveredItem(item.id)}
                                 onMouseLeave={() => setHoveredItem(null)}
-                                className={`text-decoration-none d-flex align-items-center px-3 py-2 rounded nav-link h-100 border-0 ${
-                                    activeSubmenu === item.id ? 'active-nav-link' : ''
-                                }`}
+                                className={`text-decoration-none d-flex align-items-center px-3 py-2 rounded nav-link h-100 border-0 ${activeSubmenu === item.id ? 'active-nav-link' : ''
+                                    }`}
                                 style={{ cursor: 'pointer' }}
                             >
                                 <Image
