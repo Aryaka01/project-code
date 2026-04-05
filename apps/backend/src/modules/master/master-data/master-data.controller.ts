@@ -13,7 +13,7 @@ import { MasterDataService } from './master-data.service';
 import { JwtGuard } from '../../auth/guards/jwt.guard';
 import { Public } from '../../../common/public.decorator';
 
-@Controller('master-data')
+@Controller('master/data')
 export class MasterDataController {
   constructor(private masterDataService: MasterDataService) {}
 
@@ -49,12 +49,17 @@ export class MasterDataController {
   }
 
   /**
-   * Get master data by master definition ID
+   * Get master data by master definition ID (paginated)
+   * Used by the Dynamic Master Data component to list all records for a master
+   * Query params: search, page, limit, is_active
    */
   @Public()
   @Get('by-master/:masterId')
   async findByMasterId(
     @Param('masterId') masterId: string,
+    @Query('search') search?: string,
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
     @Query('is_active') isActive?: string,
   ) {
     const filters: any = {};
@@ -63,7 +68,13 @@ export class MasterDataController {
       filters.is_active = isActive === 'true';
     }
 
-    return this.masterDataService.findByMasterId(parseInt(masterId, 10), filters);
+    const pagination = {
+      search: search || undefined,
+      page: page ? parseInt(page, 10) : 1,
+      limit: limit ? parseInt(limit, 10) : 20,
+    };
+
+    return this.masterDataService.findByMasterId(parseInt(masterId, 10), filters, pagination);
   }
 
   /**

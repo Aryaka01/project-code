@@ -123,8 +123,8 @@ export default function ProjectPage() {
       const [projectsRes, tenantsRes, deptRes, subDeptRes] = await Promise.all([
         apiClient.get("/projects"),
         apiClient.get("/tenants"),
-        apiClient.get("/master-data?master_code=DEPARTMENT"),
-        apiClient.get("/master-data?master_code=SUB_DEPARTMENT"),
+        apiClient.get("/master/data?master_code=DEPARTMENT"),
+        apiClient.get("/master/data?master_code=SUB_DEPARTMENT"),
       ]);
 
       setProjects(projectsRes.data || []);

@@ -6,6 +6,26 @@ export class MasterDataService {
   constructor(private prisma: PrismaService) {}
 
   /**
+   * Helper: Transform database response to frontend format
+   * Extracts name, abbr from data JSON and returns proper format
+   */
+  private formatMasterData(record: any) {
+    const { id, data, is_active, created_at, updated_at } = record;
+    const { name, abbr, ...extraFields } = data || {};
+
+    return {
+      id: id.toString(),
+      name,
+      abbr,
+      json_definition: Object.keys(extraFields).length > 0 ? extraFields : null,
+      is_active,
+      created_at,
+      updated_at,
+      ...record, // Include other fields like master_id, tenant_id, etc.
+    };
+  }
+
+  /**
    * Get master data records by master definition code
    * @param masterCode - The code of the master definition (e.g., 'DEPARTMENT', 'SUB_DEPARTMENT')
    * @param filters - Optional filters
@@ -50,13 +70,18 @@ export class MasterDataService {
       },
     });
 
-    return masterData;
+    // Transform and return
+    return masterData.map((record) => this.formatMasterData(record));
   }
 
   /**
-   * Get all master data for a specific master definition ID
+   * Get all master data for a specific master definition ID (with pagination)
    */
-  async findByMasterId(masterId: number, filters?: { is_active?: boolean }) {
+  async findByMasterId(
+    masterId: number,
+    filters?: { is_active?: boolean },
+    pagination?: { search?: string; page?: number; limit?: number }
+  ) {
     const where: any = {
       master_id: masterId,
     };
@@ -65,19 +90,43 @@ export class MasterDataService {
       where.is_active = filters.is_active;
     }
 
-    return this.prisma.masterData.findMany({
+    // Add search filter if provided - search in the JSON data field
+    if (pagination?.search) {
+      where.data = {
+        search: pagination.search,
+      };
+    }
+
+    const page = pagination?.page || 1;
+    const limit = pagination?.limit || 20;
+    const skip = (page - 1) * limit;
+
+    // Get total count for pagination
+    const total = await this.prisma.masterData.count({ where });
+
+    // Fetch paginated data
+    const dbData = await this.prisma.masterData.findMany({
       where,
+      skip,
+      take: limit,
       orderBy: {
         created_at: 'asc',
       },
     });
+
+    return {
+      total,
+      page,
+      limit,
+      data: dbData.map((record) => this.formatMasterData(record)),
+    };
   }
 
   /**
    * Get a single master data record by ID
    */
   async findOne(id: bigint) {
-    return this.prisma.masterData.findUnique({
+    const record = await this.prisma.masterData.findUnique({
       where: {
         id,
       },
@@ -87,25 +136,93 @@ export class MasterDataService {
         referencesTo: true,
       },
     });
+
+    return record ? this.formatMasterData(record) : null;
   }
 
   /**
    * Create new master data record
+   * Frontend sends: { name, abbr, master_definition_id, json_definition, tenant_id }
+   * Prisma schema requires: { master_id, data (JSON), tenant_id }
    */
-  async create(data: any) {
-    return this.prisma.masterData.create({
-      data,
+  async create(payload: any) {
+    const {
+      name,
+      abbr,
+      master_definition_id,
+      json_definition,
+      tenant_id,
+      is_active,
+    } = payload;
+
+    // Validate required fields
+    if (!name) {
+      throw new Error('name is required');
+    }
+    if (!master_definition_id) {
+      throw new Error('master_definition_id is required');
+    }
+
+    // Build the data JSON object containing name, abbr, and extra fields
+    const dataJson: any = {
+      name,
+      ...(abbr && { abbr }),
+      ...(json_definition && { ...json_definition }),
+    };
+
+    // Create the master data record
+    const created = await this.prisma.masterData.create({
+      data: {
+        master_id: master_definition_id,
+        data: dataJson,
+        tenant_id: tenant_id || null,
+        is_active: is_active !== undefined ? is_active : true,
+      },
+      include: {
+        master: true,
+      },
     });
+
+    return this.formatMasterData(created);
   }
 
   /**
    * Update master data record
+   * Frontend sends: { name, abbr, json_definition, is_active, ... }
+   * Transforms to Prisma schema: { data (JSON), is_active, ... }
    */
-  async update(id: bigint, data: any) {
-    return this.prisma.masterData.update({
+  async update(id: bigint, payload: any) {
+    const { name, abbr, json_definition, is_active } = payload;
+
+    // Build the data JSON object
+    const dataJson: any = {};
+
+    if (name !== undefined) dataJson.name = name;
+    if (abbr !== undefined) dataJson.abbr = abbr;
+    if (json_definition !== undefined) {
+      Object.assign(dataJson, json_definition);
+    }
+
+    // Prepare update data for Prisma
+    const updateData: any = {};
+
+    if (Object.keys(dataJson).length > 0) {
+      updateData.data = dataJson;
+    }
+
+    if (is_active !== undefined) {
+      updateData.is_active = is_active;
+    }
+
+    const updated = await this.prisma.masterData.update({
       where: { id },
-      data,
+      data: updateData,
+      include: {
+        master: true,
+      },
     });
+
+    return this.formatMasterData(updated);
   }
 
   /**

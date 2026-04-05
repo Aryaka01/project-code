@@ -30,6 +30,7 @@ import { MsmeYearModule } from './msmeYear/msme-year.module';
 import { OccurrencesModule } from './occurrences/occurrences.module';
 import { SectorsModule } from './sectors/sectors.module';
 import { SubSectorsModule } from './subSectors/sub-sectors.module';
+import { SubDepartmentModule } from './subDepartment/sub-department.module';
 import { UnitCategoriesModule } from './unitCategories/unit-categories.module';
 import { UnitTypesModule } from './unitTypes/unit-types.module';
 import { MasterTablesModule } from './master-tables/master-tables.module';
@@ -56,6 +57,7 @@ import { LandAllotmentStageModule } from './landAllotmentStage/land-allotment-st
 import { WorkflowJurisdictionLevelModule } from './workflowJurisdictionLevel/workflow-jurisdiction-level.module';
 import { WorkflowAssignmentStrategyModule } from './workflowAssignmentStrategy/workflow-assignment-strategy.module';
 import { WorkflowActionMasterModule } from './workflowActionMaster/workflow-action-master.module';
+import { MasterDefinitionModule } from './master-definition/master-definition.module';
 
 @Module({
   imports: [
@@ -88,6 +90,7 @@ import { WorkflowActionMasterModule } from './workflowActionMaster/workflow-acti
     OccurrencesModule,
     SectorsModule,
     SubSectorsModule,
+    SubDepartmentModule,
     UnitCategoriesModule,
     UnitTypesModule,
     MasterTablesModule,
@@ -112,6 +115,7 @@ import { WorkflowActionMasterModule } from './workflowActionMaster/workflow-acti
     WorkflowJurisdictionLevelModule,
     WorkflowAssignmentStrategyModule,
     WorkflowActionMasterModule,
+    MasterDefinitionModule,
   ],
   controllers: [],
   providers: [],

@@ -383,7 +383,6 @@ async function main() {
     await seedDocumentCheckpoints(prisma);
     await seedDepartments(prisma);
     await seedLegacyDepartmentUsers(prisma);
-
     // Users must be seeded BEFORE UserRoleAssignment
     await seedUsers(prisma);
 

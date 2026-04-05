@@ -8,6 +8,9 @@ import {
   Delete,
   ParseIntPipe,
   UseGuards,
+  Query,
+  Req,
+  Logger,
 } from '@nestjs/common';
 import { DepartmentService } from './department.service';
 import { CreateDepartmentDto, UpdateDepartmentDto } from './dto';
@@ -21,12 +24,18 @@ import { Public } from '../../../common/public.decorator';
 //@UseGuards(JwtGuard, RolesResourcesGuard)
 @Resource('MASTER_ALL')
 export class DepartmentController {
+  private logger = new Logger('DepartmentController');
   constructor(private readonly departmentService: DepartmentService) {}
 
   @Resource('MASTER_DEPARTMENTS_READ')
   @Get()
-  findAll() {
-    return this.departmentService.findAll();
+  async findAll(@Query('tenant_id') tenantId?: string) {
+    this.logger.log(`[findAll] Received request with tenant_id=${tenantId}`);
+    const filters = tenantId ? { tenant_id: parseInt(tenantId, 10) } : undefined;
+    this.logger.log(`[findAll] Parsed filters:`, filters);
+    const result = await this.departmentService.findAll(filters);
+    this.logger.log(`[findAll] Returning ${Array.isArray(result) ? result.length : 0} departments`);
+    return result;
   }
 
   @Resource('MASTER_DEPARTMENTS_READ')

@@ -8,6 +8,7 @@ import {
   Delete,
   ParseIntPipe,
   Req,
+  Query,
   BadRequestException,
 } from '@nestjs/common';
 import { ProjectService } from './project.service';
@@ -113,8 +114,9 @@ export class ProjectController {
   }
 
   @Get()
-  findAll() {
-    return this.projectService.findAll();
+  findAll(@Query('tenant_id') tenantId?: string) {
+    const filters = tenantId ? { tenant_id: parseInt(tenantId, 10) } : undefined;
+    return this.projectService.findAll(filters);
   }
 
   @Get(':id')

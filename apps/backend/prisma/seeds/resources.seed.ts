@@ -32,15 +32,13 @@ export async function seedResources(prisma: PrismaClient) {
 
   console.log('Seeding resources...');
 
-  await Promise.all(
-    resourcesData.map((resource) =>
-      prisma.resources.upsert({
-        where: { code: resource.code },
-        update: {},
-        create: resource,
-      })
-    )
-  );
+ for (const resource of resourcesData) {
+await prisma.resources.upsert({
+where: { code: resource.code },
+update: {},
+create: resource,
+});
+}
 
   console.log('Resources seeded successfully.');
 }
