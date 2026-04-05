@@ -140,7 +140,8 @@ export default function DashboardHeader() {
             href: '/admin/ai-form-generate',
             submenus: [
                 { label: 'AI Form Generate', href: '/admin/ai-form-generate' },
-                { label: 'Test Cases Execution', href: '/admin/test-case-execution' }              
+                { label: 'Test Cases Execution', href: '/admin/test-case-execution' },          
+                { label:   'Test Cases Generation', href: '/admin/test-case-generation' }    
             ]
         },
     ];

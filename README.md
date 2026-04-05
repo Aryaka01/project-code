@@ -17,3 +17,4 @@ prisma studio: npx prisma studio
 Create Schema
 # In apps/backend
 npx prisma migrate dev --name init
+
