@@ -48,12 +48,12 @@ export default function DashboardHeader() {
             label: 'Home',
             iconPath: '/img/icons/kp-1.svg',
             hoverIconPath: '/img/icons/profile.svg',
-            href: '/',
-            submenus: [
-                { label: 'Overview', href: '/dashboard/overview' },
-                { label: 'Analytics', href: '/dashboard/analytics' },
-                { label: 'Reports', href: '/dashboard/reports' },
-            ]
+            href: '/admin/dashboard',
+            //submenus: [
+              //  { label: 'Overview', href: '/dashboard/overview' },
+               // { label: 'Analytics', href: '/dashboard/analytics' },
+                //{ label: 'Reports', href: '/dashboard/reports' },
+            //]
         },
         {
             id: 'manageTenant',
@@ -62,10 +62,9 @@ export default function DashboardHeader() {
             hoverIconPath: '/img/icons/profile.svg',
             href: '/entity',
             submenus: [
-                { label: 'View Entities', href: '/entity/view' },
-                { label: 'Add Entity', href: '/entity/add' },
-                { label: 'Entity Types', href: '/entity/types' },
-                { label: 'Entity Hierarchy', href: '/entity/hierarchy' },
+                { label: 'Create Tenanat', href: '/admin/tenant/tenants' },
+                { label: 'Manage Project', href: '/admin/tenant/project' },
+                { label: 'Manage Module', href: '/admin/tenant/module' },
             ]
         },
         {
@@ -123,13 +122,15 @@ export default function DashboardHeader() {
             label: 'Report & Dashboard',
             iconPath: '/img/icons/kp-1.svg',
             hoverIconPath: '/img/icons/profile.svg',
-            href: '/permission',
-            submenus: [
-                { label: 'Permission List', href: '/permission/list' },
-                { label: 'Create Permission', href: '/permission/create' },
-                { label: 'Permission Groups', href: '/permission/groups' },
-                { label: 'Bulk Assign', href: '/permission/bulk-assign' },
-            ]
+            href: 'http://10.1.131.196:8088/superset/welcome/',
+            
+        },
+        {
+            id: 'dataMigration',
+            label: 'Data Migration',
+            iconPath: '/img/icons/kp-1.svg',
+            hoverIconPath: '/img/icons/profile.svg',
+            href: '',            
         },
         {
             id: 'agenticAI',
