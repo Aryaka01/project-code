@@ -18,7 +18,7 @@ export const useTenants = (filters?: {
   isActive?: boolean;
   search?: string;
 }) => {
-  return useQuery({
+  return useQuery<Tenant[]>({
     queryKey: ["tenants", filters],
     queryFn: async () => {
       const params = new URLSearchParams();
