@@ -382,6 +382,19 @@ CREATE TABLE "m_fb_formfield_options" (
 );
 
 -- CreateTable
+CREATE TABLE "m_fb_config_values" (
+    "id" SERIAL NOT NULL,
+    "use_for" VARCHAR(255),
+    "field_code" VARCHAR(255),
+    "table_name" VARCHAR(255),
+    "service_id" CHAR(20) NOT NULL DEFAULT '0',
+    "raw_query" TEXT,
+    "isActive" CHAR(1) NOT NULL DEFAULT 't',
+
+    CONSTRAINT "m_fb_config_values_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
 CREATE TABLE "m_fb_addmore_groups" (
     "id" SERIAL NOT NULL,
     "service_id" TEXT NOT NULL,
@@ -1249,6 +1262,7 @@ CREATE TABLE "inspection_transactions" (
     "total_fee_charge" DECIMAL(12,2),
     "fee_status" TEXT DEFAULT 'PENDING',
     "financial_year" TEXT,
+    "ai_summary" TEXT,
     "allocatedBy" BIGINT,
     "allocatedAt" TIMESTAMP(3),
     "priority" TEXT DEFAULT 'NORMAL',
@@ -1958,6 +1972,47 @@ CREATE TABLE "t_incentive_application_document" (
     CONSTRAINT "t_incentive_application_document_pkey" PRIMARY KEY ("id")
 );
 
+-- CreateTable
+CREATE TABLE "master_definition" (
+    "id" SERIAL NOT NULL,
+    "uid" VARCHAR(100) NOT NULL,
+    "name" VARCHAR(100) NOT NULL,
+    "abbr" VARCHAR(20),
+    "code" VARCHAR(50) NOT NULL,
+    "parent_code" VARCHAR(50),
+    "tenant_id" INTEGER,
+    "project_id" INTEGER,
+    "department_id" INTEGER,
+    "sub_department_id" INTEGER,
+    "order" INTEGER NOT NULL DEFAULT 0,
+    "json_definition" JSONB,
+    "is_active" BOOLEAN NOT NULL DEFAULT true,
+    "created_by" BIGINT,
+    "updated_by" BIGINT,
+    "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updated_at" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "master_definition_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "master_data" (
+    "id" BIGSERIAL NOT NULL,
+    "uid" VARCHAR(100) NOT NULL,
+    "code" VARCHAR(100) NOT NULL,
+    "name" VARCHAR(200) NOT NULL,
+    "abbr" VARCHAR(50),
+    "master_definition_id" INTEGER NOT NULL,
+    "json_definition" JSONB,
+    "is_active" BOOLEAN NOT NULL DEFAULT true,
+    "created_by" BIGINT,
+    "updated_by" BIGINT,
+    "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updated_at" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "master_data_pkey" PRIMARY KEY ("id")
+);
+
 -- CreateIndex
 CREATE INDEX "idx_user_logs_user_id" ON "user_logs"("user_id");
 
@@ -2002,6 +2057,12 @@ CREATE INDEX "m_fb_form_builder_fields_service_id_form_id_page_id_categor_idx" O
 
 -- CreateIndex
 CREATE UNIQUE INDEX "m_fb_formfield_options_builder_field_id_key" ON "m_fb_formfield_options"("builder_field_id");
+
+-- CreateIndex
+CREATE INDEX "m_fb_config_values_service_id_isActive_idx" ON "m_fb_config_values"("service_id", "isActive");
+
+-- CreateIndex
+CREATE INDEX "m_fb_config_values_use_for_idx" ON "m_fb_config_values"("use_for");
 
 -- CreateIndex
 CREATE INDEX "m_fb_addmore_groups_service_id_form_id_page_id_category_id_idx" ON "m_fb_addmore_groups"("service_id", "form_id", "page_id", "category_id");
@@ -2354,6 +2415,27 @@ CREATE INDEX "t_project_status_update_caf_id_idx" ON "t_project_status_update"("
 -- CreateIndex
 CREATE INDEX "t_project_status_update_user_id_idx" ON "t_project_status_update"("user_id");
 
+-- CreateIndex
+CREATE UNIQUE INDEX "master_definition_uid_key" ON "master_definition"("uid");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "master_definition_code_key" ON "master_definition"("code");
+
+-- CreateIndex
+CREATE INDEX "master_definition_parent_code_idx" ON "master_definition"("parent_code");
+
+-- CreateIndex
+CREATE INDEX "master_definition_tenant_id_idx" ON "master_definition"("tenant_id");
+
+-- CreateIndex
+CREATE INDEX "master_definition_department_id_idx" ON "master_definition"("department_id");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "master_data_uid_key" ON "master_data"("uid");
+
+-- CreateIndex
+CREATE INDEX "master_data_master_definition_id_is_active_idx" ON "master_data"("master_definition_id", "is_active");
+
 -- AddForeignKey
 ALTER TABLE "users" ADD CONSTRAINT "users_role_id_fkey" FOREIGN KEY ("role_id") REFERENCES "roles"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
@@ -2623,3 +2705,21 @@ ALTER TABLE "c_application_workflow_configuration" ADD CONSTRAINT "c_application
 
 -- AddForeignKey
 ALTER TABLE "c_application_workflow_configuration" ADD CONSTRAINT "c_application_workflow_configuration_assignment_strategy_i_fkey" FOREIGN KEY ("assignment_strategy_id") REFERENCES "m_workflow_assignment_strategy"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "master_definition" ADD CONSTRAINT "master_definition_parent_code_fkey" FOREIGN KEY ("parent_code") REFERENCES "master_definition"("code") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "master_definition" ADD CONSTRAINT "master_definition_created_by_fkey" FOREIGN KEY ("created_by") REFERENCES "users"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "master_definition" ADD CONSTRAINT "master_definition_updated_by_fkey" FOREIGN KEY ("updated_by") REFERENCES "users"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "master_data" ADD CONSTRAINT "master_data_master_definition_id_fkey" FOREIGN KEY ("master_definition_id") REFERENCES "master_definition"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "master_data" ADD CONSTRAINT "master_data_created_by_fkey" FOREIGN KEY ("created_by") REFERENCES "users"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "master_data" ADD CONSTRAINT "master_data_updated_by_fkey" FOREIGN KEY ("updated_by") REFERENCES "users"("id") ON DELETE SET NULL ON UPDATE CASCADE;

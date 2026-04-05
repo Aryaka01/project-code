@@ -351,7 +351,7 @@ async function main() {
     await seedFbPageMaster(prisma);
     await seedFbPageCategoryMapping(prisma);
     await seedWorkflowConfig(prisma);
-    await seedInprincipleLiveSnapshot(prisma);
+    //await seedInprincipleLiveSnapshot(prisma);
     await seedActPolicyNotifications(prisma);
     await seedActPolicyNotificationDepartments(prisma);
     await seedActPolicyNotificationAmendments(prisma);
@@ -417,7 +417,7 @@ async function main() {
     await seedOrganisationNature(prisma);
     await seedServices(prisma);
     // KYA seed (must run after services so service IDs exist)
-    await seedKya(prisma);
+   // await seedKya(prisma);
     // NOTE: Skip all t_* transactional seed data
 
     console.log('✅ Database seeding completed successfully!');
