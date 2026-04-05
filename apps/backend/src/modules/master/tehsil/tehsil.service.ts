@@ -6,8 +6,27 @@ import { CreateTehsilDto, UpdateTehsilDto } from './dto';
 export class TehsilService {
   constructor(private prisma: PrismaService) {}
 
-  async findAll() {
+  async findAll(filters?: {
+    districtId?: number;
+    isActive?: boolean;
+    search?: string;
+  }) {
+    const where: any = {};
+
+    if (filters?.districtId) {
+      where.districtId = filters.districtId;
+    }
+
+    if (filters?.isActive !== undefined) {
+      where.isActive = filters.isActive;
+    }
+
+    if (filters?.search) {
+      where.name = { contains: filters.search, mode: 'insensitive' };
+    }
+
     return this.prisma.tehsil.findMany({
+      where,
       orderBy: { name: 'asc' },
     });
   }

@@ -8,6 +8,7 @@ import {
   Param,
   ParseIntPipe,
   UseGuards,
+  Query,
 } from '@nestjs/common';
 import { JwtGuard } from '../auth/guards/jwt.guard';
 import { Resource } from '../../common/resource.decorator';
@@ -52,6 +53,22 @@ export class AdminController {
   async getRoles() {
     const roles = await this.adminService.getRoles();
     return ResponseHelper.success('Roles fetched successfully', roles);
+  }
+
+  @Resource('MASTER_ALL')
+  @Get('circle-options')
+  async getCircleOptions(
+    @Query('districtId') districtId?: string,
+    @Query('blockId') blockId?: string,
+    @Query('tehsilId') tehsilId?: string,
+  ) {
+    const circles = await this.adminService.getCircleOptions({
+      districtId: districtId ? parseInt(districtId, 10) : undefined,
+      blockId: blockId ? parseInt(blockId, 10) : undefined,
+      tehsilId: tehsilId ? parseInt(tehsilId, 10) : undefined,
+    });
+
+    return ResponseHelper.success('Circle options fetched successfully', circles);
   }
 
   @Resource('MASTER_ALL')

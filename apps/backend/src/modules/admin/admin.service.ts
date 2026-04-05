@@ -31,6 +31,34 @@ export class AdminService {
     });
   }
 
+  async getCircleOptions(filters?: {
+    districtId?: number;
+    blockId?: number;
+    tehsilId?: number;
+  }) {
+    const circles = await this.prisma.department_users.findMany({
+      where: {
+        ...(filters?.districtId ? { district_id: filters.districtId } : {}),
+        ...(filters?.blockId ? { block_id: filters.blockId } : {}),
+        ...(filters?.tehsilId ? { tahsil_id: filters.tehsilId } : {}),
+        NOT: [{ circle_id: null }, { circle_id: '' }, { circle_id: '0' }],
+      },
+      distinct: ['circle_id'],
+      select: {
+        circle_id: true,
+      },
+      orderBy: {
+        circle_id: 'asc',
+      },
+    });
+
+    return circles.map((row) => ({
+      id: row.circle_id,
+      name: row.circle_id,
+      value: row.circle_id,
+    }));
+  }
+
   async createUser(data: {
     email: string;
     userType: string;

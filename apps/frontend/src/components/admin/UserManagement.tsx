@@ -27,6 +27,7 @@ import { useTehsils } from "@/hooks/master/useTehsils";
 import { useBlocks } from "@/hooks/master/useBlocks";
 import { useUjsDivisions } from "@/hooks/master/useUjsDivisions";
 import { useRoles as useAdminRoles } from "@/hooks/useAdminData";
+import { useTenants } from "@/hooks/common/useTenants";
 import { User } from "@/types/user";
 import apiClient from "@/lib/api-client";
 
@@ -42,6 +43,7 @@ type FormData = {
   tenantId: number;
   officeNo: string;
   mobile: string;
+  isJurisdictionSpecific: boolean;
   deptId: number | null;
   districtId: string;
   tahsilId: string;
@@ -67,6 +69,7 @@ const INITIAL_FORM_DATA: FormData = {
   tenantId: 1,
   officeNo: "",
   mobile: "",
+  isJurisdictionSpecific: false,
   deptId: null,
   districtId: "",
   tahsilId: "0",
@@ -92,11 +95,9 @@ export const UserManagement = () => {
   const { data: users = [], isLoading } = useUsers();
   const { data: departments = [] } = useDepartments();
   const { data: districts = [] } = useDistricts({ isActive: true });
-  const { data: tehsils = [] } = useTehsils();
-  const { data: blocks = [] } = useBlocks({ isActive: true });
   const { data: ujsDivisions = [] } = useUjsDivisions({ isActive: true });
   const { data: roles = [] } = useAdminRoles();
-  const [tenants, setTenants] = useState<any[]>([]);
+  const { data: tenants = [] } = useTenants();
   const [circleOptions, setCircleOptions] = useState<{ label: string; value: string }[]>([]);
   const createMutation = useCreateUser();
   const updateMutation = useUpdateUser();
@@ -106,6 +107,20 @@ export const UserManagement = () => {
   const [showDialog, setShowDialog] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [formData, setFormData] = useState<FormData>(INITIAL_FORM_DATA);
+
+  const selectedDistrictId = Number(formData.districtId || 0) || undefined;
+  const selectedBlockId = Number(formData.blockId || 0) || undefined;
+  const selectedTehsilId = Number(formData.tahsilId || 0) || undefined;
+
+  const { data: blocks = [] } = useBlocks({
+    isActive: true,
+    districtId: selectedDistrictId,
+  });
+
+  const { data: tehsils = [] } = useTehsils({
+    isActive: true,
+    districtId: selectedDistrictId,
+  });
 
   const {
     data: tableData,
@@ -117,28 +132,15 @@ export const UserManagement = () => {
   } = useDataTableManager<User>(users);
 
   useEffect(() => {
-    const loadTenants = async () => {
-      try {
-        const response = await apiClient.get("/admin/user-management/tenants");
-        setTenants(response.data?.data ?? []);
-      } catch (error) {
-        console.error("Failed to load tenants", error);
-        setTenants([]);
-      }
-    };
-
-    loadTenants();
-  }, []);
-
-  useEffect(() => {
     const loadCircleOptions = async () => {
       try {
-        const response = await apiClient.get(
-          "/admin/user-management/assignment-scope-options",
-          {
-            params: { scopeType: "CIRCLE" },
+        const response = await apiClient.get("/admin/circle-options", {
+          params: {
+            districtId: selectedDistrictId,
+            blockId: selectedBlockId,
+            tehsilId: selectedTehsilId,
           },
-        );
+        });
 
         const options = (response.data?.data ?? []).map((item: any) => ({
           label: String(item?.name || item?.value || "").trim(),
@@ -153,7 +155,7 @@ export const UserManagement = () => {
     };
 
     loadCircleOptions();
-  }, []);
+  }, [selectedBlockId, selectedDistrictId, selectedTehsilId]);
 
   const tenantOptions = tenants
     .filter((tenant: any) => tenant?.is_active !== false)
@@ -195,19 +197,24 @@ export const UserManagement = () => {
       value: String(district.id),
     }));
 
-  const tehsilOptions = (tehsils as any[])
-    .filter((tehsil: any) => tehsil?.isActive !== false)
-    .map((tehsil: any) => ({
-      label: `${tehsil.name}${tehsil?.id ? ` (${tehsil.id})` : ""}`,
-      value: String(tehsil.id),
-    }));
+  const activeTehsils = (tehsils as any[]).filter(
+    (tehsil: any) => tehsil?.isActive !== false,
+  );
+  const activeBlocks = (blocks as any[]).filter((block: any) => block?.isActive !== false);
 
-  const blockOptions = (blocks as any[])
-    .filter((block: any) => block?.isActive !== false)
-    .map((block: any) => ({
-      label: `${block.name}${block?.id ? ` (${block.id})` : ""}`,
-      value: String(block.id),
-    }));
+  const selectedBlock = activeBlocks.find(
+    (block: any) => String(block.id) === String(formData.blockId || ""),
+  );
+
+  const filteredBlockOptions = activeBlocks.map((block: any) => ({
+    label: `${block.name}${block?.id ? ` (${block.id})` : ""}`,
+    value: String(block.id),
+  }));
+
+  const filteredTehsilOptions = activeTehsils.map((tehsil: any) => ({
+    label: `${tehsil.name}${tehsil?.id ? ` (${tehsil.id})` : ""}`,
+    value: String(tehsil.id),
+  }));
 
   const officeOptions = (ujsDivisions as any[])
     .filter((division: any) => division?.isActive !== false)
@@ -256,6 +263,70 @@ export const UserManagement = () => {
       label: String(role.name).trim(),
       value: Number(role.id),
     }));
+
+  const handleDistrictChange = (value: string | number | null) => {
+    setFormData({
+      ...formData,
+      districtId: value ? String(value) : "",
+      blockId: "0",
+      tahsilId: "0",
+      circleId: "",
+    });
+  };
+
+  const handleBlockChange = (value: string | number | null) => {
+    const selected = activeBlocks.find(
+      (block: any) => String(block.id) === String(value ?? ""),
+    );
+
+    setFormData({
+      ...formData,
+      districtId: selected?.districtId ? String(selected.districtId) : formData.districtId,
+      blockId: value ? String(value) : "0",
+      tahsilId: "0",
+      circleId: "",
+    });
+  };
+
+  const handleTehsilChange = (value: string | number | null) => {
+    const selected = activeTehsils.find(
+      (tehsil: any) => String(tehsil.id) === String(value ?? ""),
+    );
+
+    setFormData({
+      ...formData,
+      districtId: selected?.districtId ? String(selected.districtId) : formData.districtId,
+      tahsilId: value ? String(value) : "0",
+      circleId: "",
+    });
+  };
+
+  useEffect(() => {
+    if (formData.isJurisdictionSpecific) {
+      return;
+    }
+
+    if (
+      formData.districtId ||
+      formData.blockId !== "0" ||
+      formData.tahsilId !== "0" ||
+      formData.circleId
+    ) {
+      setFormData((prev) => ({
+        ...prev,
+        districtId: "",
+        blockId: "0",
+        tahsilId: "0",
+        circleId: "",
+      }));
+    }
+  }, [
+    formData.isJurisdictionSpecific,
+    formData.districtId,
+    formData.blockId,
+    formData.tahsilId,
+    formData.circleId,
+  ]);
 
   const getUserName = (user: User) => {
     const anyUser = user as any;
@@ -375,6 +446,7 @@ export const UserManagement = () => {
       roleName: "",
       officeNo: fd.officeNo.trim(),
       mobile: fd.mobile.trim(),
+      isJurisdictionSpecific: fd.isJurisdictionSpecific,
       deptId: fd.deptId ?? 1,
       districtId: toOptionalNumber(fd.districtId),
       tahsilId: toOptionalNumber(fd.tahsilId) ?? 0,
@@ -487,6 +559,9 @@ export const UserManagement = () => {
             : [],
       officeNo: anyUser.officeNo || "",
       mobile: anyUser.mobile || "",
+      isJurisdictionSpecific:
+        anyUser.isJurisdictionSpecific === true ||
+        anyUser.isJurisdictionSpecific === 1,
       tenantId:
         anyUser.tenantId != null
           ? Number(anyUser.tenantId)
@@ -741,41 +816,133 @@ export const UserManagement = () => {
 
           {renderTextField("officeNo", "Office No", "Office Number")}
           {renderTextField("mobile", "Mobile", "Mobile Number")}
-          {renderDropdownField(
-            "districtId",
-            "District ID",
-            "Select District",
-            districtOptions,
-          )}
-          {renderDropdownField(
-            "tahsilId",
-            "Tahsil ID",
-            "Select Tahsil",
-            tehsilOptions,
-          )}
-          {renderDropdownField(
-            "circleId",
-            "Circle ID",
-            "Select Circle",
-            circleOptions,
-          )}
-          {renderDropdownField(
-            "blockId",
-            "Block ID",
-            "Select Block",
-            blockOptions,
-          )}
-          {renderDropdownField(
-            "officeId",
-            "Office ID",
-            "Select Office",
-            officeOptions,
+          <div className="mb-3">
+            <label className="form-label d-block">Is Jurisdiction specific</label>
+            <div className="d-flex gap-4">
+              <div className="form-check">
+                <input
+                  id="isJurisdictionSpecificYes"
+                  name="isJurisdictionSpecific"
+                  type="radio"
+                  className="form-check-input"
+                  checked={formData.isJurisdictionSpecific === true}
+                  onChange={() =>
+                    setFormData({
+                      ...formData,
+                      isJurisdictionSpecific: true,
+                    })
+                  }
+                />
+                <label
+                  className="form-check-label"
+                  htmlFor="isJurisdictionSpecificYes"
+                >
+                  Yes
+                </label>
+              </div>
+              <div className="form-check">
+                <input
+                  id="isJurisdictionSpecificNo"
+                  name="isJurisdictionSpecific"
+                  type="radio"
+                  className="form-check-input"
+                  checked={formData.isJurisdictionSpecific === false}
+                  onChange={() =>
+                    setFormData({
+                      ...formData,
+                      isJurisdictionSpecific: false,
+                    })
+                  }
+                />
+                <label
+                  className="form-check-label"
+                  htmlFor="isJurisdictionSpecificNo"
+                >
+                  No
+                </label>
+              </div>
+            </div>
+          </div>
+          {formData.isJurisdictionSpecific && (
+            <>
+              <div className="mb-3">
+                <label htmlFor="districtId" className="form-label">
+                  District
+                </label>
+                <Dropdown
+                  id="districtId"
+                  value={formData.districtId}
+                  options={districtOptions}
+                  onChange={(e) => handleDistrictChange(e.value)}
+                  placeholder="Select District"
+                  className="w-100"
+                  filter
+                  showClear
+                />
+              </div>
+              <div className="mb-3">
+                <label htmlFor="blockId" className="form-label">
+                  Block
+                </label>
+                <Dropdown
+                  id="blockId"
+                  value={formData.blockId}
+                  options={filteredBlockOptions}
+                  onChange={(e) => handleBlockChange(e.value)}
+                  placeholder="Select Block"
+                  className="w-100"
+                  filter
+                  showClear
+                />
+              </div>
+              <div className="mb-3">
+                <label htmlFor="tahsilId" className="form-label">
+                  Tehsil
+                </label>
+                <Dropdown
+                  id="tahsilId"
+                  value={formData.tahsilId}
+                  options={filteredTehsilOptions}
+                  onChange={(e) => handleTehsilChange(e.value)}
+                  placeholder="Select Tehsil"
+                  className="w-100"
+                  filter
+                  showClear
+                />
+              </div>
+              <div className="mb-3">
+                <label htmlFor="circleId" className="form-label">
+                  Circle
+                </label>
+                <Dropdown
+                  id="circleId"
+                  value={formData.circleId}
+                  options={circleOptions}
+                  onChange={(e) =>
+                    setFormData({
+                      ...formData,
+                      circleId: e.value ? String(e.value) : "",
+                    })
+                  }
+                  placeholder="Select Circle"
+                  className="w-100"
+                  filter
+                  showClear
+                />
+              </div>
+            </>
           )}
           {renderDropdownField(
             "divisionId",
             "Division ID",
             "Select Division",
             divisionOptions,
+          )}
+          {renderDropdownField(
+            "officeId",
+            "Office ID",
+            "Select Office",
+            officeOptions,
           )}
           {renderTextField(
             "delegateOfficerNumber",
