@@ -8,7 +8,7 @@ export class AdminService {
   async getUsers() {
     return this.prisma.users.findMany({
       where: { deleted_at: null },
-      include: { role: true },
+      include: { role: true, tenant: true },
       orderBy: { id: 'desc' },
     });
   }
