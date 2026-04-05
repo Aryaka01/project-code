@@ -493,13 +493,21 @@ export default function TenantsPage() {
           resetForm();
           setShowDialog(false);
         }}
-        header={editingId ? "Edit Tenant" : "Add New Tenant"}
+
+        header={
+
+          <div className="ey-dialog-title">
+            {editingId ? "Edit Tenant" : "Add New Tenant"}
+          </div>
+
+        }
+
         modal
+        className="ey-dialog"
         style={{ width: "50vw" }}
         breakpoints={{ "960px": "75vw", "640px": "90vw" }}
       >
-        <form onSubmit={handleSubmit}>
-          {/* Row 1: Tenant Name | Abbreviated Tenant Name */}
+        <form onSubmit={handleSubmit} className="text-sm">
           <div className="row">
             <div className="col-md-6 mb-3">
               <label htmlFor="name" className="form-label">
@@ -534,7 +542,6 @@ export default function TenantsPage() {
             </div>
           </div>
 
-          {/* Row 2: Tenant ID | Domain */}
           <div className="row">
             <div className="col-md-6 mb-3">
               <label htmlFor="tenant_ID" className="form-label">
@@ -569,7 +576,6 @@ export default function TenantsPage() {
             </div>
           </div>
 
-          {/* Row 3: Logo URL | Primary Color */}
           <div className="row">
             <div className="col-md-6 mb-3">
               <label htmlFor="logo_url" className="form-label">
@@ -609,7 +615,6 @@ export default function TenantsPage() {
             </div>
           </div>
 
-          {/* Row 4: Pricing Plan | Active Checkbox */}
           <div className="row">
             <div className="col-md-6 mb-3">
               <label htmlFor="plan" className="form-label">
@@ -670,18 +675,18 @@ export default function TenantsPage() {
             </div>
           </div>
 
-          <div className="d-flex gap-2 justify-content-end mt-4">
-            <Button
-              label="Cancel"
-              severity="secondary"
-              onClick={() => {
-                resetForm();
-                setShowDialog(false);
-              }}
-            />
+          <div className="d-flex gap-3 justify-content-end mt-3 pt-3 border-top">            <Button
+            label="Cancel"
+            severity="secondary"
+            onClick={() => {
+              resetForm();
+              setShowDialog(false);
+            }}
+          />
             <Button label={editingId ? "Update" : "Create"} type="submit" />
           </div>
         </form>
+
       </Dialog>
     </div>
   );
