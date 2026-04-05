@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useRef, useEffect } from 'react';
+import { usePathname } from 'next/navigation';
 import { Link } from '@/navigation';
 import Image from 'next/image';
 import { useAuth } from '@/hooks/useAuth';
@@ -143,6 +144,12 @@ export default function DashboardHeader() {
         },
     ];
 
+    const pathname = usePathname();
+
+    const isMenuActive = (item: typeof navigationItems[0]) => {
+        return item.submenus.some((s) => pathname.includes(s.href));
+    };
+
     const toggleSubmenu = (menuId: string) => {
         setActiveSubmenu(activeSubmenu === menuId ? null : menuId);
     };
@@ -224,7 +231,7 @@ export default function DashboardHeader() {
                                 onClick={() => toggleSubmenu(item.id)}
                                 onMouseEnter={() => setHoveredItem(item.id)}
                                 onMouseLeave={() => setHoveredItem(null)}
-                                className={`text-decoration-none d-flex align-items-center px-3 py-2 rounded nav-link h-100 border-0 ${activeSubmenu === item.id ? 'active-nav-link' : ''
+                                className={`text-decoration-none d-flex align-items-center px-3 py-2 rounded nav-link h-100 border-0 ${activeSubmenu === item.id || isMenuActive(item) ? 'active-nav-link' : ''
                                     }`}
                                 style={{ cursor: 'pointer' }}
                             >

@@ -6,7 +6,6 @@ import { useAuth } from '@/hooks/useAuth';
 import { useTenants } from '@/hooks/common/useTenants';
 import { useMasterDataByCode } from '@/hooks/master/useDynamicMaster';
 import { ProtectedRoute } from '@/components/ProtectedRoute';
-import "./style.css";
 import { 
   User, Mail, Shield, CheckCircle, Clock, Info, Hash, 
   Grid2X2, Calendar, Tag, Layers, FileText 

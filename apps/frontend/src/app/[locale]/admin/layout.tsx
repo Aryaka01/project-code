@@ -1,6 +1,7 @@
 import { ProtectedRoute } from '@/components/ProtectedRoute';
 import { AdminSidebar } from '@/components/admin/AdminSidebar';
 import DashboardHeader from '@/components/dashboard/DashboardHeader';
+import '@/components/admin/style.css';
 
 export default function AdminLayout({
   children,

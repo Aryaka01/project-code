@@ -1,93 +1,458 @@
-/* CARD */
+/* ═══════════════════════════════════════════════════════════
+   ADMIN PANEL — GLOBAL STYLES
+   Imported once in: app/[locale]/admin/layout.tsx
+   Applies to ALL admin pages automatically.
+
+   Color tokens:
+     Yellow  : #FFE600  (rgb 255,230,0)
+     Dark    : #333333  (rgb 51,51,51)
+     Text    : #333333
+     White   : #ffffff
+═══════════════════════════════════════════════════════════ */
+
+/* ── CARD ─────────────────────────────────────────────────── */
 .ey-card-pro {
-  border-radius: 16px;
-  background: linear-gradient(180deg, #ffffff, #fafafa);
-  border: 1px solid #eaeaea;
-  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.08);
+  border-radius: 12px;
+  background: #ffffff;
+  border: 1px solid #e9ecef;
+  box-shadow: 0 2px 12px rgba(0,0,0,0.06);
   overflow: hidden;
 }
-
-/* HEADER */
 .ey-header-pro {
-  padding: 18px 20px;
-  background: linear-gradient(90deg, rgba(255, 230, 0, 0.15), transparent);
+  padding: 16px 20px;
+  background: linear-gradient(90deg, rgba(255,230,0,0.15), transparent);
   border-bottom: 1px solid #eee;
 }
+.ey-title-pro  { font-weight: 700; color: #333333; }
+.ey-subtitle-pro { color: #6c757d; font-size: 13px; }
 
-.ey-title-pro {
-  font-weight: 600;
-  color: #2e2e2e;
-}
-
-.ey-subtitle-pro {
-  color: #6c757d;
-  font-size: 13px;
-}
-
-/* TABLE */
-.ey-table-pro {
-  margin: 0;
-}
-
-.ey-table-pro th {
-  font-size: 12px;
-  text-transform: uppercase;
-  color: #888;
-  border-bottom: 1px solid #eee;
-}
-
-/* ROW */
-.ey-table-pro tbody tr {
-  transition: all 0.25s ease;
-  border-bottom: 1px solid #f5f5f5;
-}
-
-.ey-table-pro tbody tr:hover {
-  background: linear-gradient(90deg, rgba(255, 230, 0, 0.12), transparent);
-  transform: scale(1.01);
-}
-
-/* HIGHLIGHT IMPORTANT TEXT */
-.ey-highlight {
-  font-weight: 500;
-  color: #2e2e2e;
-}
-
-/* ID STYLE */
-.ey-id {
-  color: #888;
-}
-
-/* PILLS (MODERN BADGES) */
+/* ── PILLS ────────────────────────────────────────────────── */
 .ey-pill {
-  padding: 6px 14px;
-  border-radius: 20px;
-  font-size: 12px;
+  padding: 4px 12px; border-radius: 20px;
+  font-size: 12px; font-weight: 500; letter-spacing: 0.3px;
+}
+.ey-pill.verified,.ey-pill.success { background:#e8f5e9; color:#2e7d32; }
+.ey-pill.pending  { background:#fff8e1; color:#c77700; }
+.ey-pill.inactive { background:#f1f1f1; color:#777; }
+
+/* ── BOOTSTRAP ICON COLOR ─────────────────────────────────── */
+.bi { color: #FFE600; }
+
+
+/* ═══════════════════════════════════════════════════════════
+   TOP NAVIGATION BAR
+═══════════════════════════════════════════════════════════ */
+.main-navbar {
+  background: #333333;
+  border-top: 1px solid rgba(255,255,255,0.08);
+}
+
+/* Every nav button — default state */
+.main-navbar .nav-link {
+  color: #cccccc !important;
+  background: transparent;
+  border: none;
+  border-radius: 6px;
+  padding: 8px 14px;
+  font-size: 13px;
   font-weight: 500;
-  letter-spacing: 0.3px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  transition: background 0.18s, color 0.18s;
+  white-space: nowrap;
 }
 
-.ey-pill.verified {
-  background: linear-gradient(90deg, #e8f5e9, #f1fff4);
-  color: #2e7d32;
+/* Icon inside nav button — default (dimmed) */
+.main-navbar .nav-link img {
+  opacity: 0.5;
+  filter: brightness(0) invert(1);  /* make SVG white */
+  transition: opacity 0.18s;
 }
 
-.ey-pill.pending {
-  background: linear-gradient(90deg, #fff8e1, #fffdf5);
-  color: #c77700;
+/* Hover */
+.main-navbar .nav-link:hover {
+  background: rgba(255,230,0,0.12) !important;
+  color: #FFE600 !important;
+}
+.main-navbar .nav-link:hover img {
+  opacity: 1;
+  filter: brightness(0) saturate(100%) invert(92%) sepia(80%) saturate(700%) hue-rotate(5deg);
 }
 
-.ey-pill.success {
-  background: linear-gradient(90deg, #e8f5e9, #f1fff4);
-  color: #2e7d32;
+/* Active — current page */
+.main-navbar .nav-link.active-nav-link {
+  background: #FFE600 !important;
+  color: #333333 !important;
+  font-weight: 700;
+}
+.main-navbar .nav-link.active-nav-link img {
+  opacity: 1;
+  filter: brightness(0); /* black icon on yellow bg */
 }
 
-.ey-pill.inactive {
-  background: #f1f1f1;
-  color: #777;
+/* Chevron icon inside button */
+.main-navbar .nav-link .bi {
+  color: inherit !important;
+  font-size: 11px;
 }
 
-/* ICON */
-.bi {
-  color: #ffcc00;
+/* Submenu dropdown */
+.submenu-wrap {
+  background: #ffffff;
+  border: 1px solid #e9ecef !important;
+  border-radius: 0 0 10px 10px;
+  box-shadow: 0 8px 24px rgba(0,0,0,0.10);
 }
+.submenu-wrap a {
+  color: #333333 !important;
+  font-size: 13px;
+  border-radius: 6px;
+  padding: 8px 16px !important;
+  transition: background 0.15s;
+}
+.submenu-wrap a:hover {
+  background: #fff9cc !important;
+  color: #333333 !important;
+}
+
+
+/* ═══════════════════════════════════════════════════════════
+   DIALOG / MODAL
+═══════════════════════════════════════════════════════════ */
+
+/* Header — dark background, white text */
+.ey-dialog .p-dialog-header {
+  background: #333333 !important;
+  padding: 14px 20px;
+  border-bottom: 3px solid #FFE600;
+}
+
+.ey-dialog-title {
+  font-size: 15px;
+  font-weight: 700;
+  color: #ffffff !important;
+  letter-spacing: 0.2px;
+}
+
+/* Close button on dark header */
+.ey-dialog .p-dialog-header .p-dialog-header-icon {
+  color: #ffffff !important;
+  opacity: 0.8;
+  transition: opacity 0.2s;
+}
+.ey-dialog .p-dialog-header .p-dialog-header-icon:hover {
+  opacity: 1;
+  background: rgba(255,255,255,0.12) !important;
+}
+
+/* Body */
+.ey-dialog .p-dialog-content {
+  padding: 20px 24px;
+  background: #ffffff;
+}
+
+/* Footer */
+.ey-dialog .p-dialog-footer {
+  padding: 12px 24px;
+  background: #f8f9fa;
+  border-top: 1px solid #e9ecef;
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+/* Form labels inside dialog */
+.ey-dialog .form-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: #555555;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  margin-bottom: 5px;
+}
+
+/* Inputs inside dialog */
+.ey-dialog .p-inputtext,
+.ey-dialog .p-inputtextarea,
+.ey-dialog input.form-control,
+.ey-dialog select.form-select,
+.ey-dialog textarea.form-control {
+  border: 1px solid #dee2e6 !important;
+  border-radius: 7px !important;
+  font-size: 13px !important;
+  color: #333333 !important;
+  padding: 8px 12px !important;
+  transition: border-color 0.2s, box-shadow 0.2s;
+  width: 100%;
+}
+.ey-dialog .p-inputtext:focus,
+.ey-dialog .p-inputtextarea:focus,
+.ey-dialog input.form-control:focus,
+.ey-dialog select.form-select:focus,
+.ey-dialog textarea.form-control:focus {
+  border-color: #FFE600 !important;
+  box-shadow: 0 0 0 3px rgba(255,230,0,0.2) !important;
+  outline: none !important;
+}
+
+/* Dropdown inside dialog */
+.ey-dialog .p-dropdown {
+  border: 1px solid #dee2e6 !important;
+  border-radius: 7px !important;
+  font-size: 13px !important;
+}
+.ey-dialog .p-dropdown:not(.p-disabled).p-focus {
+  border-color: #FFE600 !important;
+  box-shadow: 0 0 0 3px rgba(255,230,0,0.2) !important;
+}
+
+/* Read-only / disabled fields */
+.ey-dialog .form-control.bg-light {
+  background: #f4f5f7 !important;
+  border: 1px solid #e9ecef !important;
+  color: #888 !important;
+  border-radius: 7px !important;
+}
+
+/* Dividers inside dialog */
+.ey-dialog hr { border-color: #e9ecef; }
+
+/* Section sub-heading */
+.ey-dialog small.text-uppercase {
+  font-size: 11px;
+  font-weight: 700;
+  color: #888;
+  letter-spacing: 0.6px;
+}
+
+/* ── DIALOG BUTTONS ───────────────────────────────────────── */
+
+/* Primary / submit button */
+.ey-dialog .p-button:not(.p-button-outlined):not(.p-button-text):not(.p-button-secondary) {
+  background: #333333 !important;
+  border-color: #333333 !important;
+  color: #ffffff !important;
+  font-weight: 600;
+  border-radius: 7px;
+  padding: 8px 20px;
+  transition: background 0.2s, transform 0.1s;
+}
+.ey-dialog .p-button:not(.p-button-outlined):not(.p-button-text):not(.p-button-secondary):hover {
+  background: #FFE600 !important;
+  border-color: #FFE600 !important;
+  color: #333333 !important;
+  transform: translateY(-1px);
+}
+
+/* Secondary / cancel button */
+.ey-dialog .p-button.p-button-secondary {
+  background: #f4f5f7 !important;
+  border-color: #dee2e6 !important;
+  color: #333333 !important;
+  font-weight: 600;
+  border-radius: 7px;
+  padding: 8px 20px;
+}
+.ey-dialog .p-button.p-button-secondary:hover {
+  background: #e9ecef !important;
+  border-color: #ced4da !important;
+}
+
+
+/* ═══════════════════════════════════════════════════════════
+   TOOLBAR (above table)
+═══════════════════════════════════════════════════════════ */
+.p-toolbar {
+  background: #f8f9fa;
+  border: 1px solid #e9ecef;
+  border-radius: 10px;
+  padding: 10px 16px;
+  box-shadow: 0 1px 4px rgba(0,0,0,0.04);
+}
+
+/* Toolbar primary button (Add ...) */
+.p-toolbar .p-button-success {
+  background: #333333 !important;
+  border-color: #333333 !important;
+  color: #ffffff !important;
+  font-weight: 600;
+  border-radius: 7px;
+  transition: all 0.2s;
+}
+.p-toolbar .p-button-success:hover {
+  background: #FFE600 !important;
+  border-color: #FFE600 !important;
+  color: #333333 !important;
+}
+
+/* Toolbar secondary button (Clear Filters) */
+.p-toolbar .p-button-secondary {
+  border-color: #dee2e6 !important;
+  color: #555 !important;
+  border-radius: 7px;
+}
+.p-toolbar .p-button-secondary:hover {
+  background: #f0f0f0 !important;
+}
+
+
+/* ═══════════════════════════════════════════════════════════
+   PRIMEREACT DATATABLE
+═══════════════════════════════════════════════════════════ */
+.p-datatable {
+  border: 1px solid #e9ecef;
+  border-radius: 10px;
+  overflow: hidden;
+  box-shadow: 0 2px 12px rgba(0,0,0,0.06);
+  background: #fff;
+}
+
+/* Global search bar */
+.p-datatable .p-datatable-header {
+  background: #f8f9fa;
+  border-bottom: 1px solid #e9ecef;
+  padding: 10px 14px;
+}
+.p-datatable .p-datatable-header .p-inputtext {
+  border: 1px solid #dee2e6;
+  border-radius: 8px;
+  padding: 7px 14px 7px 34px;
+  font-size: 13px;
+  background: #fff;
+}
+.p-datatable .p-datatable-header .p-inputtext:focus {
+  border-color: #FFE600;
+  box-shadow: 0 0 0 3px rgba(255,230,0,0.15);
+  outline: none;
+}
+
+/* Column headers */
+.p-datatable .p-datatable-thead > tr > th {
+  background: #333333;
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  padding: 11px 14px;
+  border-bottom: 2px solid #FFE600;
+  border-right: 1px solid rgba(255,255,255,0.08);
+  white-space: nowrap;
+}
+.p-datatable .p-datatable-thead > tr > th:last-child { border-right: none; }
+
+/* Sort icons */
+.p-datatable .p-sortable-column .p-sortable-column-icon { color: #aaa; font-size: 11px; }
+.p-datatable .p-sortable-column:hover { background: #444 !important; color: #FFE600 !important; }
+.p-datatable .p-sortable-column.p-highlight { background: #FFE600 !important; color: #333333 !important; }
+.p-datatable .p-sortable-column.p-highlight .p-sortable-column-icon { color: #333333 !important; }
+
+/* Filter row */
+.p-datatable .p-datatable-thead > tr:last-child > th {
+  background: #fafbfc;
+  padding: 6px 10px;
+  border-top: none;
+  border-bottom: 1px solid #e9ecef;
+  color: #333333;
+}
+
+/* Filter inputs */
+.p-datatable .p-inputtext.p-column-filter {
+  font-size: 12px; padding: 5px 9px;
+  border: 1px solid #dee2e6; border-radius: 6px; background: #fff;
+}
+.p-datatable .p-inputtext.p-column-filter:focus {
+  border-color: #FFE600;
+  box-shadow: 0 0 0 2px rgba(255,230,0,0.2);
+  outline: none;
+}
+.p-datatable .form-select.p-column-filter {
+  font-size: 12px; padding: 5px 28px 5px 9px;
+  border: 1px solid #dee2e6; border-radius: 6px;
+  color: #495057; background: #fff;
+}
+.p-datatable .form-select.p-column-filter:focus {
+  border-color: #FFE600;
+  box-shadow: 0 0 0 2px rgba(255,230,0,0.2);
+  outline: none;
+}
+.p-column-filter-date-input {
+  font-size: 12px !important; padding: 5px 9px !important;
+  border: 1px solid #dee2e6 !important; border-radius: 6px !important;
+}
+
+/* Body cells */
+.p-datatable .p-datatable-tbody > tr > td {
+  padding: 10px 14px;
+  font-size: 13px;
+  color: #333333;
+  border-bottom: 1px solid #f0f2f5;
+  border-right: 1px solid #f0f2f5;
+  vertical-align: middle;
+}
+.p-datatable .p-datatable-tbody > tr > td:last-child { border-right: none; }
+
+/* Striped */
+.p-datatable.p-datatable-striped .p-datatable-tbody > tr:nth-child(even) > td { background: #fafbfd; }
+
+/* Row hover */
+.p-datatable .p-datatable-tbody > tr:hover > td { background: #fffce6 !important; }
+
+/* Empty message */
+.p-datatable .p-datatable-emptymessage td {
+  text-align: center; padding: 40px 20px;
+  color: #9ca3af; font-size: 14px;
+}
+
+/* Loading */
+.p-datatable .p-datatable-loading-overlay { background: rgba(255,255,255,0.7); border-radius: 10px; }
+
+/* ── ROW ACTION BUTTONS ───────────────────────────────────── */
+.p-datatable .p-button.p-button-rounded.p-button-outlined {
+  width: 30px; height: 30px; padding: 0;
+  border-radius: 50%; font-size: 12px;
+  transition: all 0.2s; border-width: 1.5px;
+}
+.p-datatable .p-button.p-button-rounded.p-button-outlined:hover {
+  transform: scale(1.12);
+  box-shadow: 0 2px 8px rgba(0,0,0,0.15);
+}
+
+/* ── PAGINATOR ────────────────────────────────────────────── */
+.p-datatable .p-paginator {
+  background: #f8f9fa;
+  border-top: 1px solid #e9ecef;
+  padding: 8px 14px;
+  border-radius: 0 0 10px 10px;
+}
+.p-datatable .p-paginator .p-paginator-page {
+  min-width: 32px; height: 32px;
+  border-radius: 6px; font-size: 13px;
+  color: #495057; border: 1px solid transparent; margin: 0 2px;
+}
+.p-datatable .p-paginator .p-paginator-page:hover { background:#fff9cc; border-color:#FFE600; color:#333333; }
+.p-datatable .p-paginator .p-paginator-page.p-highlight {
+  background:#FFE600; border-color:#FFE600; color:#333333; font-weight:700;
+}
+.p-datatable .p-paginator .p-paginator-first,
+.p-datatable .p-paginator .p-paginator-prev,
+.p-datatable .p-paginator .p-paginator-next,
+.p-datatable .p-paginator .p-paginator-last {
+  width:32px; height:32px; border-radius:6px;
+  color:#6c757d; border:1px solid #dee2e6; margin:0 2px;
+}
+.p-datatable .p-paginator .p-paginator-first:hover,
+.p-datatable .p-paginator .p-paginator-prev:hover,
+.p-datatable .p-paginator .p-paginator-next:hover,
+.p-datatable .p-paginator .p-paginator-last:hover { background:#fff9cc; border-color:#FFE600; color:#333333; }
+.p-datatable .p-paginator .p-dropdown { border:1px solid #dee2e6; border-radius:6px; height:32px; font-size:13px; }
+.p-paginator .p-paginator-current { font-size:13px; color:#6c757d; }
+
+/* ── TAG / BADGE ──────────────────────────────────────────── */
+.p-tag { font-size:11px; font-weight:600; padding:3px 10px; border-radius:20px; letter-spacing:0.3px; }
+
+/* ── CHECKBOX ─────────────────────────────────────────────── */
+.p-datatable .p-checkbox .p-checkbox-box { border:2px solid #dee2e6; border-radius:4px; width:16px; height:16px; }
+.p-datatable .p-checkbox .p-checkbox-box.p-highlight { background:#FFE600; border-color:#FFE600; }
+.p-datatable .p-checkbox .p-checkbox-box.p-highlight .p-checkbox-icon { color:#333333; }
