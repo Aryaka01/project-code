@@ -476,12 +476,12 @@ export const AdminDashboard = () => {
             <table className="table table-hover mb-0 align-middle">
               <thead style={{ backgroundColor: '#f8f9fa' }}>
                 <tr style={{ borderBottom: `2px solid ${EY_YELLOW}` }}>
-                  <th className="ps-3 py-3 text-uppercase small fw-bold text-secondary">ID</th>
-                  <th className="py-3 text-uppercase small fw-bold text-secondary">Email</th>
-                  <th className="py-3 text-uppercase small fw-bold text-secondary">User Type</th>
-                  <th className="py-3 text-uppercase small fw-bold text-secondary">Role</th>
-                  <th className="py-3 text-uppercase small fw-bold text-secondary">Status</th>
-                  <th className="py-3 text-uppercase small fw-bold text-secondary">Last Login</th>
+                  <th className="ps-3 py-3 text-uppercase small fw-bold text-dark">ID</th>
+                  <th className="py-3 text-uppercase small fw-bold text-dark">Email</th>
+                  <th className="py-3 text-uppercase small fw-bold text-dark">User Type</th>
+                  <th className="py-3 text-uppercase small fw-bold text-dark">Role</th>
+                  <th className="py-3 text-uppercase small fw-bold text-dark">Status</th>
+                  <th className="py-3 text-uppercase small fw-bold text-dark">Last Login</th>
                 </tr>
               </thead>
               <tbody>

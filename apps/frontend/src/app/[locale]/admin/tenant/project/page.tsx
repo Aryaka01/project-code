@@ -4,10 +4,10 @@ import { useRef, useState, useMemo, useCallback, useEffect } from "react";
 import { Button } from "primereact/button";
 import { Dialog } from "primereact/dialog";
 import { Toast } from "primereact/toast";
-import { Tag } from "primereact/tag";
 import { Toolbar } from "primereact/toolbar";
 import { InputText } from "primereact/inputtext";
 import { AxiosError } from "axios";
+import { CheckCircle, Hash, XCircle } from "lucide-react";
 import "primereact/resources/themes/lara-light-blue/theme.css";
 import "primereact/resources/primereact.min.css";
 import "primeicons/primeicons.css";
@@ -218,8 +218,8 @@ export default function ProjectPage() {
     // Filter sub-departments if department is set
     if (project.department_id) {
       const filtered = subDepartments.filter((sd) => {
-        return sd.data.department_id === project.department_id.toString() || 
-               sd.data.parent_department_id === project.department_id.toString();
+        return sd.data.department_id === project.department_id!.toString() ||
+               sd.data.parent_department_id === project.department_id!.toString();
       });
       setFilteredSubDepartments(filtered);
     }
@@ -350,6 +350,23 @@ export default function ProjectPage() {
     [formData, editingId, resetForm, fetchData],
   );
 
+  const tableStyles = (
+    <style>{`
+      .table-value {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.35rem;
+        font-weight: 600;
+        transition: color 0.2s ease;
+        color: var(--value-color);
+      }
+
+      .table-value:hover {
+        color: var(--hover-color);
+      }
+    `}</style>
+  );
+
   // Memoized table config
   const tableConfig: ReusableDataTableConfig<TenantProject> = useMemo(
     () => ({
@@ -361,7 +378,16 @@ export default function ProjectPage() {
           width: "10%",
           filterType: "text",
           body: (row) => (
-            <span className="badge bg-success text-white">{row.project_ID || "-"}</span>
+            <span
+              className="table-value"
+              style={{
+                "--value-color": "#0d6efd",
+                "--hover-color": "#084298",
+              } as React.CSSProperties}
+            >
+              <Hash size={14} />
+              <span>{row.project_ID || "-"}</span>
+            </span>
           ),
         },
         {
@@ -384,7 +410,16 @@ export default function ProjectPage() {
           width: "12%",
           filterType: "text",
           body: (row) => (
-            <span className="badge bg-light text-dark border">{row.code}</span>
+            <span
+              className="table-value"
+              style={{
+                "--value-color": "#0d6efd",
+                "--hover-color": "#084298",
+              } as React.CSSProperties}
+            >
+              <Hash size={14} />
+              <span>{row.code}</span>
+            </span>
           ),
         },
         {
@@ -424,12 +459,21 @@ export default function ProjectPage() {
             { label: "Active", value: true },
             { label: "Inactive", value: false },
           ],
-          body: (row) => (
-            <Tag
-              value={row.is_active ? "Active" : "Inactive"}
-              severity={row.is_active ? "success" : "danger"}
-            />
-          ),
+          body: (row) => {
+            const isActive = row.is_active;
+            return (
+              <span
+                className="table-value"
+                style={{
+                  "--value-color": isActive ? "#28a745" : "#dc3545",
+                  "--hover-color": isActive ? "#1f7a33" : "#a71d2c",
+                } as React.CSSProperties}
+              >
+                {isActive ? <CheckCircle size={14} /> : <XCircle size={14} />}
+                <span>{isActive ? "Active" : "Inactive"}</span>
+              </span>
+            );
+          },
         },
         {
           field: "updated_at",
@@ -530,6 +574,7 @@ export default function ProjectPage() {
   return (
     <div className="p-4">
       <Toast ref={toastRef} />
+      {tableStyles}
       <div className="mb-4">
         <h1 className="h2 mb-3">Projects Management</h1>
         <Toolbar

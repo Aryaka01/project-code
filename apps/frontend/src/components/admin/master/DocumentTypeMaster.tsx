@@ -87,7 +87,14 @@ export const DocumentTypeMaster = () => {
           header: 'Abbreviation',
           width: '15%',
           filterType: 'text',
-          body: (row) => <span className="badge bg-primary">{row.abbreviation}</span>,
+          body: (row) => (
+            <div className="d-flex align-items-center gap-2">
+              <Hash size={14} style={{ color: '#0d6efd' }} />
+              <span style={{ color: '#0d6efd', fontFamily: 'monospace', fontWeight: 500 }}>
+                {row.abbreviation}
+              </span>
+            </div>
+          ),
         },
         {
           field: 'isFormatRequired',
@@ -115,7 +122,19 @@ export const DocumentTypeMaster = () => {
             { label: 'Inactive', value: false },
           ],
           body: (row) => (
-            <Tag value={row.isDocActive ? 'Active' : 'Inactive'} severity={row.isDocActive ? 'success' : 'danger'} />
+            <div className="d-flex align-items-center gap-2">
+              {row.isDocActive ? (
+                <>
+                  <CheckCircle size={14} style={{ color: '#28a745' }} />
+                  <span style={{ color: '#28a745', fontWeight: 600 }}>Active</span>
+                </>
+              ) : (
+                <>
+                  <XCircle size={14} style={{ color: '#dc3545' }} />
+                  <span style={{ color: '#dc3545', fontWeight: 600 }}>Inactive</span>
+                </>
+              )}
+            </div>
           ),
         },
         {

@@ -4,10 +4,10 @@ import { useRef, useState, useMemo, useCallback } from 'react';
 import { Button } from 'primereact/button';
 import { Dialog } from 'primereact/dialog';
 import { Toast } from 'primereact/toast';
-import { Tag } from 'primereact/tag';
 import { Toolbar } from 'primereact/toolbar';
 import { InputText } from 'primereact/inputtext';
 import { Dropdown } from 'primereact/dropdown';
+import { Code, MapPin, CheckCircle, XCircle } from 'lucide-react';
 import 'primereact/resources/themes/lara-light-blue/theme.css';
 import 'primereact/resources/primereact.min.css';
 import 'primeicons/primeicons.css';
@@ -98,14 +98,28 @@ export const VillageMaster = () => {
           header: 'Village Code',
           width: '12%',
           filterType: 'text',
-          body: (row) => <span className="badge bg-secondary">{row.villageCode}</span>,
+          body: (row) => (
+            <div className="d-flex align-items-center gap-2">
+              <Code size={14} style={{ color: '#6c757d' }} />
+              <span style={{ color: '#6c757d', fontFamily: 'monospace', fontWeight: 500 }}>
+                {row.villageCode}
+              </span>
+            </div>
+          ),
         },
         {
           field: 'subDistrictCode',
           header: 'Sub-District Code',
           width: '12%',
           filterType: 'text',
-          body: (row) => <span className="badge bg-info">{row.subDistrictCode || 'N/A'}</span>,
+          body: (row) => (
+            <div className="d-flex align-items-center gap-2">
+              <MapPin size={14} style={{ color: '#0d6efd' }} />
+              <span style={{ color: '#0d6efd', fontWeight: 500 }}>
+                {row.subDistrictCode || 'N/A'}
+              </span>
+            </div>
+          ),
         },
         {
           field: 'isActive',
@@ -116,8 +130,15 @@ export const VillageMaster = () => {
             { label: 'Active', value: true },
             { label: 'Inactive', value: false },
           ],
-          body: (row) => (
-            <Tag value={row.isActive ? 'Active' : 'Inactive'} severity={row.isActive ? 'success' : 'danger'} />
+          body:  (row) => (
+            <div className="d-flex align-items-center gap-2">
+              <span style={{ color: row.isActive ? '#28a745' : '#dc3545' }}>
+                {row.isActive ? <CheckCircle size={14} /> : <XCircle size={14} />}
+              </span>
+              <span style={{ color: row.isActive ? '#28a745' : '#dc3545', fontWeight: 600 }}>
+                {row.isActive ? 'Active' : 'Inactive'}
+              </span>
+            </div>
           ),
         },
         {

@@ -2,15 +2,9 @@
 'use client';
 
 import { useState, useRef, useEffect, useMemo } from 'react';
-import { DataTable } from 'primereact/datatable';
-import { Column } from 'primereact/column';
-import { InputText } from 'primereact/inputtext';
-import { Calendar } from 'primereact/calendar';
-import { Button } from 'primereact/button';
-import 'primereact/resources/themes/lara-light-blue/theme.css';
-import 'primereact/resources/primereact.min.css';
-import 'primeicons/primeicons.css';
 import { ReusableDataTableProps, DataTableColumnConfig } from './types';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
+import styles from './ReusableDataTable.module.css';
 
 /** Safely resolve nested fields using dot-notation */
 const resolveField = (obj: any, path: string) => {
@@ -52,16 +46,14 @@ export const ReusableDataTable = <T extends { id: number | string }>({
   onFiltersChange,
   onGlobalFilterChange,
   rowActions = [],
-  externalFilters,       // ✅ for syncing clear action
-  externalGlobalFilter,  // ✅ for syncing clear action
-  getFilteredData,       // optional callback to bubble filtered rows up
+  externalFilters,
+  externalGlobalFilter,
+  getFilteredData,
 }: ReusableDataTableProps<T>) => {
-  const dt = useRef<any>(null);
-  const lastEmittedIdsRef = useRef<string>('');
   const [globalFilter, setGlobalFilter] = useState('');
   const [filters, setFilters] = useState<any>({});
 
-  // ✅ Sync with external filters (when Clear Filters is clicked from parent)
+  // ✅ Sync with external filters
   useEffect(() => {
     if (externalFilters !== undefined) {
       setFilters(externalFilters);
@@ -75,30 +67,10 @@ export const ReusableDataTable = <T extends { id: number | string }>({
     }
   }, [externalGlobalFilter]);
 
-  // Helper to get local date string (yyyy-mm-dd)
-  const getLocalDateString = (date: Date): string => {
-    const year = date.getFullYear();
-    const month = String(date.getMonth() + 1).padStart(2, '0');
-    const day = String(date.getDate()).padStart(2, '0');
-    return `${year}-${month}-${day}`;
-  };
-
   // Handle global filter change
   const handleGlobalFilterChangeLocal = (value: string) => {
     setGlobalFilter(value);
     onGlobalFilterChange?.(value);
-  };
-
-  // Handle column filter change
-  const handleColumnFilterChange = (field: string, value: any) => {
-    const newFilters = { ...filters };
-    if (value === null || value === '') {
-      delete newFilters[field];
-    } else {
-      newFilters[field] = value;
-    }
-    setFilters(newFilters);
-    onFiltersChange?.(newFilters);
   };
 
   // Render row actions
@@ -106,105 +78,51 @@ export const ReusableDataTable = <T extends { id: number | string }>({
     const visibleActions = rowActions.filter((action) => !action.visible || action.visible(row));
     if (visibleActions.length === 0) return null;
 
+    // Color mapping
+    const colorMap: Record<string, string> = {
+      info: '#0d6efd',      // blue - Edit
+      success: '#28a745',   // green - Activate
+      warn: '#ffc107',      // yellow/orange - Deactivate
+      warning: '#ffc107',
+      error: '#dc3545',     // red - Delete
+      danger: '#dc3545',
+    };
+
     return (
-      <div className="d-flex gap-2">
-        {visibleActions.map((action, idx) => (
-          <Button
-            key={`action-${String(row.id)}-${idx}`}
-            icon={action.icon}
-            rounded
-            outlined
-            severity={
-              action.severity === 'warn' ? 'warning' : action.severity === 'error' ? 'danger' : action.severity || 'info'
-            }
-            className="btn-sm"
-            onClick={() => action.onClick(row)}
-            title={action.tooltip || action.label}
-          />
-        ))}
+      <div className="d-flex gap-3">
+        {visibleActions.map((action, idx) => {
+          const color = colorMap[action.severity || 'info'];
+          return (
+            <span
+              key={`action-${String(row.id)}-${idx}`}
+              onClick={() => action.onClick(row)}
+              title={action.tooltip || action.label}
+              style={{
+                color: color,
+                cursor: 'pointer',
+                fontWeight: 500,
+                fontSize: '0.9rem',
+                transition: 'all 0.2s ease',
+                padding: '2px 4px',
+              }}
+              onMouseEnter={(e) => {
+                (e.currentTarget as HTMLElement).style.color = [
+                  '#0056b3', '#207c1c', '#e0a100', '#bd2130'
+                ][['info', 'success', 'warn', 'error'].indexOf(action.severity || 'info')];
+                (e.currentTarget as HTMLElement).style.textDecoration = 'underline';
+              }}
+              onMouseLeave={(e) => {
+                (e.currentTarget as HTMLElement).style.color = color;
+                (e.currentTarget as HTMLElement).style.textDecoration = 'none';
+              }}
+            >
+              {action.label}
+            </span>
+          );
+        })}
       </div>
     );
   };
-
-  // Create filter input for each column
-  const createTextFilterInput = (column: DataTableColumnConfig<T>) => (
-    <InputText
-      value={filters[String(column.field)] || ''}
-      onChange={(e) => handleColumnFilterChange(String(column.field), e.target.value)}
-      placeholder="Search"
-      className="p-column-filter"
-      style={{ width: '100%' }}
-    />
-  );
-
-  const createNumberFilterInput = (column: DataTableColumnConfig<T>) => (
-    <InputText
-      value={filters[String(column.field)] || ''}
-      onChange={(e) => handleColumnFilterChange(String(column.field), e.target.value)}
-      placeholder="Filter"
-      className="p-column-filter"
-      style={{ width: '100%' }}
-    />
-  );
-
-  const createDateFilterInput = (column: DataTableColumnConfig<T>) => {
-    let calendarValue: Date | null = null;
-    const fval = filters[String(column.field)];
-    if (fval) {
-      const [year, month, day] = String(fval).split('-');
-      calendarValue = new Date(parseInt(year), parseInt(month) - 1, parseInt(day));
-    }
-
-    return (
-      <Calendar
-        value={calendarValue}
-        onChange={(e: any) => {
-          if (e.value) {
-            const dateString = getLocalDateString(e.value);
-            handleColumnFilterChange(String(column.field), dateString);
-          } else {
-            handleColumnFilterChange(String(column.field), null);
-          }
-        }}
-        placeholder="Date"
-        inputClassName="p-column-filter-date-input"
-        dateFormat="yy-mm-dd"
-        showIcon
-        style={{ width: '100%' }}
-        className="p-column-filter"
-      />
-    );
-  };
-
-  const createSelectFilterInput = (column: DataTableColumnConfig<T>) => (
-    <select
-      value={
-        filters[String(column.field)] === true
-          ? 'true'
-          : filters[String(column.field)] === false
-          ? 'false'
-          : filters[String(column.field)] || ''
-      }
-      onChange={(e) => {
-        if (e.target.value === '') {
-          handleColumnFilterChange(String(column.field), null);
-        } else if (e.target.value === 'true' || e.target.value === 'false') {
-          handleColumnFilterChange(String(column.field), e.target.value === 'true');
-        } else {
-          handleColumnFilterChange(String(column.field), e.target.value);
-        }
-      }}
-      className="form-select p-column-filter"
-      style={{ width: '100%' }}
-    >
-      <option value="">All</option>
-      {column.filterOptions?.map((opt) => (
-        <option key={`${String(column.field)}-${String(opt.value)}`} value={String(opt.value)}>
-          {opt.label}
-        </option>
-      ))}
-    </select>
-  );
 
   // Apply filters to data
   const filteredData = useMemo((): T[] => {
@@ -273,121 +191,158 @@ export const ReusableDataTable = <T extends { id: number | string }>({
   // Bubble filtered data up if needed (e.g., for exports)
   useEffect(() => {
     if (!getFilteredData) return;
-    const nextIds = (filteredData as any[])
-      .map((row) => String(row?.id ?? ''))
-      .join('|');
-    if (nextIds === lastEmittedIdsRef.current) return;
-    lastEmittedIdsRef.current = nextIds;
     getFilteredData(filteredData);
   }, [filteredData, getFilteredData]);
 
+  // Pagination
+  const rowsPerPage = config.rows || 10;
+  const [currentPage, setCurrentPage] = useState(1);
+  const totalPages = Math.ceil(filteredData.length / rowsPerPage);
+  const paginatedData = useMemo(() => {
+    const start = (currentPage - 1) * rowsPerPage;
+    const end = start + rowsPerPage;
+    return filteredData.slice(start, end);
+  }, [filteredData, currentPage, rowsPerPage]);
+
+  const EY_YELLOW = '#FFE600';
+
   return (
-    <DataTable<T[]>
-      ref={dt}
-      value={filteredData}
-      paginator={config.paginator !== false}
-      rows={config.rows || 10}
-      rowsPerPageOptions={config.rowsPerPageOptions || [5, 10, 25, 50]}
-      tableStyle={{ minWidth: '50rem' }}
-      className={config.tableClassName}
-      loading={loading}
-      dataKey={String(config.dataKey)}
-      /** ❌ Do NOT set selectionMode on DataTable; that's for cell selection
-       * If you ever need cell selection:
-       *   selectionMode="cell"
-       *   cellSelection="single" | "multiple"
-       */
-      selection={selectedRows as any}
-      onSelectionChange={(e) => {
-        // Normalize to T[] for consumer (your props expect arrays)
-        const next = Array.isArray(e.value) ? e.value : e.value ? [e.value] : [];
-        onSelectionChange?.(next as T[]);
-      }}
-      emptyMessage={config.emptyMessage || 'No records found.'}
-      stripedRows={config.stripedRows !== false}
-      showGridlines={config.showGridlines !== false}
-      responsiveLayout="scroll"
-      scrollable={!!config.scrollable}
-      scrollHeight={config.scrollHeight}
-      filterDisplay={config.filterDisplay || 'row'}
-      header={
-        config.showHeader === false ? null : (
-          <div className="d-flex justify-content-between align-items-center gap-2">
-            <span className="p-input-icon-left flex-grow-1">
-              <i className="pi pi-search" />
-              <InputText
-                type="search"
+    <div className="card">
+      {/* Header with search */}
+      {config.showHeader !== false && (
+        <div className="card-header bg-light border-0 py-3">
+          <div className="d-flex justify-content-between align-items-center">
+            <div className="input-group" style={{ maxWidth: '300px' }}>
+              <span className="input-group-text bg-white border">
+                <i className="bi bi-search"></i>
+              </span>
+              <input
+                type="text"
+                className="form-control border"
+                placeholder="Search..."
                 value={globalFilter}
                 onChange={(e) => handleGlobalFilterChangeLocal(e.target.value)}
-                placeholder="Global search..."
-                className="w-100"
               />
-            </span>
+            </div>
           </div>
-        )
-      }
-    >
-      {config.selectable && (
-        /** ✅ Row selection is configured on Column via selectionMode (no generics) */
-        <Column
-          selectionMode={config.selectionMode || 'multiple'}
-          headerStyle={{ width: config.selectionColumnWidth || '2rem' }}
-          bodyStyle={{ width: config.selectionColumnWidth || '2rem' }}
-        />
+        </div>
       )}
 
-      {config.columns.map((column) => {
-        let filterInput: React.ReactNode = null;
+      {/* Table */}
+      <div className="table-responsive">
+        {loading ? (
+          <div className="d-flex justify-content-center align-items-center p-5">
+            <div className="spinner-border text-primary" role="status">
+              <span className="visually-hidden">Loading...</span>
+            </div>
+          </div>
+        ) : paginatedData.length > 0 ? (
+          <table className={`table table-hover mb-0 align-middle ${styles.tableHeader}`}>
+            <thead style={{ backgroundColor: '#f8f9fa' }}>
+              <tr style={{ borderBottom: `2px solid ${EY_YELLOW}` }}>
+                {config.selectable && (
+                  <th style={{ width: config.selectionColumnWidth || '50px' }} className="ps-3">
+                    <input
+                      type="checkbox"
+                      className="form-check-input"
+                      checked={selectedRows.length === paginatedData.length && paginatedData.length > 0}
+                      onChange={(e) => {
+                        if (e.target.checked) {
+                          onSelectionChange?.([...selectedRows, ...paginatedData]);
+                        } else {
+                          onSelectionChange?.(selectedRows.filter(row => !paginatedData.find(d => String(d.id) === String(row.id))));
+                        }
+                      }}
+                    />
+                  </th>
+                )}
+                {config.columns.map((column) => (
+                  <th
+                    key={String(column.field)}
+                    style={{ width: column.width || 'auto' }}
+                    className="py-3 text-uppercase small fw-bold text-dark"
+                  >
+                    {column.header}
+                  </th>
+                ))}
+                {rowActions.length > 0 && (
+                  <th className="py-3 text-uppercase small fw-bold text-dark">Actions</th>
+                )}
+              </tr>
+            </thead>
+            <tbody>
+              {paginatedData.map((row) => (
+                <tr key={String(row.id)} className={styles.eyRowHover}>
+                  {config.selectable && (
+                    <td className="ps-3">
+                      <input
+                        type="checkbox"
+                        className="form-check-input"
+                        checked={selectedRows.some(r => String(r.id) === String(row.id))}
+                        onChange={(e) => {
+                          if (e.target.checked) {
+                            onSelectionChange?.([...selectedRows, row]);
+                          } else {
+                            onSelectionChange?.(selectedRows.filter(r => String(r.id) !== String(row.id)));
+                          }
+                        }}
+                      />
+                    </td>
+                  )}
+                  {config.columns.map((column) => {
+                    const value = resolveField(row, String(column.field));
+                    const display = column.body ? column.body(row) : value ?? '—';
 
-        if (column.filterType !== 'none') {
-          if (column.filterElement) {
-            // If the project provides a function, call it with a simple options object.
-            // Otherwise, if they pass a ReactNode, use it directly.
-            filterInput =
-              typeof column.filterElement === 'function'
-                ? column.filterElement({
-                    value: filters[String(column.field)],
-                    onChange: (val: any) => handleColumnFilterChange(String(column.field), val?.target?.value ?? val),
-                  })
-                : (column.filterElement as any);
-          } else {
-            switch (column.filterType) {
-              case 'text':
-                filterInput = createTextFilterInput(column);
-                break;
-              case 'number':
-                filterInput = createNumberFilterInput(column);
-                break;
-              case 'date':
-                filterInput = createDateFilterInput(column);
-                break;
-              case 'select':
-                filterInput = createSelectFilterInput(column);
-                break;
-              default:
-                break;
-            }
-          }
-        }
+                    return (
+                      <td key={`${String(row.id)}-${String(column.field)}`} className="small">
+                        {display}
+                      </td>
+                    );
+                  })}
+                  {rowActions.length > 0 && (
+                    <td>{renderRowActions(row)}</td>
+                  )}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        ) : (
+          <div className="text-center py-5 text-muted">
+            <p>{config.emptyMessage || 'No records found.'}</p>
+          </div>
+        )}
+      </div>
 
-        return (
-          <Column
-            key={String(column.field)}
-            field={String(column.field)}
-            header={column.header}
-            body={column.body}
-            style={{ width: column.width || '12%' }}
-            filter={column.filterType !== 'none'}
-            filterElement={filterInput ? <div style={{ padding: '0.5rem 0' }}>{filterInput}</div> : null}
-            showFilterMenu={false}
-            sortable={column.sortable !== false}
-          />
-        );
-      })}
-
-      {rowActions.length > 0 && (
-        <Column body={(rowData: T) => renderRowActions(rowData)} header="Actions" style={{ width: '14%' }} />
+      {/* Pagination */}
+      {config.paginator !== false && totalPages > 1 && (
+        <div className="card-footer bg-light border-top py-3">
+          <div className="d-flex justify-content-between align-items-center">
+            <small className="text-muted">
+              Showing {paginatedData.length > 0 ? (currentPage - 1) * rowsPerPage + 1 : 0} to{' '}
+              {Math.min(currentPage * rowsPerPage, filteredData.length)} of {filteredData.length}
+            </small>
+            <div className="btn-group" role="group">
+              <button
+                className="btn btn-sm btn-outline-secondary"
+                onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
+                disabled={currentPage === 1}
+              >
+                <ChevronLeft size={16} />
+              </button>
+              <button className="btn btn-sm btn-light" disabled>
+                Page {currentPage} of {totalPages}
+              </button>
+              <button
+                className="btn btn-sm btn-outline-secondary"
+                onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
+                disabled={currentPage === totalPages}
+              >
+                <ChevronRight size={16} />
+              </button>
+            </div>
+          </div>
+        </div>
       )}
-    </DataTable>
+    </div>
   );
 };

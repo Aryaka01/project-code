@@ -134,10 +134,19 @@ export const PolicyMaster = () => {
             { label: "Inactive", value: false },
           ],
           body: (row) => (
-            <Tag
-              value={row.is_active ? "Active" : "Inactive"}
-              severity={row.is_active ? "success" : "danger"}
-            />
+            <div className="d-flex align-items-center gap-2">
+              {row.is_active ? (
+                <>
+                  <CheckCircle size={14} style={{ color: '#28a745' }} />
+                  <span style={{ color: '#28a745', fontWeight: 600 }}>Active</span>
+                </>
+              ) : (
+                <>
+                  <XCircle size={14} style={{ color: '#dc3545' }} />
+                  <span style={{ color: '#dc3545', fontWeight: 600 }}>Inactive</span>
+                </>
+              )}
+            </div>
           ),
         },
       ],

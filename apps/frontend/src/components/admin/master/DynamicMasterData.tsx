@@ -242,7 +242,19 @@ export const DynamicMasterData = () => {
                       <td key={f.key} className="px-3 py-2">
                         {row.json_definition?.[f.key] !== undefined && row.json_definition?.[f.key] !== ''
                           ? f.type === 'boolean'
-                            ? <Tag value={row.json_definition[f.key] ? 'Yes' : 'No'} severity={row.json_definition[f.key] ? 'success' : 'secondary'} />
+                            ? <div className="d-flex align-items-center gap-2">
+                                {row.json_definition[f.key] ? (
+                                  <>
+                                    <CheckCircle size={14} style={{ color: '#28a745' }} />
+                                    <span style={{ color: '#28a745', fontWeight: 600 }}>Yes</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <XCircle size={14} style={{ color: '#dc3545' }} />
+                                    <span style={{ color: '#dc3545', fontWeight: 600 }}>No</span>
+                                  </>
+                                )}
+                              </div>
                             : String(row.json_definition[f.key])
                           : <span className="text-muted small">—</span>}
                       </td>

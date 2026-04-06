@@ -1,38 +1,19 @@
 'use client';
 
 import { useState, useRef, useEffect } from 'react';
+import { usePathname } from 'next/navigation';
 import { Link } from '@/navigation';
 import Image from 'next/image';
 import { useAuth } from '@/hooks/useAuth';
 
 export default function DashboardHeader() {
     const { user, logout } = useAuth();
+    const pathname = usePathname();
     const [isProfileOpen, setIsProfileOpen] = useState(false);
     const [activeSubmenu, setActiveSubmenu] = useState<string | null>(null);
     const [hoveredItem, setHoveredItem] = useState<string | null>(null);
     const profileRef = useRef<HTMLDivElement>(null);
     const submenuRef = useRef<HTMLDivElement>(null);
-
-    useEffect(() => {
-        if (typeof window === 'undefined') return;
-
-        const handleClickOutside = (event: MouseEvent) => {
-            if (profileRef.current && !profileRef.current.contains(event.target as Node)) {
-                setIsProfileOpen(false);
-            }
-            if (submenuRef.current && !submenuRef.current.contains(event.target as Node)) {
-                setActiveSubmenu(null);
-            }
-        };
-
-        if (isProfileOpen || activeSubmenu) {
-            document.addEventListener('mousedown', handleClickOutside);
-        }
-
-        return () => {
-            document.removeEventListener('mousedown', handleClickOutside);
-        };
-    }, [isProfileOpen, activeSubmenu]);
 
     const handleLogout = async () => {
         try {
@@ -143,9 +124,36 @@ export default function DashboardHeader() {
         },
     ];
 
+    const defaultActiveSubmenu = navigationItems.find((item) =>
+        item.submenus.some((submenu) => pathname?.endsWith(submenu.href))
+    )?.id || null;
+
+    const currentActiveSubmenu = activeSubmenu !== null ? activeSubmenu : defaultActiveSubmenu;
+
     const toggleSubmenu = (menuId: string) => {
-        setActiveSubmenu(activeSubmenu === menuId ? null : menuId);
+        setActiveSubmenu(currentActiveSubmenu === menuId ? '' : menuId);
     };
+
+    useEffect(() => {
+        if (typeof window === 'undefined') return;
+
+        const handleClickOutside = (event: MouseEvent) => {
+            if (profileRef.current && !profileRef.current.contains(event.target as Node)) {
+                setIsProfileOpen(false);
+            }
+            if (submenuRef.current && !submenuRef.current.contains(event.target as Node)) {
+                setActiveSubmenu('');
+            }
+        };
+
+        if (isProfileOpen || currentActiveSubmenu) {
+            document.addEventListener('mousedown', handleClickOutside);
+        }
+
+        return () => {
+            document.removeEventListener('mousedown', handleClickOutside);
+        };
+    }, [isProfileOpen, currentActiveSubmenu]);
 
     return (
         <header>
@@ -224,60 +232,56 @@ export default function DashboardHeader() {
                                 onClick={() => toggleSubmenu(item.id)}
                                 onMouseEnter={() => setHoveredItem(item.id)}
                                 onMouseLeave={() => setHoveredItem(null)}
-                                className={`text-decoration-none d-flex align-items-center px-3 py-2 rounded nav-link h-100 border-0 ${activeSubmenu === item.id ? 'active-nav-link' : ''
-                                    }`}
+                                className={`text-decoration-none d-flex align-items-center px-3 py-2 rounded nav-link h-100 border-0 ${currentActiveSubmenu === item.id ? 'active-nav-link' : ''}`}
                                 style={{ cursor: 'pointer' }}
                             >
                                 <Image
-                                    src={(hoveredItem === item.id || activeSubmenu === item.id) && item.hoverIconPath ? item.hoverIconPath : item.iconPath}
+                                    src={(hoveredItem === item.id || currentActiveSubmenu === item.id) && item.hoverIconPath ? item.hoverIconPath : item.iconPath}
                                     alt={item.label}
                                     width={16}
                                     height={16}
                                     className="me-2"
                                 />
                                 {item.label}
-                                <i className={`bi bi-chevron-${activeSubmenu === item.id ? 'up' : 'down'} ms-2`}></i>
+                                <i className={`bi bi-chevron-${currentActiveSubmenu === item.id ? 'up' : 'down'} ms-2`}></i>
                             </button>
                         </div>
                     ))}
                 </div>
+            </div>
 
-                {/* Full Width Submenu */}
-                {activeSubmenu && (
-                    <div
-                        ref={submenuRef}
-                        className="position-absolute w-100 border submenu-wrap"
-                        style={{
-                            top: '100%',
-                            left: 0,
-                            zIndex: 1050
-                        }}
-                    >
-                        <div className="p-3">
-                            <div className="d-flex gap-3 justify-content-center">
-                                {navigationItems
-                                    .find(item => item.id === activeSubmenu)
-                                    ?.submenus.map((submenu, index) => (
-                                        <div key={index} className="">
-                                            <Link
-                                                href={submenu.href}
-                                                className="text-decoration-none d-block py-2 px-3 rounded"
-                                                onClick={() => setActiveSubmenu(null)}
-                                            >
-                                                <div className="fw-semibold">
-                                                    {submenu.label}
-                                                </div>
-                                                <small className="text-muted d-none">
-                                                    Access {submenu.label.toLowerCase()} functionality
-                                                </small>
-                                            </Link>
-                                        </div>
-                                    ))}
-                            </div>
+            {/* Full Width Submenu */}
+            {currentActiveSubmenu && (
+                <div
+                    ref={submenuRef}
+                    className="w-100 border-top submenu-wrap bg-white"
+                    style={{
+                        zIndex: 1050,
+                    }}
+                >
+                    <div className="p-3">
+                        <div className="d-flex gap-3 justify-content-center flex-wrap">
+                            {navigationItems
+                                .find(item => item.id === currentActiveSubmenu)
+                                ?.submenus.map((submenu, index) => (
+                                    <div key={index} className="">
+                                        <Link
+                                            href={submenu.href}
+                                            className={`text-decoration-none d-block py-2 px-3 rounded ${pathname?.endsWith(submenu.href) ? 'active' : ''}`}
+                                        >
+                                            <div className="fw-semibold">
+                                                {submenu.label}
+                                            </div>
+                                            <small className="text-muted d-none">
+                                                Access {submenu.label.toLowerCase()} functionality
+                                            </small>
+                                        </Link>
+                                    </div>
+                                ))}
                         </div>
                     </div>
-                )}
-            </div>
+                </div>
+            )}
         </header>
     );
 }

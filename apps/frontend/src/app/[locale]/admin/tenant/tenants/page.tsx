@@ -4,10 +4,10 @@ import { useRef, useState, useMemo, useCallback, useEffect } from "react";
 import { Button } from "primereact/button";
 import { Dialog } from "primereact/dialog";
 import { Toast } from "primereact/toast";
-import { Tag } from "primereact/tag";
 import { Toolbar } from "primereact/toolbar";
 import { InputText } from "primereact/inputtext";
 import { AxiosError } from "axios";
+import { Hash, Shield, Crown, CheckCircle, XCircle, Edit2, Trash2, ToggleRight, ToggleLeft } from "lucide-react";
 import "primereact/resources/themes/lara-light-blue/theme.css";
 import "primereact/resources/primereact.min.css";
 import "primeicons/primeicons.css";
@@ -300,9 +300,10 @@ export default function TenantsPage() {
           width: "10%",
           filterType: "text",
           body: (row) => (
-            <span className="badge bg-primary text-white">
-              {row.tenant_ID || "-"}
-            </span>
+            <div className="d-flex align-items-center gap-2" style={{ cursor: 'pointer' }}>
+              <Hash size={14} style={{ color: '#0d6efd' }} />
+              <span style={{ color: '#0d6efd', fontWeight: 600 }}>{row.tenant_ID || "-"}</span>
+            </div>
           ),
         },
         {
@@ -318,7 +319,9 @@ export default function TenantsPage() {
           width: "12%",
           filterType: "text",
           body: (row) => (
-            <span className="badge bg-light text-dark border">{row.slug}</span>
+            <span style={{ color: '#666', fontFamily: 'monospace', fontSize: '0.85rem' }}>
+              {row.slug}
+            </span>
           ),
         },
         {
@@ -330,18 +333,20 @@ export default function TenantsPage() {
             label: plan.label,
             value: plan.value,
           })),
-          body: (row) => (
-            <Tag
-              value={row.plan}
-              severity={
-                row.plan === "ENTERPRISE"
-                  ? "danger"
-                  : row.plan === "STANDARD"
-                    ? "info"
-                    : "success"
-              }
-            />
-          ),
+          body: (row) => {
+            const planConfig: Record<string, { color: string; icon: React.ReactNode }> = {
+              ENTERPRISE: { color: '#dc3545', icon: <Crown size={14} /> },
+              STANDARD: { color: '#0d6efd', icon: <Shield size={14} /> },
+              FREE: { color: '#28a745', icon: <CheckCircle size={14} /> },
+            };
+            const config = planConfig[row.plan] || planConfig.FREE;
+            return (
+              <div className="d-flex align-items-center gap-2">
+                <span style={{ color: config.color }}>{config.icon}</span>
+                <span style={{ color: config.color, fontWeight: 500 }}>{row.plan}</span>
+              </div>
+            );
+          },
         },
         {
           field: "domain",
@@ -359,12 +364,19 @@ export default function TenantsPage() {
             { label: "Active", value: true },
             { label: "Inactive", value: false },
           ],
-          body: (row) => (
-            <Tag
-              value={row.is_active ? "Active" : "Inactive"}
-              severity={row.is_active ? "success" : "danger"}
-            />
-          ),
+          body: (row) => {
+            const isActive = row.is_active;
+            return (
+              <div className="d-flex align-items-center gap-2">
+                <span style={{ color: isActive ? '#28a745' : '#dc3545' }}>
+                  {isActive ? <CheckCircle size={14} /> : <XCircle size={14} />}
+                </span>
+                <span style={{ color: isActive ? '#28a745' : '#dc3545', fontWeight: 600 }}>
+                  {isActive ? "Active" : "Inactive"}
+                </span>
+              </div>
+            );
+          },
         },
         {
           field: "created_at",
@@ -397,14 +409,12 @@ export default function TenantsPage() {
   const rowActions: RowAction<Tenant>[] = useMemo(
     () => [
       {
-        icon: "pi pi-pencil",
         label: "Edit",
         severity: "info",
         onClick: (tenant) => handleEdit(tenant),
         tooltip: "Edit",
       },
       {
-        icon: "pi pi-check",
         label: "Activate",
         severity: "success",
         onClick: (tenant) => handleToggle(tenant),
@@ -412,7 +422,6 @@ export default function TenantsPage() {
         visible: (tenant) => !tenant.is_active,
       },
       {
-        icon: "pi pi-times",
         label: "Deactivate",
         severity: "warn",
         onClick: (tenant) => handleToggle(tenant),
@@ -420,7 +429,6 @@ export default function TenantsPage() {
         visible: (tenant) => tenant.is_active,
       },
       {
-        icon: "pi pi-trash",
         label: "Delete",
         severity: "error",
         onClick: (tenant) => handleDelete(tenant),
