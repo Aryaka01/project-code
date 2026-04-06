@@ -1,16 +1,5 @@
-// // TestCaseGeneration.tsx
-// export default function TestCaseGenerator() {
-//   return (
-//     <div>
-//       {/* Your component content here */}
-//       Test Case Generator
-//     </div>
-//   );
-// }
-
-"use client";
-
-import { useEffect, useRef, useState } from "react";
+import React, { StrictMode, useEffect, useRef, useState } from "react";
+import { createRoot } from "react-dom/client";
 
 /* ─────────────────────────────────────────────────────────────────────────────
    TYPES
@@ -43,7 +32,7 @@ const GLOBAL_CSS = `
 @import url('https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=DM+Sans:wght@300;400;500;600;700&display=swap');
 
 :root {
-  --black:          #07080d;
+  --black:          #ffffff;
   --deep:           #0d1117;
   --dark-blue:      #0d1b2a;
   --dark-blue-mid:  #112236;
@@ -369,18 +358,18 @@ const PIPELINE_STEPS = [
 
 const AGENTS = [
   { label: "Business Analyst", role: "Requirements Extraction", icon: "BA", startStep: 1, doneStep: 2 },
-  { label: "QA Engineer",      role: "Test Case Generation",    icon: "QA", startStep: 2, doneStep: 3 },
-  { label: "QA Reviewer",      role: "Coverage & Gap Analysis", icon: "QR", startStep: 3, doneStep: 4 },
-  { label: "Finalizer",        role: "Output Structuring",      icon: "FN", startStep: 3, doneStep: 4 },
+  { label: "QA Engineer", role: "Test Case Generation", icon: "QA", startStep: 2, doneStep: 3 },
+  { label: "QA Reviewer", role: "Coverage & Gap Analysis", icon: "QR", startStep: 3, doneStep: 4 },
+  { label: "Finalizer", role: "Output Structuring", icon: "FN", startStep: 3, doneStep: 4 },
 ] as const;
 
 const COLS: { key: keyof TestCase; label: string; width: string }[] = [
-  { key: "Test case No.",                           label: "#",           width: "60px"  },
-  { key: "Function List/Test case description",     label: "Description", width: "200px" },
-  { key: "Condition/Feature to be tested",          label: "Condition",   width: "200px" },
-  { key: "steps",                                   label: "Steps",       width: "180px" },
-  { key: "data set / values",                       label: "Data",        width: "140px" },
-  { key: "expected_result",                         label: "Expected",    width: "180px" },
+  { key: "Test case No.", label: "#", width: "60px" },
+  { key: "Function List/Test case description", label: "Description", width: "200px" },
+  { key: "Condition/Feature to be tested", label: "Condition", width: "200px" },
+  { key: "steps", label: "Steps", width: "180px" },
+  { key: "data set / values", label: "Data", width: "140px" },
+  { key: "expected_result", label: "Expected", width: "180px" },
 ];
 
 const PAGE_SIZE = 8;
@@ -392,12 +381,17 @@ function StyleInjector() {
   useEffect(() => {
     const id = "srs-generator-styles";
     if (document.getElementById(id)) return;
+
     const style = document.createElement("style");
     style.id = id;
     style.textContent = GLOBAL_CSS;
     document.head.appendChild(style);
-    return () => { document.getElementById(id)?.remove(); };
+
+    return () => {
+      document.getElementById(id)?.remove();
+    };
   }, []);
+
   return null;
 }
 
@@ -411,7 +405,7 @@ function FileUpload({
   onUpload: (file: File) => void;
   isProcessing: boolean;
 }) {
-  const handleDrop = (e: React.DragEvent) => {
+  const handleDrop = (e: React.DragEvent<HTMLDivElement>) => {
     e.preventDefault();
     if (isProcessing) return;
     const file = e.dataTransfer.files[0];
@@ -419,7 +413,16 @@ function FileUpload({
   };
 
   const handleClick = () => {
-    if (!isProcessing) document.getElementById("file-input")?.click();
+    if (!isProcessing) {
+      document.getElementById("file-input")?.click();
+    }
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      handleClick();
+    }
   };
 
   return (
@@ -430,7 +433,8 @@ function FileUpload({
       onClick={handleClick}
       role="button"
       tabIndex={0}
-      onKeyDown={(e) => e.key === "Enter" && handleClick()}
+      onKeyDown={handleKeyDown}
+      aria-label="Upload SRS document"
     >
       <input
         id="file-input"
@@ -441,6 +445,7 @@ function FileUpload({
         onChange={(e) => {
           const file = e.target.files?.[0];
           if (file) onUpload(file);
+          e.currentTarget.value = "";
         }}
       />
       <div className="zoneIconWrap">
@@ -480,8 +485,9 @@ function Pipeline({ activeStep }: { activeStep: number }) {
       </h3>
       <div className="pipelineList">
         {PIPELINE_STEPS.map((label, index) => {
-          const done   = index < activeStep;
+          const done = index < activeStep;
           const active = index === activeStep;
+
           return (
             <div
               key={label}
@@ -509,10 +515,15 @@ function getAgentState(
   appStatus: AppStatus
 ): "pending" | "running" | "done" {
   if (appStatus === "done" && step >= agent.doneStep) return "done";
+
   if (appStatus === "processing" && step >= agent.startStep) {
     return step >= agent.doneStep ? "done" : "running";
   }
-  if (appStatus === "error" && step >= agent.startStep) return "running";
+
+  if (appStatus === "error" && step >= agent.startStep) {
+    return step >= agent.doneStep ? "done" : "running";
+  }
+
   return "pending";
 }
 
@@ -532,6 +543,7 @@ function AgentStatus({
         {AGENTS.map((agent) => {
           const state = getAgentState(agent, activeStep, status);
           const isActive = state === "running" || state === "done";
+
           return (
             <div
               key={agent.label}
@@ -565,7 +577,9 @@ function ConsoleLog({ logs }: { logs: string[] }) {
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (ref.current) ref.current.scrollTop = ref.current.scrollHeight;
+    if (ref.current) {
+      ref.current.scrollTop = ref.current.scrollHeight;
+    }
   }, [logs]);
 
   return (
@@ -591,17 +605,15 @@ function ConsoleLog({ logs }: { logs: string[] }) {
    COMPONENT: TestCaseTable
 ───────────────────────────────────────────────────────────────────────────── */
 function TestCaseTable({ cases }: { cases: TestCase[] }) {
-  const [page, setPage]     = useState(0);
+  const [page, setPage] = useState(0);
   const [search, setSearch] = useState("");
 
   const filtered = cases.filter((tc) =>
-    Object.values(tc).some((v) =>
-      String(v).toLowerCase().includes(search.toLowerCase())
-    )
+    Object.values(tc).some((v) => String(v).toLowerCase().includes(search.toLowerCase()))
   );
 
   const totalPages = Math.ceil(filtered.length / PAGE_SIZE);
-  const slice      = filtered.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
+  const slice = filtered.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
 
   const handleSearch = (value: string) => {
     setSearch(value);
@@ -616,11 +628,16 @@ function TestCaseTable({ cases }: { cases: TestCase[] }) {
           <span className="tcCountLabel">test cases</span>
           {search && <span className="tcFiltered">(filtered)</span>}
         </div>
+
         <div className="tcSearchWrap">
           <svg
             className="tcSearchIcon"
-            width="14" height="14" viewBox="0 0 24 24"
-            fill="none" stroke="currentColor" strokeWidth="2"
+            width="14"
+            height="14"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
           >
             <circle cx="11" cy="11" r="8" />
             <path d="M21 21l-4.35-4.35" />
@@ -639,19 +656,25 @@ function TestCaseTable({ cases }: { cases: TestCase[] }) {
           <thead>
             <tr>
               {COLS.map((col) => (
-                <th key={col.key} style={{ minWidth: col.width }}>{col.label}</th>
+                <th key={col.key} style={{ minWidth: col.width }}>
+                  {col.label}
+                </th>
               ))}
             </tr>
           </thead>
           <tbody>
             {slice.length === 0 ? (
               <tr>
-                <td colSpan={COLS.length} className="tcEmpty">No matching test cases.</td>
+                <td colSpan={COLS.length} className="tcEmpty">
+                  No matching test cases.
+                </td>
               </tr>
             ) : (
               slice.map((tc, i) => (
                 <tr key={`${tc["Test case No."]}-${i}`}>
-                  {COLS.map((col) => <td key={col.key}>{tc[col.key] || "-"}</td>)}
+                  {COLS.map((col) => (
+                    <td key={col.key}>{tc[col.key] || "-"}</td>
+                  ))}
                 </tr>
               ))
             )}
@@ -661,13 +684,29 @@ function TestCaseTable({ cases }: { cases: TestCase[] }) {
 
       {totalPages > 1 && (
         <div className="tcPagination">
-          <button className="pgBtn" onClick={() => setPage(0)} disabled={page === 0}>{"<<"}</button>
-          <button className="pgBtn" onClick={() => setPage((p) => p - 1)} disabled={page === 0}>{"<"}</button>
+          <button className="pgBtn" onClick={() => setPage(0)} disabled={page === 0}>
+            {"<<"}
+          </button>
+          <button className="pgBtn" onClick={() => setPage((p) => p - 1)} disabled={page === 0}>
+            {"<"}
+          </button>
           <span className="pgInfo">
             Page <strong>{page + 1}</strong> of <strong>{totalPages}</strong>
           </span>
-          <button className="pgBtn" onClick={() => setPage((p) => p + 1)} disabled={page >= totalPages - 1}>{">"}</button>
-          <button className="pgBtn" onClick={() => setPage(totalPages - 1)} disabled={page >= totalPages - 1}>{">>"}</button>
+          <button
+            className="pgBtn"
+            onClick={() => setPage((p) => p + 1)}
+            disabled={page >= totalPages - 1}
+          >
+            {">"}
+          </button>
+          <button
+            className="pgBtn"
+            onClick={() => setPage(totalPages - 1)}
+            disabled={page >= totalPages - 1}
+          >
+            {">>"}
+          </button>
         </div>
       )}
     </div>
@@ -680,7 +719,7 @@ function TestCaseTable({ cases }: { cases: TestCase[] }) {
 function ResultCard({ result }: { result: ResultData }) {
   const [showTable, setShowTable] = useState(false);
   const hasPreviewTable = !!result.testCases && result.testCases.length > 0;
-  const hasRawPreview   = !!result.preview;
+  const hasRawPreview = !!result.preview;
 
   return (
     <div className="resultCard">
@@ -698,19 +737,29 @@ function ResultCard({ result }: { result: ResultData }) {
         {result.txtDownload && (
           <a className="btn btnSecondary" href={result.txtDownload} target="_blank" rel="noreferrer">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3" strokeLinecap="round" strokeLinejoin="round" />
+              <path
+                d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
             </svg>
             Download TXT
           </a>
         )}
+
         {result.excelDownload && (
           <a className="btn btnPrimary" href={result.excelDownload} target="_blank" rel="noreferrer">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3" strokeLinecap="round" strokeLinejoin="round" />
+              <path
+                d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
             </svg>
             Download Excel
           </a>
         )}
+
         {hasPreviewTable && (
           <button className="btn btnGhost" onClick={() => setShowTable((v) => !v)}>
             {showTable ? "Hide Preview" : "Preview Table"}
@@ -735,21 +784,34 @@ function ResultCard({ result }: { result: ResultData }) {
 }
 
 /* ─────────────────────────────────────────────────────────────────────────────
-   ROOT COMPONENT: SRSTestCaseGenerator  (replaces page.tsx + layout.tsx)
+   ROOT COMPONENT
 ───────────────────────────────────────────────────────────────────────────── */
-export default function TestCaseGenerator() {
-  const [logs,   setLogs]   = useState<string[]>([]);
-  const [step,   setStep]   = useState(0);
+export default  function TestCaseGenerator() {
+  const [logs, setLogs] = useState<string[]>([]);
+  const [step, setStep] = useState(0);
   const [status, setStatus] = useState<AppStatus>("idle");
-  const [error,  setError]  = useState("");
+  const [error, setError] = useState("");
   const [result, setResult] = useState<ResultData | null>(null);
-  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const timerRef = useRef<number | null>(null);
 
   useEffect(() => {
-    return () => { if (timerRef.current) clearInterval(timerRef.current); };
+    return () => {
+      if (timerRef.current !== null) {
+        window.clearInterval(timerRef.current);
+      }
+    };
   }, []);
 
+  const stopTimeline = () => {
+    if (timerRef.current !== null) {
+      window.clearInterval(timerRef.current);
+      timerRef.current = null;
+    }
+  };
+
   const startTimeline = (fileName: string) => {
+    stopTimeline();
+
     setLogs([`Selected file: ${fileName}`]);
     setStep(0);
     setStatus("processing");
@@ -757,19 +819,17 @@ export default function TestCaseGenerator() {
     setResult(null);
 
     let index = 0;
-    timerRef.current = setInterval(() => {
+
+    timerRef.current = window.setInterval(() => {
       if (index >= STAGES.length) {
-        if (timerRef.current) { clearInterval(timerRef.current); timerRef.current = null; }
+        stopTimeline();
         return;
       }
+
       setStep(index);
       setLogs((cur) => [...cur, STAGES[index]]);
       index++;
     }, 1800);
-  };
-
-  const stopTimeline = () => {
-    if (timerRef.current) { clearInterval(timerRef.current); timerRef.current = null; }
   };
 
   const uploadFile = async (file: File) => {
@@ -779,37 +839,64 @@ export default function TestCaseGenerator() {
     formData.append("file", file);
 
     try {
-      const response = await fetch("/generate-testcases/", { method: "POST", body: formData });
+      const response = await fetch("http://127.0.0.1:8000/generate-testcases/", {
+        method: "POST",
+        body: formData,
+      });
+
       const raw = await response.text();
+
       let data: Record<string, unknown> | null = null;
-      try { data = raw ? (JSON.parse(raw) as Record<string, unknown>) : null; } catch { data = null; }
+      try {
+        data = raw ? (JSON.parse(raw) as Record<string, unknown>) : null;
+      } catch {
+        data = null;
+      }
 
       if (!response.ok) {
         const detail =
-          typeof data?.detail  === "string" ? data.detail  :
-          typeof data?.message === "string" ? data.message :
-          raw || "Request failed.";
+          typeof data?.detail === "string"
+            ? data.detail
+            : typeof data?.message === "string"
+            ? data.message
+            : raw || "Request failed.";
         throw new Error(detail);
       }
-      if (!data) throw new Error("Server returned an invalid response.");
 
-      const message       = typeof data.message       === "string"  ? data.message       : "Success";
-      const txtDownload   = typeof data.txt_download   === "string"  ? data.txt_download  : "";
-      const excelDownload = typeof data.excel_download === "string"  ? data.excel_download : "";
-      const testCases     = Array.isArray(data.test_cases)           ? data.test_cases    : [];
-      const preview       = typeof data.preview       === "string"  ? data.preview       : "";
-      const isPartial     = !excelDownload || testCases.length === 0;
+      if (!data) {
+        throw new Error("Server returned an invalid response.");
+      }
+
+      const message = typeof data.message === "string" ? data.message : "Success";
+      const txtDownload = typeof data.txt_download === "string" ? data.txt_download : "";
+      const excelDownload = typeof data.excel_download === "string" ? data.excel_download : "";
+      const testCases = Array.isArray(data.test_cases) ? (data.test_cases as TestCase[]) : [];
+      const preview = typeof data.preview === "string" ? data.preview : "";
+      const count = typeof data.count === "number" ? data.count : testCases.length;
+      const isPartial = !excelDownload || testCases.length === 0;
 
       stopTimeline();
+
       setResult({
-        count: typeof data.count === "number" ? data.count : 0,
-        message, txtDownload, excelDownload, testCases, preview, isPartial,
+        count,
+        message,
+        txtDownload,
+        excelDownload,
+        testCases,
+        preview,
+        isPartial,
       });
 
       if (isPartial) {
         setStatus("error");
-        setError("Agent pipeline did not finish structured output. TXT output is available, but preview table or Excel generation failed.");
-        setLogs((cur) => [...cur, "Generation completed with errors. Structured output is incomplete."]);
+        setStep(4);
+        setError(
+          "Agent pipeline did not finish structured output. TXT output is available, but preview table or Excel generation failed."
+        );
+        setLogs((cur) => [
+          ...cur,
+          "Generation completed with errors. Structured output is incomplete.",
+        ]);
         return;
       }
 
@@ -829,30 +916,25 @@ export default function TestCaseGenerator() {
     <>
       <StyleInjector />
       <main className="shell">
-        {/* Hero */}
         <div className="hero">
           <span className="eyebrow">AI QA Automation</span>
           <h1 className="title">
-            SRS <span className="arrow">&rarr;</span> Test Case Generator
+            SRS <span className="arrow">→</span> Test Case Generator
           </h1>
           <p className="subcopy">
-            Upload an SRS document, watch the multi-agent pipeline process it in
-            real time, then preview and download your structured test cases as TXT
-            or Excel.
+            Upload an SRS document, watch the multi-agent pipeline process it in real
+            time, then preview and download your structured test cases as TXT or Excel.
           </p>
         </div>
 
-        {/* Upload */}
         <FileUpload onUpload={uploadFile} isProcessing={status === "processing"} />
 
-        {/* Grid */}
         <div className="grid">
           <Pipeline activeStep={step} />
           <AgentStatus activeStep={step} status={status} />
           <ConsoleLog logs={logs} />
         </div>
 
-        {/* Error */}
         {error && (
           <div className="errorCard">
             <span className="errorIcon">!</span>
@@ -860,9 +942,21 @@ export default function TestCaseGenerator() {
           </div>
         )}
 
-        {/* Result */}
         {result && <ResultCard result={result} />}
       </main>
     </>
+  );
+}
+
+/* ─────────────────────────────────────────────────────────────────────────────
+   APP MOUNT
+───────────────────────────────────────────────────────────────────────────── */
+const container = document.getElementById("root");
+
+if (container) {
+  createRoot(container).render(
+    <StrictMode>
+      <TestCaseGenerator />
+    </StrictMode>
   );
 }
