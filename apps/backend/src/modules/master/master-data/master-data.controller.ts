@@ -2,13 +2,18 @@ import {
   Controller,
   Get,
   Post,
-  Put,
+  Patch,
   Delete,
   Body,
   Param,
   Query,
+  Request,
   UseGuards,
+  UploadedFile,
+  UseInterceptors,
+  BadRequestException,
 } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
 import { MasterDataService } from './master-data.service';
 import { JwtGuard } from '../../auth/guards/jwt.guard';
 import { Public } from '../../../common/public.decorator';
@@ -112,17 +117,47 @@ export class MasterDataController {
    */
   @UseGuards(JwtGuard)
   @Post()
-  async create(@Body() data: any) {
-    return this.masterDataService.create(data);
+  async create(@Body() data: any, @Request() req: any) {
+    const userId = req.user?.id ? BigInt(req.user.id) : undefined;
+    return this.masterDataService.create(data, userId);
   }
 
   /**
    * Update master data record (requires auth)
    */
   @UseGuards(JwtGuard)
-  @Put(':id')
-  async update(@Param('id') id: string, @Body() data: any) {
-    return this.masterDataService.update(BigInt(id), data);
+  @Patch(':id')
+  async update(@Param('id') id: string, @Body() data: any, @Request() req: any) {
+    const userId = req.user?.id ? BigInt(req.user.id) : undefined;
+    return this.masterDataService.update(BigInt(id), data, userId);
+  }
+
+  /**
+   * Toggle active status of master data record (requires auth)
+   */
+  @UseGuards(JwtGuard)
+  @Patch(':id/toggle-active')
+  async toggleActive(@Param('id') id: string, @Request() req: any) {
+    const userId = req.user?.id ? BigInt(req.user.id) : undefined;
+    return this.masterDataService.toggleActive(BigInt(id), userId);
+  }
+
+  /**
+   * Import master data from CSV (requires auth)
+   * CSV columns: name, abbr (optional), plus any extra fields
+   */
+  @UseGuards(JwtGuard)
+  @Post(':masterId/import-csv')
+  @UseInterceptors(FileInterceptor('file'))
+  async importCsv(
+    @Param('masterId') masterId: string,
+    @UploadedFile() file: Express.Multer.File,
+    @Request() req: any,
+  ) {
+    if (!file) throw new BadRequestException('CSV file is required');
+    const userId = req.user?.id ? BigInt(req.user.id) : undefined;
+    const csvText = file.buffer.toString('utf-8');
+    return this.masterDataService.importFromCsv(parseInt(masterId, 10), csvText, userId);
   }
 
   /**
