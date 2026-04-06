@@ -217,7 +217,10 @@ export default function ProjectPage() {
 
     // Filter sub-departments if department is set
     if (project.department_id) {
+      const deptIdStr = project.department_id!.toString();
       const filtered = subDepartments.filter((sd) => {
+        return sd.data.department_id === deptIdStr ||
+               sd.data.parent_department_id === deptIdStr;
         return sd.data.department_id === project.department_id!.toString() ||
                sd.data.parent_department_id === project.department_id!.toString();
       });

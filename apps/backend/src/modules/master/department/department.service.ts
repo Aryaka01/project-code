@@ -23,7 +23,7 @@ export class DepartmentService {
     
     const departments = await this.prisma.department.findMany({
       where,
-      orderBy: { order: 'asc', name: 'asc' },
+      orderBy: [{ order: 'asc' }, { name: 'asc' }],
       include: { issuer: true },
     });
     

@@ -134,8 +134,8 @@ export default function ChecklistPage() {
                     <p className="mt-1 text-sm text-gray-500">
                         Provide your responses and upload evidence before the final report is generated.
                         <br />
-                        Inspection ID: <span className="font-mono bg-gray-100 px-1 rounded">{inspection.inspectionId}</span>
-                        {inspection.unit?.name && ` | Unit: ${inspection.unit.name}`}
+                        Inspection ID: <span className="font-mono bg-gray-100 px-1 rounded">{inspection.id}</span>
+                        {(inspection as any).unit?.name && ` | Unit: ${(inspection as any).unit.name}`}
                     </p>
                 </div>
                 <button

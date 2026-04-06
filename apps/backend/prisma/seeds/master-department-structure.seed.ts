@@ -218,6 +218,7 @@ export async function seedMasterDepartmentStructure(prisma: PrismaClient) {
       const masterData = await prisma.masterData.create({
         data: {
           master_id: departmentMaster.id,
+          code: departmentMaster.code,
           data: dept,
           is_active: true,
           created_by: createdBy,
@@ -464,6 +465,7 @@ export async function seedMasterDepartmentStructure(prisma: PrismaClient) {
       const masterData = await prisma.masterData.create({
         data: {
           master_id: subDepartmentMaster.id,
+          code: subDepartmentMaster.code,
           tenant_id: null,
           data: {
             department_id: parentDepartmentData.dataId.toString(),

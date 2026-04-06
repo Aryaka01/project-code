@@ -1,8 +1,8 @@
 'use client';
 
 import React, { useState, useMemo, useEffect } from 'react';
-import { useSearchParams } from 'next/navigation';
-import { Download, Search } from 'lucide-react';
+import { useSearchParams, useRouter } from 'next/navigation';
+import { Download, Search, ArrowLeft, CheckCircle2, Building2, Clock, Shield, ChevronUp, ChevronDown } from 'lucide-react';
 import { CgFileDocument } from 'react-icons/cg';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
@@ -111,6 +111,31 @@ export default function KyaApprovalsPage() {
     const [loading, setLoading] = useState(false);
     const [selectedStage, setSelectedStage] = useState<string | null>(null);
     const [searchQuery, setSearchQuery] = useState('');
+    const [openStages, setOpenStages] = useState<Record<string, boolean>>({});
+
+    const stageNames: Record<string, string> = {
+        'Pre Establishment': 'Pre Establishment',
+        'Pre Operation': 'Pre Operation',
+        'Post Operation': 'Post Operation',
+    };
+
+    const stageColors: Record<string, { bg: string; border: string; badge: string; text: string }> = {
+        'Pre Establishment': { bg: '#eff6ff', border: '#3b82f6', badge: '#3b82f6', text: '#1e40af' },
+        'Pre Operation':     { bg: '#f0fdf4', border: '#22c55e', badge: '#22c55e', text: '#15803d' },
+        'Post Operation':    { bg: '#fff7ed', border: '#f97316', badge: '#f97316', text: '#c2410c' },
+    };
+
+    const toggleStage = (stage: string) => {
+        setOpenStages(prev => ({ ...prev, [stage]: !( prev[stage] !== false) }));
+    };
+
+    const totalTimeline = useMemo(() => {
+        const max = approvals.reduce((acc, item) => {
+            const days = parseInt(item.timeline, 10);
+            return isNaN(days) ? acc : Math.max(acc, days);
+        }, 0);
+        return max || 'NA';
+    }, [approvals]);
 
     const approvalIds = useMemo(() => {
         const encoded = searchParams.get('data');

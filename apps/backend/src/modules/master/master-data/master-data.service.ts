@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, ConflictException } from '@nestjs/common';
 import { PrismaService } from '../../database/prisma.service';
 
 @Injectable()
@@ -140,6 +140,21 @@ export class MasterDataService {
     return record ? this.formatMasterData(record) : null;
   }
 
+  private async checkDuplicateName(name: string, masterId: number, excludeId?: bigint) {
+    const rows: any[] = await this.prisma.$queryRaw`
+      SELECT id FROM master_data
+      WHERE master_id = ${masterId}
+        AND LOWER(data->>'name') = LOWER(${name.trim()})
+      LIMIT 1
+    `;
+    if (rows.length > 0) {
+      if (excludeId && BigInt(rows[0].id) === excludeId) return;
+      throw new ConflictException(
+        `"${name}" already exists in this master definition. Please use a different name.`,
+      );
+    }
+  }
+
   /**
    * Create new master data record
    * Frontend sends: { name, abbr, master_definition_id, json_definition, tenant_id }
@@ -163,6 +178,15 @@ export class MasterDataService {
       throw new Error('master_definition_id is required');
     }
 
+    await this.checkDuplicateName(name, master_definition_id);
+
+    // Get the master definition to use its code for the data record
+    const masterDef = await this.prisma.masterDefinition.findUnique({
+      where: { id: master_definition_id },
+      select: { code: true },
+    });
+    if (!masterDef) throw new Error('Master definition not found');
+
     // Build the data JSON object containing name, abbr, and extra fields
     const dataJson: any = {
       name,
@@ -174,6 +198,7 @@ export class MasterDataService {
     const created = await this.prisma.masterData.create({
       data: {
         master_id: master_definition_id,
+        code: masterDef.code,
         data: dataJson,
         tenant_id: tenant_id || null,
         is_active: is_active !== undefined ? is_active : true,
@@ -192,7 +217,11 @@ export class MasterDataService {
    * Transforms to Prisma schema: { data (JSON), is_active, ... }
    */
   async update(id: bigint, payload: any) {
-    const { name, abbr, json_definition, is_active } = payload;
+    const { name, abbr, json_definition, is_active, master_definition_id } = payload;
+
+    if (name !== undefined && master_definition_id) {
+      await this.checkDuplicateName(name, master_definition_id, id);
+    }
 
     // Build the data JSON object
     const dataJson: any = {};

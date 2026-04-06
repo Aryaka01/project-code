@@ -2,16 +2,17 @@
 
 import { useState, useRef, useEffect } from 'react';
 import { usePathname } from 'next/navigation';
+import { usePathname } from 'next/navigation';
 import { Link } from '@/navigation';
 import Image from 'next/image';
 import { useAuth } from '@/hooks/useAuth';
+import 'primeicons/primeicons.css';
 
 export default function DashboardHeader() {
     const { user, logout } = useAuth();
     const pathname = usePathname();
     const [isProfileOpen, setIsProfileOpen] = useState(false);
     const [activeSubmenu, setActiveSubmenu] = useState<string | null>(null);
-    const [hoveredItem, setHoveredItem] = useState<string | null>(null);
     const profileRef = useRef<HTMLDivElement>(null);
     const submenuRef = useRef<HTMLDivElement>(null);
 
@@ -27,8 +28,7 @@ export default function DashboardHeader() {
         {
             id: 'home',
             label: 'Home',
-            iconPath: '/img/icons/profile.svg',
-            hoverIconPath: '/img/icons/profile.svg',
+            icon: 'pi pi-home',
             href: '/',
             submenus: [
                 { label: 'Overview', href: '/dashboard/overview' },
@@ -39,8 +39,7 @@ export default function DashboardHeader() {
         {
             id: 'manageTenant',
             label: 'Manage Tenant',
-            iconPath: '/img/icons/profile.svg',
-            hoverIconPath: '/img/icons/profile.svg',
+            icon: 'pi pi-building',
             href: '/en/admin/tenant/tenants',
             submenus: [
                 { label: 'Tenant', href: '/admin/tenant/tenants' },
@@ -51,8 +50,7 @@ export default function DashboardHeader() {
         {
             id: 'roleAndUser',
             label: 'Role & User',
-            iconPath: '/img/icons/profile.svg',
-            hoverIconPath: '/img/icons/profile.svg',
+            icon: 'pi pi-users',
             href: '/project',
             submenus: [
                 { label: 'All Projects', href: '/project/all' },
@@ -64,8 +62,7 @@ export default function DashboardHeader() {
         {
             id: 'manageMaster',
             label: 'Manage Master',
-            iconPath: '/img/icons/profile.svg',
-            hoverIconPath: '/img/icons/profile.svg',
+            icon: 'pi pi-database',
             href: '/admin/dynamic-master/definitions',
             submenus: [
                 { label: 'Master Definition', href: '/admin/dynamic-master/definitions' },
@@ -75,8 +72,7 @@ export default function DashboardHeader() {
         {
             id: 'buildForm',
             label: 'Build Form',
-            iconPath: '/img/icons/profile.svg',
-            hoverIconPath: '/img/icons/profile.svg',
+            icon: 'pi pi-file-edit',
             href: '/role',
             submenus: [
                 { label: 'All Roles', href: '/role/all' },
@@ -88,8 +84,7 @@ export default function DashboardHeader() {
         {
             id: 'manageWorkflow',
             label: 'Manage Workflow',
-            iconPath: '/img/icons/profile.svg',
-            hoverIconPath: '/img/icons/profile.svg',
+            icon: 'pi pi-sitemap',
             href: '/permission',
             submenus: [
                 { label: 'Permission List', href: '/permission/list' },
@@ -101,8 +96,7 @@ export default function DashboardHeader() {
         {
             id: 'reportAndDashboard',
             label: 'Report & Dashboard',
-            iconPath: '/img/icons/profile.svg',
-            hoverIconPath: '/img/icons/profile.svg',
+            icon: 'pi pi-chart-bar',
             href: '/permission',
             submenus: [
                 { label: 'Permission List', href: '/permission/list' },
@@ -114,8 +108,7 @@ export default function DashboardHeader() {
         {
             id: 'agenticAI',
             label: 'Agentic AI',
-            iconPath: '/img/icons/profile.svg',
-            hoverIconPath: '/img/icons/profile.svg',
+            icon: 'pi pi-sparkles',
             href: '/admin/ai-form-generate',
             submenus: [
                 { label: 'AI Form Generate', href: '/admin/ai-form-generate' },
@@ -124,11 +117,11 @@ export default function DashboardHeader() {
         },
     ];
 
-    const defaultActiveSubmenu = navigationItems.find((item) =>
-        item.submenus.some((submenu) => pathname?.endsWith(submenu.href))
-    )?.id || null;
+    const pathname = usePathname();
 
-    const currentActiveSubmenu = activeSubmenu !== null ? activeSubmenu : defaultActiveSubmenu;
+    const isMenuActive = (item: typeof navigationItems[0]) => {
+        return item.submenus.some((s) => pathname.includes(s.href));
+    };
 
     const toggleSubmenu = (menuId: string) => {
         setActiveSubmenu(currentActiveSubmenu === menuId ? '' : menuId);
@@ -230,20 +223,13 @@ export default function DashboardHeader() {
                         <div key={item.id} className="position-relative h-100">
                             <button
                                 onClick={() => toggleSubmenu(item.id)}
-                                onMouseEnter={() => setHoveredItem(item.id)}
-                                onMouseLeave={() => setHoveredItem(null)}
-                                className={`text-decoration-none d-flex align-items-center px-3 py-2 rounded nav-link h-100 border-0 ${currentActiveSubmenu === item.id ? 'active-nav-link' : ''}`}
+    className={`text-decoration-none d-flex align-items-center px-3 py-2 rounded nav-link h-100 border-0 ${activeSubmenu === item.id || isMenuActive(item) ? 'active-nav-link' : ''
+                                    }`}
                                 style={{ cursor: 'pointer' }}
                             >
-                                <Image
-                                    src={(hoveredItem === item.id || currentActiveSubmenu === item.id) && item.hoverIconPath ? item.hoverIconPath : item.iconPath}
-                                    alt={item.label}
-                                    width={16}
-                                    height={16}
-                                    className="me-2"
-                                />
+                                <i className={`${item.icon} me-2`} style={{ fontSize: '13px' }}></i>
                                 {item.label}
-                                <i className={`bi bi-chevron-${currentActiveSubmenu === item.id ? 'up' : 'down'} ms-2`}></i>
+                                <i className={`pi pi-chevron-${activeSubmenu === item.id ? 'up' : 'down'} ms-2`} style={{ fontSize: '10px' }}></i>
                             </button>
                         </div>
                     ))}

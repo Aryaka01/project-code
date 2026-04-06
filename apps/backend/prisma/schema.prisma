@@ -2977,7 +2977,11 @@ enum MasterColumnDataType {
 
 model MasterDefinition {
   id            Int      @id @default(autoincrement())
-  tenant_id     Int?     @map("tenant_id")
+  uid           String   @unique @default(uuid()) @db.VarChar(100)
+  tenant_id         Int?     @map("tenant_id")
+  project_id        Int?     @map("project_id")
+  department_id     Int?     @map("department_id")
+  sub_department_id Int?     @map("sub_department_id")
   name          String   @db.VarChar(100)
   code          String   @db.VarChar(50)
   description   String?  @db.Text
@@ -3024,6 +3028,8 @@ model MasterColumnDefinition {
 
 model MasterData {
   id         BigInt   @id @default(autoincrement())
+  uid        String   @unique @default(uuid()) @db.VarChar(100)
+  code       String   @db.VarChar(100)
   master_id  Int      @map("master_id")
   tenant_id  Int?     @map("tenant_id")
   data       Json
