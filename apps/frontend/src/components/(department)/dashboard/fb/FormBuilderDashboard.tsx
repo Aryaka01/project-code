@@ -38,7 +38,7 @@ export default function FormBuilderDashboard() {
   const config = getRoleConfig(roleId);
 
   const { data: countsData, isLoading: countsLoading } = useFbCounts(!authLoading && roleId > 0);
-  const byTab: Record<string, number> = countsData?.byTab ?? {};
+  const byTab: Record<string, number> = countsData?.byStatus ?? {};
   const total = countsData?.total ?? 0;
 
   const pending   = byTab['pending']   ?? 0;

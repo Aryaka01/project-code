@@ -226,6 +226,18 @@
   letter-spacing: 0.6px;
 }
 
+/* ── DIALOG FORM ROWS — remove gray box from globals.css ─── */
+.ey-dialog .p-dialog-content .row {
+  background: transparent !important;
+  border: none !important;
+  border-radius: 0 !important;
+  padding: 0 !important;
+  margin-bottom: 0 !important;
+}
+.ey-dialog .p-dialog-content .row:hover {
+  background: transparent !important;
+}
+
 /* ── DIALOG BUTTONS ───────────────────────────────────────── */
 
 /* Primary / submit button */
@@ -257,6 +269,12 @@
 .ey-dialog .p-button.p-button-secondary:hover {
   background: #e9ecef !important;
   border-color: #ced4da !important;
+}
+
+/* Override globals.css p-dialog-header (non-ey-dialog) — keep neutral */
+.p-dialog:not(.ey-dialog) .p-dialog-header {
+  background: #f4f5f7;
+  border-bottom: 1px solid #e5e7eb;
 }
 
 
