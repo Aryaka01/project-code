@@ -22,9 +22,22 @@ OUTPUT_DIR = BASE_DIR / "outputs"
 os.makedirs(UPLOAD_DIR, exist_ok=True)
 os.makedirs(OUTPUT_DIR, exist_ok=True)
 
+
+def _allowed_origins():
+    defaults = {
+        "http://localhost:3000",
+        "http://127.0.0.1:3000",
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+    }
+    configured = os.getenv("CORS_ORIGINS", "")
+    extra = {origin.strip() for origin in configured.split(",") if origin.strip()}
+    return sorted(defaults | extra)
+
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
+    allow_origins=_allowed_origins(),
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -383,5 +396,7 @@ async def generate_testcases(file: UploadFile = File(...)):
         "txt_download": _download_path(text_output_path),
         "excel_file": excel_output_path,
         "excel_download": _download_path(excel_output_path),
-        "count": len(parsed_result)
+        "test_cases": parsed_result,
+        "preview": saved_text[:1000],
+        "count": len(parsed_result),
     }

@@ -25,87 +25,97 @@ type TestCase = {
 
 type AppStatus = "idle" | "processing" | "done" | "error";
 
+const PY_API_BASE = (process.env.NEXT_PUBLIC_PY_API_URL || "http://127.0.0.1:8000").replace(/\/$/, "");
+
+function withPyApiBase(urlOrPath: string): string {
+  if (!urlOrPath) {
+    return "";
+  }
+  if (/^https?:\/\//i.test(urlOrPath)) {
+    return urlOrPath;
+  }
+  return `${PY_API_BASE}${urlOrPath.startsWith("/") ? "" : "/"}${urlOrPath}`;
+}
+
 /* ─────────────────────────────────────────────────────────────────────────────
    STYLES (injected once via a <style> tag)
 ───────────────────────────────────────────────────────────────────────────── */
 const GLOBAL_CSS = `
 @import url('https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=DM+Sans:wght@300;400;500;600;700&display=swap');
 
-:root {
-  --black:          #ffffff;
-  --deep:           #0d1117;
-  --dark-blue:      #0d1b2a;
-  --dark-blue-mid:  #112236;
-  --dark-blue-hi:   #1a3150;
-  --border:         rgba(245,197,24,0.15);
-  --border-hi:      rgba(245,197,24,0.45);
-  --text:           #d4dbe6;
-  --muted:          #6b7a90;
-  --yellow:         #f5c518;
-  --yellow-dim:     #c9991a;
-  --yellow-glow:    rgba(245,197,24,0.12);
-  --yellow-glow-hi: rgba(245,197,24,0.28);
-  --success:        #22c55e;
-  --error:          #f87171;
+.tcgPage {
+  --black:          #111827;
+  --deep:           #ffffff;
+  --dark-blue:      #ffffff;
+  --dark-blue-mid:  #fffdf4;
+  --dark-blue-hi:   #fff6d7;
+  --border:         rgba(242,179,0,0.22);
+  --border-hi:      rgba(242,179,0,0.48);
+  --text:           #1f2937;
+  --muted:          #6b7280;
+  --yellow:         #f2b300;
+  --yellow-dim:     #d39b00;
+  --yellow-glow:    rgba(242,179,0,0.12);
+  --yellow-glow-hi: rgba(242,179,0,0.22);
+  --success:        #15803d;
+  --error:          #b91c1c;
   --mono:           'Space Mono', monospace;
   --sans:           'DM Sans', sans-serif;
 }
 
-*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-html { scroll-behavior: smooth; }
+.tcgPage *, .tcgPage *::before, .tcgPage *::after { box-sizing: border-box; margin: 0; padding: 0; }
+.tcgPage { scroll-behavior: smooth; }
 
-body {
+.tcgPage {
   min-height: 100vh;
-  background-color: var(--black);
-  background-image:
-    radial-gradient(ellipse 80% 40% at 50% -10%, rgba(13,27,42,0.95) 0%, transparent 70%),
-    repeating-linear-gradient(0deg, transparent, transparent 39px, rgba(245,197,24,0.025) 40px),
-    repeating-linear-gradient(90deg, transparent, transparent 39px, rgba(245,197,24,0.025) 40px);
+  padding: 0 0 40px;
+  background-color: var(--deep);
+  background-image: none;
   color: var(--text);
   font-family: var(--sans);
   -webkit-font-smoothing: antialiased;
 }
 
-a { color: inherit; text-decoration: none; }
+.tcgPage a { color: inherit; text-decoration: none; }
 
-::-webkit-scrollbar { width: 6px; height: 6px; }
-::-webkit-scrollbar-track { background: var(--deep); }
-::-webkit-scrollbar-thumb { background: var(--dark-blue-hi); border-radius: 3px; }
-::-webkit-scrollbar-thumb:hover { background: var(--yellow-dim); }
+.tcgPage ::-webkit-scrollbar { width: 6px; height: 6px; }
+.tcgPage ::-webkit-scrollbar-track { background: var(--deep); }
+.tcgPage ::-webkit-scrollbar-thumb { background: var(--dark-blue-hi); border-radius: 3px; }
+.tcgPage ::-webkit-scrollbar-thumb:hover { background: var(--yellow-dim); }
 
 /* ── Page shell ── */
-.shell { max-width: 1180px; margin: 0 auto; padding: 56px 24px 96px; }
+.tcgPage .shell { max-width: 1180px; margin: 0 auto; padding: 40px 24px 88px; }
 
 /* ── Hero ── */
-.hero { margin-bottom: 36px; animation: fadeUp 0.6s ease both; }
-.eyebrow {
+.tcgPage .hero { margin-bottom: 28px; animation: fadeUp 0.6s ease both; }
+.tcgPage .eyebrow {
   display: inline-block; margin-bottom: 14px; color: var(--yellow);
   font-family: var(--mono); font-size: 11px; letter-spacing: 0.22em;
   text-transform: uppercase; padding: 4px 10px;
   border: 1px solid var(--border-hi); border-radius: 4px; background: var(--yellow-glow);
 }
-.title {
+.tcgPage .title {
   font-family: var(--mono); font-size: clamp(2rem,5vw,3.8rem);
-  font-weight: 700; line-height: 1.08; color: #fff; letter-spacing: -0.02em;
+  font-weight: 700; line-height: 1.08; color: var(--text); letter-spacing: -0.02em;
 }
-.arrow { color: var(--yellow); display: inline-block; animation: pulse 2s ease-in-out infinite; }
-.subcopy { max-width: 680px; margin-top: 16px; color: var(--muted); font-size: 1rem; line-height: 1.7; }
+.tcgPage .arrow { color: var(--yellow); display: inline-block; animation: pulse 2s ease-in-out infinite; }
+.tcgPage .subcopy { max-width: 680px; margin-top: 16px; color: var(--muted); font-size: 1rem; line-height: 1.7; }
 
 /* ── Grid ── */
-.grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 20px; margin-top: 24px; }
-@media(max-width:860px){ .grid { grid-template-columns: 1fr; } }
+.tcgPage .grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 20px; margin-top: 24px; }
+@media(max-width:860px){ .tcgPage .grid { grid-template-columns: 1fr; } }
 
 /* ── Error card ── */
-.errorCard {
+.tcgPage .errorCard {
   display: flex; align-items: flex-start; gap: 12px; margin-top: 24px;
   padding: 18px 20px; background: rgba(248,113,113,0.07);
   border: 1px solid rgba(248,113,113,0.3); border-radius: 14px;
   color: var(--error); font-size: 0.92rem; animation: fadeUp 0.3s ease both;
 }
-.errorIcon { font-size: 1.1rem; margin-top: 1px; flex-shrink: 0; }
+.tcgPage .errorIcon { font-size: 1.1rem; margin-top: 1px; flex-shrink: 0; }
 
 /* ── Upload zone ── */
-.zone {
+.tcgPage .zone {
   position: relative; display: flex; flex-direction: column;
   align-items: center; justify-content: center; gap: 10px;
   padding: 44px 24px; border: 2px dashed var(--border-hi);
@@ -113,28 +123,28 @@ a { color: inherit; text-decoration: none; }
   transition: all 0.25s ease; text-align: center;
   animation: fadeUp 0.5s 0.1s ease both; overflow: hidden;
 }
-.zone::before {
+.tcgPage .zone::before {
   content: ''; position: absolute; inset: 0; background: var(--yellow-glow);
   opacity: 0; transition: opacity 0.25s ease; border-radius: 16px;
 }
-.zone:hover::before { opacity: 1; }
-.zone:hover { border-color: var(--yellow); transform: translateY(-2px); box-shadow: 0 0 40px var(--yellow-glow-hi); }
-.zone:focus-visible { outline: 2px solid var(--yellow); outline-offset: 4px; }
-.zoneBusy { cursor: not-allowed; opacity: 0.75; border-style: solid; border-color: var(--border); }
-.zoneBusy:hover { transform: none; box-shadow: none; }
-.zoneIconWrap {
+.tcgPage .zone:hover::before { opacity: 1; }
+.tcgPage .zone:hover { border-color: var(--yellow); transform: translateY(-2px); box-shadow: 0 0 40px var(--yellow-glow-hi); }
+.tcgPage .zone:focus-visible { outline: 2px solid var(--yellow); outline-offset: 4px; }
+.tcgPage .zoneBusy { cursor: not-allowed; opacity: 0.75; border-style: solid; border-color: var(--border); }
+.tcgPage .zoneBusy:hover { transform: none; box-shadow: none; }
+.tcgPage .zoneIconWrap {
   display: flex; align-items: center; justify-content: center;
   width: 56px; height: 56px; border-radius: 50%;
   background: var(--dark-blue-hi); border: 1px solid var(--border); color: var(--yellow);
 }
-.spinner {
+.tcgPage .spinner {
   width: 24px; height: 24px; border: 2px solid var(--border);
   border-top-color: var(--yellow); border-radius: 50%;
   animation: spin 0.8s linear infinite; display: block;
 }
-.zoneHeading { font-family: var(--mono); font-size: 1.15rem; font-weight: 700; color: #fff; position: relative; }
-.zoneHint { color: var(--muted); font-size: 0.88rem; line-height: 1.5; position: relative; }
-.zoneBadge {
+.tcgPage .zoneHeading { font-family: var(--mono); font-size: 1.15rem; font-weight: 700; color: var(--text); position: relative; }
+.tcgPage .zoneHint { color: var(--muted); font-size: 0.88rem; line-height: 1.5; position: relative; }
+.tcgPage .zoneBadge {
   display: inline-block; padding: 3px 10px; border-radius: 999px;
   border: 1px solid var(--border-hi); background: var(--yellow-glow);
   color: var(--yellow); font-family: var(--mono); font-size: 10px;
@@ -142,36 +152,36 @@ a { color: inherit; text-decoration: none; }
 }
 
 /* ── Shared card ── */
-.card { background: var(--dark-blue); border: 1px solid var(--border); border-radius: 18px; padding: 22px 20px; }
-.cardHeading {
+.tcgPage .card { background: var(--dark-blue); border: 1px solid var(--border); border-radius: 18px; padding: 26px 24px; box-shadow: 0 8px 18px rgba(15, 23, 42, 0.06); }
+.tcgPage .cardHeading {
   font-family: var(--mono); font-size: 0.78rem; font-weight: 700;
   letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted);
   margin-bottom: 18px; display: flex; align-items: center; gap: 8px;
 }
-.dot { width: 7px; height: 7px; border-radius: 50%; background: var(--yellow); display: inline-block; }
+.tcgPage .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--yellow); display: inline-block; }
 
 /* ── Pipeline ── */
-.pipelineCard { animation: fadeUp 0.5s 0.2s ease both; }
-.pipelineList { display: flex; flex-direction: column; gap: 6px; }
-.step {
+.tcgPage .pipelineCard { animation: fadeUp 0.5s 0.2s ease both; }
+.tcgPage .pipelineList { display: flex; flex-direction: column; gap: 6px; }
+.tcgPage .step {
   display: flex; align-items: center; gap: 12px; padding: 10px 12px;
   border-radius: 10px; border: 1px solid transparent;
-  transition: all 0.3s ease; background: rgba(13,27,42,0.4);
+  transition: all 0.3s ease; background: #fffdf4;
 }
-.stepDone { background: rgba(245,197,24,0.06); border-color: rgba(245,197,24,0.12); }
-.stepActive { background: var(--yellow-glow-hi); border-color: var(--border-hi); box-shadow: 0 0 18px var(--yellow-glow); }
-.stepIcon {
+.tcgPage .stepDone { background: rgba(245,197,24,0.06); border-color: rgba(245,197,24,0.12); }
+.tcgPage .stepActive { background: var(--yellow-glow-hi); border-color: var(--border-hi); box-shadow: 0 0 18px var(--yellow-glow); }
+.tcgPage .stepIcon {
   display: inline-flex; align-items: center; justify-content: center;
   width: 28px; height: 28px; border-radius: 8px; font-family: var(--mono);
   font-size: 11px; font-weight: 700; flex-shrink: 0;
   background: var(--dark-blue-hi); color: var(--muted);
   border: 1px solid var(--border); transition: all 0.3s ease;
 }
-.stepIconDone   { background: rgba(245,197,24,0.2); color: var(--yellow); border-color: var(--border-hi); }
-.stepIconActive { background: var(--yellow); color: var(--black); border-color: var(--yellow); }
-.stepLabel { font-size: 0.87rem; color: var(--muted); flex: 1; transition: color 0.3s ease; }
-.stepLabelActive { color: var(--text); }
-.activePill {
+.tcgPage .stepIconDone   { background: rgba(245,197,24,0.2); color: var(--yellow); border-color: var(--border-hi); }
+.tcgPage .stepIconActive { background: var(--yellow); color: var(--black); border-color: var(--yellow); }
+.tcgPage .stepLabel { font-size: 0.87rem; color: var(--muted); flex: 1; transition: color 0.3s ease; }
+.tcgPage .stepLabelActive { color: var(--text); }
+.tcgPage .activePill {
   font-family: var(--mono); font-size: 9px; font-weight: 700;
   letter-spacing: 0.1em; text-transform: uppercase; color: var(--black);
   background: var(--yellow); padding: 2px 8px; border-radius: 999px;
@@ -179,113 +189,113 @@ a { color: inherit; text-decoration: none; }
 }
 
 /* ── Agent status ── */
-.agentCard { animation: fadeUp 0.5s 0.3s ease both; }
-.agentList { display: flex; flex-direction: column; gap: 10px; }
-.agent {
+.tcgPage .agentCard { animation: fadeUp 0.5s 0.3s ease both; }
+.tcgPage .agentList { display: flex; flex-direction: column; gap: 10px; }
+.tcgPage .agent {
   display: flex; align-items: center; gap: 12px; padding: 12px 14px;
   border-radius: 12px; border: 1px solid transparent;
-  background: rgba(13,27,42,0.5); transition: all 0.4s ease;
+  background: #fffdf4; transition: all 0.4s ease;
 }
-.agentRunning {
+.tcgPage .agentRunning {
   background: var(--yellow-glow-hi); border-color: var(--border-hi);
   box-shadow: 0 0 24px var(--yellow-glow), inset 0 0 20px var(--yellow-glow);
   animation: agentPulse 2s ease-in-out infinite;
 }
-.agentDone { background: rgba(245,197,24,0.05); border-color: rgba(245,197,24,0.15); }
-.agentIconWrap {
+.tcgPage .agentDone { background: rgba(245,197,24,0.05); border-color: rgba(245,197,24,0.15); }
+.tcgPage .agentIconWrap {
   position: relative; width: 38px; height: 38px; display: flex;
   align-items: center; justify-content: center; flex-shrink: 0;
   border-radius: 10px; background: var(--dark-blue-hi);
   border: 1px solid var(--border); transition: all 0.4s ease;
 }
-.agentIconWrapRunning { background: rgba(245,197,24,0.15); border-color: var(--yellow); }
-.agentIconWrapDone    { background: rgba(245,197,24,0.12); border-color: rgba(245,197,24,0.3); }
-.agentIcon { font-family: var(--mono); font-size: 0.7rem; font-weight: 700; color: var(--muted); transition: color 0.3s ease; z-index: 1; }
-.agentIconActive { color: var(--yellow); }
-.ring { position: absolute; inset: -4px; border-radius: 13px; border: 2px solid var(--yellow); animation: ringPulse 1.4s ease-out infinite; }
-.agentInfo { flex: 1; display: flex; flex-direction: column; gap: 2px; }
-.agentName { font-size: 0.88rem; font-weight: 600; color: var(--muted); transition: color 0.3s ease; }
-.agentNameActive { color: var(--text); }
-.agentRole { font-family: var(--mono); font-size: 0.68rem; color: var(--dark-blue-hi); letter-spacing: 0.04em; transition: color 0.3s ease; }
-.agentRoleRunning { color: rgba(245,197,24,0.5); }
-.agentRoleDone    { color: var(--muted); }
-.pill {
+.tcgPage .agentIconWrapRunning { background: rgba(245,197,24,0.15); border-color: var(--yellow); }
+.tcgPage .agentIconWrapDone    { background: rgba(245,197,24,0.12); border-color: rgba(245,197,24,0.3); }
+.tcgPage .agentIcon { font-family: var(--mono); font-size: 0.7rem; font-weight: 700; color: var(--muted); transition: color 0.3s ease; z-index: 1; }
+.tcgPage .agentIconActive { color: var(--yellow); }
+.tcgPage .ring { position: absolute; inset: -4px; border-radius: 13px; border: 2px solid var(--yellow); animation: ringPulse 1.4s ease-out infinite; }
+.tcgPage .agentInfo { flex: 1; display: flex; flex-direction: column; gap: 2px; }
+.tcgPage .agentName { font-size: 0.88rem; font-weight: 600; color: var(--muted); transition: color 0.3s ease; }
+.tcgPage .agentNameActive { color: var(--text); }
+.tcgPage .agentRole { font-family: var(--mono); font-size: 0.68rem; color: var(--muted); letter-spacing: 0.04em; transition: color 0.3s ease; }
+.tcgPage .agentRoleRunning { color: rgba(245,197,24,0.5); }
+.tcgPage .agentRoleDone    { color: var(--muted); }
+.tcgPage .pill {
   font-family: var(--mono); font-size: 9px; font-weight: 700;
   letter-spacing: 0.1em; text-transform: uppercase; padding: 3px 9px;
   border-radius: 999px; border: 1px solid var(--border);
   color: var(--muted); background: var(--dark-blue-hi); flex-shrink: 0;
 }
-.pillRunning { color: var(--black); background: var(--yellow); border-color: var(--yellow); animation: blink 1.2s ease-in-out infinite; }
-.pillDone    { color: var(--yellow); background: rgba(245,197,24,0.12); border-color: rgba(245,197,24,0.3); }
+.tcgPage .pillRunning { color: var(--black); background: var(--yellow); border-color: var(--yellow); animation: blink 1.2s ease-in-out infinite; }
+.tcgPage .pillDone    { color: var(--yellow); background: rgba(245,197,24,0.12); border-color: rgba(245,197,24,0.3); }
 
 /* ── Console log ── */
-.consoleCard {
+.tcgPage .consoleCard {
   background: var(--dark-blue); border: 1px solid var(--border);
   border-radius: 18px; padding: 22px 20px; min-height: 320px;
   max-height: 380px; overflow-y: auto; font-family: var(--mono);
   animation: fadeUp 0.5s 0.4s ease both;
 }
-.consoleHeading {
+.tcgPage .consoleHeading {
   font-family: var(--mono); font-size: 0.78rem; font-weight: 700;
   letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted);
   margin-bottom: 16px; display: flex; align-items: center; gap: 8px;
   position: sticky; top: 0; background: var(--dark-blue);
   padding-bottom: 8px; border-bottom: 1px solid var(--border);
 }
-.consoleDot { width: 7px; height: 7px; border-radius: 50%; background: var(--yellow); display: inline-block; animation: blink 2s ease-in-out infinite; }
-.consoleEmpty { color: var(--dark-blue-hi); font-size: 0.82rem; padding: 8px 0; animation: blink 1.8s ease-in-out infinite; }
-.consoleLine {
+.tcgPage .consoleDot { width: 7px; height: 7px; border-radius: 50%; background: var(--yellow); display: inline-block; animation: blink 2s ease-in-out infinite; }
+.tcgPage .consoleEmpty { color: var(--dark-blue-hi); font-size: 0.82rem; padding: 8px 0; animation: blink 1.8s ease-in-out infinite; }
+.tcgPage .consoleLine {
   display: flex; gap: 10px; padding: 8px 0;
-  border-bottom: 1px solid rgba(255,255,255,0.04);
-  font-size: 0.78rem; color: #7a9ab8; line-height: 1.5;
+  border-bottom: 1px solid rgba(242,179,0,0.14);
+  font-size: 0.78rem; color: var(--muted); line-height: 1.5;
   animation: slideIn 0.25s ease both;
 }
-.consoleLine:last-child { border-bottom: none; }
-.consolePrompt { color: var(--yellow); flex-shrink: 0; user-select: none; }
+.tcgPage .consoleLine:last-child { border-bottom: none; }
+.tcgPage .consolePrompt { color: var(--yellow); flex-shrink: 0; user-select: none; }
 
 /* ── Result card ── */
-.resultCard {
+.tcgPage .resultCard {
   margin-top: 28px; background: var(--dark-blue);
   border: 1px solid rgba(245,197,24,0.25); border-radius: 18px;
-  overflow: hidden; box-shadow: 0 0 60px rgba(245,197,24,0.06);
+  overflow: hidden; box-shadow: 0 10px 30px rgba(15, 23, 42, 0.08);
   animation: fadeUp 0.5s ease both;
 }
-.resultHeader { padding: 24px 24px 0; }
-.successBadge {
+.tcgPage .resultHeader { padding: 24px 24px 0; }
+.tcgPage .successBadge {
   display: inline-flex; align-items: center; gap: 8px; padding: 5px 14px;
   border-radius: 999px; background: rgba(34,197,94,0.12);
   border: 1px solid rgba(34,197,94,0.3); color: #4ade80;
   font-family: var(--mono); font-size: 0.78rem; font-weight: 700;
   letter-spacing: 0.06em; margin-bottom: 12px;
 }
-.warningBadge {
+.tcgPage .warningBadge {
   display: inline-flex; align-items: center; gap: 8px; padding: 5px 14px;
   border-radius: 999px; background: rgba(245,197,24,0.12);
   border: 1px solid rgba(245,197,24,0.3); color: var(--yellow);
   font-family: var(--mono); font-size: 0.78rem; font-weight: 700;
   letter-spacing: 0.06em; margin-bottom: 12px;
 }
-.resultMeta { font-size: 0.88rem; color: var(--muted); margin-bottom: 6px; }
-.resultCount { font-size: 0.9rem; color: var(--text); }
-.resultCountNum { font-family: var(--mono); font-size: 1.6rem; font-weight: 700; color: var(--yellow); margin-right: 6px; }
-.resultActions { display: flex; flex-wrap: wrap; gap: 10px; padding: 16px 24px 20px; border-bottom: 1px solid var(--border); }
-.btn {
+.tcgPage .resultMeta { font-size: 0.88rem; color: var(--muted); margin-bottom: 6px; }
+.tcgPage .resultCount { font-size: 0.9rem; color: var(--text); }
+.tcgPage .resultCountNum { font-family: var(--mono); font-size: 1.6rem; font-weight: 700; color: var(--yellow); margin-right: 6px; }
+.tcgPage .resultActions { display: flex; flex-wrap: wrap; gap: 10px; padding: 16px 24px 20px; border-bottom: 1px solid var(--border); }
+.tcgPage .btn {
   display: inline-flex; align-items: center; gap: 7px; padding: 9px 18px;
   border-radius: 9px; font-family: var(--mono); font-size: 0.78rem;
   font-weight: 700; letter-spacing: 0.05em; cursor: pointer;
   border: 1px solid transparent; transition: all 0.2s ease; text-decoration: none;
   background: none;
 }
-.btnPrimary   { background: var(--yellow); color: var(--black); border-color: var(--yellow); }
-.btnPrimary:hover { background: var(--yellow-dim); border-color: var(--yellow-dim); }
-.btnSecondary { background: transparent; color: var(--yellow); border-color: var(--border-hi); }
-.btnSecondary:hover { background: var(--yellow-glow); }
-.btnGhost     { background: var(--dark-blue-hi); color: var(--text); border-color: var(--border); }
-.btnGhost:hover { border-color: var(--yellow); color: var(--yellow); }
-.tableSection { border-top: 1px solid var(--border); animation: fadeDown 0.3s ease both; }
-.previewBlock { border-top: 1px solid var(--border); padding: 20px 24px 24px; }
-.previewTitle { margin-bottom: 10px; color: var(--yellow); font-family: var(--mono); font-size: 0.78rem; font-weight: 700; letter-spacing: 0.06em; }
-.previewText {
+.tcgPage .btnPrimary   { background: var(--yellow); color: var(--black); border-color: var(--yellow); }
+.tcgPage .btnPrimary:hover { background: var(--yellow-dim); border-color: var(--yellow-dim); }
+.tcgPage .btnSecondary { background: transparent; color: var(--yellow); border-color: var(--border-hi); }
+.tcgPage .btnSecondary:hover { background: var(--yellow-glow); }
+.tcgPage .btnGhost     { background: var(--dark-blue-hi); color: var(--text); border-color: var(--border); }
+.tcgPage .btnGhost:hover { border-color: var(--yellow); color: var(--yellow); }
+.tcgPage .tableSection { border-top: 1px solid var(--border); animation: fadeDown 0.3s ease both; }
+.tcgPage .previewBlock { border-top: 1px solid var(--border); padding: 20px 24px 24px; }
+.tcgPage .previewTitle { margin-bottom: 10px; color: var(--yellow); font-family: var(--mono); font-size: 0.78rem; font-weight: 700; letter-spacing: 0.06em; }
+.tcgPage .previewText {
   margin: 0; max-height: 340px; overflow: auto; padding: 16px;
   border-radius: 12px; background: var(--dark-blue-hi); border: 1px solid var(--border);
   color: var(--text); font-family: var(--mono); font-size: 0.8rem;
@@ -293,36 +303,36 @@ a { color: inherit; text-decoration: none; }
 }
 
 /* ── Test case table ── */
-.tcWrap { display: flex; flex-direction: column; }
-.tcToolbar { display: flex; align-items: center; justify-content: space-between; padding: 14px 20px; border-bottom: 1px solid var(--border); flex-wrap: wrap; gap: 10px; }
-.tcMeta { display: flex; align-items: baseline; gap: 6px; }
-.tcCount      { font-family: var(--mono); font-size: 1.4rem; font-weight: 700; color: var(--yellow); }
-.tcCountLabel { font-size: 0.82rem; color: var(--muted); }
-.tcFiltered   { font-size: 0.75rem; color: var(--muted); font-style: italic; }
-.tcSearchWrap { position: relative; display: flex; align-items: center; }
-.tcSearchIcon { position: absolute; left: 10px; color: var(--muted); pointer-events: none; }
-.tcSearch {
+.tcgPage .tcWrap { display: flex; flex-direction: column; }
+.tcgPage .tcToolbar { display: flex; align-items: center; justify-content: space-between; padding: 14px 20px; border-bottom: 1px solid var(--border); flex-wrap: wrap; gap: 10px; }
+.tcgPage .tcMeta { display: flex; align-items: baseline; gap: 6px; }
+.tcgPage .tcCount      { font-family: var(--mono); font-size: 1.4rem; font-weight: 700; color: var(--yellow); }
+.tcgPage .tcCountLabel { font-size: 0.82rem; color: var(--muted); }
+.tcgPage .tcFiltered   { font-size: 0.75rem; color: var(--muted); font-style: italic; }
+.tcgPage .tcSearchWrap { position: relative; display: flex; align-items: center; }
+.tcgPage .tcSearchIcon { position: absolute; left: 10px; color: var(--muted); pointer-events: none; }
+.tcgPage .tcSearch {
   background: var(--dark-blue-hi); border: 1px solid var(--border); border-radius: 8px;
   padding: 7px 12px 7px 30px; color: var(--text); font-family: var(--mono);
   font-size: 0.78rem; width: 220px; transition: border-color 0.2s;
 }
-.tcSearch:focus { outline: none; border-color: var(--yellow); }
-.tcSearch::placeholder { color: var(--muted); }
-.tcTableWrap { overflow-x: auto; }
-.tcTable { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
-.tcTable thead tr { border-bottom: 1px solid var(--border-hi); }
-.tcTable th { padding: 10px 14px; text-align: left; font-family: var(--mono); font-size: 0.7rem; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--yellow); white-space: nowrap; background: rgba(245,197,24,0.04); }
-.tcTable tbody tr { border-bottom: 1px solid rgba(255,255,255,0.04); transition: background 0.15s ease; }
-.tcTable tbody tr:hover { background: var(--yellow-glow); }
-.tcTable tbody tr:last-child { border-bottom: none; }
-.tcTable td { padding: 11px 14px; color: var(--text); vertical-align: top; line-height: 1.5; max-width: 220px; }
-.tcEmpty { text-align: center; color: var(--muted); padding: 32px !important; font-family: var(--mono); font-size: 0.8rem; }
-.tcPagination { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 14px 20px; border-top: 1px solid var(--border); }
-.pgBtn { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 7px; border: 1px solid var(--border); background: var(--dark-blue-hi); color: var(--text); font-family: var(--mono); font-size: 0.9rem; cursor: pointer; transition: all 0.2s ease; }
-.pgBtn:hover:not(:disabled) { border-color: var(--yellow); color: var(--yellow); }
-.pgBtn:disabled { opacity: 0.3; cursor: not-allowed; }
-.pgInfo { font-family: var(--mono); font-size: 0.78rem; color: var(--muted); padding: 0 6px; }
-.pgInfo strong { color: var(--yellow); }
+.tcgPage .tcSearch:focus { outline: none; border-color: var(--yellow); }
+.tcgPage .tcSearch::placeholder { color: var(--muted); }
+.tcgPage .tcTableWrap { overflow-x: auto; }
+.tcgPage .tcTable { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
+.tcgPage .tcTable thead tr { border-bottom: 1px solid var(--border-hi); }
+.tcgPage .tcTable th { padding: 10px 14px; text-align: left; font-family: var(--mono); font-size: 0.7rem; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--yellow); white-space: nowrap; background: #fff7da; }
+.tcgPage .tcTable tbody tr { border-bottom: 1px solid rgba(242,179,0,0.14); transition: background 0.15s ease; }
+.tcgPage .tcTable tbody tr:hover { background: var(--yellow-glow); }
+.tcgPage .tcTable tbody tr:last-child { border-bottom: none; }
+.tcgPage .tcTable td { padding: 11px 14px; color: var(--text); vertical-align: top; line-height: 1.5; max-width: 220px; }
+.tcgPage .tcEmpty { text-align: center; color: var(--muted); padding: 32px !important; font-family: var(--mono); font-size: 0.8rem; }
+.tcgPage .tcPagination { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 14px 20px; border-top: 1px solid var(--border); }
+.tcgPage .pgBtn { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 7px; border: 1px solid var(--border); background: var(--dark-blue-hi); color: var(--text); font-family: var(--mono); font-size: 0.9rem; cursor: pointer; transition: all 0.2s ease; }
+.tcgPage .pgBtn:hover:not(:disabled) { border-color: var(--yellow); color: var(--yellow); }
+.tcgPage .pgBtn:disabled { opacity: 0.3; cursor: not-allowed; }
+.tcgPage .pgInfo { font-family: var(--mono); font-size: 0.78rem; color: var(--muted); padding: 0 6px; }
+.tcgPage .pgInfo strong { color: var(--yellow); }
 
 /* ── Keyframes ── */
 @keyframes fadeUp   { from{opacity:0;transform:translateY(16px)} to{opacity:1;transform:translateY(0)} }
@@ -839,7 +849,7 @@ export default  function TestCaseGenerator() {
     formData.append("file", file);
 
     try {
-      const response = await fetch("http://127.0.0.1:8000/generate-testcases/", {
+      const response = await fetch(`${PY_API_BASE}/generate-testcases/`, {
         method: "POST",
         body: formData,
       });
@@ -868,8 +878,10 @@ export default  function TestCaseGenerator() {
       }
 
       const message = typeof data.message === "string" ? data.message : "Success";
-      const txtDownload = typeof data.txt_download === "string" ? data.txt_download : "";
-      const excelDownload = typeof data.excel_download === "string" ? data.excel_download : "";
+      const txtDownloadRaw = typeof data.txt_download === "string" ? data.txt_download : "";
+      const excelDownloadRaw = typeof data.excel_download === "string" ? data.excel_download : "";
+      const txtDownload = withPyApiBase(txtDownloadRaw);
+      const excelDownload = withPyApiBase(excelDownloadRaw);
       const testCases = Array.isArray(data.test_cases) ? (data.test_cases as TestCase[]) : [];
       const preview = typeof data.preview === "string" ? data.preview : "";
       const count = typeof data.count === "number" ? data.count : testCases.length;
@@ -906,7 +918,12 @@ export default  function TestCaseGenerator() {
     } catch (err: unknown) {
       stopTimeline();
       setStatus("error");
-      const msg = err instanceof Error ? err.message : "Something went wrong.";
+      const msg =
+        err instanceof TypeError && err.message === "Failed to fetch"
+          ? `Failed to fetch. Check that Python API is running at ${PY_API_BASE} and CORS allows your frontend origin.`
+          : err instanceof Error
+          ? err.message
+          : "Something went wrong.";
       setError(msg);
       setLogs((cur) => [...cur, `Generation failed: ${msg}`]);
     }
@@ -915,6 +932,7 @@ export default  function TestCaseGenerator() {
   return (
     <>
       <StyleInjector />
+      <section className="tcgPage">
       <main className="shell">
         <div className="hero">
           <span className="eyebrow">AI QA Automation</span>
@@ -944,6 +962,7 @@ export default  function TestCaseGenerator() {
 
         {result && <ResultCard result={result} />}
       </main>
+      </section>
     </>
   );
 }
@@ -960,3 +979,4 @@ if (container) {
     </StrictMode>
   );
 }
+
