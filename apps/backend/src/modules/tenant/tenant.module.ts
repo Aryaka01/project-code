@@ -6,11 +6,12 @@ import { ProjectController } from './project.controller';
 import { ModuleService } from './module.service';
 import { ModuleController } from './module.controller';
 import { PrismaModule } from '../database/prisma.module';
+import { PermissionModule } from '../permission/permission.module';
 
 @Module({
-  imports: [PrismaModule],
+  imports: [PrismaModule, PermissionModule],
   controllers: [TenantsController, ProjectController, ModuleController],
   providers: [TenantsService, ProjectService, ModuleService],
-  exports: [TenantsService, ProjectService, ModuleService],
+  exports: [TenantsService, ProjectService, ModuleService, PermissionModule],
 })
 export class TenantModule {}
