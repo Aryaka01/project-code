@@ -333,20 +333,18 @@ export default function TenantsPage() {
             label: plan.label,
             value: plan.value,
           })),
-          body: (row) => {
-            const planConfig: Record<string, { color: string; icon: React.ReactNode }> = {
-              ENTERPRISE: { color: '#dc3545', icon: <Crown size={14} /> },
-              STANDARD: { color: '#0d6efd', icon: <Shield size={14} /> },
-              FREE: { color: '#28a745', icon: <CheckCircle size={14} /> },
-            };
-            const config = planConfig[row.plan] || planConfig.FREE;
-            return (
-              <div className="d-flex align-items-center gap-2">
-                <span style={{ color: config.color }}>{config.icon}</span>
-                <span style={{ color: config.color, fontWeight: 500 }}>{row.plan}</span>
-              </div>
-            );
-          },
+          body: (row) => (
+            <Tag
+              value={row.plan}
+              severity={
+                row.plan === "ENTERPRISE"
+                  ? "warning"
+                  : row.plan === "STANDARD"
+                    ? "info"
+                    : "secondary"
+              }
+            />
+          ),
         },
         {
           field: "domain",

@@ -228,7 +228,7 @@ export const DynamicMasterDefinition = () => {
       {
         field: 'tenant_name' as any,
         header: 'Tenant',
-        width: '10%',
+        width: '8%',
         filterType: 'text',
         body: (row) => row.tenant_name
           ? <span className="small">{row.tenant_name}</span>
@@ -237,7 +237,7 @@ export const DynamicMasterDefinition = () => {
       {
         field: 'project_name' as any,
         header: 'Project',
-        width: '10%',
+        width: '8%',
         filterType: 'text',
         body: (row) => row.project_name
           ? <span className="small">{row.project_name}</span>
@@ -245,8 +245,8 @@ export const DynamicMasterDefinition = () => {
       },
       {
         field: 'department_name' as any,
-        header: 'Department',
-        width: '10%',
+        header: 'Dept',
+        width: '8%',
         filterType: 'text',
         body: (row) => row.department_name
           ? <span className="small">{row.department_name}</span>
@@ -255,7 +255,7 @@ export const DynamicMasterDefinition = () => {
       {
         field: 'sub_department_name' as any,
         header: 'Sub-Dept',
-        width: '9%',
+        width: '8%',
         filterType: 'text',
         body: (row) => row.sub_department_name
           ? <span className="small">{row.sub_department_name}</span>
@@ -263,8 +263,8 @@ export const DynamicMasterDefinition = () => {
       },
       {
         field: 'code',
-        header: 'Master Code',
-        width: '11%',
+        header: 'Code',
+        width: '9%',
         filterType: 'text',
         body: (row) => (
           <span className="badge bg-primary text-white">{row.code}</span>
@@ -273,14 +273,14 @@ export const DynamicMasterDefinition = () => {
       {
         field: 'name',
         header: 'Master Name',
-        width: '13%',
+        width: '14%',
         filterType: 'text',
         body: (row) => <span className="fw-semibold">{row.name}</span>,
       },
       {
         field: '_count' as any,
-        header: 'Total Records',
-        width: '8%',
+        header: 'Records',
+        width: '7%',
         filterType: 'none',
         body: (row) => (
           <Tag value={`${row._count?.data ?? 0}`} severity="info" />
@@ -289,7 +289,7 @@ export const DynamicMasterDefinition = () => {
       {
         field: 'is_active',
         header: 'Status',
-        width: '8%',
+        width: '7%',
         filterType: 'select',
         filterOptions: [
           { label: 'Active', value: true },
@@ -301,8 +301,8 @@ export const DynamicMasterDefinition = () => {
       },
       {
         field: 'created_at',
-        header: 'Created Date',
-        width: '10%',
+        header: 'Created',
+        width: '9%',
         filterType: 'date',
         body: (row) =>
           new Date(row.created_at).toLocaleDateString('en-US', {
@@ -311,8 +311,8 @@ export const DynamicMasterDefinition = () => {
       },
       {
         field: 'updated_at',
-        header: 'Updated Date',
-        width: '10%',
+        header: 'Updated',
+        width: '9%',
         filterType: 'date',
         body: (row) =>
           new Date(row.updated_at).toLocaleDateString('en-US', {

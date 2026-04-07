@@ -18,6 +18,7 @@ import {
   useUpdateMasterData,
   useDeleteMasterData,
   useToggleMasterData,
+  useImportMasterData,
   MasterDefinition,
   MasterData,
   ExtraField,
@@ -44,6 +45,8 @@ export const DynamicMasterData = () => {
   const updateMutation = useUpdateMasterData();
   const deleteMutation = useDeleteMasterData();
   const toggleMutation = useToggleMasterData();
+  const importMutation = useImportMasterData();
+  const csvInputRef = useRef<HTMLInputElement>(null);
 
   const defOptions = useMemo(
     () => definitions.map((d) => ({ label: d.name, value: d.id })),
@@ -155,33 +158,31 @@ export const DynamicMasterData = () => {
     return {
       columns: [
         {
-          field: 'code',
-          header: 'Code',
-          width: '12%',
+          field: 'master_definition_name',
+          header: 'Master Type',
+          width: '14%',
           filterType: 'text',
-          body: (row) => (
-            <code className="badge bg-primary text-white small">{row.code}</code>
-          ),
+          body: (row) => <span className="fw-semibold">{row.master_definition_name || selectedDef?.name || '—'}</span>,
+        },
+        {
+          field: 'abbr',
+          header: 'Abbr.',
+          width: '8%',
+          filterType: 'text',
+          body: (row) => <span className="text-muted small">{row.abbr || '—'}</span>,
         },
         {
           field: 'name',
           header: 'Name',
-          width: '20%',
+          width: '18%',
           filterType: 'text',
-          body: (row) => <span className="fw-semibold">{row.name}</span>,
-        },
-        {
-          field: 'abbr',
-          header: 'Abbreviation',
-          width: '12%',
-          filterType: 'text',
-          body: (row) => <span className="text-muted small">{row.abbr || '—'}</span>,
+          body: (row) => <span>{row.name}</span>,
         },
         ...extraColumns,
         {
           field: 'is_active',
           header: 'Status',
-          width: '10%',
+          width: '9%',
           filterType: 'select',
           filterOptions: [
             { label: 'Active', value: true },
@@ -193,13 +194,37 @@ export const DynamicMasterData = () => {
         },
         {
           field: 'created_at',
-          header: 'Created Date',
-          width: '13%',
+          header: 'Created At',
+          width: '11%',
           filterType: 'date',
           body: (row) =>
             new Date(row.created_at).toLocaleDateString('en-US', {
               year: 'numeric', month: 'short', day: 'numeric',
             }),
+        },
+        {
+          field: 'updated_at',
+          header: 'Updated At',
+          width: '11%',
+          filterType: 'date',
+          body: (row) =>
+            new Date(row.updated_at).toLocaleDateString('en-US', {
+              year: 'numeric', month: 'short', day: 'numeric',
+            }),
+        },
+        {
+          field: 'created_by_email',
+          header: 'Created By',
+          width: '12%',
+          filterType: 'text',
+          body: (row) => <span className="text-muted small">{row.created_by_email || '—'}</span>,
+        },
+        {
+          field: 'updated_by_email',
+          header: 'Updated By',
+          width: '12%',
+          filterType: 'text',
+          body: (row) => <span className="text-muted small">{row.updated_by_email || '—'}</span>,
         },
       ],
       dataKey: 'id',
@@ -238,30 +263,88 @@ export const DynamicMasterData = () => {
     },
   ], [openEdit, handleToggle, handleDelete]);
 
+  const downloadTemplate = useCallback(() => {
+    const extraHeaders = extraFields.map((f) => f.key).join(',');
+    const headers = extraHeaders ? `name,abbr,${extraHeaders}` : 'name,abbr';
+    const exampleExtra = extraFields.map(() => '').join(',');
+    const example = exampleExtra ? `Example Name,EX,${exampleExtra}` : 'Example Name,EX';
+    const csv = `${headers}\n${example}\n`;
+    const blob = new Blob([csv], { type: 'text/csv' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${selectedDef?.name || 'master'}_template.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }, [extraFields, selectedDef]);
+
+  const handleCsvImport = useCallback(async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file || !selectedDefId) return;
+    e.target.value = '';
+    try {
+      const result = await importMutation.mutateAsync({ masterDefinitionId: selectedDefId, file });
+      toastRef.current?.show({
+        severity: result.errors?.length ? 'warn' : 'success',
+        summary: 'Import Complete',
+        detail: `Created: ${result.created}, Skipped (duplicates): ${result.skipped}${result.errors?.length ? `, Errors: ${result.errors.length}` : ''}`,
+        life: 6000,
+      });
+    } catch (e: any) {
+      toastRef.current?.show({ severity: 'error', summary: 'Import Failed', detail: e.response?.data?.message || 'Import failed' });
+    }
+  }, [selectedDefId, importMutation]);
+
   const leftToolbar = useCallback(() => (
-    <div className="d-flex align-items-center gap-3">
+    <div className="d-flex align-items-center gap-2">
       <Dropdown
         value={selectedDefId || null}
         options={defOptions}
         onChange={(e) => { setSelectedDefId(e.value); setPage(1); setSearch(''); }}
         placeholder="Choose a master type..."
-        className="w-100"
-        style={{ minWidth: '220px' }}
+        style={{ width: '220px' }}
         filter
       />
       {selectedDefId > 0 && (
-        <Button
-          label={`Add ${selectedDef?.name}`}
-          icon="pi pi-plus"
-          severity="success"
-          onClick={openAdd}
-        />
+        <>
+          <Button
+            label={`Add ${selectedDef?.name}`}
+            icon="pi pi-plus"
+            severity="success"
+            onClick={openAdd}
+            style={{ whiteSpace: 'nowrap', height: '36px' }}
+          />
+          <Button
+            label="Import CSV"
+            icon="pi pi-upload"
+            severity="info"
+            onClick={() => csvInputRef.current?.click()}
+            loading={importMutation.isPending}
+            style={{ whiteSpace: 'nowrap', height: '36px' }}
+          />
+          <Button
+            label="CSV Template"
+            icon="pi pi-download"
+            severity="secondary"
+            outlined
+            onClick={downloadTemplate}
+            style={{ whiteSpace: 'nowrap', height: '36px' }}
+          />
+          <input
+            ref={csvInputRef}
+            type="file"
+            accept=".csv"
+            style={{ display: 'none' }}
+            onChange={handleCsvImport}
+          />
+        </>
       )}
     </div>
-  ), [selectedDefId, defOptions, selectedDef, openAdd]);
+  ), [selectedDefId, defOptions, selectedDef, openAdd, importMutation.isPending, downloadTemplate, handleCsvImport]);
 
   const rightToolbar = useCallback(() => (
     <Button label="Clear Filters" icon="pi pi-filter-slash" severity="secondary" outlined
+      style={{ whiteSpace: 'nowrap', height: '36px' }}
       onClick={() => { clearFilters(); handleGlobalFilterChange(''); handleFiltersChange({}); }} />
   ), [clearFilters, handleGlobalFilterChange, handleFiltersChange]);
 

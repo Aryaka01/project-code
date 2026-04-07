@@ -46,11 +46,11 @@ export default function DashboardHeader() {
     const navigationItems = [
         {
             id: 'home',
-            label: 'Home',
+            label: 'Dashboard',
             icon: 'pi pi-home',
-            href: '/',
+            href: '/admin/dashboard',
             submenus: [
-                { label: 'Overview', href: '/dashboard/overview' },
+                { label: 'Overview', href: '/admin/dashboard/overview' },
                 { label: 'Analytics', href: '/dashboard/analytics' },
                 { label: 'Reports', href: '/dashboard/reports' },
             ]
@@ -92,12 +92,12 @@ export default function DashboardHeader() {
             id: 'buildForm',
             label: 'Build Form',
             icon: 'pi pi-file-edit',
-            href: '/role',
+            href: '/admin/master/form-type',
             submenus: [
-                { label: 'All Roles', href: '/role/all' },
-                { label: 'Create Role', href: '/role/create' },
-                { label: 'Role Permissions', href: '/role/permissions' },
-                { label: 'Role Hierarchy', href: '/role/hierarchy' },
+                { label: 'Manage Form Type', href: '/admin/master/form-type' },
+                { label: 'Manage Form Category', href: '/admin/master/form-category' },
+                { label: 'Manage Form Field', href: '/admin/master/form-field' },
+                { label: 'Map Fields with Forms', href: '/admin/master/form-builder' },
             ]
         },
         {
@@ -142,12 +142,22 @@ export default function DashboardHeader() {
         return item.submenus.some((s) => pathname.includes(s.href));
     };
 
+    const isSubmenuItemActive = (href: string) => pathname.includes(href);
+
+    // Auto-open the submenu that matches the current page on route change
+    useEffect(() => {
+        const matched = navigationItems.find((item) =>
+            item.submenus.some((s) => pathname.includes(s.href))
+        );
+        setActiveSubmenu(matched ? matched.id : null);
+    }, [pathname]);
+
     const toggleSubmenu = (menuId: string) => {
         setActiveSubmenu(activeSubmenu === menuId ? null : menuId);
     };
 
     return (
-        <header>
+        <header className="position-relative">
             <div className="d-flex justify-content-between align-items-center px-4 py-3">
                 {/* Logo */}
                 <div className="d-flex align-items-center">
@@ -215,60 +225,48 @@ export default function DashboardHeader() {
                 </div>
             </div>
 
-            <div className="d-flex gap-4 justify-content-center px-4 py-3 main-navbar position-relative">
-                <div className="d-flex align-items-center gap-3">
+            {/* Nav bar */}
+            <div className="main-navbar">
+                <div className="navbar-items d-flex align-items-center gap-1 px-3 py-1">
                     {navigationItems.map((item) => (
-                        <div key={item.id} className="position-relative h-100">
-                            <button
-                                onClick={() => toggleSubmenu(item.id)}
-    className={`text-decoration-none d-flex align-items-center px-3 py-2 rounded nav-link h-100 border-0 ${activeSubmenu === item.id || isMenuActive(item) ? 'active-nav-link' : ''
-                                    }`}
-                                style={{ cursor: 'pointer' }}
-                            >
-                                <i className={`${item.icon} me-2`} style={{ fontSize: '13px' }}></i>
-                                {item.label}
-                                <i className={`pi pi-chevron-${activeSubmenu === item.id ? 'up' : 'down'} ms-2`} style={{ fontSize: '10px' }}></i>
-                            </button>
-                        </div>
+                        <button
+                            key={item.id}
+                            onClick={() => toggleSubmenu(item.id)}
+                            className={`text-decoration-none d-flex align-items-center rounded nav-link border-0 ${activeSubmenu === item.id || isMenuActive(item) ? 'active-nav-link' : ''}`}
+                            style={{ cursor: 'pointer', whiteSpace: 'nowrap', flexShrink: 0 }}
+                        >
+                            <i className={`${item.icon} me-1`} style={{ fontSize: '12px' }}></i>
+                            {item.label}
+                            <i className={`pi pi-chevron-${activeSubmenu === item.id ? 'up' : 'down'} ms-1`} style={{ fontSize: '9px' }}></i>
+                        </button>
                     ))}
                 </div>
+            </div>
 
-                {/* Full Width Submenu */}
-                {activeSubmenu && (
-                    <div
-                        ref={submenuRef}
-                        className="position-absolute w-100 border submenu-wrap"
-                        style={{
-                            top: '100%',
-                            left: 0,
-                            zIndex: 1050
-                        }}
-                    >
-                        <div className="p-3">
-                            <div className="d-flex gap-3 justify-content-center">
-                                {navigationItems
-                                    .find(item => item.id === activeSubmenu)
-                                    ?.submenus.map((submenu, index) => (
-                                        <div key={index} className="">
-                                            <Link
-                                                href={submenu.href}
-                                                className="text-decoration-none d-block py-2 px-3 rounded"
-                                                onClick={() => setActiveSubmenu(null)}
-                                            >
-                                                <div className="fw-semibold">
-                                                    {submenu.label}
-                                                </div>
-                                                <small className="text-muted d-none">
-                                                    Access {submenu.label.toLowerCase()} functionality
-                                                </small>
-                                            </Link>
-                                        </div>
-                                    ))}
-                            </div>
+            {/* Submenu — outside the scrollable navbar, positioned relative to <header> */}
+            {activeSubmenu && (
+                <div
+                    ref={submenuRef}
+                    className="position-absolute w-100 submenu-wrap"
+                    style={{ top: '100%', left: 0, zIndex: 1051 }}
+                >
+                    <div className="p-3">
+                        <div className="d-flex gap-3 justify-content-center">
+                            {navigationItems
+                                .find(item => item.id === activeSubmenu)
+                                ?.submenus.map((submenu, index) => (
+                                    <Link
+                                        key={index}
+                                        href={submenu.href}
+                                        className={`text-decoration-none submenu-link${isSubmenuItemActive(submenu.href) ? ' submenu-link-active' : ''}`}
+                                    >
+                                        {submenu.label}
+                                    </Link>
+                                ))}
                         </div>
                     </div>
-                )}
-            </div>
+                </div>
+            )}
         </header>
     );
 }

@@ -207,21 +207,46 @@ export const ReusableDataTable = <T extends { id: number | string }>({
   const EY_YELLOW = '#FFE600';
 
   return (
-    <div className="card">
-      {/* Header with search */}
-      {config.showHeader !== false && (
-        <div className="card-header bg-light border-0 py-3">
-          <div className="d-flex justify-content-between align-items-center">
-            <div className="input-group" style={{ maxWidth: '300px' }}>
-              <span className="input-group-text bg-white border">
-                <i className="bi bi-search"></i>
-              </span>
-              <input
-                type="text"
-                className="form-control border"
-                placeholder="Search..."
+    <div style={{ width: '100%', overflowX: 'auto' }}>
+    <DataTable<T[]>
+      ref={dt}
+      value={filteredData}
+      paginator={config.paginator !== false}
+      rows={config.rows || 10}
+      rowsPerPageOptions={config.rowsPerPageOptions || [5, 10, 25, 50]}
+      tableStyle={{ minWidth: '50rem' }}
+      className={config.tableClassName}
+      loading={loading}
+      dataKey={String(config.dataKey)}
+      /** ❌ Do NOT set selectionMode on DataTable; that's for cell selection
+       * If you ever need cell selection:
+       *   selectionMode="cell"
+       *   cellSelection="single" | "multiple"
+       */
+      selection={selectedRows as any}
+      onSelectionChange={(e) => {
+        // Normalize to T[] for consumer (your props expect arrays)
+        const next = Array.isArray(e.value) ? e.value : e.value ? [e.value] : [];
+        onSelectionChange?.(next as T[]);
+      }}
+      emptyMessage={config.emptyMessage || 'No records found.'}
+      stripedRows={config.stripedRows !== false}
+      showGridlines={config.showGridlines !== false}
+      responsiveLayout="scroll"
+      scrollable={!!config.scrollable}
+      scrollHeight={config.scrollHeight}
+      filterDisplay={config.filterDisplay || 'row'}
+      header={
+        config.showHeader === false ? null : (
+          <div className="d-flex align-items-center gap-2">
+            <span className="p-input-icon-left">
+              <i className="pi pi-search" />
+              <InputText
+                type="search"
                 value={globalFilter}
                 onChange={(e) => handleGlobalFilterChangeLocal(e.target.value)}
+                placeholder="Global search..."
+                className="dt-global-search"
               />
             </div>
           </div>
@@ -293,56 +318,25 @@ export const ReusableDataTable = <T extends { id: number | string }>({
                     const value = resolveField(row, String(column.field));
                     const display = column.body ? column.body(row) : value ?? '—';
 
-                    return (
-                      <td key={`${String(row.id)}-${String(column.field)}`} className="small">
-                        {display}
-                      </td>
-                    );
-                  })}
-                  {rowActions.length > 0 && (
-                    <td>{renderRowActions(row)}</td>
-                  )}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        ) : (
-          <div className="text-center py-5 text-muted">
-            <p>{config.emptyMessage || 'No records found.'}</p>
-          </div>
-        )}
-      </div>
+        return (
+          <Column
+            key={String(column.field)}
+            field={String(column.field)}
+            header={column.header}
+            body={column.body}
+            style={{ width: column.width || '12%' }}
+            filter={column.filterType !== 'none'}
+            filterElement={filterInput ? <div style={{ padding: '0.5rem 0' }}>{filterInput}</div> : null}
+            showFilterMenu={false}
+            sortable={column.sortable !== false}
+          />
+        );
+      })}
 
-      {/* Pagination */}
-      {config.paginator !== false && totalPages > 1 && (
-        <div className="card-footer bg-light border-top py-3">
-          <div className="d-flex justify-content-between align-items-center">
-            <small className="text-muted">
-              Showing {paginatedData.length > 0 ? (currentPage - 1) * rowsPerPage + 1 : 0} to{' '}
-              {Math.min(currentPage * rowsPerPage, filteredData.length)} of {filteredData.length}
-            </small>
-            <div className="btn-group" role="group">
-              <button
-                className="btn btn-sm btn-outline-secondary"
-                onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
-                disabled={currentPage === 1}
-              >
-                <ChevronLeft size={16} />
-              </button>
-              <button className="btn btn-sm btn-light" disabled>
-                Page {currentPage} of {totalPages}
-              </button>
-              <button
-                className="btn btn-sm btn-outline-secondary"
-                onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
-                disabled={currentPage === totalPages}
-              >
-                <ChevronRight size={16} />
-              </button>
-            </div>
-          </div>
-        </div>
+      {rowActions.length > 0 && (
+        <Column body={(rowData: T) => renderRowActions(rowData)} header="Actions" style={{ width: '11%' }} />
       )}
+    </DataTable>
     </div>
   );
 };

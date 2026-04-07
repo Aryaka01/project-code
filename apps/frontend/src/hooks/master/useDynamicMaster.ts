@@ -38,6 +38,9 @@ export interface MasterData {
   is_active: boolean;
   created_at: string;
   updated_at: string;
+  master_definition_name?: string | null;
+  created_by_email?: string | null;
+  updated_by_email?: string | null;
 }
 
 export interface MasterDataPage {
@@ -184,7 +187,7 @@ export const useImportMasterData = () => {
     mutationFn: ({ masterDefinitionId, file }: { masterDefinitionId: number; file: File }) => {
       const form = new FormData();
       form.append('file', file);
-      return apiClient.post(`/master/data/${masterDefinitionId}/import`, form, {
+      return apiClient.post(`/master/data/${masterDefinitionId}/import-csv`, form, {
         headers: { 'Content-Type': 'multipart/form-data' },
       }).then((r) => r.data);
     },
