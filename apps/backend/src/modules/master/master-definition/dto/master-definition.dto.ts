@@ -43,6 +43,10 @@ export class CreateMasterDefinitionDto {
   @IsOptional()
   @IsBoolean()
   is_active?: boolean;
+
+  @IsOptional()
+  @IsString()
+  parent_master_code?: string | null;
 }
 
 export class UpdateMasterDefinitionDto {
@@ -86,4 +90,8 @@ export class UpdateMasterDefinitionDto {
   @IsOptional()
   @IsBoolean()
   is_active?: boolean;
+
+  @IsOptional()
+  @IsString()
+  parent_master_code?: string | null;
 }

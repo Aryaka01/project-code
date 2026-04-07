@@ -50,6 +50,7 @@ const emptyForm = {
   project_id: null as number | null,
   department_id: null as number | null,
   sub_department_id: null as number | null,
+  parent_master_code: null as string | null,
 };
 
 const previewCode = (name: string, nextSeq: number) => {
@@ -156,6 +157,7 @@ export const DynamicMasterDefinition = () => {
       project_id: row.project_id ?? null,
       department_id: row.department_id ?? null,
       sub_department_id: row.sub_department_id ?? null,
+      parent_master_code: row.parent_master_code ?? null,
     });
     setEditingId(row.id);
     setShowDialog(true);
@@ -206,6 +208,7 @@ export const DynamicMasterDefinition = () => {
         project_id: formData.project_id,
         department_id: formData.department_id || null,
         sub_department_id: formData.sub_department_id || null,
+        parent_master_code: formData.parent_master_code || null,
       };
       if (editingId) {
         await apiClient.patch(`/master/definitions/${editingId}`, payload);
@@ -278,6 +281,45 @@ export const DynamicMasterDefinition = () => {
         body: (row) => <span className="fw-semibold">{row.name}</span>,
       },
       {
+        field: 'parent_master_code' as any,
+        header: 'Hierarchy',
+        width: '20%',
+        filterType: 'none',
+        body: (row: MasterDefinition) => {
+          // Build full ancestor chain from definitions list
+          const chain: { name: string; code: string }[] = [];
+          let currentCode = row.parent_master_code;
+          const visited = new Set<string>();
+          while (currentCode && !visited.has(currentCode)) {
+            visited.add(currentCode);
+            const parent = definitions.find((d) => d.code === currentCode);
+            if (!parent) break;
+            chain.unshift({ name: parent.name, code: parent.code });
+            currentCode = parent.parent_master_code ?? null;
+          }
+
+          if (chain.length === 0) {
+            return <span className="badge bg-secondary bg-opacity-25 text-secondary small">Top Level</span>;
+          }
+
+          return (
+            <div className="d-flex align-items-center flex-wrap gap-1">
+              {chain.map((ancestor, idx) => (
+                <span key={ancestor.code} className="d-flex align-items-center gap-1">
+                  <span className="badge bg-light text-dark border small" title={ancestor.code}>
+                    {ancestor.name}
+                  </span>
+                  <i className="pi pi-angle-right text-muted" style={{ fontSize: 10 }} />
+                </span>
+              ))}
+              <span className="badge text-white small" style={{ background: '#333' }}>
+                {row.name}
+              </span>
+            </div>
+          );
+        },
+      },
+      {
         field: '_count' as any,
         header: 'Records',
         width: '7%',
@@ -330,7 +372,7 @@ export const DynamicMasterDefinition = () => {
     stripedRows: true,
     showGridlines: true,
     emptyMessage: 'No master definitions found.',
-  }), []);
+  }), [definitions]);
 
   const rowActions: RowAction<MasterDefinition>[] = useMemo(() => [
     {
@@ -499,6 +541,31 @@ export const DynamicMasterDefinition = () => {
                 onChange={(e) => setFormData(p => ({ ...p, display_order: Number(e.target.value) }))}
                 className="w-100" />
             </div>
+          </div>
+
+          {/* Parent Master (N-level hierarchy) */}
+          <div className="mb-3">
+            <label className="form-label">Parent Master <span className="text-muted small">(optional — for hierarchy like Country → State → District)</span></label>
+            <Dropdown
+              value={formData.parent_master_code}
+              options={[
+                { label: '— None (Top Level) —', value: null },
+                ...definitions
+                  .filter((d) => d.id !== editingId)
+                  .map((d) => ({ label: `${d.name} (${d.code})`, value: d.code })),
+              ]}
+              onChange={(e) => setFormData(p => ({ ...p, parent_master_code: e.value }))}
+              placeholder="Select parent master..."
+              className="w-100"
+              filter
+              showClear
+            />
+            {formData.parent_master_code && (
+              <small className="text-muted mt-1 d-block">
+                <i className="pi pi-info-circle me-1" />
+                When adding records, a parent record selector will appear automatically.
+              </small>
+            )}
           </div>
 
           <div className="mb-3">

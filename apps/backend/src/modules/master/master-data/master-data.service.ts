@@ -133,6 +133,34 @@ export class MasterDataService {
   /**
    * Get a single master data record by ID
    */
+  /**
+   * Get master data records filtered by parent_id
+   * e.g. all Districts where parent_id = <state_id>
+   */
+  async findByParent(masterCode: string, parentId?: bigint) {
+    const masterDef = await this.prisma.masterDefinition.findFirst({
+      where: { code: masterCode.toUpperCase() },
+    });
+    if (!masterDef) return [];
+
+    const records = await this.prisma.masterData.findMany({
+      where: { master_id: masterDef.id, is_active: true },
+      orderBy: { created_at: 'asc' },
+    });
+
+    const formatted = records.map((r) => this.formatMasterData(r));
+
+    // Filter by parent_id if provided
+    if (parentId !== undefined) {
+      return formatted.filter((r) => {
+        const pid = r.json_definition?.parent_id ?? (r as any).data?.parent_id;
+        return pid !== undefined && BigInt(pid) === parentId;
+      });
+    }
+
+    return formatted;
+  }
+
   async findOne(id: bigint) {
     const record = await this.prisma.masterData.findUnique({
       where: {

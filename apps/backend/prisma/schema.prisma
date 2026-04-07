@@ -2986,13 +2986,14 @@ model MasterDefinition {
   code          String   @db.VarChar(50)
   description   String?  @db.Text
   icon          String?  @db.VarChar(50)
-  is_active     Boolean  @default(true) @map("is_active")
-  is_system     Boolean  @default(false) @map("is_system")
-  allow_import  Boolean  @default(true) @map("allow_import")
-  display_order Int      @default(0) @map("display_order")
-  created_by    BigInt   @map("created_by")
-  created_at    DateTime @default(now()) @map("created_at")
-  updated_at    DateTime @updatedAt @map("updated_at")
+  is_active          Boolean  @default(true) @map("is_active")
+  is_system          Boolean  @default(false) @map("is_system")
+  allow_import       Boolean  @default(true) @map("allow_import")
+  display_order      Int      @default(0) @map("display_order")
+  parent_master_code String?  @map("parent_master_code") @db.VarChar(50)
+  created_by         BigInt   @map("created_by")
+  created_at         DateTime @default(now()) @map("created_at")
+  updated_at         DateTime @updatedAt @map("updated_at")
 
   columns MasterColumnDefinition[]
   data    MasterData[]

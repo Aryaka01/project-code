@@ -40,6 +40,19 @@ export const DynamicMasterData = () => {
   const selectedDef = useMemo(() => definitions.find((d) => d.id === selectedDefId), [definitions, selectedDefId]);
   const extraFields: ExtraField[] = selectedDef?.json_definition?.extra_fields || [];
 
+  // Parent master — for N-level hierarchy
+  const parentMasterCode = selectedDef?.parent_master_code ?? null;
+  const parentDef = useMemo(
+    () => definitions.find((d) => d.code === parentMasterCode) ?? null,
+    [definitions, parentMasterCode]
+  );
+  const { data: parentRecordsPage } = useMasterData(parentDef?.id ?? 0, { limit: 500 });
+  const parentRecords = useMemo(() => parentRecordsPage?.data ?? [], [parentRecordsPage]);
+  const parentOptions = useMemo(
+    () => parentRecords.map((r) => ({ label: r.name, value: r.id })),
+    [parentRecords]
+  );
+
   const { data: dataPage, isLoading } = useMasterData(selectedDefId, { search, page, limit: 20 });
   const createMutation = useCreateMasterData();
   const updateMutation = useUpdateMasterData();
@@ -61,7 +74,7 @@ export const DynamicMasterData = () => {
   } = useDataTableManager<MasterData>(flatData);
 
   const openAdd = useCallback(() => {
-    const init: Record<string, any> = { name: '', abbr: '' };
+    const init: Record<string, any> = { name: '', abbr: '', parent_id: null };
     extraFields.forEach((f) => { init[f.key] = f.type === 'boolean' ? false : ''; });
     setFormData(init);
     setEditingId(null);
@@ -98,12 +111,15 @@ export const DynamicMasterData = () => {
 
   const handleSubmit = useCallback(async (e: React.FormEvent) => {
     e.preventDefault();
-    const { name, abbr, ...rest } = formData;
+    const { name, abbr, parent_id, ...rest } = formData;
+    // parent_id is always stored in json_definition if hierarchy is defined
+    const jsonDef: Record<string, any> = { ...rest };
+    if (parentMasterCode && parent_id) jsonDef.parent_id = parent_id;
     const payload = {
       name,
       abbr: abbr || undefined,
       master_definition_id: selectedDefId,
-      json_definition: extraFields.length > 0 ? rest : undefined,
+      json_definition: (extraFields.length > 0 || (parentMasterCode && parent_id)) ? jsonDef : undefined,
     };
     try {
       if (editingId) {
@@ -164,6 +180,18 @@ export const DynamicMasterData = () => {
           filterType: 'text',
           body: (row) => <span className="fw-semibold">{row.master_definition_name || selectedDef?.name || '—'}</span>,
         },
+        // Show parent column only when hierarchy is defined
+        ...(parentMasterCode ? [{
+          field: 'json_definition' as keyof MasterData,
+          header: parentDef?.name || 'Parent',
+          width: '14%',
+          filterType: 'text' as const,
+          body: (row: MasterData) => {
+            const pid = row.json_definition?.parent_id;
+            const parentRec = parentRecords.find((r) => r.id === pid);
+            return <span className="text-muted small">{parentRec?.name || (pid ? `ID:${pid}` : '—')}</span>;
+          },
+        }] : []),
         {
           field: 'abbr',
           header: 'Abbr.',
@@ -385,6 +413,26 @@ export const DynamicMasterData = () => {
       >
         <form onSubmit={handleSubmit} className="text-sm">
           <div className="row g-3">
+            {/* Parent selector — shown only when this master has a parent_master_code */}
+            {parentMasterCode && (
+              <div className="col-12">
+                <label className="form-label fw-semibold">
+                  {parentDef?.name || 'Parent'} <span className="text-danger">*</span>
+                </label>
+                <Dropdown
+                  value={formData.parent_id}
+                  options={parentOptions}
+                  onChange={(e) => setFormData(p => ({ ...p, parent_id: e.value }))}
+                  placeholder={`Select ${parentDef?.name || 'parent'}...`}
+                  className="w-100"
+                  filter
+                  showClear
+                />
+                {!formData.parent_id && (
+                  <small className="text-danger">Please select a {parentDef?.name || 'parent'}</small>
+                )}
+              </div>
+            )}
             <div className="col-8">
               <label className="form-label fw-semibold">Name <span className="text-danger">*</span></label>
               <InputText

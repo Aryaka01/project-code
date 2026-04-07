@@ -18,6 +18,7 @@ export interface MasterDefinition {
   abbr?: string;
   code: string;
   parent_code?: string;
+  parent_master_code?: string | null;
   json_definition?: { extra_fields?: ExtraField[] } | null;
   is_active: boolean;
   created_at: string;

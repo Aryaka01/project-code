@@ -126,6 +126,14 @@ export class MasterDefinitionService {
 
     const code = await this.generateDefinitionCode(dto.name);
 
+    // Validate parent_master_code exists if provided
+    if (dto.parent_master_code) {
+      const parent = await this.prisma.masterDefinition.findFirst({
+        where: { code: dto.parent_master_code.toUpperCase() },
+      });
+      if (!parent) throw new BadRequestException(`Parent master "${dto.parent_master_code}" not found`);
+    }
+
     return this.prisma.masterDefinition.create({
       data: {
         name: dto.name,
@@ -140,6 +148,7 @@ export class MasterDefinitionService {
         is_system: false,
         allow_import: true,
         display_order: dto.display_order ?? 0,
+        parent_master_code: dto.parent_master_code ? dto.parent_master_code.toUpperCase() : null,
         created_by: userId ?? BigInt(0),
       },
     });
@@ -164,11 +173,42 @@ export class MasterDefinitionService {
     if (dto.project_id !== undefined) updateData.project_id = dto.project_id;
     if (dto.department_id !== undefined) updateData.department_id = dto.department_id;
     if (dto.sub_department_id !== undefined) updateData.sub_department_id = dto.sub_department_id;
+    if (dto.parent_master_code !== undefined) {
+      if (dto.parent_master_code) {
+        const parent = await this.prisma.masterDefinition.findFirst({
+          where: { code: dto.parent_master_code.toUpperCase() },
+        });
+        if (!parent) throw new BadRequestException(`Parent master "${dto.parent_master_code}" not found`);
+        updateData.parent_master_code = dto.parent_master_code.toUpperCase();
+      } else {
+        updateData.parent_master_code = null;
+      }
+    }
 
     return this.prisma.masterDefinition.update({
       where: { id },
       data: updateData,
     });
+  }
+
+  // Returns full ancestor chain: [Country, State, District] for Block
+  async getHierarchyChain(code: string): Promise<{ code: string; name: string }[]> {
+    const chain: { code: string; name: string }[] = [];
+    let currentCode: string | null = code.toUpperCase();
+    const visited = new Set<string>();
+
+    while (currentCode && !visited.has(currentCode)) {
+      visited.add(currentCode);
+      const def = await this.prisma.masterDefinition.findFirst({
+        where: { code: currentCode },
+        select: { code: true, name: true, parent_master_code: true },
+      });
+      if (!def) break;
+      chain.unshift({ code: def.code, name: def.name });
+      currentCode = def.parent_master_code ?? null;
+    }
+
+    return chain;
   }
 
   async remove(id: number) {
