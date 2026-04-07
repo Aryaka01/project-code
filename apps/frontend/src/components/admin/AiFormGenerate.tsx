@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import WorkflowDiagram from './WorkflowDiagram';
+import Timeline from '@/app/[locale]/admin/process_flow/Timeline';
 
 // ── Python microservice base URL ─────────────────────────────────────────────
 const PY_API = process.env.NEXT_PUBLIC_PY_API_URL || 'http://localhost:8001';
@@ -428,7 +429,7 @@ export function AiFormGenerate() {
 
       {/* Stepper */}
       <div style={{ ...s.panel, padding: '16px 24px' }}>
-        <Stepper step={step} />
+        <Timeline />
       </div>
 
       {/* ── STEP 1: Upload & Configure ── */}

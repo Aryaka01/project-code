@@ -280,7 +280,7 @@ export const AdminSidebar = () => {
     },
     {
       href: '/admin/ai-form-generate',
-      label: 'AI Generate Form & Workflow',
+      label: 'AI Generate Form & Workfloww',
       icon: 'bi-cpu',
       code: 'MASTER_ALL',
     },
