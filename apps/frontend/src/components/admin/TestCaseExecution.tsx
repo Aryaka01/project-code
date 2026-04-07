@@ -678,7 +678,7 @@ Each object must have:
                     >
                       Upload PDF
                     </button>
-                    <input type="file" ref={srsPdfInputRef} onChange={handleSrsPdfUpload} accept="application/pdf" className="hidden" />
+                    <input type="file" ref={srsPdfInputRef} onChange={handleSrsPdfUpload} accept="application/pdf" className="hidden" style={{ display: "none" }}/>
                   </div>
                   <textarea
                     value={srsText}
@@ -699,7 +699,7 @@ Each object must have:
                     >
                       Upload JSON
                     </button>
-                    <input type="file" ref={jsonInputRef} onChange={handleJsonUpload} accept=".json" className="hidden" />
+                    <input type="file" ref={jsonInputRef} onChange={handleJsonUpload} accept=".json" className="hidden" style={{ display: "none" }}/>
                   </div>
                   <textarea
                     value={jsonText}
@@ -720,7 +720,7 @@ Each object must have:
                     >
                       Upload Excel
                     </button>
-                    <input type="file" ref={excelInputRef} onChange={handleExcelUpload} accept=".xlsx,.xls" className="hidden" />
+                    <input type="file" ref={excelInputRef} onChange={handleExcelUpload} accept=".xlsx,.xls" className="hidden" style={{ display: "none" }}/>
                   </div>
                   <div
                     onClick={() => excelInputRef.current?.click()}
