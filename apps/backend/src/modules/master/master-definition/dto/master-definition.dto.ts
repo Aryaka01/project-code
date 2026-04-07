@@ -31,14 +31,10 @@ export class CreateMasterDefinitionDto {
   project_id: number;
 
   @IsOptional()
-  @Transform(toInt)
-  @IsInt()
-  department_id?: number;
+  department_id?: string | number | null;
 
   @IsOptional()
-  @Transform(toInt)
-  @IsInt()
-  sub_department_id?: number;
+  sub_department_id?: string | number | null;
 
   @IsOptional()
   @IsBoolean()
@@ -78,14 +74,10 @@ export class UpdateMasterDefinitionDto {
   project_id?: number;
 
   @IsOptional()
-  @Transform(toInt)
-  @IsInt()
-  department_id?: number;
+  department_id?: string | number | null;
 
   @IsOptional()
-  @Transform(toInt)
-  @IsInt()
-  sub_department_id?: number;
+  sub_department_id?: string | number | null;
 
   @IsOptional()
   @IsBoolean()

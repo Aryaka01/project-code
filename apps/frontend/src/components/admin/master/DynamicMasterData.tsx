@@ -292,16 +292,34 @@ export const DynamicMasterData = () => {
   ], [openEdit, handleToggle, handleDelete]);
 
   const downloadTemplate = useCallback(() => {
+    const masterName = selectedDef?.name || 'Master';
+    const masterCode = selectedDef?.code || '';
     const extraHeaders = extraFields.map((f) => f.key).join(',');
-    const headers = extraHeaders ? `name,abbr,${extraHeaders}` : 'name,abbr';
-    const exampleExtra = extraFields.map(() => '').join(',');
-    const example = exampleExtra ? `Example Name,EX,${exampleExtra}` : 'Example Name,EX';
-    const csv = `${headers}\n${example}\n`;
+    const hasExtra = extraHeaders.length > 0;
+
+    // Info comment rows (lines starting with # are ignored by importer)
+    const info = [
+      `# Template for: ${masterName} (${masterCode})`,
+      `# Instructions:`,
+      `#   - Do NOT delete or rename the header row`,
+      `#   - 'name' column is required for every row`,
+      `#   - 'abbr' column is optional (short form)`,
+      hasExtra ? `#   - Extra columns: ${extraHeaders}` : null,
+      `#   - Duplicate names will be skipped automatically`,
+      `#   - This file will import data into: ${masterName}`,
+      ``,
+    ].filter((l) => l !== null).join('\n');
+
+    const headers = hasExtra ? `name,abbr,${extraHeaders}` : 'name,abbr';
+    const exampleExtra = extraFields.map((f) => f.type === 'boolean' ? 'false' : f.type === 'number' ? '0' : '').join(',');
+    const example = hasExtra ? `Example ${masterName},EX,${exampleExtra}` : `Example ${masterName},EX`;
+
+    const csv = `${info}${headers}\n${example}\n`;
     const blob = new Blob([csv], { type: 'text/csv' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `${selectedDef?.name || 'master'}_template.csv`;
+    a.download = `${masterName.replace(/\s+/g, '_')}_import_template.csv`;
     a.click();
     URL.revokeObjectURL(url);
   }, [extraFields, selectedDef]);
