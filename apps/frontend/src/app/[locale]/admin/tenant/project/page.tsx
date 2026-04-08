@@ -123,8 +123,8 @@ export default function ProjectPage() {
       const [projectsRes, tenantsRes, deptRes, subDeptRes] = await Promise.all([
         apiClient.get("/projects"),
         apiClient.get("/tenants"),
-        apiClient.get("/master-data?master_code=DEPARTMENT"),
-        apiClient.get("/master-data?master_code=SUB_DEPARTMENT"),
+        apiClient.get("/master/data?master_code=DEPARTMENT"),
+        apiClient.get("/master/data?master_code=SUB_DEPARTMENT"),
       ]);
 
       setProjects(projectsRes.data || []);
@@ -217,9 +217,10 @@ export default function ProjectPage() {
 
     // Filter sub-departments if department is set
     if (project.department_id) {
+      const deptIdStr = project.department_id!.toString();
       const filtered = subDepartments.filter((sd) => {
-        return sd.data.department_id === project.department_id.toString() || 
-               sd.data.parent_department_id === project.department_id.toString();
+        return sd.data.department_id === deptIdStr ||
+               sd.data.parent_department_id === deptIdStr;
       });
       setFilteredSubDepartments(filtered);
     }

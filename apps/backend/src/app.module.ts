@@ -57,9 +57,10 @@ import { AiModule } from './ai/ai.module';
 
     MasterModule,
 
-    // 🔴 ADD THIS (was missing): ensures controllers/providers are instantiated
+    // ensures controllers/providers are instantiated
     DocumentTypeModule,
     DocumentTypeRootModule,
+    FormTypeModule,
 
     UploadModule,
     InvestorDocumentModule,

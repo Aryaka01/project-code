@@ -4,16 +4,13 @@ import { FormCategoryService } from './form-category.service';
 import { CreateFormCategoryDto } from './dto/create-form-category.dto';
 import { UpdateFormCategoryDto } from './dto/update-form-category.dto';
 import { JwtGuard } from '../../auth/guards/jwt.guard';
-import { RolesResourcesGuard } from '../../../common/roles-resources.guard';
-import { Resource } from '../../../common/resource.decorator';
 import { Public } from '../../../common/public.decorator';
 
-@Controller('master/form-categories') // kebab-case, aligned with others
-@UseGuards(JwtGuard, RolesResourcesGuard)
-@Resource('MASTER_ALL')
+@Controller('master/form-categories')
 export class FormCategoryController {
   constructor(private service: FormCategoryService) {}
 
+  @UseGuards(JwtGuard)
   @Post()
   create(@Body() dto: CreateFormCategoryDto) {
     return this.service.create(dto);
@@ -38,16 +35,19 @@ export class FormCategoryController {
     return this.service.findOne(+id);
   }
 
+  @UseGuards(JwtGuard)
   @Put(':id')
   update(@Param('id') id: string, @Body() dto: UpdateFormCategoryDto) {
     return this.service.update(+id, dto);
   }
 
+  @UseGuards(JwtGuard)
   @Delete(':id')
   delete(@Param('id') id: string) {
     return this.service.delete(+id);
   }
 
+  @UseGuards(JwtGuard)
   @Put(':id/toggle')
   toggle(@Param('id') id: string) {
     return this.service.toggle(+id);

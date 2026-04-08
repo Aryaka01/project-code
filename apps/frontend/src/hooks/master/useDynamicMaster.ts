@@ -18,6 +18,7 @@ export interface MasterDefinition {
   abbr?: string;
   code: string;
   parent_code?: string;
+  parent_master_code?: string | null;
   json_definition?: { extra_fields?: ExtraField[] } | null;
   is_active: boolean;
   created_at: string;
@@ -38,6 +39,9 @@ export interface MasterData {
   is_active: boolean;
   created_at: string;
   updated_at: string;
+  master_definition_name?: string | null;
+  created_by_email?: string | null;
+  updated_by_email?: string | null;
 }
 
 export interface MasterDataPage {
@@ -119,10 +123,30 @@ export const useMasterData = (
       if (options?.page) params.append('page', String(options.page));
       if (options?.limit) params.append('limit', String(options.limit));
       if (options?.isActive !== undefined) params.append('is_active', String(options.isActive));
-      const res = await apiClient.get(`/master/data/${masterDefinitionId}?${params}`);
+      const res = await apiClient.get(`/master/data/by-master/${masterDefinitionId}?${params}`);
       return res.data;
     },
     enabled: !!masterDefinitionId,
+  });
+
+export const useMasterDataByCode = (
+  masterCode: string,
+  tenantId?: number,
+  options?: { isActive?: boolean }
+) =>
+  useQuery<MasterData[]>({
+    queryKey: ['master-data-by-code', masterCode, tenantId, options],
+    queryFn: async () => {
+      const params = new URLSearchParams();
+      params.append('master_code', masterCode);
+      if (options?.isActive !== undefined) params.append('is_active', String(options.isActive));
+      if (tenantId !== undefined && tenantId !== null) {
+        params.append('tenant_id', String(tenantId));
+      }
+      const res = await apiClient.get(`/master/data?${params}`);
+      return res.data;
+    },
+    enabled: !!masterCode,
   });
 
 export const useCreateMasterData = () => {
@@ -164,7 +188,7 @@ export const useImportMasterData = () => {
     mutationFn: ({ masterDefinitionId, file }: { masterDefinitionId: number; file: File }) => {
       const form = new FormData();
       form.append('file', file);
-      return apiClient.post(`/master/data/${masterDefinitionId}/import`, form, {
+      return apiClient.post(`/master/data/${masterDefinitionId}/import-csv`, form, {
         headers: { 'Content-Type': 'multipart/form-data' },
       }).then((r) => r.data);
     },

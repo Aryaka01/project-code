@@ -1,15 +1,16 @@
 'use client';
 
 import { useState, useRef, useEffect } from 'react';
+import { usePathname } from 'next/navigation';
 import { Link } from '@/navigation';
 import Image from 'next/image';
 import { useAuth } from '@/hooks/useAuth';
+import 'primeicons/primeicons.css';
 
 export default function DashboardHeader() {
     const { user, logout } = useAuth();
     const [isProfileOpen, setIsProfileOpen] = useState(false);
     const [activeSubmenu, setActiveSubmenu] = useState<string | null>(null);
-    const [hoveredItem, setHoveredItem] = useState<string | null>(null);
     const profileRef = useRef<HTMLDivElement>(null);
     const submenuRef = useRef<HTMLDivElement>(null);
 
@@ -45,33 +46,30 @@ export default function DashboardHeader() {
     const navigationItems = [
         {
             id: 'home',
-            label: 'Home',
-            iconPath: '/img/icons/kp-1.svg',
-            hoverIconPath: '/img/icons/profile.svg',
+            label: 'Dashboard',
+            icon: 'pi pi-home',
             href: '/admin/dashboard',
-            //submenus: [
-              //  { label: 'Overview', href: '/dashboard/overview' },
-               // { label: 'Analytics', href: '/dashboard/analytics' },
-                //{ label: 'Reports', href: '/dashboard/reports' },
-            //]
+            submenus: [
+                { label: 'Overview', href: '/admin/dashboard/overview' },
+                { label: 'Analytics', href: '/dashboard/analytics' },
+                { label: 'Reports', href: '/dashboard/reports' },
+            ]
         },
         {
             id: 'manageTenant',
             label: 'Manage Tenant',
-            iconPath: '/img/icons/kp-1.svg',
-            hoverIconPath: '/img/icons/profile.svg',
-            href: '/entity',
+            icon: 'pi pi-building',
+            href: '/en/admin/tenant/tenants',
             submenus: [
-                { label: 'Create Tenanat', href: '/admin/tenant/tenants' },
-                { label: 'Manage Project', href: '/admin/tenant/project' },
-                { label: 'Manage Module', href: '/admin/tenant/module' },
+                { label: 'Tenant', href: '/admin/tenant/tenants' },
+                { label: 'Modules', href: '/admin/tenant/module' },
+                { label: 'Projects', href: '/admin/tenant/project' },
             ]
         },
         {
             id: 'roleAndUser',
             label: 'Role & User',
-            iconPath: '/img/icons/kp-1.svg',
-            hoverIconPath: '/img/icons/profile.svg',
+            icon: 'pi pi-users',
             href: '/project',
             submenus: [
                 { label: 'All Projects', href: '/project/all' },
@@ -83,8 +81,7 @@ export default function DashboardHeader() {
         {
             id: 'manageMaster',
             label: 'Manage Master',
-            iconPath: '/img/icons/kp-1.svg',
-            hoverIconPath: '/img/icons/profile.svg',
+            icon: 'pi pi-database',
             href: '/admin/dynamic-master/definitions',
             submenus: [
                 { label: 'Master Definition', href: '/admin/dynamic-master/definitions' },
@@ -94,21 +91,19 @@ export default function DashboardHeader() {
         {
             id: 'buildForm',
             label: 'Build Form',
-            iconPath: '/img/icons/kp-1.svg',
-            hoverIconPath: '/img/icons/profile.svg',
-            href: '/role',
+            icon: 'pi pi-file-edit',
+            href: '/admin/master/form-type',
             submenus: [
-                { label: 'All Roles', href: '/role/all' },
-                { label: 'Create Role', href: '/role/create' },
-                { label: 'Role Permissions', href: '/role/permissions' },
-                { label: 'Role Hierarchy', href: '/role/hierarchy' },
+                { label: 'Manage Form Type', href: '/admin/master/form-type' },
+                { label: 'Manage Form Category', href: '/admin/master/form-category' },
+                { label: 'Manage Form Field', href: '/admin/master/form-field' },
+                { label: 'Map Fields with Forms', href: '/admin/master/form-builder' },
             ]
         },
         {
             id: 'manageWorkflow',
             label: 'Manage Workflow',
-            iconPath: '/img/icons/kp-1.svg',
-            hoverIconPath: '/img/icons/profile.svg',
+            icon: 'pi pi-sitemap',
             href: '/permission',
             submenus: [
                 { label: 'Permission List', href: '/permission/list' },
@@ -120,23 +115,19 @@ export default function DashboardHeader() {
         {
             id: 'reportAndDashboard',
             label: 'Report & Dashboard',
-            iconPath: '/img/icons/kp-1.svg',
-            hoverIconPath: '/img/icons/profile.svg',
-            href: 'http://10.1.131.196:8088/superset/welcome/',
-            
-        },
-        {
-            id: 'dataMigration',
-            label: 'Data Migration',
-            iconPath: '/img/icons/kp-1.svg',
-            hoverIconPath: '/img/icons/profile.svg',
-            href: '',            
+            icon: 'pi pi-chart-bar',
+            href: '/permission',
+            submenus: [
+                { label: 'Permission List', href: '/permission/list' },
+                { label: 'Create Permission', href: '/permission/create' },
+                { label: 'Permission Groups', href: '/permission/groups' },
+                { label: 'Bulk Assign', href: '/permission/bulk-assign' },
+            ]
         },
         {
             id: 'agenticAI',
             label: 'Agentic AI',
-            iconPath: '/img/icons/kp-1.svg',
-            hoverIconPath: '/img/icons/profile.svg',
+            icon: 'pi pi-sparkles',
             href: '/admin/ai-form-generate',
             submenus: [
                 { label: 'AI Form Generate', href: '/admin/ai-form-generate' },
@@ -146,12 +137,28 @@ export default function DashboardHeader() {
         },
     ];
 
+    const pathname = usePathname();
+
+    const isMenuActive = (item: typeof navigationItems[0]) => {
+        return item.submenus.some((s) => pathname.includes(s.href));
+    };
+
+    const isSubmenuItemActive = (href: string) => pathname.includes(href);
+
+    // Auto-open the submenu that matches the current page on route change
+    useEffect(() => {
+        const matched = navigationItems.find((item) =>
+            item.submenus.some((s) => pathname.includes(s.href))
+        );
+        setActiveSubmenu(matched ? matched.id : null);
+    }, [pathname]);
+
     const toggleSubmenu = (menuId: string) => {
         setActiveSubmenu(activeSubmenu === menuId ? null : menuId);
     };
 
     return (
-        <header>
+        <header className="position-relative">
             <div className="d-flex justify-content-between align-items-center px-4 py-3">
                 {/* Logo */}
                 <div className="d-flex align-items-center">
@@ -164,15 +171,12 @@ export default function DashboardHeader() {
                             priority
                         />
                     </Link>
-                    <Link href="/" prefetch className="ms-4">
-                        <Image
-                            src="/img/bap.svg"
-                            alt="Business Aggregator Platform 2.0"
-                            width={171}
-                            height={38}
-                            priority
-                        />
-                    </Link>
+
+                </div>
+                <div className="top-center">
+                    <span className="premium-title">
+                        Business Aggregating Platform <strong>V2.0</strong>
+                    </span>
                 </div>
                 {/* User Menu */}
                 <div ref={profileRef}>
@@ -222,69 +226,48 @@ export default function DashboardHeader() {
                 </div>
             </div>
 
-            <div className="d-flex gap-4 justify-content-center px-4 py-3 main-navbar position-relative">
-                <div className="d-flex align-items-center gap-3">
+            {/* Nav bar */}
+            <div className="main-navbar">
+                <div className="navbar-items d-flex align-items-center gap-1 px-3 py-1">
                     {navigationItems.map((item) => (
-                        <div key={item.id} className="position-relative h-100">
-                            <button
-                                onClick={() => toggleSubmenu(item.id)}
-                                onMouseEnter={() => setHoveredItem(item.id)}
-                                onMouseLeave={() => setHoveredItem(null)}
-                                className={`text-decoration-none d-flex align-items-center px-3 py-2 rounded nav-link h-100 border-0 ${
-                                    activeSubmenu === item.id ? 'active-nav-link' : ''
-                                }`}
-                                style={{ cursor: 'pointer' }}
-                            >
-                                <Image
-                                    src={(hoveredItem === item.id || activeSubmenu === item.id) && item.hoverIconPath ? item.hoverIconPath : item.iconPath}
-                                    alt={item.label}
-                                    width={16}
-                                    height={16}
-                                    className="me-2"
-                                />
-                                {item.label}
-                                <i className={`bi bi-chevron-${activeSubmenu === item.id ? 'up' : 'down'} ms-2`}></i>
-                            </button>
-                        </div>
+                        <button
+                            key={item.id}
+                            onClick={() => toggleSubmenu(item.id)}
+                            className={`text-decoration-none d-flex align-items-center rounded nav-link border-0 ${activeSubmenu === item.id || isMenuActive(item) ? 'active-nav-link' : ''}`}
+                            style={{ cursor: 'pointer', whiteSpace: 'nowrap', flexShrink: 0 }}
+                        >
+                            <i className={`${item.icon} me-1`} style={{ fontSize: '12px' }}></i>
+                            {item.label}
+                            <i className={`pi pi-chevron-${activeSubmenu === item.id ? 'up' : 'down'} ms-1`} style={{ fontSize: '9px' }}></i>
+                        </button>
                     ))}
                 </div>
+            </div>
 
-                {/* Full Width Submenu */}
-                {activeSubmenu && (
-                    <div
-                        ref={submenuRef}
-                        className="position-absolute w-100 border submenu-wrap"
-                        style={{
-                            top: '100%',
-                            left: 0,
-                            zIndex: 1050
-                        }}
-                    >
-                        <div className="p-3">
-                            <div className="d-flex gap-3 justify-content-center">
-                                {navigationItems
-                                    .find(item => item.id === activeSubmenu)
-                                    ?.submenus.map((submenu, index) => (
-                                        <div key={index} className="">
-                                            <Link
-                                                href={submenu.href}
-                                                className="text-decoration-none d-block py-2 px-3 rounded"
-                                                onClick={() => setActiveSubmenu(null)}
-                                            >
-                                                <div className="fw-semibold">
-                                                    {submenu.label}
-                                                </div>
-                                                <small className="text-muted d-none">
-                                                    Access {submenu.label.toLowerCase()} functionality
-                                                </small>
-                                            </Link>
-                                        </div>
-                                    ))}
-                            </div>
+            {/* Submenu — outside the scrollable navbar, positioned relative to <header> */}
+            {activeSubmenu && (
+                <div
+                    ref={submenuRef}
+                    className="position-absolute w-100 submenu-wrap"
+                    style={{ top: '100%', left: 0, zIndex: 1051 }}
+                >
+                    <div className="p-3">
+                        <div className="d-flex gap-3 justify-content-center">
+                            {navigationItems
+                                .find(item => item.id === activeSubmenu)
+                                ?.submenus.map((submenu, index) => (
+                                    <Link
+                                        key={index}
+                                        href={submenu.href}
+                                        className={`text-decoration-none submenu-link${isSubmenuItemActive(submenu.href) ? ' submenu-link-active' : ''}`}
+                                    >
+                                        {submenu.label}
+                                    </Link>
+                                ))}
                         </div>
                     </div>
-                )}
-            </div>
+                </div>
+            )}
         </header>
     );
 }

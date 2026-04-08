@@ -126,7 +126,7 @@ interface ServiceFormData {
 
   service_stage?: string;
 
-  service_status: "INTEGRATED" | "ONBOARDED" | "NOT_APPLICABLE";
+  service_status: ServiceStatus;
 
   module_go_live_date?: string | null;
   module_valid_till?: string | null;
@@ -500,23 +500,20 @@ export const ServiceMaster = () => {
       ? 0
       : findServiceTypeIdByDecimal(parts.decimal);
 
-    setformData({
-      // service_id: service.service_id || '',
+    setformData((prev) => ({
+      ...prev,
       department_id: service.department_id,
       issuer_id: issuerId,
-      // service_type_id: serviceTypeId,
       service_level: parsedLevels,
       comments: service.comments || '',
       service_name: service.service_name || '',
       nameInHindi: service.nameInHindi || '',
-      // service_url: service.service_url || '',
-      // development_url: service.development_url || '',
       is_in_SWCS_act: service.is_in_SWCS_act,
       service_status: service.service_status,
       service_go_live_date: formatDateForInput(service.service_go_live_date),
       service_end_date: formatDateForInput(service.service_end_date),
       isActive: service.isActive,
-    });
+    }));
 
     setEditingId(service.id);
     setShowDialog(true);

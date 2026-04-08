@@ -50,11 +50,11 @@ export default function Header() {
 
 
         </div>
-  <div className="top-center">
-    <span className="premium-title">
-      Business Aggregating Platform <strong>V2.0</strong>
-    </span>
-  </div>
+        <div className="top-center">
+          <span className="premium-title">
+            Business Aggregating Platform <strong>V2.0</strong>
+          </span>
+        </div>
         <div className="top-right">
           {/* <span>Helpdesk (9:00 AM - 5:00 PM IST)</span>
           <span className="divider">|</span>

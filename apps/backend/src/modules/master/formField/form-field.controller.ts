@@ -3,22 +3,17 @@ import { Controller, Get, Post, Put, Delete, Body, Param, Query, UseGuards } fro
 import { FormFieldService } from './form-field.service';
 import { CreateFormFieldDto, UpdateFormFieldDto } from './dto';
 import { JwtGuard } from '../../auth/guards/jwt.guard';
-import { RolesResourcesGuard } from '../../../common/roles-resources.guard';
-import { Resource } from '../../../common/resource.decorator';
-import { Public } from '../../../common/public.decorator';
 
-@Controller('master/form-fields')  // <-- matches /master/form-fields
-@UseGuards(JwtGuard, RolesResourcesGuard)
-@Resource('MASTER_ALL')
+@Controller('master/form-fields')
 export class FormFieldController {
   constructor(private service: FormFieldService) {}
 
+  @UseGuards(JwtGuard)
   @Post()
   create(@Body() data: CreateFormFieldDto) {
     return this.service.create(data);
   }
 
-  @Public()
   @Get()
   findAll(
     @Query('isActive') isActive?: string,
@@ -37,16 +32,19 @@ export class FormFieldController {
     return this.service.findOne(parseInt(id));
   }
 
+  @UseGuards(JwtGuard)
   @Put(':id')
   update(@Param('id') id: string, @Body() data: UpdateFormFieldDto) {
     return this.service.update(parseInt(id), data);
   }
 
+  @UseGuards(JwtGuard)
   @Delete(':id')
   delete(@Param('id') id: string) {
     return this.service.delete(parseInt(id));
   }
 
+  @UseGuards(JwtGuard)
   @Put(':id/toggle')
   toggle(@Param('id') id: string) {
     return this.service.toggle(parseInt(id));
