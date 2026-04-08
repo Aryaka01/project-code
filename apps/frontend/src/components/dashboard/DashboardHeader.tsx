@@ -72,14 +72,15 @@ export default function DashboardHeader() {
             label: 'Role & User',
             iconPath: '/img/icons/kp-1.svg',
             hoverIconPath: '/img/icons/profile.svg',
-            href: '/project',
+            href: '/admin/users',
             submenus: [
-                { label: 'All Projects', href: '/project/all' },
-                { label: 'Create Project', href: '/project/create' },
-                { label: 'Project Templates', href: '/project/templates' },
-                { label: 'Project Archive', href: '/project/archive' },
+                { label: 'Role Management', href: '/admin/rbac/roles' },
+                { label: 'Permissions', href: '/admin/users/permissions' },
+                { label: 'Users', href: '/admin/users' },
+                { label: 'Transfer History', href: '/admin/users/transfers' },
+                { label: 'Permission Overrides', href: '/admin/users/permission-overrides' },
             ]
-        },
+        },    
         {
             id: 'manageMaster',
             label: 'Manage Master',

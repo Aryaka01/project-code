@@ -1,7 +1,7 @@
 import { Module } from '@nestjs/common';
 import { PermissionService } from './permission.service';
 import { PermissionController } from './permission.controller';
-import { PrismaModule } from '../database/prisma.module';
+import { PrismaModule } from '../../database/prisma.module';
 
 @Module({
   imports: [PrismaModule],

@@ -781,12 +781,29 @@ model roles {
   children        roles[]              @relation("RoleHierarchy")
   rolePermissions RolePermission[]
   assignments     UserRoleAssignment[]
+  roleProjects RoleProject[]
 
   // Existing relations
   roleResources RoleResource[] @relation("RoleToRoleResource")
   users         users[]
 
   @@map("roles")
+}
+
+model RoleProject{
+  id          Int      @id @default(autoincrement())
+  role_id     Int
+  project_id  Int
+   
+  assigned_at DateTime @default(now())
+
+  // Relations
+  roles   roles               @relation(fields: [role_id],references:[id], onDelete: Cascade)
+  project TenantProject      @relation(fields: [project_id],references:[id], onDelete: Cascade)
+
+  @@unique([role_id,project_id])
+
+  @@map("role_projects")
 }
 
 model resources {
@@ -868,6 +885,7 @@ model TenantProject {
   // Relations
   tenant      Tenant               @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
   assignments UserRoleAssignment[]
+  roleProjects RoleProject[]
   modules     Module[]
 
   @@unique([tenant_id, code])

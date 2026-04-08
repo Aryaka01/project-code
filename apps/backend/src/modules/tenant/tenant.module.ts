@@ -6,7 +6,7 @@ import { ProjectController } from './project.controller';
 import { ModuleService } from './module.service';
 import { ModuleController } from './module.controller';
 import { PrismaModule } from '../database/prisma.module';
-import { PermissionModule } from '../permission/permission.module';
+import { PermissionModule } from '../user-management/permission/permission.module';
 
 @Module({
   imports: [PrismaModule, PermissionModule],
