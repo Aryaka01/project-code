@@ -1,30 +1,38 @@
-'use client';
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
 
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from "react";
 import { GoogleGenAI, Type } from "@google/genai";
-import * as XLSX from 'xlsx';
-import { motion, AnimatePresence } from 'framer-motion';
-import { 
-  Upload, 
-  FileText, 
-  CheckCircle2, 
-  XCircle, 
-  Loader2, 
-  Download, 
+import * as XLSX from "xlsx";
+import { motion, AnimatePresence } from "framer-motion";
+import {
+  Upload,
+  FileText,
+  CheckCircle2,
+  XCircle,
+  Loader2,
+  Download,
   AlertCircle,
   FileSpreadsheet,
   ArrowRight,
   RefreshCw,
-  FileUp
-} from 'lucide-react';
-import { cn } from '@/lib/utils';
+  FileUp,
+  BarChart3,
+  LayoutDashboard,
+  ClipboardList,
+} from "lucide-react";
+
 
 // Initialize Gemini
-const genAI = new GoogleGenAI({ apiKey: process.env.NEXT_PUBLIC_GEMINI_API_KEY || '' });
+const genAI = new GoogleGenAI({
+  apiKey: process.env.GEMINI_API_KEY || "",
+});
 
 interface TestCase {
   [key: string]: any;
-  expectedStatus?: 'Pass' | 'Fail';
+  expectedStatus?: "Pass" | "Fail";
 }
 
 interface ValidationMetrics {
@@ -47,7 +55,7 @@ interface ValidationMetrics {
 
 interface ValidationResult {
   actualResult: string;
-  status: 'Pass' | 'Fail';
+  status: "Pass" | "Fail";
   testingTime: string;
   defectId: string;
   severity: string;
@@ -55,30 +63,68 @@ interface ValidationResult {
   remarks: string;
 }
 
-export default function SRSJsonTestValidator() {
-  const [srsText, setSrsText] = useState('');
-  const [srsFileName, setSrsFileName] = useState('');
-  const [jsonText, setJsonText] = useState('');
-  const [jsonFileName, setJsonFileName] = useState('');
+type TabType = "validation" | "analysis" | "results";
+
+export default function App() {
+  const [activeTab, setActiveTab] = useState<TabType>("validation");
+  const [dots, setDots] = useState("");
+  const [srsText, setSrsText] = useState("");
+  const [srsFileName, setSrsFileName] = useState("");
+  const [jsonText, setJsonText] = useState("");
+  const [jsonFileName, setJsonFileName] = useState("");
   const [testCases, setTestCases] = useState<TestCase[]>([]);
   const [results, setResults] = useState<ValidationResult[]>([]);
   const [metrics, setMetrics] = useState<ValidationMetrics | null>(null);
   const [isProcessing, setIsProcessing] = useState(false);
   const [progress, setProgress] = useState(0);
-  const [fileName, setFileName] = useState('');
+  const [fileName, setFileName] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [showMetrics, setShowMetrics] = useState(false);
 
   const excelInputRef = useRef<HTMLInputElement>(null);
   const srsPdfInputRef = useRef<HTMLInputElement>(null);
   const jsonInputRef = useRef<HTMLInputElement>(null);
 
+  useEffect(() => {
+    if (!isProcessing) {
+      setDots("");
+      return;
+    }
+
+    const interval = setInterval(() => {
+      setDots((prev) => {
+        if (prev === "...") return "";
+        return prev + ".";
+      });
+    }, 800);
+
+    return () => clearInterval(interval);
+  }, [isProcessing]);
+
+  const COLORS = {
+    primary: "#F6E600",
+    lightGray: "#E5E5EA",
+    secondLightGray: "#C7C7D1",
+    faintReadableGray: "#7A7A85",
+    mediumGray: "#3A3A45",
+    white: "#FFFFFF",
+    softYellow: "#FFFDE7",
+    softYellow2: "#FFF9C4",
+    redBg: "#FFF1F2",
+    redBorder: "#FECDD3",
+    redText: "#BE123C",
+    greenSoft: "#ECFDF5",
+    greenBorder: "#A7F3D0",
+    greenText: "#047857",
+    gradientStart: "#FFFFFF",
+    gradientEnd: "#FFF6BF",
+  };
+
   const handleSrsPdfUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    if (file.type !== 'application/pdf') {
-      setError('Please upload a valid PDF file for the SRS.');
+    if (file.type !== "application/pdf") {
+      setError("Please upload a valid PDF file for the SRS.");
       return;
     }
 
@@ -87,14 +133,16 @@ export default function SRSJsonTestValidator() {
     setError(null);
 
     try {
-      const pdfjsModule = await import('pdfjs-dist');
+      const pdfjsModule = await import("pdfjs-dist");
       const pdfjsLib = (pdfjsModule as any).default || pdfjsModule;
 
-      if (!pdfjsLib || typeof pdfjsLib.getDocument !== 'function') {
-        throw new Error('PDF library failed to load correctly. Please try again.');
+      if (!pdfjsLib || typeof pdfjsLib.getDocument !== "function") {
+        throw new Error(
+          "PDF library failed to load correctly. Please try again.",
+        );
       }
 
-      const version = pdfjsLib.version || '5.5.207';
+      const version = pdfjsLib.version || "4.0.379";
       if (pdfjsLib.GlobalWorkerOptions) {
         pdfjsLib.GlobalWorkerOptions.workerSrc = `https://unpkg.com/pdfjs-dist@${version}/build/pdf.worker.min.mjs`;
       }
@@ -107,10 +155,10 @@ export default function SRSJsonTestValidator() {
 
       const pdf = await loadingTask.promise;
       if (!pdf) {
-        throw new Error('Failed to load PDF document.');
+        throw new Error("Failed to load PDF document.");
       }
 
-      let fullText = '';
+      let fullText = "";
 
       for (let i = 1; i <= pdf.numPages; i++) {
         try {
@@ -120,11 +168,11 @@ export default function SRSJsonTestValidator() {
           if (textContent && Array.isArray(textContent.items)) {
             const pageText = textContent.items
               .map((item: any) => {
-                if (item && typeof item.str === 'string') return item.str;
-                return '';
+                if (item && typeof item.str === "string") return item.str;
+                return "";
               })
-              .join(' ');
-            fullText += pageText + '\n';
+              .join(" ");
+            fullText += pageText + "\n";
           }
         } catch (pageErr) {
           console.warn(`Failed to extract text from page ${i}`, pageErr);
@@ -133,17 +181,23 @@ export default function SRSJsonTestValidator() {
 
       const trimmedText = fullText.trim();
       if (!trimmedText) {
-        throw new Error('The PDF appears to be empty or contains only images/scanned text.');
+        throw new Error(
+          "The PDF appears to be empty or contains only images/scanned text.",
+        );
       }
 
       setSrsText(trimmedText);
       setError(null);
     } catch (err: any) {
-      console.error('PDF Processing Error:', err);
-      setError('PDF Error: ' + (err.message || 'An unexpected error occurred while reading the PDF.'));
+      console.error("PDF Processing Error:", err);
+      setError(
+        "PDF Error: " +
+          (err.message ||
+            "An unexpected error occurred while reading the PDF."),
+      );
     } finally {
       setIsProcessing(false);
-      if (e.target) e.target.value = '';
+      if (e.target) e.target.value = "";
     }
   };
 
@@ -152,10 +206,11 @@ export default function SRSJsonTestValidator() {
     if (!file) return;
 
     const isJsonFile =
-      file.type === 'application/json' || file.name.toLowerCase().endsWith('.json');
+      file.type === "application/json" ||
+      file.name.toLowerCase().endsWith(".json");
 
     if (!isJsonFile) {
-      setError('Please upload a valid JSON file.');
+      setError("Please upload a valid JSON file.");
       return;
     }
 
@@ -167,7 +222,7 @@ export default function SRSJsonTestValidator() {
       const rawText = await file.text();
 
       if (!rawText.trim()) {
-        throw new Error('The JSON file is empty.');
+        throw new Error("The JSON file is empty.");
       }
 
       const parsedJson = JSON.parse(rawText);
@@ -176,11 +231,15 @@ export default function SRSJsonTestValidator() {
       setJsonText(formattedJson);
       setError(null);
     } catch (err: any) {
-      console.error('JSON Processing Error:', err);
-      setError('JSON Error: ' + (err.message || 'An unexpected error occurred while reading the JSON file.'));
+      console.error("JSON Processing Error:", err);
+      setError(
+        "JSON Error: " +
+          (err.message ||
+            "An unexpected error occurred while reading the JSON file."),
+      );
     } finally {
       setIsProcessing(false);
-      if (e.target) e.target.value = '';
+      if (e.target) e.target.value = "";
     }
   };
 
@@ -194,7 +253,7 @@ export default function SRSJsonTestValidator() {
     reader.onload = (evt) => {
       try {
         const bstr = evt.target?.result;
-        const wb = XLSX.read(bstr, { type: 'binary' });
+        const wb = XLSX.read(bstr, { type: "binary" });
         const wsname = wb.SheetNames[0];
         const ws = wb.Sheets[wsname];
         const data = XLSX.utils.sheet_to_json(ws) as any[];
@@ -203,12 +262,12 @@ export default function SRSJsonTestValidator() {
           const expectedKey = Object.keys(row).find(
             (key) =>
               /expected|target|status|result/i.test(key) &&
-              /pass|fail/i.test(String(row[key]))
+              /pass|fail/i.test(String(row[key])),
           );
 
           if (expectedKey) {
             const val = String(row[expectedKey]).toLowerCase();
-            row.expectedStatus = val.includes('pass') ? 'Pass' : 'Fail';
+            row.expectedStatus = val.includes("pass") ? "Pass" : "Fail";
           }
 
           return row;
@@ -217,7 +276,9 @@ export default function SRSJsonTestValidator() {
         setTestCases(processedData as TestCase[]);
         setError(null);
       } catch (err) {
-        setError('Failed to parse Excel file. Please ensure it is a valid .xlsx or .xls file.');
+        setError(
+          "Failed to parse Excel file. Please ensure it is a valid .xlsx or .xls file.",
+        );
       }
     };
 
@@ -226,7 +287,9 @@ export default function SRSJsonTestValidator() {
 
   const validateTestCases = async () => {
     if (!srsText || !jsonText || testCases.length === 0) {
-      setError('Please upload SRS PDF, JSON file, and Excel test cases before validation.');
+      setError(
+        "Please upload SRS PDF, JSON file, and Excel test cases before validation.",
+      );
       return;
     }
 
@@ -245,7 +308,7 @@ export default function SRSJsonTestValidator() {
       for (let i = 0; i < testCases.length; i += BATCH_SIZE) {
         batches.push({
           data: testCases.slice(i, i + BATCH_SIZE),
-          startIndex: i
+          startIndex: i,
         });
       }
 
@@ -258,7 +321,7 @@ export default function SRSJsonTestValidator() {
           currentBatches.map(async (batchInfo) => {
             const batchIndices = Array.from(
               { length: batchInfo.data.length },
-              (_, k) => batchInfo.startIndex + k
+              (_, k) => batchInfo.startIndex + k,
             );
 
             try {
@@ -324,14 +387,14 @@ Each object must have:
                         "defectId",
                         "severity",
                         "defectType",
-                        "remarks"
-                      ]
-                    }
-                  }
-                }
+                        "remarks",
+                      ],
+                    },
+                  },
+                },
               });
 
-              const resultText = response.text || '[]';
+              const resultText = response.text || "[]";
               const batchResults = JSON.parse(resultText) as ValidationResult[];
 
               batchResults.forEach((res, idx) => {
@@ -343,43 +406,55 @@ Each object must have:
               batchIndices.forEach((originalIdx) => {
                 if (!newResults[originalIdx]) {
                   newResults[originalIdx] = {
-                    actualResult: 'Error: No result returned',
-                    status: 'Fail',
-                    testingTime: '0',
-                    defectId: 'ERR',
-                    severity: 'N/A',
-                    defectType: 'N/A',
-                    remarks: 'AI skipped this item.'
+                    actualResult: "Error: No result returned",
+                    status: "Fail",
+                    testingTime: "0",
+                    defectId: "ERR",
+                    severity: "N/A",
+                    defectType: "N/A",
+                    remarks: "AI skipped this item.",
                   };
                 }
               });
             } catch (innerErr: any) {
-              console.error(`Error validating batch starting at ${batchInfo.startIndex}:`, innerErr);
+              console.error(
+                `Error validating batch starting at ${batchInfo.startIndex}:`,
+                innerErr,
+              );
               batchIndices.forEach((idx) => {
                 newResults[idx] = {
-                  actualResult: 'Error during batch validation',
-                  status: 'Fail',
-                  testingTime: '0',
-                  defectId: 'ERR',
-                  severity: 'N/A',
-                  defectType: 'N/A',
-                  remarks: innerErr.message || 'Unknown error'
+                  actualResult: "Error during batch validation",
+                  status: "Fail",
+                  testingTime: "0",
+                  defectId: "ERR",
+                  severity: "N/A",
+                  defectType: "N/A",
+                  remarks: innerErr.message || "Unknown error",
                 };
               });
             }
 
             completedCount += batchInfo.data.length;
-            setProgress(Math.min(100, Math.round((completedCount / testCases.length) * 100)));
-          })
+            setProgress(
+              Math.min(
+                100,
+                Math.round((completedCount / testCases.length) * 100),
+              ),
+            );
+          }),
         );
       }
 
       const finalResults = newResults.filter(Boolean);
       setResults(finalResults);
       calculateMetrics(finalResults);
+      setActiveTab("results");
     } catch (err: any) {
       console.error(err);
-      setError('An error occurred during validation: ' + (err.message || 'Unknown error'));
+      setError(
+        "An error occurred during validation: " +
+          (err.message || "Unknown error"),
+      );
     } finally {
       setIsProcessing(false);
     }
@@ -387,7 +462,7 @@ Each object must have:
 
   const calculateMetrics = (validationResults: ValidationResult[]) => {
     const total = validationResults.length;
-    const passed = validationResults.filter((r) => r.status === 'Pass').length;
+    const passed = validationResults.filter((r) => r.status === "Pass").length;
     const failed = total - passed;
     const accuracy = total > 0 ? (passed / total) * 100 : 0;
 
@@ -406,23 +481,29 @@ Each object must have:
 
     const hasExpected = testCases.some((tc) => tc.expectedStatus);
     if (hasExpected) {
-      let tp = 0, tn = 0, fp = 0, fn = 0;
+      let tp = 0,
+        tn = 0,
+        fp = 0,
+        fn = 0;
 
       testCases.forEach((tc, i) => {
         const actual = validationResults[i]?.status;
         const expected = tc.expectedStatus;
         if (!actual || !expected) return;
 
-        if (expected === 'Pass' && actual === 'Pass') tp++;
-        if (expected === 'Fail' && actual === 'Fail') tn++;
-        if (expected === 'Fail' && actual === 'Pass') fp++;
-        if (expected === 'Pass' && actual === 'Fail') fn++;
+        if (expected === "Pass" && actual === "Pass") tp++;
+        if (expected === "Fail" && actual === "Fail") tn++;
+        if (expected === "Fail" && actual === "Pass") fp++;
+        if (expected === "Pass" && actual === "Fail") fn++;
       });
 
       cm = { tp, tn, fp, fn };
       precision = tp + fp > 0 ? tp / (tp + fp) : 0;
       recall = tp + fn > 0 ? tp / (tp + fn) : 0;
-      f1Score = precision + recall > 0 ? (2 * precision * recall) / (precision + recall) : 0;
+      f1Score =
+        precision + recall > 0
+          ? (2 * precision * recall) / (precision + recall)
+          : 0;
     }
 
     setMetrics({
@@ -435,15 +516,13 @@ Each object must have:
       f1Score,
       confusionMatrix: cm,
       severityBreakdown,
-      typeBreakdown
+      typeBreakdown,
     });
-
-    setShowMetrics(true);
   };
 
   const downloadExcel = () => {
     if (results.length === 0 || results.length !== testCases.length) {
-      setError('Results are not ready or mismatch with test cases.');
+      setError("Results are not ready or mismatch with test cases.");
       return;
     }
 
@@ -453,525 +532,402 @@ Each object must have:
 
       return {
         ...tc,
-        'Actual Result': res.actualResult || '',
-        'Pass/Failed': res.status || '',
-        'Testing Time (Days)': res.testingTime || '',
-        'Man Days/Defect ID': res.defectId || '',
-        'Defect Severity': res.severity || '',
-        'Defect Type': res.defectType || '',
-        'Remarks': res.remarks || '',
+        "Actual Result": res.actualResult || "",
+        "Pass/Failed": res.status || "",
+        "Testing Time (Days)": res.testingTime || "",
+        "Man Days/Defect ID": res.defectId || "",
+        "Defect Severity": res.severity || "",
+        "Defect Type": res.defectType || "",
+        Remarks: res.remarks || "",
       };
     });
 
     const ws = XLSX.utils.json_to_sheet(combinedData);
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, "Validation Results");
-    XLSX.writeFile(wb, `Validated_${fileName || 'TestCases'}.xlsx`);
+    XLSX.writeFile(wb, `Validated_${fileName || "TestCases"}.xlsx`);
   };
 
   const reset = () => {
-    setSrsText('');
-    setSrsFileName('');
-    setJsonText('');
-    setJsonFileName('');
+    setSrsText("");
+    setSrsFileName("");
+    setJsonText("");
+    setJsonFileName("");
     setTestCases([]);
     setResults([]);
     setMetrics(null);
-    setShowMetrics(false);
-    setFileName('');
+    setFileName("");
     setError(null);
     setProgress(0);
+    setActiveTab("validation");
 
-    if (excelInputRef.current) excelInputRef.current.value = '';
-    if (srsPdfInputRef.current) srsPdfInputRef.current.value = '';
-    if (jsonInputRef.current) jsonInputRef.current.value = '';
+    if (excelInputRef.current) excelInputRef.current.value = "";
+    if (srsPdfInputRef.current) srsPdfInputRef.current.value = "";
+    if (jsonInputRef.current) jsonInputRef.current.value = "";
   };
 
   return (
-    <div className="min-h-screen p-4 md:p-8 max-w-7xl mx-auto">
-      <header className="mb-12 text-center">
-        <motion.div
-          initial={{ opacity: 0, y: -20 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-zinc-100 text-zinc-600 text-xs font-medium mb-4"
-        >
-          <CheckCircle2 className="w-3 h-3 text-emerald-500" />
-          AI-Powered QA Automation
-        </motion.div>
-
-        <h1 className="text-4xl md:text-5xl font-display font-bold tracking-tight text-zinc-900 mb-4">
-          SRS + JSON Test Validator
-        </h1>
-
-        <p className="text-zinc-500 max-w-3xl mx-auto">
-          Upload SRS PDF, JSON data, and Test Case Excel to validate test cases using both requirement logic and actual data/configuration.
-        </p>
-      </header>
-
-      <div className="grid grid-cols-1 xl:grid-cols-3 gap-8 mb-12">
-        {/* Step 1: SRS */}
-        <motion.div
-          initial={{ opacity: 0, x: -20 }}
-          animate={{ opacity: 1, x: 0 }}
-          className="flex flex-col gap-4"
-        >
-          <div className="flex items-center justify-between mb-2">
-            <div className="flex items-center gap-2">
-              <div className="w-8 h-8 rounded-full bg-zinc-900 text-white flex items-center justify-center font-bold text-sm">
-                1
-              </div>
-              <h2 className="text-xl font-display font-semibold">SRS PDF</h2>
-            </div>
-
-            <button
-              onClick={() => srsPdfInputRef.current?.click()}
-              className="flex items-center gap-2 px-3 py-1.5 rounded-lg border border-zinc-200 text-zinc-600 text-xs font-bold hover:bg-zinc-50 transition-colors"
-            >
-              <FileUp className="w-3.5 h-3.5" />
-              Upload PDF
-            </button>
-
-            <input
-              type="file"
-              ref={srsPdfInputRef}
-              onChange={handleSrsPdfUpload}
-              accept="application/pdf"
-              className="hidden"
-            />
-          </div>
-
-          {srsFileName && (
-            <div className="flex items-center gap-2 px-3 py-2 rounded-xl bg-zinc-100 border border-zinc-200 text-zinc-600 text-xs font-medium">
-              <FileText className="w-3.5 h-3.5 text-zinc-400" />
-              Loaded from: <span className="font-bold text-zinc-900">{srsFileName}</span>
-              <button
-                onClick={() => {
-                  setSrsFileName('');
-                  setSrsText('');
-                }}
-                className="ml-auto text-zinc-400 hover:text-red-500"
-              >
-                <XCircle className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          )}
-
-          <div className="relative group">
-            <textarea
-              value={srsText}
-              onChange={(e) => setSrsText(e.target.value)}
-              placeholder="Paste your SRS content here or upload a PDF..."
-              className="w-full h-[280px] p-4 rounded-2xl border border-zinc-200 bg-white focus:ring-2 focus:ring-zinc-900 focus:border-transparent transition-all outline-none resize-none font-sans text-sm leading-relaxed"
-            />
-            <div className="absolute bottom-4 right-4 text-zinc-400 text-xs pointer-events-none">
-              {srsText.length} characters
-            </div>
-          </div>
-        </motion.div>
-
-        {/* Step 2: JSON */}
-        <motion.div
-          initial={{ opacity: 0, x: 0 }}
-          animate={{ opacity: 1, x: 0 }}
-          className="flex flex-col gap-4"
-        >
-          <div className="flex items-center justify-between mb-2">
-            <div className="flex items-center gap-2">
-              <div className="w-8 h-8 rounded-full bg-zinc-900 text-white flex items-center justify-center font-bold text-sm">
-                2
-              </div>
-              <h2 className="text-xl font-display font-semibold">JSON Data</h2>
-            </div>
-
-            <button
-              onClick={() => jsonInputRef.current?.click()}
-              className="flex items-center gap-2 px-3 py-1.5 rounded-lg border border-zinc-200 text-zinc-600 text-xs font-bold hover:bg-zinc-50 transition-colors"
-            >
-              <FileUp className="w-3.5 h-3.5" />
-              Upload JSON
-            </button>
-
-            <input
-              type="file"
-              ref={jsonInputRef}
-              onChange={handleJsonUpload}
-              accept=".json,application/json"
-              className="hidden"
-            />
-          </div>
-
-          {jsonFileName && (
-            <div className="flex items-center gap-2 px-3 py-2 rounded-xl bg-zinc-100 border border-zinc-200 text-zinc-600 text-xs font-medium">
-              <FileText className="w-3.5 h-3.5 text-zinc-400" />
-              Loaded from: <span className="font-bold text-zinc-900">{jsonFileName}</span>
-              <button
-                onClick={() => {
-                  setJsonFileName('');
-                  setJsonText('');
-                }}
-                className="ml-auto text-zinc-400 hover:text-red-500"
-              >
-                <XCircle className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          )}
-
-          <div className="relative group">
-            <textarea
-              value={jsonText}
-              onChange={(e) => setJsonText(e.target.value)}
-              placeholder="Paste your JSON content here or upload a JSON file..."
-              className="w-full h-[280px] p-4 rounded-2xl border border-zinc-200 bg-white focus:ring-2 focus:ring-zinc-900 focus:border-transparent transition-all outline-none resize-none font-sans text-sm leading-relaxed"
-            />
-            <div className="absolute bottom-4 right-4 text-zinc-400 text-xs pointer-events-none">
-              {jsonText.length} characters
-            </div>
-          </div>
-        </motion.div>
-
-        {/* Step 3: Excel */}
-        <motion.div
-          initial={{ opacity: 0, x: 20 }}
-          animate={{ opacity: 1, x: 0 }}
-          className="flex flex-col gap-4"
-        >
-          <div className="flex items-center gap-2 mb-2">
-            <div className="w-8 h-8 rounded-full bg-zinc-900 text-white flex items-center justify-center font-bold text-sm">
-              3
-            </div>
-            <h2 className="text-xl font-display font-semibold">Test Case Excel</h2>
-          </div>
-
+    <div
+      style={{
+        minHeight: "100vh",
+        backgroundColor: "#F9FAFB",
+        fontFamily: "'Inter', sans-serif",
+      }}
+    >
+      {/* Navigation Bar */}
+      <nav
+        style={{
+          position: "sticky",
+          top: 0,
+          zIndex: 50,
+          backgroundColor: COLORS.white,
+          borderBottom: `1px solid ${COLORS.lightGray}`,
+          padding: "0 24px",
+          height: "64px",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          boxShadow: "0 2px 4px rgba(0,0,0,0.02)",
+        }}
+      >
+        <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
           <div
-            onClick={() => excelInputRef.current?.click()}
-            className={cn(
-              "flex-1 min-h-[280px] border-2 border-dashed rounded-2xl flex flex-col items-center justify-center p-8 cursor-pointer transition-all",
-              testCases.length > 0
-                ? "border-emerald-200 bg-emerald-50/30"
-                : "border-zinc-200 hover:border-zinc-400 bg-white"
-            )}
+            style={{
+              width: "32px",
+              height: "32px",
+              backgroundColor: COLORS.primary,
+              borderRadius: "8px",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+            }}
           >
-            <input
-              type="file"
-              ref={excelInputRef}
-              onChange={handleExcelUpload}
-              accept=".xlsx, .xls"
-              className="hidden"
-            />
+            <CheckCircle2 style={{ width: "20px", height: "20px", color: COLORS.mediumGray }} />
+          </div>
+          <span style={{ fontWeight: 800, fontSize: "18px", color: COLORS.mediumGray }}>
+            AI Validator
+          </span>
+        </div>
 
-            {testCases.length > 0 ? (
-              <div className="text-center">
-                <div className="w-16 h-16 rounded-2xl bg-emerald-100 flex items-center justify-center mx-auto mb-4">
-                  <FileSpreadsheet className="w-8 h-8 text-emerald-600" />
+        <div style={{ display: "flex", gap: "8px" }}>
+          {[
+            { id: "validation", label: "Start Validation", icon: LayoutDashboard },
+            { id: "analysis", label: "Analysis", icon: BarChart3 },
+            { id: "results", label: "Test Cases Output", icon: ClipboardList },
+          ].map((tab) => (
+            <button
+              key={tab.id}
+              onClick={() => setActiveTab(tab.id as TabType)}
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: "8px",
+                padding: "8px 16px",
+                borderRadius: "10px",
+                fontSize: "14px",
+                fontWeight: 600,
+                transition: "all 0.2s ease",
+                border: "none",
+                cursor: "pointer",
+                backgroundColor: activeTab === tab.id ? COLORS.softYellow : "transparent",
+                color: activeTab === tab.id ? COLORS.mediumGray : COLORS.faintReadableGray,
+              }}
+            >
+              <tab.icon style={{ width: "16px", height: "16px" }} />
+              {tab.label}
+            </button>
+          ))}
+        </div>
+
+        <div style={{ width: "120px", display: "flex", justifyContent: "flex-end" }}>
+          {isProcessing && (
+            <div style={{ display: "flex", alignItems: "center", gap: "8px", color: COLORS.faintReadableGray, fontSize: "12px" }}>
+              <Loader2 className="animate-spin" style={{ width: "16px", height: "16px" }} />
+              {progress}%
+            </div>
+          )}
+        </div>
+      </nav>
+
+      <main style={{ maxWidth: "1280px", margin: "0 auto", padding: "40px 24px" }}>
+        <AnimatePresence mode="wait">
+          {activeTab === "validation" && (
+            <motion.div
+              key="validation"
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -20 }}
+            >
+              <header style={{ marginBottom: "48px", textAlign: "center" }}>
+                <h1 style={{ fontSize: "40px", fontWeight: 800, color: COLORS.mediumGray, marginBottom: "16px" }}>
+                  Setup Validation
+                </h1>
+                <p style={{ color: COLORS.faintReadableGray, maxWidth: "640px", margin: "0 auto" }}>
+                  Upload your project documents to begin the AI-powered validation process.
+                </p>
+              </header>
+
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(360px, 1fr))", gap: "24px", marginBottom: "40px" }}>
+                {/* SRS Upload */}
+                <div style={{ backgroundColor: COLORS.white, padding: "24px", borderRadius: "24px", border: `1px solid ${COLORS.lightGray}`, boxShadow: "0 4px 6px rgba(0,0,0,0.02)" }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "20px" }}>
+                    <h3 style={{ fontSize: "18px", fontWeight: 700, color: COLORS.mediumGray }}>1. SRS Document</h3>
+                    <button
+                      onClick={() => srsPdfInputRef.current?.click()}
+                      style={{ padding: "8px 12px", borderRadius: "8px", backgroundColor: COLORS.primary, border: "none", fontSize: "12px", fontWeight: 700, cursor: "pointer" }}
+                    >
+                      Upload PDF
+                    </button>
+                    <input type="file" ref={srsPdfInputRef} onChange={handleSrsPdfUpload} accept="application/pdf" className="hidden" style={{ display: "none" }}/>
+                  </div>
+                  <textarea
+                    value={srsText}
+                    onChange={(e) => setSrsText(e.target.value)}
+                    placeholder="SRS content will appear here..."
+                    style={{ width: "100%", height: "200px", padding: "16px", borderRadius: "12px", border: `1px solid ${COLORS.lightGray}`, fontSize: "14px", resize: "none", outline: "none" }}
+                  />
+                  {srsFileName && <div style={{ marginTop: "12px", fontSize: "12px", color: COLORS.greenText, display: "flex", alignItems: "center", gap: "4px" }}><CheckCircle2 style={{ width: "14px" }} /> {srsFileName}</div>}
                 </div>
-                <p className="font-medium text-zinc-900 mb-1">{fileName}</p>
-                <p className="text-sm text-emerald-600 font-medium">{testCases.length} Test Cases Loaded</p>
+
+                {/* JSON Upload */}
+                <div style={{ backgroundColor: COLORS.white, padding: "24px", borderRadius: "24px", border: `1px solid ${COLORS.lightGray}`, boxShadow: "0 4px 6px rgba(0,0,0,0.02)" }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "20px" }}>
+                    <h3 style={{ fontSize: "18px", fontWeight: 700, color: COLORS.mediumGray }}>2. JSON Data</h3>
+                    <button
+                      onClick={() => jsonInputRef.current?.click()}
+                      style={{ padding: "8px 12px", borderRadius: "8px", backgroundColor: COLORS.primary, border: "none", fontSize: "12px", fontWeight: 700, cursor: "pointer" }}
+                    >
+                      Upload JSON
+                    </button>
+                    <input type="file" ref={jsonInputRef} onChange={handleJsonUpload} accept=".json" className="hidden" style={{ display: "none" }}/>
+                  </div>
+                  <textarea
+                    value={jsonText}
+                    onChange={(e) => setJsonText(e.target.value)}
+                    placeholder="JSON content will appear here..."
+                    style={{ width: "100%", height: "200px", padding: "16px", borderRadius: "12px", border: `1px solid ${COLORS.lightGray}`, fontSize: "14px", resize: "none", outline: "none", fontFamily: "monospace" }}
+                  />
+                  {jsonFileName && <div style={{ marginTop: "12px", fontSize: "12px", color: COLORS.greenText, display: "flex", alignItems: "center", gap: "4px" }}><CheckCircle2 style={{ width: "14px" }} /> {jsonFileName}</div>}
+                </div>
+
+                {/* Excel Upload */}
+                <div style={{ backgroundColor: COLORS.white, padding: "24px", borderRadius: "24px", border: `1px solid ${COLORS.lightGray}`, boxShadow: "0 4px 6px rgba(0,0,0,0.02)" }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "20px" }}>
+                    <h3 style={{ fontSize: "18px", fontWeight: 700, color: COLORS.mediumGray }}>3. Test Cases</h3>
+                    <button
+                      onClick={() => excelInputRef.current?.click()}
+                      style={{ padding: "8px 12px", borderRadius: "8px", backgroundColor: COLORS.primary, border: "none", fontSize: "12px", fontWeight: 700, cursor: "pointer" }}
+                    >
+                      Upload Excel
+                    </button>
+                    <input type="file" ref={excelInputRef} onChange={handleExcelUpload} accept=".xlsx,.xls" className="hidden" style={{ display: "none" }}/>
+                  </div>
+                  <div
+                    onClick={() => excelInputRef.current?.click()}
+                    style={{ width: "100%", height: "200px", border: `2px dashed ${COLORS.lightGray}`, borderRadius: "12px", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", cursor: "pointer", backgroundColor: "#F9FAFB" }}
+                  >
+                    {testCases.length > 0 ? (
+                      <div style={{ textAlign: "center" }}>
+                        <FileSpreadsheet style={{ width: "40px", height: "40px", color: COLORS.primary, margin: "0 auto 12px" }} />
+                        <p style={{ fontWeight: 700, fontSize: "14px" }}>{fileName}</p>
+                        <p style={{ fontSize: "12px", color: COLORS.faintReadableGray }}>{testCases.length} cases loaded</p>
+                      </div>
+                    ) : (
+                      <>
+                        <Upload style={{ width: "32px", height: "32px", color: COLORS.secondLightGray, marginBottom: "12px" }} />
+                        <p style={{ fontSize: "14px", color: COLORS.faintReadableGray }}>Click to upload .xlsx</p>
+                      </>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "16px" }}>
+                {error && (
+                  <div style={{ display: "flex", alignItems: "center", gap: "8px", padding: "12px 20px", backgroundColor: COLORS.redBg, color: COLORS.redText, borderRadius: "12px", fontSize: "14px", border: `1px solid ${COLORS.redBorder}` }}>
+                    <AlertCircle style={{ width: "16px" }} /> {error}
+                  </div>
+                )}
                 <button
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setTestCases([]);
-                    setFileName('');
-                    if (excelInputRef.current) excelInputRef.current.value = '';
+                  onClick={validateTestCases}
+                  disabled={isProcessing || !srsText || !jsonText || testCases.length === 0}
+                  style={{
+                    padding: "16px 48px",
+                    borderRadius: "16px",
+                    backgroundColor: isProcessing || !srsText || !jsonText || testCases.length === 0 ? COLORS.secondLightGray : COLORS.primary,
+                    color: COLORS.mediumGray,
+                    fontWeight: 800,
+                    fontSize: "18px",
+                    border: "none",
+                    cursor: "pointer",
+                    boxShadow: "0 10px 20px rgba(246,230,0,0.2)",
+                    display: "flex",
+                    alignItems: "center",
+                    gap: "12px",
                   }}
-                  className="mt-4 text-xs text-zinc-400 hover:text-zinc-600 underline"
                 >
-                  Change file
+                  {isProcessing ? <Loader2 className="animate-spin" /> : <ArrowRight />}
+                  {isProcessing ? "Validating..." : "Start Validation"}
                 </button>
               </div>
-            ) : (
-              <div className="text-center">
-                <div className="w-16 h-16 rounded-2xl bg-zinc-100 flex items-center justify-center mx-auto mb-4 group-hover:bg-zinc-200 transition-colors">
-                  <Upload className="w-8 h-8 text-zinc-400" />
-                </div>
-                <p className="font-medium text-zinc-900 mb-1">Upload Test Cases</p>
-                <p className="text-sm text-zinc-400">Click or drag and drop .xlsx file</p>
-              </div>
-            )}
-          </div>
-        </motion.div>
-      </div>
+            </motion.div>
+          )}
 
-      <div className="flex flex-col items-center gap-4 mb-12">
-        <AnimatePresence mode="wait">
-          {error && (
+          {activeTab === "analysis" && (
             <motion.div
-              initial={{ opacity: 0, y: 10 }}
+              key="analysis"
+              initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: 10 }}
-              className="flex items-center gap-2 px-4 py-2 rounded-lg bg-red-50 text-red-600 text-sm border border-red-100"
+              exit={{ opacity: 0, y: -20 }}
             >
-              <AlertCircle className="w-4 h-4" />
-              {error}
+              {!metrics ? (
+                <div style={{ textAlign: "center", padding: "80px 0" }}>
+                  <BarChart3 style={{ width: "64px", height: "64px", color: COLORS.secondLightGray, margin: "0 auto 24px" }} />
+                  <h2 style={{ fontSize: "24px", fontWeight: 700, color: COLORS.mediumGray }}>No Analysis Data</h2>
+                  <p style={{ color: COLORS.faintReadableGray }}>Complete a validation to see metrics and analysis.</p>
+                </div>
+              ) : (
+                <>
+                  <header style={{ marginBottom: "40px" }}>
+                    <h1 style={{ fontSize: "32px", fontWeight: 800, color: COLORS.mediumGray }}>Validation Analysis</h1>
+                  </header>
+
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: "20px", marginBottom: "40px" }}>
+                    {[
+                      { label: "Accuracy", value: `${metrics.accuracy.toFixed(1)}%`, color: COLORS.primary },
+                      { label: "Passed", value: metrics.passed, color: COLORS.greenText },
+                      { label: "Failed", value: metrics.failed, color: COLORS.redText },
+                      { label: "Total Cases", value: metrics.total, color: COLORS.mediumGray },
+                    ].map((stat, i) => (
+                      <div key={i} style={{ backgroundColor: COLORS.white, padding: "24px", borderRadius: "20px", border: `1px solid ${COLORS.lightGray}` }}>
+                        <p style={{ fontSize: "12px", fontWeight: 700, color: COLORS.faintReadableGray, textTransform: "uppercase", marginBottom: "8px" }}>{stat.label}</p>
+                        <p style={{ fontSize: "32px", fontWeight: 800, color: stat.color }}>{stat.value}</p>
+                      </div>
+                    ))}
+                  </div>
+
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(400px, 1fr))", gap: "24px" }}>
+                    <div style={{ backgroundColor: COLORS.white, padding: "32px", borderRadius: "24px", border: `1px solid ${COLORS.lightGray}` }}>
+                      <h3 style={{ fontSize: "20px", fontWeight: 700, marginBottom: "24px" }}>Defect Severity</h3>
+                      <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
+                        {Object.entries(metrics.severityBreakdown).map(([sev, count]) => (
+                          <div key={sev}>
+                            <div style={{ display: "flex", justifyContent: "space-between", fontSize: "14px", marginBottom: "6px" }}>
+                              <span style={{ fontWeight: 600 }}>{sev}</span>
+                              <span style={{ fontWeight: 700 }}>{count}</span>
+                            </div>
+                            <div style={{ height: "8px", backgroundColor: "#F3F4F6", borderRadius: "4px", overflow: "hidden" }}>
+                              <div style={{ height: "100%", width: `${((count as number) / metrics.total) * 100}%`, backgroundColor: sev === "Critical" ? "#EF4444" : sev === "High" ? "#F97316" : COLORS.primary }} />
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div style={{ backgroundColor: COLORS.white, padding: "32px", borderRadius: "24px", border: `1px solid ${COLORS.lightGray}` }}>
+                      <h3 style={{ fontSize: "20px", fontWeight: 700, marginBottom: "24px" }}>Defect Types</h3>
+                      <div style={{ display: "flex", flexWrap: "wrap", gap: "12px" }}>
+                        {Object.entries(metrics.typeBreakdown).map(([type, count]) => (
+                          <div key={type} style={{ padding: "12px 20px", borderRadius: "12px", backgroundColor: COLORS.softYellow, border: `1px solid ${COLORS.primary}`, textAlign: "center", minWidth: "120px" }}>
+                            <p style={{ fontSize: "24px", fontWeight: 800, color: COLORS.mediumGray }}>{count}</p>
+                            <p style={{ fontSize: "12px", fontWeight: 600, color: COLORS.faintReadableGray }}>{type}</p>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                </>
+              )}
+            </motion.div>
+          )}
+
+          {activeTab === "results" && (
+            <motion.div
+              key="results"
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -20 }}
+            >
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "32px" }}>
+                <h1 style={{ fontSize: "32px", fontWeight: 800, color: COLORS.mediumGray }}>Validation Results</h1>
+                <div style={{ display: "flex", gap: "12px" }}>
+                  <button
+                    onClick={downloadExcel}
+                    disabled={results.length === 0}
+                    style={{ display: "flex", alignItems: "center", gap: "8px", padding: "10px 20px", borderRadius: "12px", backgroundColor: COLORS.primary, border: "none", fontWeight: 700, cursor: "pointer" }}
+                  >
+                    <Download style={{ width: "18px" }} /> Export Excel
+                  </button>
+                  <button
+                    onClick={reset}
+                    style={{ display: "flex", alignItems: "center", gap: "8px", padding: "10px 20px", borderRadius: "12px", backgroundColor: COLORS.white, border: `1px solid ${COLORS.lightGray}`, fontWeight: 700, cursor: "pointer" }}
+                  >
+                    <RefreshCw style={{ width: "18px" }} /> Reset
+                  </button>
+                </div>
+              </div>
+
+              {results.length === 0 ? (
+                <div style={{ textAlign: "center", padding: "80px 0", backgroundColor: COLORS.white, borderRadius: "24px", border: `1px solid ${COLORS.lightGray}` }}>
+                  <ClipboardList style={{ width: "64px", height: "64px", color: COLORS.secondLightGray, margin: "0 auto 24px" }} />
+                  <h2 style={{ fontSize: "24px", fontWeight: 700, color: COLORS.mediumGray }}>No Results Yet</h2>
+                  <p style={{ color: COLORS.faintReadableGray }}>Run a validation to see detailed test case results.</p>
+                </div>
+              ) : (
+                <div style={{ backgroundColor: COLORS.white, borderRadius: "24px", border: `1px solid ${COLORS.lightGray}`, overflow: "hidden", boxShadow: "0 4px 6px rgba(0,0,0,0.02)" }}>
+                  <div style={{ overflowX: "auto" }}>
+                    <table style={{ width: "100%", borderCollapse: "collapse", textAlign: "left" }}>
+                      <thead>
+                        <tr style={{ backgroundColor: "#F9FAFB", borderBottom: `1px solid ${COLORS.lightGray}` }}>
+                          <th style={{ padding: "16px 24px", fontSize: "12px", fontWeight: 700, color: COLORS.faintReadableGray, textTransform: "uppercase" }}>ID</th>
+                          <th style={{ padding: "16px 24px", fontSize: "12px", fontWeight: 700, color: COLORS.faintReadableGray, textTransform: "uppercase" }}>Status</th>
+                          <th style={{ padding: "16px 24px", fontSize: "12px", fontWeight: 700, color: COLORS.faintReadableGray, textTransform: "uppercase" }}>Severity</th>
+                          <th style={{ padding: "16px 24px", fontSize: "12px", fontWeight: 700, color: COLORS.faintReadableGray, textTransform: "uppercase" }}>Type</th>
+                          <th style={{ padding: "16px 24px", fontSize: "12px", fontWeight: 700, color: COLORS.faintReadableGray, textTransform: "uppercase" }}>Actual Result</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {results.map((res, idx) => (
+                          <tr key={idx} style={{ borderBottom: `1px solid ${COLORS.lightGray}`, transition: "background-color 0.2s ease" }} className="hover:bg-gray-50">
+                            <td style={{ padding: "16px 24px", fontSize: "14px", fontWeight: 600 }}>#{idx + 1}</td>
+                            <td style={{ padding: "16px 24px" }}>
+                              <span style={{
+                                display: "inline-flex",
+                                alignItems: "center",
+                                gap: "6px",
+                                padding: "4px 12px",
+                                borderRadius: "999px",
+                                fontSize: "12px",
+                                fontWeight: 700,
+                                backgroundColor: res.status === "Pass" ? COLORS.greenSoft : COLORS.redBg,
+                                color: res.status === "Pass" ? COLORS.greenText : COLORS.redText
+                              }}>
+                                {res.status === "Pass" ? <CheckCircle2 style={{ width: "14px" }} /> : <XCircle style={{ width: "14px" }} />}
+                                {res.status}
+                              </span>
+                            </td>
+                            <td style={{ padding: "16px 24px" }}>
+                              <span style={{ fontSize: "12px", fontWeight: 600, color: COLORS.mediumGray }}>{res.severity}</span>
+                            </td>
+                            <td style={{ padding: "16px 24px" }}>
+                              <span style={{ fontSize: "12px", color: COLORS.faintReadableGray }}>{res.defectType}</span>
+                            </td>
+                            <td style={{ padding: "16px 24px", fontSize: "14px", color: COLORS.mediumGray, maxWidth: "400px" }}>
+                              <p style={{ margin: 0, lineHeight: 1.5 }}>{res.actualResult}</p>
+                              {res.remarks && <p style={{ margin: "4px 0 0", fontSize: "12px", color: COLORS.faintReadableGray, fontStyle: "italic" }}>Note: {res.remarks}</p>}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
             </motion.div>
           )}
         </AnimatePresence>
-
-        <button
-          onClick={validateTestCases}
-          disabled={isProcessing || !srsText || !jsonText || testCases.length === 0}
-          className={cn(
-            "group relative px-8 py-4 rounded-2xl font-display font-bold text-lg transition-all flex items-center gap-3 overflow-hidden",
-            isProcessing || !srsText || !jsonText || testCases.length === 0
-              ? "bg-zinc-100 text-zinc-400 cursor-not-allowed"
-              : "bg-zinc-900 text-white hover:bg-zinc-800 shadow-xl shadow-zinc-200 active:scale-95"
-          )}
-        >
-          {isProcessing ? (
-            <>
-              <Loader2 className="w-5 h-5 animate-spin" />
-              Processing {progress}%
-            </>
-          ) : (
-            <>
-              Start Validation
-              <ArrowRight className="w-5 h-5 group-hover:translate-x-1 transition-transform" />
-            </>
-          )}
-
-          {isProcessing && (
-            <motion.div
-              className="absolute bottom-0 left-0 h-1 bg-emerald-500"
-              initial={{ width: 0 }}
-              animate={{ width: `${progress}%` }}
-            />
-          )}
-        </button>
-      </div>
-
-      <AnimatePresence>
-        {showMetrics && metrics && (
-          <motion.section
-            initial={{ opacity: 0, height: 0 }}
-            animate={{ opacity: 1, height: 'auto' }}
-            className="mb-12 space-y-8"
-          >
-            <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-              {[
-                { label: 'Accuracy', value: `${metrics.accuracy.toFixed(1)}%`, color: 'text-emerald-600' },
-                { label: 'Total Cases', value: metrics.total, color: 'text-zinc-900' },
-                { label: 'Passed', value: metrics.passed, color: 'text-emerald-600' },
-                { label: 'Failed', value: metrics.failed, color: 'text-red-600' },
-              ].map((stat, i) => (
-                <div key={i} className="p-6 rounded-2xl bg-white border border-zinc-200 shadow-sm">
-                  <p className="text-xs font-bold text-zinc-400 uppercase tracking-wider mb-1">{stat.label}</p>
-                  <p className={cn("text-3xl font-display font-bold", stat.color)}>{stat.value}</p>
-                </div>
-              ))}
-            </div>
-
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-              <div className="p-8 rounded-3xl bg-zinc-900 text-white overflow-hidden relative">
-                <div className="relative z-10">
-                  <h3 className="text-xl font-display font-bold mb-6 flex items-center gap-2">
-                    Confusion Matrix
-                    {!metrics.confusionMatrix && (
-                      <span className="text-[10px] font-normal bg-zinc-800 px-2 py-0.5 rounded text-zinc-400">
-                        Requires &apos;Expected Status&apos; column
-                      </span>
-                    )}
-                  </h3>
-
-                  {metrics.confusionMatrix ? (
-                    <div className="grid grid-cols-2 gap-4 max-w-sm mx-auto">
-                      <div className="aspect-square rounded-2xl bg-emerald-500/20 border border-emerald-500/30 flex flex-col items-center justify-center p-4">
-                        <span className="text-2xl font-bold">{metrics.confusionMatrix.tp}</span>
-                        <span className="text-[10px] uppercase tracking-widest opacity-60">True Positive</span>
-                      </div>
-                      <div className="aspect-square rounded-2xl bg-red-500/20 border border-red-500/30 flex flex-col items-center justify-center p-4">
-                        <span className="text-2xl font-bold">{metrics.confusionMatrix.fn}</span>
-                        <span className="text-[10px] uppercase tracking-widest opacity-60">False Negative</span>
-                      </div>
-                      <div className="aspect-square rounded-2xl bg-orange-500/20 border border-orange-500/30 flex flex-col items-center justify-center p-4">
-                        <span className="text-2xl font-bold">{metrics.confusionMatrix.fp}</span>
-                        <span className="text-[10px] uppercase tracking-widest opacity-60">False Positive</span>
-                      </div>
-                      <div className="aspect-square rounded-2xl bg-zinc-800 border border-zinc-700 flex flex-col items-center justify-center p-4">
-                        <span className="text-2xl font-bold">{metrics.confusionMatrix.tn}</span>
-                        <span className="text-[10px] uppercase tracking-widest opacity-60">True Negative</span>
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="h-48 flex flex-col items-center justify-center text-center text-zinc-500 space-y-2">
-                      <AlertCircle className="w-8 h-8 opacity-20" />
-                      <p className="text-sm">
-                        Upload an Excel with an &quot;Expected Status&quot; column to see detailed accuracy metrics.
-                      </p>
-                    </div>
-                  )}
-
-                  {metrics.confusionMatrix && (
-                    <div className="mt-8 grid grid-cols-3 gap-4 text-center border-t border-zinc-800 pt-6">
-                      <div>
-                        <p className="text-xs text-zinc-500 mb-1">Precision</p>
-                        <p className="font-mono font-bold text-emerald-400">{(metrics.precision * 100).toFixed(1)}%</p>
-                      </div>
-                      <div>
-                        <p className="text-xs text-zinc-500 mb-1">Recall</p>
-                        <p className="font-mono font-bold text-blue-400">{(metrics.recall * 100).toFixed(1)}%</p>
-                      </div>
-                      <div>
-                        <p className="text-xs text-zinc-500 mb-1">F1 Score</p>
-                        <p className="font-mono font-bold text-purple-400">{metrics.f1Score.toFixed(2)}</p>
-                      </div>
-                    </div>
-                  )}
-                </div>
-
-                <div className="absolute -bottom-12 -right-12 w-48 h-48 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none" />
-              </div>
-
-              <div className="p-8 rounded-3xl bg-white border border-zinc-200 shadow-sm">
-                <h3 className="text-xl font-display font-bold text-zinc-900 mb-6">Defect Distribution</h3>
-
-                <div className="space-y-6">
-                  <div>
-                    <p className="text-xs font-bold text-zinc-400 uppercase tracking-wider mb-3">By Severity</p>
-                    <div className="flex flex-wrap gap-2">
-                      {Object.entries(metrics.severityBreakdown).map(([sev, count]) => (
-                        <div
-                          key={sev}
-                          className="px-3 py-1.5 rounded-xl bg-zinc-50 border border-zinc-100 flex items-center gap-2"
-                        >
-                          <span
-                            className={cn(
-                              "w-2 h-2 rounded-full",
-                              sev === 'Critical' ? "bg-red-500" :
-                              sev === 'High' ? "bg-orange-500" :
-                              sev === 'Medium' ? "bg-yellow-500" :
-                              "bg-zinc-300"
-                            )}
-                          />
-                          <span className="text-xs font-bold text-zinc-700">{sev}</span>
-                          <span className="text-xs text-zinc-400">{count}</span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-
-                  <div>
-                    <p className="text-xs font-bold text-zinc-400 uppercase tracking-wider mb-3">By Type</p>
-                    <div className="space-y-2">
-                      {Object.entries(metrics.typeBreakdown).map(([type, count]) => (
-                        <div key={type} className="group">
-                          <div className="flex justify-between text-xs mb-1">
-                            <span className="font-medium text-zinc-600">{type}</span>
-                            <span className="font-bold text-zinc-900">{count}</span>
-                          </div>
-                          <div className="h-1.5 w-full bg-zinc-100 rounded-full overflow-hidden">
-                            <motion.div
-                              initial={{ width: 0 }}
-                              animate={{ width: `${(count / metrics.total) * 100}%` }}
-                              className="h-full bg-zinc-900 rounded-full"
-                            />
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </motion.section>
-        )}
-      </AnimatePresence>
-
-      <AnimatePresence>
-        {results.length > 0 && (
-          <motion.section
-            initial={{ opacity: 0, y: 40 }}
-            animate={{ opacity: 1, y: 0 }}
-            className="space-y-6"
-          >
-            <div className="flex items-center justify-between">
-              <h2 className="text-2xl font-display font-bold text-zinc-900">Validation Results</h2>
-
-              <div className="flex gap-3">
-                <button
-                  onClick={reset}
-                  className="px-4 py-2 rounded-xl border border-zinc-200 text-zinc-600 text-sm font-medium hover:bg-zinc-50 transition-colors flex items-center gap-2"
-                >
-                  <RefreshCw className="w-4 h-4" />
-                  Reset
-                </button>
-
-                <button
-                  onClick={downloadExcel}
-                  className="px-4 py-2 rounded-xl bg-emerald-600 text-white text-sm font-bold hover:bg-emerald-700 transition-colors flex items-center gap-2 shadow-lg shadow-emerald-100"
-                >
-                  <Download className="w-4 h-4" />
-                  Download Excel
-                </button>
-              </div>
-            </div>
-
-            <div className="overflow-x-auto rounded-2xl border border-zinc-200 bg-white shadow-sm">
-              <table className="w-full text-left border-collapse">
-                <thead>
-                  <tr className="bg-zinc-50 border-bottom border-zinc-200">
-                    <th className="p-4 text-xs font-bold text-zinc-500 uppercase tracking-wider">ID</th>
-                    <th className="p-4 text-xs font-bold text-zinc-500 uppercase tracking-wider">Actual Result</th>
-                    <th className="p-4 text-xs font-bold text-zinc-500 uppercase tracking-wider">Status</th>
-                    <th className="p-4 text-xs font-bold text-zinc-500 uppercase tracking-wider">Severity</th>
-                    <th className="p-4 text-xs font-bold text-zinc-500 uppercase tracking-wider">Type</th>
-                    <th className="p-4 text-xs font-bold text-zinc-500 uppercase tracking-wider">Remarks</th>
-                  </tr>
-                </thead>
-
-                <tbody className="divide-y divide-zinc-100">
-                  {results.map((res, idx) => (
-                    <motion.tr
-                      key={idx}
-                      initial={{ opacity: 0 }}
-                      animate={{ opacity: 1 }}
-                      transition={{ delay: idx * 0.05 }}
-                      className="hover:bg-zinc-50/50 transition-colors"
-                    >
-                      <td className="p-4 text-sm font-mono text-zinc-400">#{idx + 1}</td>
-                      <td className="p-4 text-sm text-zinc-600 max-w-xs truncate" title={res.actualResult}>
-                        {res.actualResult}
-                      </td>
-                      <td className="p-4">
-                        <span
-                          className={cn(
-                            "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold",
-                            res.status === 'Pass'
-                              ? "bg-emerald-50 text-emerald-700"
-                              : "bg-red-50 text-red-700"
-                          )}
-                        >
-                          {res.status === 'Pass'
-                            ? <CheckCircle2 className="w-3 h-3" />
-                            : <XCircle className="w-3 h-3" />
-                          }
-                          {res.status}
-                        </span>
-                      </td>
-                      <td className="p-4">
-                        <span
-                          className={cn(
-                            "text-xs font-medium px-2 py-0.5 rounded border",
-                            res.severity === 'Critical' ? "border-red-200 bg-red-50 text-red-700" :
-                            res.severity === 'High' ? "border-orange-200 bg-orange-50 text-orange-700" :
-                            "border-zinc-200 bg-zinc-50 text-zinc-600"
-                          )}
-                        >
-                          {res.severity}
-                        </span>
-                      </td>
-                      <td className="p-4 text-sm text-zinc-500">{res.defectType}</td>
-                      <td className="p-4 text-sm text-zinc-400 italic truncate max-w-[200px]" title={res.remarks}>
-                        {res.remarks}
-                      </td>
-                    </motion.tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </motion.section>
-        )}
-      </AnimatePresence>
-
-      <footer className="mt-24 pb-12 text-center text-zinc-400 text-sm"></footer>
+      </main>
     </div>
   );
 }
+//added css
