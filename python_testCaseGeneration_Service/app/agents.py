@@ -7,7 +7,7 @@ from dotenv import load_dotenv
 load_dotenv(Path(__file__).resolve().parents[1] / ".env")
 
 llm = LLM(
-    model="gemini/gemini-2.5-flash",
+    model=os.getenv("TESTCASE_LLM_MODEL", "gemini/gemini-2.5-flash"),
     api_key=os.getenv("GOOGLE_API_KEY"),
     temperature=0.2
 )

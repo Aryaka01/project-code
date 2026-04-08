@@ -34,7 +34,7 @@ def _ocr_page_with_gemini(page_image) -> str:
     if client is None:
         return ""
 
-    model = os.getenv("PDF_OCR_MODEL", "gemini-1.5-flash")
+    model = os.getenv("PDF_OCR_MODEL", "gemini-2.5-flash")
     prompt = (
         "Read this PDF page image and extract all visible text. "
         "Include headings, table headers, row values, field names, tool tips, "
