@@ -2153,8 +2153,11 @@ CREATE TABLE "t_incentive_application_document" (
 -- CreateTable
 CREATE TABLE "master_definition" (
     "id" SERIAL NOT NULL,
-<<<<<<<< HEAD:apps/backend/prisma/migrations/20260404174804_init/migration.sql
+    "uid" VARCHAR(100) NOT NULL,
     "tenant_id" INTEGER,
+    "project_id" INTEGER,
+    "department_id" INTEGER,
+    "sub_department_id" INTEGER,
     "name" VARCHAR(100) NOT NULL,
     "code" VARCHAR(50) NOT NULL,
     "description" TEXT,
@@ -2163,23 +2166,8 @@ CREATE TABLE "master_definition" (
     "is_system" BOOLEAN NOT NULL DEFAULT false,
     "allow_import" BOOLEAN NOT NULL DEFAULT true,
     "display_order" INTEGER NOT NULL DEFAULT 0,
+    "parent_master_code" VARCHAR(50),
     "created_by" BIGINT NOT NULL,
-========
-    "uid" VARCHAR(100) NOT NULL,
-    "name" VARCHAR(100) NOT NULL,
-    "abbr" VARCHAR(20),
-    "code" VARCHAR(50) NOT NULL,
-    "parent_code" VARCHAR(50),
-    "tenant_id" INTEGER,
-    "project_id" INTEGER,
-    "department_id" INTEGER,
-    "sub_department_id" INTEGER,
-    "order" INTEGER NOT NULL DEFAULT 0,
-    "json_definition" JSONB,
-    "is_active" BOOLEAN NOT NULL DEFAULT true,
-    "created_by" BIGINT,
-    "updated_by" BIGINT,
->>>>>>>> 583d8bf9dbe20d091ce4eb03b90a8f298b7bd9a6:apps/backend/prisma/migrations/20260405162529_init/migration.sql
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updated_at" TIMESTAMP(3) NOT NULL,
 
@@ -2187,7 +2175,6 @@ CREATE TABLE "master_definition" (
 );
 
 -- CreateTable
-<<<<<<<< HEAD:apps/backend/prisma/migrations/20260404174804_init/migration.sql
 CREATE TABLE "master_column_definition" (
     "id" SERIAL NOT NULL,
     "master_id" INTEGER NOT NULL,
@@ -2211,19 +2198,11 @@ CREATE TABLE "master_column_definition" (
 -- CreateTable
 CREATE TABLE "master_data" (
     "id" BIGSERIAL NOT NULL,
+    "uid" VARCHAR(100) NOT NULL,
+    "code" VARCHAR(100) NOT NULL,
     "master_id" INTEGER NOT NULL,
     "tenant_id" INTEGER,
     "data" JSONB NOT NULL,
-========
-CREATE TABLE "master_data" (
-    "id" BIGSERIAL NOT NULL,
-    "uid" VARCHAR(100) NOT NULL,
-    "code" VARCHAR(100) NOT NULL,
-    "name" VARCHAR(200) NOT NULL,
-    "abbr" VARCHAR(50),
-    "master_definition_id" INTEGER NOT NULL,
-    "json_definition" JSONB,
->>>>>>>> 583d8bf9dbe20d091ce4eb03b90a8f298b7bd9a6:apps/backend/prisma/migrations/20260405162529_init/migration.sql
     "is_active" BOOLEAN NOT NULL DEFAULT true,
     "created_by" BIGINT,
     "updated_by" BIGINT,
@@ -2233,7 +2212,6 @@ CREATE TABLE "master_data" (
     CONSTRAINT "master_data_pkey" PRIMARY KEY ("id")
 );
 
-<<<<<<<< HEAD:apps/backend/prisma/migrations/20260404174804_init/migration.sql
 -- CreateTable
 CREATE TABLE "master_data_reference" (
     "id" BIGSERIAL NOT NULL,
@@ -2244,8 +2222,6 @@ CREATE TABLE "master_data_reference" (
     CONSTRAINT "master_data_reference_pkey" PRIMARY KEY ("id")
 );
 
-========
->>>>>>>> 583d8bf9dbe20d091ce4eb03b90a8f298b7bd9a6:apps/backend/prisma/migrations/20260405162529_init/migration.sql
 -- CreateIndex
 CREATE INDEX "idx_user_logs_user_id" ON "user_logs"("user_id");
 
@@ -2685,11 +2661,16 @@ CREATE INDEX "t_project_status_update_caf_id_idx" ON "t_project_status_update"("
 CREATE INDEX "t_project_status_update_user_id_idx" ON "t_project_status_update"("user_id");
 
 -- CreateIndex
-<<<<<<<< HEAD:apps/backend/prisma/migrations/20260404174804_init/migration.sql
+CREATE UNIQUE INDEX "master_definition_uid_key" ON "master_definition"("uid");
+
+-- CreateIndex
 CREATE UNIQUE INDEX "master_definition_tenant_id_code_key" ON "master_definition"("tenant_id", "code");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "master_column_definition_master_id_column_key_key" ON "master_column_definition"("master_id", "column_key");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "master_data_uid_key" ON "master_data"("uid");
 
 -- CreateIndex
 CREATE INDEX "master_data_master_id_is_active_idx" ON "master_data"("master_id", "is_active");
@@ -2705,27 +2686,6 @@ CREATE INDEX "master_data_reference_to_data_id_idx" ON "master_data_reference"("
 
 -- CreateIndex
 CREATE UNIQUE INDEX "master_data_reference_from_data_id_to_data_id_column_key_key" ON "master_data_reference"("from_data_id", "to_data_id", "column_key");
-========
-CREATE UNIQUE INDEX "master_definition_uid_key" ON "master_definition"("uid");
-
--- CreateIndex
-CREATE UNIQUE INDEX "master_definition_code_key" ON "master_definition"("code");
-
--- CreateIndex
-CREATE INDEX "master_definition_parent_code_idx" ON "master_definition"("parent_code");
-
--- CreateIndex
-CREATE INDEX "master_definition_tenant_id_idx" ON "master_definition"("tenant_id");
-
--- CreateIndex
-CREATE INDEX "master_definition_department_id_idx" ON "master_definition"("department_id");
-
--- CreateIndex
-CREATE UNIQUE INDEX "master_data_uid_key" ON "master_data"("uid");
-
--- CreateIndex
-CREATE INDEX "master_data_master_definition_id_is_active_idx" ON "master_data"("master_definition_id", "is_active");
->>>>>>>> 583d8bf9dbe20d091ce4eb03b90a8f298b7bd9a6:apps/backend/prisma/migrations/20260405162529_init/migration.sql
 
 -- AddForeignKey
 ALTER TABLE "users" ADD CONSTRAINT "users_role_id_fkey" FOREIGN KEY ("role_id") REFERENCES "roles"("id") ON DELETE SET NULL ON UPDATE CASCADE;
@@ -3064,7 +3024,6 @@ ALTER TABLE "c_application_workflow_configuration" ADD CONSTRAINT "c_application
 ALTER TABLE "c_application_workflow_configuration" ADD CONSTRAINT "c_application_workflow_configuration_assignment_strategy_i_fkey" FOREIGN KEY ("assignment_strategy_id") REFERENCES "m_workflow_assignment_strategy"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
-<<<<<<<< HEAD:apps/backend/prisma/migrations/20260404174804_init/migration.sql
 ALTER TABLE "master_definition" ADD CONSTRAINT "master_definition_created_by_fkey" FOREIGN KEY ("created_by") REFERENCES "users"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
@@ -3072,30 +3031,15 @@ ALTER TABLE "master_column_definition" ADD CONSTRAINT "master_column_definition_
 
 -- AddForeignKey
 ALTER TABLE "master_data" ADD CONSTRAINT "master_data_master_id_fkey" FOREIGN KEY ("master_id") REFERENCES "master_definition"("id") ON DELETE CASCADE ON UPDATE CASCADE;
-========
-ALTER TABLE "master_definition" ADD CONSTRAINT "master_definition_parent_code_fkey" FOREIGN KEY ("parent_code") REFERENCES "master_definition"("code") ON DELETE SET NULL ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "master_definition" ADD CONSTRAINT "master_definition_created_by_fkey" FOREIGN KEY ("created_by") REFERENCES "users"("id") ON DELETE SET NULL ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "master_definition" ADD CONSTRAINT "master_definition_updated_by_fkey" FOREIGN KEY ("updated_by") REFERENCES "users"("id") ON DELETE SET NULL ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "master_data" ADD CONSTRAINT "master_data_master_definition_id_fkey" FOREIGN KEY ("master_definition_id") REFERENCES "master_definition"("id") ON DELETE CASCADE ON UPDATE CASCADE;
->>>>>>>> 583d8bf9dbe20d091ce4eb03b90a8f298b7bd9a6:apps/backend/prisma/migrations/20260405162529_init/migration.sql
 
 -- AddForeignKey
 ALTER TABLE "master_data" ADD CONSTRAINT "master_data_created_by_fkey" FOREIGN KEY ("created_by") REFERENCES "users"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "master_data" ADD CONSTRAINT "master_data_updated_by_fkey" FOREIGN KEY ("updated_by") REFERENCES "users"("id") ON DELETE SET NULL ON UPDATE CASCADE;
-<<<<<<<< HEAD:apps/backend/prisma/migrations/20260404174804_init/migration.sql
 
 -- AddForeignKey
 ALTER TABLE "master_data_reference" ADD CONSTRAINT "master_data_reference_from_data_id_fkey" FOREIGN KEY ("from_data_id") REFERENCES "master_data"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "master_data_reference" ADD CONSTRAINT "master_data_reference_to_data_id_fkey" FOREIGN KEY ("to_data_id") REFERENCES "master_data"("id") ON DELETE CASCADE ON UPDATE CASCADE;
-========
->>>>>>>> 583d8bf9dbe20d091ce4eb03b90a8f298b7bd9a6:apps/backend/prisma/migrations/20260405162529_init/migration.sql
