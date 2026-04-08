@@ -2163,7 +2163,11 @@ CREATE TABLE "t_incentive_application_document" (
 -- CreateTable
 CREATE TABLE "master_definition" (
     "id" SERIAL NOT NULL,
+    "uid" VARCHAR(100) NOT NULL,
     "tenant_id" INTEGER,
+    "project_id" INTEGER,
+    "department_id" INTEGER,
+    "sub_department_id" INTEGER,
     "name" VARCHAR(100) NOT NULL,
     "code" VARCHAR(50) NOT NULL,
     "description" TEXT,
@@ -2172,6 +2176,7 @@ CREATE TABLE "master_definition" (
     "is_system" BOOLEAN NOT NULL DEFAULT false,
     "allow_import" BOOLEAN NOT NULL DEFAULT true,
     "display_order" INTEGER NOT NULL DEFAULT 0,
+    "parent_master_code" VARCHAR(50),
     "created_by" BIGINT NOT NULL,
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updated_at" TIMESTAMP(3) NOT NULL,
@@ -2203,6 +2208,8 @@ CREATE TABLE "master_column_definition" (
 -- CreateTable
 CREATE TABLE "master_data" (
     "id" BIGSERIAL NOT NULL,
+    "uid" VARCHAR(100) NOT NULL,
+    "code" VARCHAR(100) NOT NULL,
     "master_id" INTEGER NOT NULL,
     "tenant_id" INTEGER,
     "data" JSONB NOT NULL,
@@ -2667,10 +2674,16 @@ CREATE INDEX "t_project_status_update_caf_id_idx" ON "t_project_status_update"("
 CREATE INDEX "t_project_status_update_user_id_idx" ON "t_project_status_update"("user_id");
 
 -- CreateIndex
+CREATE UNIQUE INDEX "master_definition_uid_key" ON "master_definition"("uid");
+
+-- CreateIndex
 CREATE UNIQUE INDEX "master_definition_tenant_id_code_key" ON "master_definition"("tenant_id", "code");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "master_column_definition_master_id_column_key_key" ON "master_column_definition"("master_id", "column_key");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "master_data_uid_key" ON "master_data"("uid");
 
 -- CreateIndex
 CREATE INDEX "master_data_master_id_is_active_idx" ON "master_data"("master_id", "is_active");

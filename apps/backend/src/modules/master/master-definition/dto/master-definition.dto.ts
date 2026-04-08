@@ -1,30 +1,48 @@
 import { IsString, IsOptional, IsBoolean, IsInt, IsNotEmpty } from 'class-validator';
 import { Transform } from 'class-transformer';
 
+const toInt = ({ value }: { value: any }) =>
+  value === null || value === undefined ? undefined : Number(value);
+
 export class CreateMasterDefinitionDto {
   @IsString()
   @IsNotEmpty()
   name: string;
 
-  @IsOptional()
   @IsString()
-  description?: string;
+  @IsNotEmpty()
+  description: string;
 
   @IsOptional()
   @IsString()
   icon?: string;
 
   @IsOptional()
+  @Transform(toInt)
   @IsInt()
   display_order?: number;
 
-  @IsOptional()
+  @Transform(toInt)
   @IsInt()
-  tenant_id?: number;
+  tenant_id: number;
+
+  @Transform(toInt)
+  @IsInt()
+  project_id: number;
+
+  @IsOptional()
+  department_id?: string | number | null;
+
+  @IsOptional()
+  sub_department_id?: string | number | null;
 
   @IsOptional()
   @IsBoolean()
   is_active?: boolean;
+
+  @IsOptional()
+  @IsString()
+  parent_master_code?: string | null;
 }
 
 export class UpdateMasterDefinitionDto {
@@ -41,10 +59,31 @@ export class UpdateMasterDefinitionDto {
   icon?: string;
 
   @IsOptional()
+  @Transform(toInt)
   @IsInt()
   display_order?: number;
 
   @IsOptional()
+  @Transform(toInt)
+  @IsInt()
+  tenant_id?: number;
+
+  @IsOptional()
+  @Transform(toInt)
+  @IsInt()
+  project_id?: number;
+
+  @IsOptional()
+  department_id?: string | number | null;
+
+  @IsOptional()
+  sub_department_id?: string | number | null;
+
+  @IsOptional()
   @IsBoolean()
   is_active?: boolean;
+
+  @IsOptional()
+  @IsString()
+  parent_master_code?: string | null;
 }

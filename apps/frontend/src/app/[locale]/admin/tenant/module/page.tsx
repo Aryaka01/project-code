@@ -277,8 +277,8 @@ export default function ModulePage() {
           apiClient.get("/modules"),
           apiClient.get("/tenants"),
           apiClient.get("/projects"),
-          apiClient.get("/master-data?master_code=DEPARTMENT"),
-          apiClient.get("/master-data?master_code=SUB_DEPARTMENT"),
+          apiClient.get("/master/data?master_code=DEPARTMENT"),
+          apiClient.get("/master/data?master_code=SUB_DEPARTMENT"),
         ]);
 
       setModules(modulesRes.data || []);

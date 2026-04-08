@@ -85,7 +85,7 @@ export const useUpdateRole = () => {
         projectIds?: number[];
       };
     }) => {
-      const response = await apiClient.put(`/roles/${id}`, data);
+      const response = await apiClient.patch(`/roles/${id}`, data);
       return response.data;
     },
     onSuccess: (_, { id }) => {

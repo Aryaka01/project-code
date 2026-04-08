@@ -274,6 +274,7 @@ export async function seedMasterDefinitions(prisma: PrismaClient) {
       await prisma.masterData.create({
         data: {
           master_id: stateMaster.id,
+          code: stateMaster.code,
           tenant_id: 1,
           data: state,
           is_active: true,
@@ -304,6 +305,7 @@ export async function seedMasterDefinitions(prisma: PrismaClient) {
       await prisma.masterData.create({
         data: {
           master_id: districtMaster.id,
+          code: districtMaster.code,
           tenant_id: 1,
           data: district,
           is_active: true,

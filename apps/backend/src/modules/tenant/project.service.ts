@@ -31,8 +31,27 @@ export class ProjectService {
     });
   }
 
-  async findAll() {
-    return this.prisma.tenantProject.findMany({ include: { tenant: true } });
+  async findAll(filters?: { tenant_id?: number }) {
+    const where: any = {};
+    if (filters?.tenant_id !== undefined) {
+      where.tenant_id = filters.tenant_id;
+    }
+    
+    try {
+      const projects = await this.prisma.tenantProject.findMany({ 
+        where, 
+        include: { tenant: true },
+        orderBy: { id: 'asc' },
+      });
+      
+      // Ensure we always return an array
+      const result = Array.isArray(projects) ? projects : [];
+      console.log(`[ProjectService] Query for tenant_id=${filters?.tenant_id}: Found ${result.length} projects`);
+      return result;
+    } catch (error) {
+      console.error(`[ProjectService] Error querying projects:`, error);
+      return [];
+    }
   }
 
   async findOne(id: number) {
