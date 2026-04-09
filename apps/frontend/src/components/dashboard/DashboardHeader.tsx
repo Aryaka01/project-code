@@ -130,9 +130,12 @@ export default function DashboardHeader() {
             icon: 'pi pi-sparkles',
             href: '/admin/ai-form-generate',
             submenus: [
+                { label: 'Frs to Bap Srs', href: '/admin/frs-to-bap-srs' },
                 { label: 'AI Form Generate', href: '/admin/ai-form-generate' },
-                { label: 'Test Cases Execution', href: '/admin/test-case-execution' },          
-                { label:   'Test Cases Generation', href: '/admin/test-case-generation' }    
+                { label: 'Test Cases Generation', href: '/admin/test-case-generation' },
+                { label: 'Test Cases Execution', href: '/admin/test-case-execution' }          
+                
+                
             ]
         },
     ];

@@ -937,7 +937,7 @@ export default  function TestCaseGenerator() {
         <div className="hero">
           <span className="eyebrow">AI QA Automation</span>
           <h1 className="title">
-            SRS <span className="arrow">→</span> Test Case Generator
+             <span className="arrow"></span>Generate Test Cases / Scenarios
           </h1>
           <p className="subcopy">
             Upload an SRS document, watch the multi-agent pipeline process it in real

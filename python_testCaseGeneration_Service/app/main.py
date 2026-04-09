@@ -349,6 +349,12 @@ def _extract_client_error_message(exc: ClientError) -> str:
 
 @app.post("/generate-testcases/")
 async def generate_testcases(file: UploadFile = File(...)):
+    if not os.getenv("GOOGLE_API_KEY", "").strip():
+        raise HTTPException(
+            status_code=400,
+            detail="GOOGLE_API_KEY is not set. Add it in python_testCaseGeneration_Service/.env before generating test cases.",
+        )
+
     file_path = os.path.join(UPLOAD_DIR, file.filename)
     with open(file_path, "wb") as f:
         f.write(await file.read())

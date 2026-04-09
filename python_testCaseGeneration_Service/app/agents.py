@@ -6,14 +6,24 @@ from dotenv import load_dotenv
 
 load_dotenv(Path(__file__).resolve().parents[1] / ".env")
 
-llm = LLM(
-    model="gemini/gemini-2.5-flash",
-    api_key=os.getenv("GOOGLE_API_KEY"),
-    temperature=0.2
-)
+
+def _build_llm():
+    api_key = os.getenv("GOOGLE_API_KEY", "").strip()
+    if not api_key:
+        return None
+
+    return LLM(
+        model="gemini/gemini-2.5-flash",
+        api_key=api_key,
+        temperature=0.2,
+    )
 
 
 def get_agents():
+    llm = _build_llm()
+    agent_kwargs = {"verbose": True}
+    if llm is not None:
+        agent_kwargs["llm"] = llm
 
     planner = Agent(
         role="Business Analyst",
@@ -28,8 +38,7 @@ def get_agents():
         Ensure NOTHING is missed. The output must be complete, structured, and exhaustive.
         """,
         backstory="Highly experienced Business Analyst who never misses any detail",
-        llm=llm,
-        verbose=True
+        **agent_kwargs,
     )
 
     generator = Agent(
@@ -54,8 +63,7 @@ def get_agents():
         Test cases should be detailed, realistic, and exhaustive.
         """,
         backstory="Senior QA engineer with expertise in enterprise-level testing",
-        llm=llm,
-        verbose=True
+        **agent_kwargs,
     )
 
     critic = Agent(
@@ -78,8 +86,7 @@ def get_agents():
         Ensure ZERO gaps remain.
         """,
         backstory="Expert QA reviewer ensuring enterprise-grade quality",
-        llm=llm,
-        verbose=True
+        **agent_kwargs,
     )
 
     refiner = Agent(
@@ -108,8 +115,7 @@ def get_agents():
         No explanations. No extra text. ONLY JSON.
         """,
         backstory="Automation QA expert delivering final production-ready output",
-        llm=llm,
-        verbose=True
+        **agent_kwargs,
     )
 
     return planner, generator, critic, refiner
