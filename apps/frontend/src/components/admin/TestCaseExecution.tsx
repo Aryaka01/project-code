@@ -660,7 +660,7 @@ Each object must have:
             >
               <header style={{ marginBottom: "48px", textAlign: "center" }}>
                 <h1 style={{ fontSize: "40px", fontWeight: 800, color: COLORS.mediumGray, marginBottom: "16px" }}>
-                  Setup Validation
+                  Execute Test Cases
                 </h1>
                 <p style={{ color: COLORS.faintReadableGray, maxWidth: "640px", margin: "0 auto" }}>
                   Upload your project documents to begin the AI-powered validation process.
@@ -767,7 +767,7 @@ Each object must have:
                   }}
                 >
                   {isProcessing ? <Loader2 className="animate-spin" /> : <ArrowRight />}
-                  {isProcessing ? "Validating..." : "Start Validation"}
+                  {isProcessing ? "Validating..." : "Test"}
                 </button>
               </div>
             </motion.div>
