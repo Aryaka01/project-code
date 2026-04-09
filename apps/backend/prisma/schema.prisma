@@ -766,39 +766,37 @@ model user_tokens {
 }
 
 model roles {
-  id          Int      @id @default(autoincrement())
-  name        String   @db.VarChar(255)
+  id   Int    @id @default(autoincrement())
+  name String @db.VarChar(255)
 
-  tenant_id   Int? // NULL = platform-level role, Value = tenant-specific
-  project_id  Int? 
+  tenant_id  Int? // NULL = platform-level role, Value = tenant-specific
+  project_id Int?
 
-  parent_id   Int? // NULL = top-level role, Value = parent role id
-  level       Int      @default(0) // Hierarchy depth
+  parent_id Int? // NULL = top-level role, Value = parent role id
+  level     Int  @default(0) // Hierarchy depth
 
   description String? // Role ka kaam kya hai
-  is_system   Boolean  @default(false) // true = cannot delete/rename
-  is_active   Boolean  @default(true)
+  is_system   Boolean @default(false) // true = cannot delete/rename
+  is_active   Boolean @default(true)
 
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   // New relations
   tenant          Tenant?              @relation(fields: [tenant_id], references: [id])
-  project         TenantProject?        @relation(fields: [project_id], references: [id])
+  project         TenantProject?       @relation(fields: [project_id], references: [id])
   parent          roles?               @relation("RoleHierarchy", fields: [parent_id], references: [id])
   children        roles[]              @relation("RoleHierarchy")
   rolePermissions RolePermission[]
   assignments     UserRoleAssignment[]
-  
+
   // Existing relations
   roleResources RoleResource[] @relation("RoleToRoleResource")
   users         users[]
 
-  @@unique([project_id,name])
+  @@unique([project_id, name])
   @@map("roles")
 }
-
-
 
 model resources {
   id         BigInt   @id @default(autoincrement())
@@ -848,13 +846,13 @@ model Tenant {
   updated_at    DateTime   @updatedAt
 
   // Relations
-  departments           Department[]
-  roles                 roles[]
-  modules               Module[]
-  users                 users[]
-  projects              TenantProject[]
-  userAssignments       UserRoleAssignment[]
-  userAssignmentScopes  UserAssignmentScope[]
+  departments          Department[]
+  roles                roles[]
+  modules              Module[]
+  users                users[]
+  projects             TenantProject[]
+  userAssignments      UserRoleAssignment[]
+  userAssignmentScopes UserAssignmentScope[]
 
   @@map("tenants")
 }
@@ -878,11 +876,11 @@ model TenantProject {
   updated_at        DateTime  @updatedAt
 
   // Relations
-  tenant                Tenant               @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
-  assignments           UserRoleAssignment[]
-  userAssignmentScopes  UserAssignmentScope[]
-  roles                 roles[]
-  modules               Module[]
+  tenant               Tenant                @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  assignments          UserRoleAssignment[]
+  userAssignmentScopes UserAssignmentScope[]
+  roles                roles[]
+  modules              Module[]
 
   @@unique([tenant_id, code])
   @@map("tenant_projects")
@@ -1003,13 +1001,13 @@ model UserAssignmentScope {
   scope_label   String?
 
   // NEW: Tenant & Project (for multi-tenancy support)
-  tenant_id     Int?
-  project_id    Int?
-  
+  tenant_id  Int?
+  project_id Int?
+
   // NEW: Status & Timestamps
-  is_active     Boolean  @default(true)
-  created_at    DateTime @default(now())
-  updated_at    DateTime @updatedAt
+  is_active  Boolean  @default(true)
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
 
   // Relations
   assignment UserRoleAssignment @relation(fields: [assignment_id], references: [id], onDelete: Cascade)
@@ -1024,17 +1022,22 @@ model UserAssignmentScope {
 }
 
 // TABLE 8: UserAssignmentPermissionOverride
+
 model UserAssignmentPermissionOverride {
   id Int @id @default(autoincrement())
 
   assignment_id Int
   permission_id Int
-  effect        PermissionEffect
-  reason        String?
-  created_at    DateTime         @default(now())
-  created_by    BigInt?
 
-  // Relations
+  effect PermissionEffect
+  reason String?
+
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+  is_active  Boolean  @default(true)
+
+  created_by BigInt?
+
   assignment UserRoleAssignment @relation(fields: [assignment_id], references: [id], onDelete: Cascade)
   permission Permission         @relation(fields: [permission_id], references: [id], onDelete: Cascade)
 
@@ -3003,16 +3006,16 @@ enum MasterColumnDataType {
 }
 
 model MasterDefinition {
-  id            Int      @id @default(autoincrement())
-  uid           String   @unique @default(uuid()) @db.VarChar(100)
-  tenant_id         Int?     @map("tenant_id")
-  project_id        Int?     @map("project_id")
-  department_id     Int?     @map("department_id")
-  sub_department_id Int?     @map("sub_department_id")
-  name          String   @db.VarChar(100)
-  code          String   @db.VarChar(50)
-  description   String?  @db.Text
-  icon          String?  @db.VarChar(50)
+  id                 Int      @id @default(autoincrement())
+  uid                String   @unique @default(uuid()) @db.VarChar(100)
+  tenant_id          Int?     @map("tenant_id")
+  project_id         Int?     @map("project_id")
+  department_id      Int?     @map("department_id")
+  sub_department_id  Int?     @map("sub_department_id")
+  name               String   @db.VarChar(100)
+  code               String   @db.VarChar(50)
+  description        String?  @db.Text
+  icon               String?  @db.VarChar(50)
   is_active          Boolean  @default(true) @map("is_active")
   is_system          Boolean  @default(false) @map("is_system")
   allow_import       Boolean  @default(true) @map("allow_import")
