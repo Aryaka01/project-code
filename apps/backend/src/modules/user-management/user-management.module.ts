@@ -8,6 +8,7 @@ import { UserManagementScopeModule } from '../user-management-scope/user-managem
 
 import { UserAssignmentPermissionOverrideModule } 
   from './user-assignment-permission-override/user-assignment-permission-override.module';
+import { UserModule } from 'src/modules/user-management/user/user.module';
 
 
 @Module({
@@ -18,6 +19,7 @@ import { UserAssignmentPermissionOverrideModule }
     UserRoleAssignmentModule,
     UserManagementScopeModule,
     UserAssignmentPermissionOverrideModule,
+    UserModule,
   ],
   controllers: [],
   providers: [],

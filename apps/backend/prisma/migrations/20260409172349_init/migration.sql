@@ -106,16 +106,20 @@ CREATE TYPE "ProcessNodeType" AS ENUM ('START', 'STANDARD', 'FORK', 'JOIN', 'CON
 -- CreateTable
 CREATE TABLE "users" (
     "id" BIGSERIAL NOT NULL,
-    "email" VARCHAR(255),
+    "email" VARCHAR(255) NOT NULL,
     "password_hash" TEXT,
     "salt" VARCHAR(255),
     "password_algo" VARCHAR(50) NOT NULL DEFAULT 'argon2',
     "user_type" "user_type" NOT NULL DEFAULT 'INVESTOR',
     "role_id" INTEGER,
     "tenant_id" INTEGER,
+    "project_id" INTEGER,
     "is_email_verified" SMALLINT NOT NULL DEFAULT 0,
+    "is_active" BOOLEAN NOT NULL DEFAULT true,
     "last_login_at" TIMESTAMPTZ(6),
     "deleted_at" TIMESTAMPTZ(6),
+    "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updated_at" TIMESTAMP(3) NOT NULL,
 
     CONSTRAINT "users_pkey" PRIMARY KEY ("id")
 );
@@ -2951,6 +2955,9 @@ ALTER TABLE "users" ADD CONSTRAINT "users_role_id_fkey" FOREIGN KEY ("role_id") 
 
 -- AddForeignKey
 ALTER TABLE "users" ADD CONSTRAINT "users_tenant_id_fkey" FOREIGN KEY ("tenant_id") REFERENCES "tenants"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "users" ADD CONSTRAINT "users_project_id_fkey" FOREIGN KEY ("project_id") REFERENCES "tenant_projects"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "user_logs" ADD CONSTRAINT "user_logs_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "users"("id") ON DELETE SET NULL ON UPDATE CASCADE;
