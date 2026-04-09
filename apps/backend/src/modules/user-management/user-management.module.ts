@@ -6,6 +6,10 @@ import { PermissionModule } from './permission/permission.module';
 import { UserRoleAssignmentModule } from './userRoleAssignment/user-role-assignment.module';
 import { UserManagementScopeModule } from '../user-management-scope/user-management-scope.module';
 
+import { UserAssignmentPermissionOverrideModule } 
+  from './user-assignment-permission-override/user-assignment-permission-override.module';
+
+
 @Module({
   imports: [
     RolePermissionModule,
@@ -13,6 +17,7 @@ import { UserManagementScopeModule } from '../user-management-scope/user-managem
     PermissionModule,
     UserRoleAssignmentModule,
     UserManagementScopeModule,
+    UserAssignmentPermissionOverrideModule,
   ],
   controllers: [],
   providers: [],
