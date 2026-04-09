@@ -18,6 +18,7 @@ import {
   useUpdateMasterData,
   useDeleteMasterData,
   useToggleMasterData,
+  useImportMasterData,
   MasterDefinition,
   MasterData,
   ExtraField,
@@ -39,11 +40,26 @@ export const DynamicMasterData = () => {
   const selectedDef = useMemo(() => definitions.find((d) => d.id === selectedDefId), [definitions, selectedDefId]);
   const extraFields: ExtraField[] = selectedDef?.json_definition?.extra_fields || [];
 
+  // Parent master — for N-level hierarchy
+  const parentMasterCode = selectedDef?.parent_master_code ?? null;
+  const parentDef = useMemo(
+    () => definitions.find((d) => d.code === parentMasterCode) ?? null,
+    [definitions, parentMasterCode]
+  );
+  const { data: parentRecordsPage } = useMasterData(parentDef?.id ?? 0, { limit: 500 });
+  const parentRecords = useMemo(() => parentRecordsPage?.data ?? [], [parentRecordsPage]);
+  const parentOptions = useMemo(
+    () => parentRecords.map((r) => ({ label: r.name, value: r.id })),
+    [parentRecords]
+  );
+
   const { data: dataPage, isLoading } = useMasterData(selectedDefId, { search, page, limit: 20 });
   const createMutation = useCreateMasterData();
   const updateMutation = useUpdateMasterData();
   const deleteMutation = useDeleteMasterData();
   const toggleMutation = useToggleMasterData();
+  const importMutation = useImportMasterData();
+  const csvInputRef = useRef<HTMLInputElement>(null);
 
   const defOptions = useMemo(
     () => definitions.map((d) => ({ label: d.name, value: d.id })),
@@ -58,7 +74,7 @@ export const DynamicMasterData = () => {
   } = useDataTableManager<MasterData>(flatData);
 
   const openAdd = useCallback(() => {
-    const init: Record<string, any> = { name: '', abbr: '' };
+    const init: Record<string, any> = { name: '', abbr: '', parent_id: null };
     extraFields.forEach((f) => { init[f.key] = f.type === 'boolean' ? false : ''; });
     setFormData(init);
     setEditingId(null);
@@ -95,12 +111,15 @@ export const DynamicMasterData = () => {
 
   const handleSubmit = useCallback(async (e: React.FormEvent) => {
     e.preventDefault();
-    const { name, abbr, ...rest } = formData;
+    const { name, abbr, parent_id, ...rest } = formData;
+    // parent_id is always stored in json_definition if hierarchy is defined
+    const jsonDef: Record<string, any> = { ...rest };
+    if (parentMasterCode && parent_id) jsonDef.parent_id = parent_id;
     const payload = {
       name,
       abbr: abbr || undefined,
       master_definition_id: selectedDefId,
-      json_definition: extraFields.length > 0 ? rest : undefined,
+      json_definition: (extraFields.length > 0 || (parentMasterCode && parent_id)) ? jsonDef : undefined,
     };
     try {
       if (editingId) {
@@ -155,33 +174,43 @@ export const DynamicMasterData = () => {
     return {
       columns: [
         {
-          field: 'code',
-          header: 'Code',
-          width: '12%',
+          field: 'master_definition_name',
+          header: 'Master Type',
+          width: '14%',
           filterType: 'text',
-          body: (row) => (
-            <code className="badge bg-primary text-white small">{row.code}</code>
-          ),
+          body: (row) => <span className="fw-semibold">{row.master_definition_name || selectedDef?.name || '—'}</span>,
+        },
+        // Show parent column only when hierarchy is defined
+        ...(parentMasterCode ? [{
+          field: 'json_definition' as keyof MasterData,
+          header: parentDef?.name || 'Parent',
+          width: '14%',
+          filterType: 'text' as const,
+          body: (row: MasterData) => {
+            const pid = row.json_definition?.parent_id;
+            const parentRec = parentRecords.find((r) => r.id === pid);
+            return <span className="text-muted small">{parentRec?.name || (pid ? `ID:${pid}` : '—')}</span>;
+          },
+        }] : []),
+        {
+          field: 'abbr',
+          header: 'Abbr.',
+          width: '8%',
+          filterType: 'text',
+          body: (row) => <span className="text-muted small">{row.abbr || '—'}</span>,
         },
         {
           field: 'name',
           header: 'Name',
-          width: '20%',
+          width: '18%',
           filterType: 'text',
-          body: (row) => <span className="fw-semibold">{row.name}</span>,
-        },
-        {
-          field: 'abbr',
-          header: 'Abbreviation',
-          width: '12%',
-          filterType: 'text',
-          body: (row) => <span className="text-muted small">{row.abbr || '—'}</span>,
+          body: (row) => <span>{row.name}</span>,
         },
         ...extraColumns,
         {
           field: 'is_active',
           header: 'Status',
-          width: '10%',
+          width: '9%',
           filterType: 'select',
           filterOptions: [
             { label: 'Active', value: true },
@@ -193,13 +222,37 @@ export const DynamicMasterData = () => {
         },
         {
           field: 'created_at',
-          header: 'Created Date',
-          width: '13%',
+          header: 'Created At',
+          width: '11%',
           filterType: 'date',
           body: (row) =>
             new Date(row.created_at).toLocaleDateString('en-US', {
               year: 'numeric', month: 'short', day: 'numeric',
             }),
+        },
+        {
+          field: 'updated_at',
+          header: 'Updated At',
+          width: '11%',
+          filterType: 'date',
+          body: (row) =>
+            new Date(row.updated_at).toLocaleDateString('en-US', {
+              year: 'numeric', month: 'short', day: 'numeric',
+            }),
+        },
+        {
+          field: 'created_by_email',
+          header: 'Created By',
+          width: '12%',
+          filterType: 'text',
+          body: (row) => <span className="text-muted small">{row.created_by_email || '—'}</span>,
+        },
+        {
+          field: 'updated_by_email',
+          header: 'Updated By',
+          width: '12%',
+          filterType: 'text',
+          body: (row) => <span className="text-muted small">{row.updated_by_email || '—'}</span>,
         },
       ],
       dataKey: 'id',
@@ -238,30 +291,106 @@ export const DynamicMasterData = () => {
     },
   ], [openEdit, handleToggle, handleDelete]);
 
+  const downloadTemplate = useCallback(() => {
+    const masterName = selectedDef?.name || 'Master';
+    const masterCode = selectedDef?.code || '';
+    const extraHeaders = extraFields.map((f) => f.key).join(',');
+    const hasExtra = extraHeaders.length > 0;
+
+    // Info comment rows (lines starting with # are ignored by importer)
+    const info = [
+      `# Template for: ${masterName} (${masterCode})`,
+      `# Instructions:`,
+      `#   - Do NOT delete or rename the header row`,
+      `#   - 'name' column is required for every row`,
+      `#   - 'abbr' column is optional (short form)`,
+      hasExtra ? `#   - Extra columns: ${extraHeaders}` : null,
+      `#   - Duplicate names will be skipped automatically`,
+      `#   - This file will import data into: ${masterName}`,
+      ``,
+    ].filter((l) => l !== null).join('\n');
+
+    const headers = hasExtra ? `name,abbr,${extraHeaders}` : 'name,abbr';
+    const exampleExtra = extraFields.map((f) => f.type === 'boolean' ? 'false' : f.type === 'number' ? '0' : '').join(',');
+    const example = hasExtra ? `Example ${masterName},EX,${exampleExtra}` : `Example ${masterName},EX`;
+
+    const csv = `${info}${headers}\n${example}\n`;
+    const blob = new Blob([csv], { type: 'text/csv' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${masterName.replace(/\s+/g, '_')}_import_template.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }, [extraFields, selectedDef]);
+
+  const handleCsvImport = useCallback(async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file || !selectedDefId) return;
+    e.target.value = '';
+    try {
+      const result = await importMutation.mutateAsync({ masterDefinitionId: selectedDefId, file });
+      toastRef.current?.show({
+        severity: result.errors?.length ? 'warn' : 'success',
+        summary: 'Import Complete',
+        detail: `Created: ${result.created}, Skipped (duplicates): ${result.skipped}${result.errors?.length ? `, Errors: ${result.errors.length}` : ''}`,
+        life: 6000,
+      });
+    } catch (e: any) {
+      toastRef.current?.show({ severity: 'error', summary: 'Import Failed', detail: e.response?.data?.message || 'Import failed' });
+    }
+  }, [selectedDefId, importMutation]);
+
   const leftToolbar = useCallback(() => (
-    <div className="d-flex align-items-center gap-3">
+    <div className="d-flex align-items-center gap-2">
       <Dropdown
         value={selectedDefId || null}
         options={defOptions}
         onChange={(e) => { setSelectedDefId(e.value); setPage(1); setSearch(''); }}
         placeholder="Choose a master type..."
-        className="w-100"
-        style={{ minWidth: '220px' }}
+        style={{ width: '220px' }}
         filter
       />
       {selectedDefId > 0 && (
-        <Button
-          label={`Add ${selectedDef?.name}`}
-          icon="pi pi-plus"
-          severity="success"
-          onClick={openAdd}
-        />
+        <>
+          <Button
+            label={`Add ${selectedDef?.name}`}
+            icon="pi pi-plus"
+            severity="success"
+            onClick={openAdd}
+            style={{ whiteSpace: 'nowrap', height: '36px' }}
+          />
+          <Button
+            label="Import CSV"
+            icon="pi pi-upload"
+            severity="info"
+            onClick={() => csvInputRef.current?.click()}
+            loading={importMutation.isPending}
+            style={{ whiteSpace: 'nowrap', height: '36px' }}
+          />
+          <Button
+            label="CSV Template"
+            icon="pi pi-download"
+            severity="secondary"
+            outlined
+            onClick={downloadTemplate}
+            style={{ whiteSpace: 'nowrap', height: '36px' }}
+          />
+          <input
+            ref={csvInputRef}
+            type="file"
+            accept=".csv"
+            style={{ display: 'none' }}
+            onChange={handleCsvImport}
+          />
+        </>
       )}
     </div>
-  ), [selectedDefId, defOptions, selectedDef, openAdd]);
+  ), [selectedDefId, defOptions, selectedDef, openAdd, importMutation.isPending, downloadTemplate, handleCsvImport]);
 
   const rightToolbar = useCallback(() => (
     <Button label="Clear Filters" icon="pi pi-filter-slash" severity="secondary" outlined
+      style={{ whiteSpace: 'nowrap', height: '36px' }}
       onClick={() => { clearFilters(); handleGlobalFilterChange(''); handleFiltersChange({}); }} />
   ), [clearFilters, handleGlobalFilterChange, handleFiltersChange]);
 
@@ -302,6 +431,26 @@ export const DynamicMasterData = () => {
       >
         <form onSubmit={handleSubmit} className="text-sm">
           <div className="row g-3">
+            {/* Parent selector — shown only when this master has a parent_master_code */}
+            {parentMasterCode && (
+              <div className="col-12">
+                <label className="form-label fw-semibold">
+                  {parentDef?.name || 'Parent'} <span className="text-danger">*</span>
+                </label>
+                <Dropdown
+                  value={formData.parent_id}
+                  options={parentOptions}
+                  onChange={(e) => setFormData(p => ({ ...p, parent_id: e.value }))}
+                  placeholder={`Select ${parentDef?.name || 'parent'}...`}
+                  className="w-100"
+                  filter
+                  showClear
+                />
+                {!formData.parent_id && (
+                  <small className="text-danger">Please select a {parentDef?.name || 'parent'}</small>
+                )}
+              </div>
+            )}
             <div className="col-8">
               <label className="form-label fw-semibold">Name <span className="text-danger">*</span></label>
               <InputText

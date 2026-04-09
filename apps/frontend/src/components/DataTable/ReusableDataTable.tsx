@@ -282,6 +282,7 @@ export const ReusableDataTable = <T extends { id: number | string }>({
   }, [filteredData, getFilteredData]);
 
   return (
+    <div style={{ width: '100%', overflowX: 'auto' }}>
     <DataTable<T[]>
       ref={dt}
       value={filteredData}
@@ -312,15 +313,15 @@ export const ReusableDataTable = <T extends { id: number | string }>({
       filterDisplay={config.filterDisplay || 'row'}
       header={
         config.showHeader === false ? null : (
-          <div className="d-flex justify-content-between align-items-center gap-2">
-            <span className="p-input-icon-left flex-grow-1">
+          <div className="d-flex align-items-center gap-2">
+            <span className="p-input-icon-left">
               <i className="pi pi-search" />
               <InputText
                 type="search"
                 value={globalFilter}
                 onChange={(e) => handleGlobalFilterChangeLocal(e.target.value)}
                 placeholder="Global search..."
-                className="w-100"
+                className="dt-global-search"
               />
             </span>
           </div>
@@ -386,8 +387,9 @@ export const ReusableDataTable = <T extends { id: number | string }>({
       })}
 
       {rowActions.length > 0 && (
-        <Column body={(rowData: T) => renderRowActions(rowData)} header="Actions" style={{ width: '14%' }} />
+        <Column body={(rowData: T) => renderRowActions(rowData)} header="Actions" style={{ width: '11%' }} />
       )}
     </DataTable>
+    </div>
   );
 };

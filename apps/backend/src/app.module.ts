@@ -58,9 +58,10 @@ import { WorkflowBuilderModule } from './modules/workflow-builder/workflow-build
 
     MasterModule,
 
-    // 🔴 ADD THIS (was missing): ensures controllers/providers are instantiated
+    // ensures controllers/providers are instantiated
     DocumentTypeModule,
     DocumentTypeRootModule,
+    FormTypeModule,
 
     UploadModule,
     InvestorDocumentModule,

@@ -10,11 +10,11 @@ export default function AdminLayout({
 }) {
   return (
     <ProtectedRoute requiredRole="admin">
-      <div className="d-flex">
+      <div style={{ display: 'flex', width: '100vw', maxWidth: '100vw', overflow: 'hidden' }}>
         <AdminSidebar />
-        <div className="d-flex flex-column flex-grow-1">
+        <div style={{ display: 'flex', flexDirection: 'column', flexGrow: 1, minWidth: 0, overflowX: 'clip' }}>
           <DashboardHeader />
-          <main style={{ flex: 1 }}>{children}</main>
+          <main style={{ flex: 1, minWidth: 0, overflowX: 'auto' }}>{children}</main>
         </div>
       </div>
     </ProtectedRoute>

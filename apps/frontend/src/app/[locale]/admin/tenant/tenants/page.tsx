@@ -335,10 +335,10 @@ export default function TenantsPage() {
               value={row.plan}
               severity={
                 row.plan === "ENTERPRISE"
-                  ? "danger"
+                  ? "warning"
                   : row.plan === "STANDARD"
                     ? "info"
-                    : "success"
+                    : "secondary"
               }
             />
           ),

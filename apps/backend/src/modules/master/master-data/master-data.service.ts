@@ -21,7 +21,10 @@ export class MasterDataService {
       is_active,
       created_at,
       updated_at,
-      ...record, // Include other fields like master_id, tenant_id, etc.
+      master_definition_name: record.master?.name ?? null,
+      created_by_email: record.createdBy?.email ?? null,
+      updated_by_email: record.updatedBy?.email ?? null,
+      ...record,
     };
   }
 
@@ -112,6 +115,11 @@ export class MasterDataService {
       orderBy: {
         created_at: 'asc',
       },
+      include: {
+        master: true,
+        createdBy: { select: { email: true } },
+        updatedBy: { select: { email: true } },
+      },
     });
 
     return {
@@ -125,6 +133,34 @@ export class MasterDataService {
   /**
    * Get a single master data record by ID
    */
+  /**
+   * Get master data records filtered by parent_id
+   * e.g. all Districts where parent_id = <state_id>
+   */
+  async findByParent(masterCode: string, parentId?: bigint) {
+    const masterDef = await this.prisma.masterDefinition.findFirst({
+      where: { code: masterCode.toUpperCase() },
+    });
+    if (!masterDef) return [];
+
+    const records = await this.prisma.masterData.findMany({
+      where: { master_id: masterDef.id, is_active: true },
+      orderBy: { created_at: 'asc' },
+    });
+
+    const formatted = records.map((r) => this.formatMasterData(r));
+
+    // Filter by parent_id if provided
+    if (parentId !== undefined) {
+      return formatted.filter((r) => {
+        const pid = r.json_definition?.parent_id ?? (r as any).data?.parent_id;
+        return pid !== undefined && BigInt(pid) === parentId;
+      });
+    }
+
+    return formatted;
+  }
+
   async findOne(id: bigint) {
     const record = await this.prisma.masterData.findUnique({
       where: {
@@ -160,7 +196,7 @@ export class MasterDataService {
    * Frontend sends: { name, abbr, master_definition_id, json_definition, tenant_id }
    * Prisma schema requires: { master_id, data (JSON), tenant_id }
    */
-  async create(payload: any) {
+  async create(payload: any, userId?: bigint) {
     const {
       name,
       abbr,
@@ -202,9 +238,12 @@ export class MasterDataService {
         data: dataJson,
         tenant_id: tenant_id || null,
         is_active: is_active !== undefined ? is_active : true,
+        ...(userId && { created_by: userId, updated_by: userId }),
       },
       include: {
         master: true,
+        createdBy: { select: { email: true } },
+        updatedBy: { select: { email: true } },
       },
     });
 
@@ -216,7 +255,7 @@ export class MasterDataService {
    * Frontend sends: { name, abbr, json_definition, is_active, ... }
    * Transforms to Prisma schema: { data (JSON), is_active, ... }
    */
-  async update(id: bigint, payload: any) {
+  async update(id: bigint, payload: any, userId?: bigint) {
     const { name, abbr, json_definition, is_active, master_definition_id } = payload;
 
     if (name !== undefined && master_definition_id) {
@@ -243,14 +282,101 @@ export class MasterDataService {
       updateData.is_active = is_active;
     }
 
+    if (userId) {
+      updateData.updated_by = userId;
+    }
+
     const updated = await this.prisma.masterData.update({
       where: { id },
       data: updateData,
       include: {
         master: true,
+        createdBy: { select: { email: true } },
+        updatedBy: { select: { email: true } },
       },
     });
 
+    return this.formatMasterData(updated);
+  }
+
+  /**
+   * Import master data from CSV text
+   * Expected CSV columns: name, abbr (optional), then any extra fields
+   */
+  async importFromCsv(masterId: number, csvText: string, userId?: bigint) {
+    const lines = csvText.replace(/\r/g, '').split('\n').filter((l) => l.trim());
+    if (lines.length < 2) throw new Error('CSV must have a header row and at least one data row');
+
+    const masterDef = await this.prisma.masterDefinition.findUnique({
+      where: { id: masterId },
+      select: { code: true },
+    });
+    if (!masterDef) throw new Error('Master definition not found');
+
+    // Parse header
+    const headers = lines[0].split(',').map((h) => h.trim().toLowerCase().replace(/"/g, ''));
+
+    const results = { created: 0, skipped: 0, errors: [] as string[] };
+
+    for (let i = 1; i < lines.length; i++) {
+      const values = lines[i].split(',').map((v) => v.trim().replace(/"/g, ''));
+      const row: Record<string, string> = {};
+      headers.forEach((h, idx) => { row[h] = values[idx] || ''; });
+
+      const name = row['name'];
+      if (!name) { results.errors.push(`Row ${i + 1}: name is required`); continue; }
+
+      try {
+        // Check duplicate
+        const existing: any[] = await this.prisma.$queryRaw`
+          SELECT id FROM master_data WHERE master_id = ${masterId} AND LOWER(data->>'name') = LOWER(${name.trim()}) LIMIT 1
+        `;
+        if (existing.length > 0) { results.skipped++; continue; }
+
+        const dataJson: any = { name };
+        if (row['abbr']) dataJson.abbr = row['abbr'];
+        // Extra fields beyond name/abbr
+        headers.forEach((h) => {
+          if (h !== 'name' && h !== 'abbr' && row[h]) dataJson[h] = row[h];
+        });
+
+        await this.prisma.masterData.create({
+          data: {
+            master_id: masterId,
+            code: masterDef.code,
+            data: dataJson,
+            tenant_id: null,
+            is_active: true,
+            ...(userId && { created_by: userId, updated_by: userId }),
+          },
+        });
+        results.created++;
+      } catch (e: any) {
+        results.errors.push(`Row ${i + 1}: ${e.message}`);
+      }
+    }
+
+    return results;
+  }
+
+  /**
+   * Toggle active status of master data record
+   */
+  async toggleActive(id: bigint, userId?: bigint) {
+    const record = await this.prisma.masterData.findUnique({ where: { id } });
+    if (!record) throw new Error('Record not found');
+    const updated = await this.prisma.masterData.update({
+      where: { id },
+      data: {
+        is_active: !record.is_active,
+        ...(userId && { updated_by: userId }),
+      },
+      include: {
+        master: true,
+        createdBy: { select: { email: true } },
+        updatedBy: { select: { email: true } },
+      },
+    });
     return this.formatMasterData(updated);
   }
 
