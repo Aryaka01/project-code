@@ -475,13 +475,14 @@ async function main() {
     // --- Step 4: Ensure demo SSO rows exist (safe upserts) ---
     await seedDemoSso(prisma);
 
-    // --- Step 5: Seed Workflow V2 Builder data ---
+    // --- Step 5: Final sequence reset ---
+    // Sequences must be reset before Workflow V2 seed because it relies on autoincrement for roles & users
+    await resetAllSequences(prisma);
+
+    // --- Step 6: Seed Workflow V2 Builder data ---
     await seedWorkflowV2(prisma);
 
-    console.log('\n✅ Database seeding completed successfully.');
-
-    // --- Step 5: Final sequence reset ---
-    await resetAllSequences(prisma);
+    console.log('\n✅ Database seeding Phase 1 completed successfully.');
 
     console.log('\n📋 Test Credentials:');
     console.log('  Admin: admin@example.com / admin@123');
