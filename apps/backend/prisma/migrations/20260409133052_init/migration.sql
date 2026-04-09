@@ -94,16 +94,20 @@ CREATE TYPE "MasterColumnDataType" AS ENUM ('TEXT', 'NUMBER', 'BOOLEAN', 'DATE',
 -- CreateTable
 CREATE TABLE "users" (
     "id" BIGSERIAL NOT NULL,
-    "email" VARCHAR(255),
-    "password_hash" TEXT,
+    "email" VARCHAR(255) NOT NULL,
+    "password_hash" TEXT NOT NULL,
     "salt" VARCHAR(255),
     "password_algo" VARCHAR(50) NOT NULL DEFAULT 'argon2',
     "user_type" "user_type" NOT NULL DEFAULT 'INVESTOR',
     "role_id" INTEGER,
     "tenant_id" INTEGER,
+    "project_id" INTEGER,
     "is_email_verified" SMALLINT NOT NULL DEFAULT 0,
+    "is_active" BOOLEAN NOT NULL DEFAULT true,
     "last_login_at" TIMESTAMPTZ(6),
     "deleted_at" TIMESTAMPTZ(6),
+    "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updated_at" TIMESTAMP(3) NOT NULL,
 
     CONSTRAINT "users_pkey" PRIMARY KEY ("id")
 );
@@ -578,23 +582,16 @@ CREATE TABLE "roles" (
     "id" SERIAL NOT NULL,
     "name" VARCHAR(255) NOT NULL,
     "tenant_id" INTEGER,
+    "project_id" INTEGER,
     "parent_id" INTEGER,
     "level" INTEGER NOT NULL DEFAULT 0,
     "description" TEXT,
     "is_system" BOOLEAN NOT NULL DEFAULT false,
+    "is_active" BOOLEAN NOT NULL DEFAULT true,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
     CONSTRAINT "roles_pkey" PRIMARY KEY ("id")
-);
-
--- CreateTable
-CREATE TABLE "role_projects" (
-    "id" SERIAL NOT NULL,
-    "role_id" INTEGER NOT NULL,
-    "project_id" INTEGER NOT NULL,
-    "assigned_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-
-    CONSTRAINT "role_projects_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateTable
@@ -2335,7 +2332,7 @@ CREATE UNIQUE INDEX "department_users_user_id_key" ON "department_users"("user_i
 CREATE UNIQUE INDEX "user_tokens_token_hash_key" ON "user_tokens"("token_hash");
 
 -- CreateIndex
-CREATE UNIQUE INDEX "role_projects_role_id_project_id_key" ON "role_projects"("role_id", "project_id");
+CREATE UNIQUE INDEX "roles_project_id_name_key" ON "roles"("project_id", "name");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "resources_code_key" ON "resources"("code");
@@ -2707,6 +2704,9 @@ ALTER TABLE "users" ADD CONSTRAINT "users_role_id_fkey" FOREIGN KEY ("role_id") 
 ALTER TABLE "users" ADD CONSTRAINT "users_tenant_id_fkey" FOREIGN KEY ("tenant_id") REFERENCES "tenants"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
+ALTER TABLE "users" ADD CONSTRAINT "users_project_id_fkey" FOREIGN KEY ("project_id") REFERENCES "tenant_projects"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
 ALTER TABLE "user_logs" ADD CONSTRAINT "user_logs_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "users"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
@@ -2791,13 +2791,10 @@ ALTER TABLE "user_tokens" ADD CONSTRAINT "user_tokens_user_id_fkey" FOREIGN KEY 
 ALTER TABLE "roles" ADD CONSTRAINT "roles_tenant_id_fkey" FOREIGN KEY ("tenant_id") REFERENCES "tenants"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
+ALTER TABLE "roles" ADD CONSTRAINT "roles_project_id_fkey" FOREIGN KEY ("project_id") REFERENCES "tenant_projects"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
 ALTER TABLE "roles" ADD CONSTRAINT "roles_parent_id_fkey" FOREIGN KEY ("parent_id") REFERENCES "roles"("id") ON DELETE SET NULL ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "role_projects" ADD CONSTRAINT "role_projects_role_id_fkey" FOREIGN KEY ("role_id") REFERENCES "roles"("id") ON DELETE CASCADE ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "role_projects" ADD CONSTRAINT "role_projects_project_id_fkey" FOREIGN KEY ("project_id") REFERENCES "tenant_projects"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "role_resources" ADD CONSTRAINT "role_resources_role_id_fkey" FOREIGN KEY ("role_id") REFERENCES "roles"("id") ON DELETE CASCADE ON UPDATE CASCADE;

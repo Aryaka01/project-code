@@ -9,8 +9,7 @@ import {
 
 import { PrismaService } from '../../database/prisma.service';
 import { Prisma } from '@prisma/client';
-import { CreateRoleDto } from './dto/createRole.dto';
-import { UpdateRoleDto } from './dto/updateRole.dto';
+import { CreateRoleDto , UpdateRoleDto} from './dto';
 
 @Injectable()
 export class RolesService {

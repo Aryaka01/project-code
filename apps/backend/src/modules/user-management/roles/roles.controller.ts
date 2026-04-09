@@ -9,8 +9,8 @@ import {
   ParseIntPipe,
 } from '@nestjs/common';
 import { RolesService } from './roles.service';
-import { CreateRoleDto } from './dto/createRole.dto';
-import { UpdateRoleDto } from './dto/updateRole.dto';
+import { CreateRoleDto ,  UpdateRoleDto} from './dto';
+
 import { Resource } from 'src/common/resource.decorator';
 
 @Controller('roles')
