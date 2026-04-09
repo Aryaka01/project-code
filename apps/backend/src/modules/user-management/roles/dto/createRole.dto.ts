@@ -3,8 +3,6 @@ import {
   IsOptional,
   IsBoolean,
   IsInt,
-  IsArray,
-  ArrayUnique,
 } from 'class-validator';
 
 export class CreateRoleDto {
@@ -13,20 +11,31 @@ export class CreateRoleDto {
 
   @IsOptional()
   @IsInt()
-  tenant_id?: number;
+  tenant_id?: number | null;
+
+  
+  @IsInt()
+  project_id: number;
 
   @IsOptional()
   @IsString()
   description?: string;
 
+  
+  @IsOptional()
+  @IsInt()
+  parent_id?: number | null;
+
+  @IsOptional()
+  @IsInt()
+  level?: number;
+
   @IsOptional()
   @IsBoolean()
   is_system?: boolean;
 
-  
   @IsOptional()
-  @IsArray()
-  @ArrayUnique()
-  @IsInt({ each: true })
-  projectIds?: number[];
+  @IsBoolean()
+  is_active?: boolean;
 }
+

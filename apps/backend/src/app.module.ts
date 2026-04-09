@@ -53,7 +53,7 @@ import { AiModule } from './ai/ai.module';
     PrismaModule,
     AuthModule,
     AdminModule,
-    // RbacModule,
+    RbacModule,
     TenantModule,
     MasterModule,
     UserManagementModule,

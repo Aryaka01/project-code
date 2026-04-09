@@ -16,51 +16,70 @@ import { UpdateRoleDto } from './dto/updateRole.dto';
 export class RolesService {
   constructor(private prisma: PrismaService) {}
 
-  // CREATE
+  // ---------------- CREATE ----------------
   async create(dto: CreateRoleDto) {
-    const { projectIds, ...roleData } = dto;
-
     try {
-      return await this.prisma.$transaction(async (tx) => {
-        const role = await tx.roles.create({
-          data: {
-            ...roleData,
-            is_system: false,
-          },
-        });
+      
+      const project = await this.prisma.tenantProject.findUnique({
+        where: { id: dto.project_id },
+      });
 
-        if (projectIds?.length) {
+      if (!project) {
+        throw new BadRequestException('Invalid project');
+      }
 
-            if(!role.tenant_id){
-                throw new BadRequestException('Tenanat ID required');
-            }
-          await this.validateProjects(tx, role.tenant_id, projectIds);
-
-          await tx.roleProject.createMany({
-            data: projectIds.map((projectId) => ({
-              role_id: role.id,
-              project_id: projectId,
-            })),
-            skipDuplicates: true,
-          });
+      
+      if (dto.tenant_id !== undefined) {
+        if (dto.tenant_id === null) {
+          throw new BadRequestException(
+            'Project cannot exist without tenant',
+          );
         }
 
-        return role;
+        if (project.tenant_id !== dto.tenant_id) {
+          throw new BadRequestException(
+            'Project does not belong to tenant',
+          );
+        }
+      }
+
+      
+      if (dto.parent_id !== undefined && dto.parent_id !== null) {
+        const parent = await this.prisma.roles.findUnique({
+          where: { id: dto.parent_id },
+        });
+
+        if (!parent) {
+          throw new BadRequestException('Invalid parent role');
+        }
+
+        if (parent.project_id !== dto.project_id) {
+          throw new BadRequestException(
+            'Parent role must belong to same project',
+          );
+        }
+      }
+
+      return await this.prisma.roles.create({
+        data: {
+          ...dto,
+          is_system: false,
+        },
       });
     } catch (error) {
       throw this.handleError(error);
     }
   }
 
-  // GET ALL
+  // ---------------- GET ALL ----------------
   async findAll() {
     try {
       return await this.prisma.roles.findMany({
         orderBy: { id: 'desc' },
         include: {
-          roleProjects: {
-            include: { project: true },
-          },
+          project: true,
+          parent: true,
+          children: true,
         },
       });
     } catch {
@@ -68,15 +87,15 @@ export class RolesService {
     }
   }
 
-  // GET ONE
+  // ---------------- GET ONE ----------------
   async findOne(id: number) {
     try {
       const role = await this.prisma.roles.findUnique({
         where: { id },
         include: {
-          roleProjects: {
-            include: { project: true },
-          },
+          project: true,
+          parent: true,
+          children: true,
         },
       });
 
@@ -91,73 +110,94 @@ export class RolesService {
     }
   }
 
-  // UPDATE
+  // ---------------- UPDATE ----------------
   async update(id: number, dto: UpdateRoleDto) {
-    const { projectIds, ...roleData } = dto;
-
     try {
-      return await this.prisma.$transaction(async (tx) => {
-        const existing = await tx.roles.findUnique({
-          where: { id },
+      const existing = await this.prisma.roles.findUnique({
+        where: { id },
+      });
+
+      if (!existing) {
+        throw new NotFoundException('Role not found');
+      }
+
+      if (existing.is_system) {
+        throw new ForbiddenException(
+          'System roles cannot be modified',
+        );
+      }
+
+      const projectId =
+        dto.project_id !== undefined
+          ? dto.project_id
+          : existing.project_id;
+
+     
+      if (dto.project_id !== undefined) {
+        const project = await this.prisma.tenantProject.findUnique({
+          where: { id: dto.project_id },
         });
 
-        if (!existing) {
-          throw new NotFoundException('Role not found');
+        if (!project) {
+          throw new BadRequestException('Invalid project');
         }
 
-        if (existing.is_system) {
-          throw new ForbiddenException('System roles cannot be modified');
+        
+        if (dto.tenant_id !== undefined) {
+          if (dto.tenant_id === null) {
+            throw new BadRequestException(
+              'Project cannot exist without tenant',
+            );
+          }
+
+          if (project.tenant_id !== dto.tenant_id) {
+            throw new BadRequestException(
+              'Project does not belong to tenant',
+            );
+          }
         }
+      }
 
-        const updated = await tx.roles.update({
-          where: { id },
-          data: roleData,
-        });
+      
+      if (dto.parent_id !== undefined) {
+        if (dto.parent_id === null) {
+          // allowed → removing parent
+        } else {
+          if (dto.parent_id === id) {
+            throw new BadRequestException(
+              'Role cannot be its own parent',
+            );
+          }
 
-        // SYNC PROJECTS
-        if (projectIds !== undefined) {
-            if(!updated.tenant_id){
-                throw new BadRequestException('Tenant ID required');
-            }
-          await this.validateProjects(tx, updated.tenant_id, projectIds);
-
-          const current = await tx.roleProject.findMany({
-            where: { role_id: id },
+          const parent = await this.prisma.roles.findUnique({
+            where: { id: dto.parent_id },
           });
 
-          const currentIds = current.map((c) => c.project_id);
-
-          const toAdd = projectIds.filter((p) => !currentIds.includes(p));
-          const toRemove = currentIds.filter((p) => !projectIds.includes(p));
-
-          if (toAdd.length) {
-            await tx.roleProject.createMany({
-              data: toAdd.map((projectId) => ({
-                role_id: id,
-                project_id: projectId,
-              })),
-              skipDuplicates: true,
-            });
+          if (!parent) {
+            throw new BadRequestException('Invalid parent role');
           }
 
-          if (toRemove.length) {
-            await tx.roleProject.deleteMany({
-              where: {
-                role_id: id,
-                project_id: { in: toRemove },
-              },
-            });
+          if (parent.project_id !== projectId) {
+            throw new BadRequestException(
+              'Parent role must belong to same project',
+            );
           }
         }
+      }
 
-        return updated;
+      return await this.prisma.roles.update({
+        where: { id },
+        data: {
+          ...dto,
+          is_system: false,
+        },
       });
     } catch (error) {
       throw this.handleError(error);
     }
   }
 
-  // DELETE (HARD DELETE)
+  // ---------------- DELETE ----------------
   async remove(id: number) {
     try {
       const role = await this.prisma.roles.findUnique({
@@ -169,7 +209,9 @@ export class RolesService {
       }
 
       if (role.is_system) {
-        throw new ForbiddenException('System roles cannot be deleted');
+        throw new ForbiddenException(
+          'System roles cannot be deleted',
+        );
       }
 
       return await this.prisma.roles.delete({
@@ -180,42 +222,19 @@ export class RolesService {
     }
   }
 
-  // VALIDATION
-  private async validateProjects(
-    tx: Prisma.TransactionClient,
-    tenantId: number,
-    projectIds: number[],
-  ) {
-    if (!tenantId) {
-      throw new BadRequestException('Tenant ID required');
-    }
-
-    const projects = await tx.tenantProject.findMany({
-      where: { id: { in: projectIds } },
-    });
-
-    if (projects.length !== projectIds.length) {
-      throw new BadRequestException('Invalid project IDs');
-    }
-
-    const invalid = projects.find((p) => p.tenant_id !== tenantId);
-
-    if (invalid) {
-      throw new BadRequestException(
-        'Cross-tenant project assignment not allowed',
-      );
-    }
-  }
-
-  // ERROR HANDLER
+  // ---------------- ERROR HANDLER ----------------
   private handleError(error: any): never {
     if (error instanceof Prisma.PrismaClientKnownRequestError) {
       if (error.code === 'P2002') {
-        throw new ConflictException('Duplicate role');
+        throw new ConflictException(
+          'Role with same name already exists in this project',
+        );
       }
+
       if (error.code === 'P2025') {
         throw new NotFoundException('Record not found');
       }
+
       throw new BadRequestException(error.message);
     }
 

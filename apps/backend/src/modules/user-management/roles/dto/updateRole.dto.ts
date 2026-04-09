@@ -1,10 +1,9 @@
+
 import {
   IsString,
   IsOptional,
   IsBoolean,
   IsInt,
-  IsArray,
-  ArrayUnique,
 } from 'class-validator';
 
 export class UpdateRoleDto {
@@ -14,19 +13,29 @@ export class UpdateRoleDto {
 
   @IsOptional()
   @IsInt()
-  tenant_id?: number;
+  tenant_id?: number | null;
+
+  @IsOptional()
+  @IsInt()
+  project_id?: number;
 
   @IsOptional()
   @IsString()
   description?: string;
 
   @IsOptional()
+  @IsInt()
+  parent_id?: number | null;
+
+  @IsOptional()
+  @IsInt()
+  level?: number;
+
+  @IsOptional()
   @IsBoolean()
   is_system?: boolean;
 
   @IsOptional()
-  @IsArray()
-  @ArrayUnique()
-  @IsInt({ each: true })
-  projectIds?: number[];
+  @IsBoolean()
+  is_active?: boolean;
 }
