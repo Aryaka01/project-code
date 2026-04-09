@@ -79,6 +79,7 @@ export default function DashboardHeader() {
       href: "/project",
       submenus: [
         { label: "Roles", href: "/admin/user-management/roles" },
+        { label: "Permissions", href: "/admin/user-management/permissions" },
         { label: "Role Management", href: "/admin/rbac/roles" },
         { label: "Permissions", href: "/admin/users/permissions" },
         { label: "Users", href: "/admin/users" },

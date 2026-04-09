@@ -11,8 +11,11 @@ import {
   HttpStatus,
 } from '@nestjs/common';
 import { PermissionService } from './permission.service';
-import { CreatePermissionDto, UpdatePermissionDto } from './permission.dto';
+import { CreatePermissionDto } from './dto/create-permission.dto';
+import { UpdatePermissionDto } from './dto/update-permission.dto';
 
+// 👇 ADD THIS IMPORT (required for public routes)
+import { Public } from 'src/common/public.decorator';
 @Controller('permissions')
 export class PermissionController {
   constructor(private readonly permissionService: PermissionService) {}
@@ -21,6 +24,7 @@ export class PermissionController {
    * POST /permissions
    * Create a new permission
    */
+  @Public()   // 👈 make public
   @Post()
   @HttpCode(HttpStatus.CREATED)
   async create(@Body() createPermissionDto: CreatePermissionDto) {
@@ -29,8 +33,9 @@ export class PermissionController {
 
   /**
    * GET /permissions
-   * Get all permissions with pagination and filters
+   * Get all permissions
    */
+  @Public()   // 👈 make public
   @Get()
   async findAll(
     @Query('skip') skip: string = '0',
@@ -50,8 +55,8 @@ export class PermissionController {
 
   /**
    * GET /permissions/module/:moduleId/available
-   * Get available actions for a module (MUST come before module/:moduleId)
    */
+  @Public()   // 👈 make public
   @Get('module/:moduleId/available')
   async getAvailableActions(@Param('moduleId') moduleId: string) {
     return this.permissionService.getAvailableActions(parseInt(moduleId));
@@ -59,8 +64,8 @@ export class PermissionController {
 
   /**
    * GET /permissions/module/:moduleId
-   * Get all permissions for a specific module
    */
+  @Public()   // 👈 make public
   @Get('module/:moduleId')
   async findByModule(
     @Param('moduleId') moduleId: string,
@@ -76,8 +81,8 @@ export class PermissionController {
 
   /**
    * GET /permissions/:id
-   * Get a single permission by ID
    */
+  @Public()   // 👈 make public
   @Get(':id')
   async findOne(@Param('id') id: string) {
     return this.permissionService.findOne(parseInt(id));
@@ -85,8 +90,8 @@ export class PermissionController {
 
   /**
    * PATCH /permissions/bulk/status
-   * Bulk update permissions' active status (MUST come before :id)
    */
+  @Public()   // 👈 make public
   @Patch('bulk/status')
   async bulkUpdateActive(
     @Body() body: { ids: number[]; isActive: boolean },
@@ -96,8 +101,8 @@ export class PermissionController {
 
   /**
    * PATCH /permissions/:id
-   * Update a permission
    */
+  @Public()   // 👈 make public
   @Patch(':id')
   async update(
     @Param('id') id: string,
@@ -108,8 +113,8 @@ export class PermissionController {
 
   /**
    * DELETE /permissions/:id
-   * Delete a permission
    */
+  @Public()   
   @Delete(':id')
   @HttpCode(HttpStatus.NO_CONTENT)
   async remove(@Param('id') id: string) {
