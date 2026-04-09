@@ -4,6 +4,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Dropdown } from 'primereact/dropdown';
 import { Button } from 'primereact/button';
 import { Toast } from 'primereact/toast';
+import { Toolbar } from 'primereact/toolbar';
+import { Tag } from 'primereact/tag';
 import { useRouter } from 'next/navigation';
 import { useLocale } from 'next-intl';
 
@@ -15,60 +17,6 @@ import { useFormBuilderServices } from '@/hooks/master/useFormBuilderServices';
 import { ManagePagesModal } from './formBuilder/ManagePagesModal';
 import { AddFormTypeModal } from './formBuilder/AddFormTypeModal';
 import { FbServiceRow } from '@/types/formBuilder';
-
-const ui = {
-  page: {
-    display: 'grid',
-    gap: 16,
-  } as const,
-  panel: {
-    border: '1px solid #e2e8f0',
-    borderRadius: 14,
-    background: 'linear-gradient(180deg, #ffffff 0%, #fbfdff 100%)',
-    boxShadow: '0 8px 24px rgba(15, 23, 42, 0.04)',
-    padding: 16,
-  } as const,
-  muted: {
-    color: '#64748b',
-    fontSize: 13,
-    lineHeight: 1.4,
-  } as const,
-  badge: {
-    display: 'inline-flex',
-    alignItems: 'center',
-    gap: 6,
-    borderRadius: 999,
-    border: '1px solid #dbe3ef',
-    background: '#f8fafc',
-    color: '#334155',
-    fontSize: 12,
-    padding: '4px 10px',
-    fontWeight: 600,
-  } as const,
-  btnPrimary: {
-    borderRadius: 999,
-    background: 'linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%)',
-    border: '1px solid #1d4ed8',
-    boxShadow: '0 8px 18px rgba(37, 99, 235, 0.22)',
-    fontWeight: 600,
-  } as const,
-  btnSecondary: {
-    borderRadius: 999,
-    background: '#ffffff',
-    border: '1px solid #cbd5e1',
-    color: '#0f172a',
-    boxShadow: '0 4px 12px rgba(15, 23, 42, 0.06)',
-    fontWeight: 600,
-  } as const,
-  btnDanger: {
-    borderRadius: 999,
-    background: '#fff1f2',
-    border: '1px solid #fecdd3',
-    color: '#be123c',
-    boxShadow: '0 4px 12px rgba(225, 29, 72, 0.08)',
-    fontWeight: 600,
-  } as const,
-};
 
 export function FormBuilderMaster() {
   const router = useRouter();
@@ -95,19 +43,13 @@ export function FormBuilderMaster() {
   } | null>(null);
 
   const deptOptions = useMemo(
-    () =>
-      (departments ?? []).map((d: any) => ({
-        label: d.name,
-        value: d.id,
-      })),
+    () => (departments ?? []).map((d: any) => ({ label: d.name, value: d.id })),
     [departments],
   );
 
   const getBuilderHref = useCallback(
     (serviceId: string, formTypeId: number) =>
-      `/${locale}/admin/master/form-builder/services/${encodeURIComponent(
-        serviceId,
-      )}/forms/${formTypeId}/builder`,
+      `/${locale}/admin/master/form-builder/services/${encodeURIComponent(serviceId)}/forms/${formTypeId}/builder`,
     [locale],
   );
 
@@ -122,211 +64,138 @@ export function FormBuilderMaster() {
   );
 
   useEffect(() => {
-    // Warm first few builder routes so "Open Builder" feels instant on first click.
-    const firstRows = rows.slice(0, 5);
-    firstRows.forEach((row) => {
-      (row.forms ?? []).slice(0, 3).forEach((f) => prefetchBuilder(row.serviceId, f.formTypeId));
-    });
+    rows.slice(0, 5).forEach((row) =>
+      (row.forms ?? []).slice(0, 3).forEach((f) => prefetchBuilder(row.serviceId, f.formTypeId)),
+    );
   }, [rows, prefetchBuilder]);
 
-  async function handleGenerateCertificate(serviceId: string) {
-    toast.current?.show({
-      severity: 'info',
-      summary: 'Coming soon',
-      detail: `Generate Certificate for Service ${serviceId} will be implemented later.`,
-      life: 2500,
-    });
-  }
-
   async function deleteFormMapping(serviceId: string, formTypeId: number) {
-    const ok = window.confirm('Are you sure you want to delete this Form Type mapping?');
-    if (!ok) return;
-
+    if (!window.confirm('Delete this Form Type mapping?')) return;
     try {
       await apiClient.delete(`/master/form-builder/services/${serviceId}/forms/${formTypeId}`);
-      toast.current?.show({
-        severity: 'success',
-        summary: 'Deleted',
-        detail: 'Form type mapping deleted.',
-        life: 2500,
-      });
+      toast.current?.show({ severity: 'success', summary: 'Deleted', detail: 'Form type mapping deleted.', life: 2500 });
       await refetch();
     } catch (e: any) {
-      toast.current?.show({
-        severity: 'error',
-        summary: 'Failed',
-        detail: e?.response?.data?.message ?? 'Could not delete form mapping.',
-        life: 3500,
-      });
+      toast.current?.show({ severity: 'error', summary: 'Failed', detail: e?.response?.data?.message ?? 'Could not delete.', life: 3500 });
     }
   }
+
+  const leftToolbar = useCallback(() => (
+    <div className="d-flex align-items-center gap-2">
+      <Dropdown
+        value={departmentId}
+        options={deptOptions}
+        onChange={(e) => setDepartmentId(e.value)}
+        placeholder="Filter by Department"
+        style={{ width: '240px' }}
+        filter
+        filterBy="label"
+        showClear
+      />
+      <span className="text-muted small">
+        {rows.length} service{rows.length !== 1 ? 's' : ''} {departmentId ? 'in selected department' : 'total'}
+      </span>
+    </div>
+  ), [departmentId, deptOptions, rows.length]);
 
   const columns: DataTableColumnConfig<FbServiceRow>[] = [
     {
       field: 'serviceId',
       header: 'Service ID',
+      width: '12%',
       filterType: 'text',
-      body: (row: FbServiceRow) => (
-        <div style={{ fontWeight: 700, color: '#0f172a' }}>{row.serviceId}</div>
-      ),
+      body: (row) => <code className="small fw-semibold">{row.serviceId}</code>,
     },
     {
       field: 'serviceName',
       header: 'Service Name',
+      width: '22%',
       filterType: 'text',
-      body: (row: FbServiceRow) => (
-        <div>
-          <div style={{ fontWeight: 600, color: '#0f172a' }}>{row.serviceName}</div>
-          <div style={ui.muted}>Manage form types and page structures for this service.</div>
-        </div>
-      ),
+      body: (row) => <span className="fw-semibold">{row.serviceName}</span>,
     },
     {
       field: 'forms',
-      header: 'Forms',
+      header: 'Mapped Forms',
       filterType: 'none',
-      body: (row: FbServiceRow) => {
+      body: (row) => {
         const forms = row.forms ?? [];
         const existingFormTypeIds = forms.map((f) => f.formTypeId);
         const existingFormCodes = forms
           .map((f) => f.formCode)
-          .filter((code): code is string => typeof code === 'string' && code.trim().length > 0);
+          .filter((c): c is string => typeof c === 'string' && c.trim().length > 0);
 
         return (
-          <div style={{ display: 'grid', gap: 10, minWidth: 320 }}>
-            <div
-              style={{
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                gap: 12,
-                flexWrap: 'wrap',
-                border: '1px solid #e2e8f0',
-                background: '#f8fafc',
-                borderRadius: 12,
-                padding: 12,
-              }}
-            >
-              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                <span style={ui.badge}>
-                  <i className="pi pi-file" style={{ fontSize: 11 }} />
-                  {forms.length} Form{forms.length === 1 ? '' : 's'}
-                </span>
-                <span style={ui.badge}>
-                  <i className="pi pi-briefcase" style={{ fontSize: 11 }} />
-                  {row.serviceId}
-                </span>
-              </div>
-
-              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                <Button
-                  label="Add Form Type"
-                  icon="pi pi-plus"
-                  size="small"
-                  style={ui.btnPrimary}
-                  onClick={() => {
-                    setAddFormService({
-                      serviceId: row.serviceId,
-                      existingFormTypeIds,
-                      existingFormCodes,
-                    });
-                    setAddFormOpen(true);
-                  }}
-                />
-                <Button
-                  label="Generate Certificate"
-                  icon="pi pi-file"
-                  size="small"
-                  severity="secondary"
-                  style={ui.btnSecondary}
-                  onClick={() => handleGenerateCertificate(row.serviceId)}
+          <div className="d-flex flex-column gap-2 py-1">
+            {/* Top action bar */}
+            <div className="d-flex align-items-center justify-content-between gap-2 flex-wrap">
+              <div className="d-flex gap-2 align-items-center">
+                <Tag
+                  value={`${forms.length} form${forms.length !== 1 ? 's' : ''}`}
+                  severity={forms.length > 0 ? 'success' : 'secondary'}
+                  className="small"
                 />
               </div>
+              <Button
+                label="Add Form Type"
+                icon="pi pi-plus"
+                size="small"
+                severity="success"
+                style={{ height: '30px', fontSize: '12px', whiteSpace: 'nowrap' }}
+                onClick={() => {
+                  setAddFormService({ serviceId: row.serviceId, existingFormTypeIds, existingFormCodes });
+                  setAddFormOpen(true);
+                }}
+              />
             </div>
 
+            {/* Form cards */}
             {forms.length === 0 ? (
-              <div
-                style={{
-                  border: '1px dashed #cbd5e1',
-                  borderRadius: 12,
-                  padding: 14,
-                  background: '#fff',
-                  color: '#475569',
-                  fontSize: 13,
-                }}
-              >
-                No forms mapped yet for this service. Use <strong>Add Form Type</strong> to create one.
-              </div>
+              <div className="text-muted small fst-italic">No forms mapped yet.</div>
             ) : (
-              <div style={{ display: 'grid', gap: 8 }}>
+              <div className="d-flex flex-column gap-2">
                 {forms.map((f) => (
                   <div
                     key={`${row.serviceId}-${f.formTypeId}`}
-                    style={{
-                      border: '1px solid #e2e8f0',
-                      borderRadius: 12,
-                      padding: 12,
-                      background: '#fff',
-                      display: 'grid',
-                      gap: 10,
-                    }}
+                    className="d-flex align-items-center justify-content-between gap-2 flex-wrap rounded px-3 py-2"
+                    style={{ background: '#f8f9fa', border: '1px solid #e9ecef' }}
                   >
-                    <div
-                      style={{
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        gap: 12,
-                        alignItems: 'flex-start',
-                        flexWrap: 'wrap',
-                      }}
-                    >
-                      <div style={{ minWidth: 220, flex: 1 }}>
-                        <div style={{ fontWeight: 700, color: '#0f172a', marginBottom: 6 }}>
-                          {f.formName}
-                        </div>
-                        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                          <span style={ui.badge}>Type {f.formTypeId}</span>
-                          <span style={ui.badge}>Pages {f.pagesCount}</span>
-                          <span style={ui.badge}>Code {f.formCode || '-'}</span>
-                        </div>
+                    <div className="d-flex flex-column gap-1">
+                      <span className="fw-semibold small">{f.formName}</span>
+                      <div className="d-flex gap-2 flex-wrap">
+                        <span className="badge bg-light text-secondary border small">Type {f.formTypeId}</span>
+                        <span className="badge bg-light text-secondary border small">{f.pagesCount} page{f.pagesCount !== 1 ? 's' : ''}</span>
+                        {f.formCode && <span className="badge bg-light text-secondary border small">{f.formCode}</span>}
                       </div>
-
-                      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                        <Button
-                          label="Manage Pages"
-                          icon="pi pi-sitemap"
-                          size="small"
-                          style={ui.btnPrimary}
-                          onClick={() => {
-                            setActiveService({
-                              serviceId: row.serviceId,
-                              formTypeId: f.formTypeId,
-                              formName: f.formName,
-                            });
-                            setModalOpen(true);
-                          }}
-                        />
-                        <Button
-                          label="Open Builder"
-                          icon="pi pi-pencil"
-                          size="small"
-                          severity="secondary"
-                          style={ui.btnSecondary}
-                          onMouseEnter={() => prefetchBuilder(row.serviceId, f.formTypeId)}
-                          onFocus={() => prefetchBuilder(row.serviceId, f.formTypeId)}
-                          onClick={() => {
-                            router.push(getBuilderHref(row.serviceId, f.formTypeId));
-                          }}
-                        />
-                        <Button
-                          label="Delete"
-                          icon="pi pi-trash"
-                          size="small"
-                          severity="danger"
-                          style={ui.btnDanger}
-                          onClick={() => deleteFormMapping(row.serviceId, f.formTypeId)}
-                        />
-                      </div>
+                    </div>
+                    <div className="d-flex gap-1 flex-wrap">
+                      <Button
+                        label="Pages"
+                        icon="pi pi-sitemap"
+                        size="small"
+                        severity="info"
+                        style={{ height: '28px', fontSize: '11px', whiteSpace: 'nowrap' }}
+                        onClick={() => {
+                          setActiveService({ serviceId: row.serviceId, formTypeId: f.formTypeId, formName: f.formName });
+                          setModalOpen(true);
+                        }}
+                      />
+                      <Button
+                        label="Builder"
+                        icon="pi pi-pencil"
+                        size="small"
+                        style={{ height: '28px', fontSize: '11px', whiteSpace: 'nowrap' }}
+                        onMouseEnter={() => prefetchBuilder(row.serviceId, f.formTypeId)}
+                        onClick={() => router.push(getBuilderHref(row.serviceId, f.formTypeId))}
+                      />
+                      <Button
+                        icon="pi pi-trash"
+                        size="small"
+                        severity="danger"
+                        style={{ height: '28px', width: '28px' }}
+                        onClick={() => deleteFormMapping(row.serviceId, f.formTypeId)}
+                        tooltip="Delete"
+                        tooltipOptions={{ position: 'top' }}
+                      />
                     </div>
                   </div>
                 ))}
@@ -339,94 +208,30 @@ export function FormBuilderMaster() {
   ];
 
   return (
-    <div style={ui.page}>
+    <div className="p-4">
       <Toast ref={toast} />
 
-      <section style={ui.panel}>
-        <div
-          style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            gap: 12,
-            flexWrap: 'wrap',
-            alignItems: 'flex-start',
-          }}
-        >
-          <div>
-            <h3 style={{ margin: 0, color: '#0f172a' }}>Form Builder</h3>
-            <div style={{ ...ui.muted, marginTop: 4 }}>
-              Manage service-level form types and page configurations from one place.
-            </div>
-          </div>
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <span style={ui.badge}>
-              <i className="pi pi-building" style={{ fontSize: 11 }} />
-              {departmentId ? `Department #${departmentId}` : 'All Departments'}
-            </span>
-            <span style={ui.badge}>
-              <i className="pi pi-database" style={{ fontSize: 11 }} />
-              {rows.length} Service{rows.length === 1 ? '' : 's'}
-            </span>
-          </div>
-        </div>
-      </section>
+      <div className="mb-4">
+        <h1 className="h2 mb-3">Map Fields with Forms</h1>
+        <Toolbar left={leftToolbar} className="mb-3" />
+      </div>
 
-      <section style={ui.panel}>
-        <div>
-          <div style={{ fontWeight: 600, color: '#0f172a', marginBottom: 8 }}>Department Filter</div>
-          <div style={{ ...ui.muted, marginBottom: 10 }}>
-            Select a department to reduce clutter and work on a focused set of services.
-          </div>
-          <Dropdown
-            value={departmentId}
-            options={deptOptions}
-            onChange={(e) => setDepartmentId(e.value)}
-            className="w-100"
-            placeholder="Select Department"
-            filter
-            filterBy="label"
-            showClear
-          />
-        </div>
-
-        <div>
-          
-        </div>
-      </section>
-
-      <section style={ui.panel}>
-        <div
-          style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            gap: 8,
-            flexWrap: 'wrap',
-            alignItems: 'center',
-            marginBottom: 10,
-          }}
-        >
-          <div style={{ fontWeight: 600, color: '#0f172a' }}>Services and Form Mappings</div>
-          <div style={ui.muted}>
-            {departmentId
-              ? 'Showing services for the selected department.'
-              : 'Showing all services. Use the filter above for a cleaner workflow.'}
-          </div>
-        </div>
-
-        <ReusableDataTable<FbServiceRow>
-          data={rows}
-          loading={isLoading}
-          config={{
-            dataKey: 'id',
-            columns,
-            globalFilterFields: ['serviceId', 'serviceName'],
-            rows: 10,
-            rowsPerPageOptions: [10, 25, 50],
-            stripedRows: true,
-            showGridlines: false,
-          }}
-        />
-      </section>
+      <ReusableDataTable<FbServiceRow>
+        data={rows}
+        loading={isLoading}
+        config={{
+          dataKey: 'id',
+          columns,
+          globalFilterFields: ['serviceId', 'serviceName'],
+          rows: 10,
+          rowsPerPageOptions: [10, 25, 50],
+          stripedRows: true,
+          showGridlines: true,
+          emptyMessage: departmentId
+            ? 'No services found for selected department.'
+            : 'No services found.',
+        }}
+      />
 
       {activeService && (
         <ManagePagesModal
@@ -446,12 +251,7 @@ export function FormBuilderMaster() {
           existingFormTypeIds={addFormService.existingFormTypeIds}
           existingFormCodes={addFormService.existingFormCodes}
           onSuccess={async () => {
-            toast.current?.show({
-              severity: 'success',
-              summary: 'Added',
-              detail: 'Form type mapping created.',
-              life: 2500,
-            });
+            toast.current?.show({ severity: 'success', summary: 'Added', detail: 'Form type mapping created.', life: 2500 });
             await refetch();
           }}
         />

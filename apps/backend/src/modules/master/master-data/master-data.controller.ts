@@ -54,6 +54,19 @@ export class MasterDataController {
   }
 
   /**
+   * Get master data filtered by parent_id (for cascading dropdowns)
+   * e.g. GET /master/data/by-parent/STATE?parent_id=5  → districts of state 5
+   */
+  @Public()
+  @Get('by-parent/:masterCode')
+  async findByParent(
+    @Param('masterCode') masterCode: string,
+    @Query('parent_id') parentId?: string,
+  ) {
+    return this.masterDataService.findByParent(masterCode, parentId ? BigInt(parentId) : undefined);
+  }
+
+  /**
    * Get master data by master definition ID (paginated)
    * Used by the Dynamic Master Data component to list all records for a master
    * Query params: search, page, limit, is_active

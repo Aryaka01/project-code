@@ -25,12 +25,13 @@ interface MasterDefinition {
   display_order: number;
   tenant_id?: number | null;
   project_id?: number | null;
-  department_id?: number | null;
-  sub_department_id?: number | null;
+  department_id?: string | null;       // master_data id
+  sub_department_id?: string | null;   // master_data id
   tenant_name?: string | null;
   project_name?: string | null;
   department_name?: string | null;
   sub_department_name?: string | null;
+  parent_master_code?: string | null;
   created_at: string;
   updated_at: string;
   _count?: { data: number };
@@ -38,7 +39,7 @@ interface MasterDefinition {
 
 interface DropdownOption {
   label: string;
-  value: number;
+  value: string | number;
 }
 
 const emptyForm = {
@@ -48,8 +49,9 @@ const emptyForm = {
   is_active: true,
   tenant_id: null as number | null,
   project_id: null as number | null,
-  department_id: null as number | null,
-  sub_department_id: null as number | null,
+  department_id: null as string | null,   // master_data id (BigInt → string)
+  sub_department_id: null as string | null, // master_data id (BigInt → string)
+  parent_master_code: null as string | null,
 };
 
 const previewCode = (name: string, nextSeq: number) => {
@@ -109,29 +111,57 @@ export const DynamicMasterDefinition = () => {
     }).catch(() => setProjects([]));
   }, [formData.tenant_id]);
 
-  // Load departments when tenant changes
+  // Load departments from master_data when tenant+project changes
   useEffect(() => {
-    if (!formData.tenant_id) {
+    if (!formData.tenant_id || !formData.project_id) {
       setDepartments([]);
-      return;
-    }
-    apiClient.get(`/departments?tenant_id=${formData.tenant_id}`).then((res) => {
-      const data = Array.isArray(res.data) ? res.data : (res.data?.data || []);
-      setDepartments(data.map((d: any) => ({ label: d.name, value: d.id })));
-    }).catch(() => setDepartments([]));
-  }, [formData.tenant_id]);
-
-  // Load sub-departments when department changes
-  useEffect(() => {
-    if (!formData.department_id) {
       setSubDepartments([]);
       return;
     }
-    apiClient.get(`/sub-departments?department_id=${formData.department_id}`).then((res) => {
-      const data = Array.isArray(res.data) ? res.data : (res.data?.data || []);
-      setSubDepartments(data.map((s: any) => ({ label: s.name_en, value: s.id })));
+    // Find the DEPARTMENT master definition for this tenant+project
+    apiClient.get(`/master/definitions?tenant_id=${formData.tenant_id}`).then((res) => {
+      const defs: any[] = Array.isArray(res.data) ? res.data : [];
+      // Match by name containing "department" (case-insensitive) but NOT "sub"
+      const deptDef = defs.find((d: any) =>
+        /department/i.test(d.name) && !/sub/i.test(d.name)
+      );
+      if (!deptDef) { setDepartments([]); return; }
+      // Fetch master_data records for that definition
+      apiClient.get(`/master/data/by-master/${deptDef.id}?limit=500`).then((r) => {
+        const records: any[] = r.data?.data || [];
+        setDepartments(records.map((rec: any) => ({ label: rec.name, value: rec.id })));
+      }).catch(() => setDepartments([]));
+    }).catch(() => setDepartments([]));
+  }, [formData.tenant_id, formData.project_id]);
+
+  // Load sub-departments from master_data when department changes
+  useEffect(() => {
+    if (!formData.department_id || !formData.tenant_id) {
+      setSubDepartments([]);
+      return;
+    }
+    apiClient.get(`/master/definitions?tenant_id=${formData.tenant_id}`).then((res) => {
+      const defs: any[] = Array.isArray(res.data) ? res.data : [];
+      // Match sub-department definition
+      const subDeptDef = defs.find((d: any) =>
+        /sub.?department/i.test(d.name)
+      );
+      if (!subDeptDef) { setSubDepartments([]); return; }
+      // Fetch records filtered by parent_id = selected department
+      apiClient.get(`/master/data/by-master/${subDeptDef.id}?limit=500`).then((r) => {
+        const records: any[] = r.data?.data || [];
+        // Filter by parent_id matching selected department
+        const filtered = records.filter((rec: any) =>
+          rec.json_definition?.parent_id === formData.department_id ||
+          String(rec.json_definition?.parent_id) === String(formData.department_id)
+        );
+        setSubDepartments(
+          (filtered.length > 0 ? filtered : records)
+            .map((rec: any) => ({ label: rec.name, value: rec.id }))
+        );
+      }).catch(() => setSubDepartments([]));
     }).catch(() => setSubDepartments([]));
-  }, [formData.department_id]);
+  }, [formData.department_id, formData.tenant_id]);
 
   const {
     data: tableData, filters, globalFilter,
@@ -154,8 +184,9 @@ export const DynamicMasterDefinition = () => {
       is_active: row.is_active,
       tenant_id: row.tenant_id ?? null,
       project_id: row.project_id ?? null,
-      department_id: row.department_id ?? null,
-      sub_department_id: row.sub_department_id ?? null,
+      department_id: row.department_id ? String(row.department_id) : null,
+      sub_department_id: row.sub_department_id ? String(row.sub_department_id) : null,
+      parent_master_code: row.parent_master_code ?? null,
     });
     setEditingId(row.id);
     setShowDialog(true);
@@ -206,6 +237,7 @@ export const DynamicMasterDefinition = () => {
         project_id: formData.project_id,
         department_id: formData.department_id || null,
         sub_department_id: formData.sub_department_id || null,
+        parent_master_code: formData.parent_master_code || null,
       };
       if (editingId) {
         await apiClient.patch(`/master/definitions/${editingId}`, payload);
@@ -278,6 +310,45 @@ export const DynamicMasterDefinition = () => {
         body: (row) => <span className="fw-semibold">{row.name}</span>,
       },
       {
+        field: 'parent_master_code' as any,
+        header: 'Hierarchy',
+        width: '20%',
+        filterType: 'none',
+        body: (row: MasterDefinition) => {
+          // Build full ancestor chain from definitions list
+          const chain: { name: string; code: string }[] = [];
+          let currentCode = row.parent_master_code;
+          const visited = new Set<string>();
+          while (currentCode && !visited.has(currentCode)) {
+            visited.add(currentCode);
+            const parent = definitions.find((d) => d.code === currentCode);
+            if (!parent) break;
+            chain.unshift({ name: parent.name, code: parent.code });
+            currentCode = parent.parent_master_code ?? null;
+          }
+
+          if (chain.length === 0) {
+            return <span className="badge bg-secondary bg-opacity-25 text-secondary small">Top Level</span>;
+          }
+
+          return (
+            <div className="d-flex align-items-center flex-wrap gap-1">
+              {chain.map((ancestor, idx) => (
+                <span key={ancestor.code} className="d-flex align-items-center gap-1">
+                  <span className="badge bg-light text-dark border small" title={ancestor.code}>
+                    {ancestor.name}
+                  </span>
+                  <i className="pi pi-angle-right text-muted" style={{ fontSize: 10 }} />
+                </span>
+              ))}
+              <span className="badge text-white small" style={{ background: '#333' }}>
+                {row.name}
+              </span>
+            </div>
+          );
+        },
+      },
+      {
         field: '_count' as any,
         header: 'Records',
         width: '7%',
@@ -330,7 +401,7 @@ export const DynamicMasterDefinition = () => {
     stripedRows: true,
     showGridlines: true,
     emptyMessage: 'No master definitions found.',
-  }), []);
+  }), [definitions]);
 
   const rowActions: RowAction<MasterDefinition>[] = useMemo(() => [
     {
@@ -430,6 +501,7 @@ export const DynamicMasterDefinition = () => {
                   department_id: null,
                   sub_department_id: null,
                 }))}
+
                 placeholder="Select Tenant"
                 className="w-100"
                 showClear
@@ -441,7 +513,7 @@ export const DynamicMasterDefinition = () => {
               <Dropdown
                 value={formData.project_id}
                 options={projects}
-                onChange={(e) => setFormData(p => ({ ...p, project_id: e.value }))}
+                onChange={(e) => setFormData(p => ({ ...p, project_id: e.value, department_id: null, sub_department_id: null }))}
                 placeholder={formData.tenant_id ? 'Select Project' : 'Select Tenant first'}
                 className="w-100"
                 disabled={!formData.tenant_id}
@@ -463,9 +535,9 @@ export const DynamicMasterDefinition = () => {
                   department_id: e.value,
                   sub_department_id: null,
                 }))}
-                placeholder={formData.tenant_id ? 'Select Department' : 'Select Tenant first'}
+                placeholder={!formData.tenant_id ? 'Select Tenant first' : !formData.project_id ? 'Select Project first' : departments.length === 0 ? 'No departments found' : 'Select Department'}
                 className="w-100"
-                disabled={!formData.tenant_id}
+                disabled={!formData.tenant_id || !formData.project_id}
                 showClear
                 filter
               />
@@ -476,7 +548,7 @@ export const DynamicMasterDefinition = () => {
                 value={formData.sub_department_id}
                 options={subDepartments}
                 onChange={(e) => setFormData(p => ({ ...p, sub_department_id: e.value }))}
-                placeholder={formData.department_id ? 'Select Sub-Department' : 'Select Department first'}
+                placeholder={!formData.department_id ? 'Select Department first' : subDepartments.length === 0 ? 'No sub-departments found' : 'Select Sub-Department'}
                 className="w-100"
                 disabled={!formData.department_id}
                 showClear
@@ -499,6 +571,31 @@ export const DynamicMasterDefinition = () => {
                 onChange={(e) => setFormData(p => ({ ...p, display_order: Number(e.target.value) }))}
                 className="w-100" />
             </div>
+          </div>
+
+          {/* Parent Master (N-level hierarchy) */}
+          <div className="mb-3">
+            <label className="form-label">Parent Master <span className="text-muted small">(optional — for hierarchy like Country → State → District)</span></label>
+            <Dropdown
+              value={formData.parent_master_code}
+              options={[
+                { label: '— None (Top Level) —', value: null },
+                ...definitions
+                  .filter((d) => d.id !== editingId)
+                  .map((d) => ({ label: `${d.name} (${d.code})`, value: d.code })),
+              ]}
+              onChange={(e) => setFormData(p => ({ ...p, parent_master_code: e.value }))}
+              placeholder="Select parent master..."
+              className="w-100"
+              filter
+              showClear
+            />
+            {formData.parent_master_code && (
+              <small className="text-muted mt-1 d-block">
+                <i className="pi pi-info-circle me-1" />
+                When adding records, a parent record selector will appear automatically.
+              </small>
+            )}
           </div>
 
           <div className="mb-3">

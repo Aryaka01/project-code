@@ -32,35 +32,56 @@ export class MasterDefinitionService {
     // Collect IDs for batch lookups
     const tenantIds = [...new Set(definitions.map((d) => d.tenant_id).filter(Boolean))] as number[];
     const projectIds = [...new Set(definitions.map((d) => d.project_id).filter(Boolean))] as number[];
-    const departmentIds = [...new Set(definitions.map((d) => d.department_id).filter(Boolean))] as number[];
-    const subDeptIds = [...new Set(definitions.map((d) => d.sub_department_id).filter(Boolean))] as number[];
 
-    const [tenants, projects, departments, subDepts] = await Promise.all([
+    // department_id / sub_department_id now point to master_data records (BigInt stored as string)
+    const deptMasterIds = [
+      ...new Set(
+        definitions
+          .map((d) => d.department_id)
+          .filter((id): id is number => id != null && !isNaN(Number(id))),
+      ),
+    ].map(BigInt);
+
+    const subDeptMasterIds = [
+      ...new Set(
+        definitions
+          .map((d) => d.sub_department_id)
+          .filter((id): id is number => id != null && !isNaN(Number(id))),
+      ),
+    ].map(BigInt);
+
+    const [tenants, projects, deptMasterData, subDeptMasterData] = await Promise.all([
       tenantIds.length > 0
         ? this.prisma.tenant.findMany({ where: { id: { in: tenantIds } }, select: { id: true, name: true } })
         : [],
       projectIds.length > 0
         ? this.prisma.tenantProject.findMany({ where: { id: { in: projectIds } }, select: { id: true, name: true } })
         : [],
-      departmentIds.length > 0
-        ? this.prisma.department.findMany({ where: { id: { in: departmentIds } }, select: { id: true, name: true } })
+      deptMasterIds.length > 0
+        ? this.prisma.masterData.findMany({ where: { id: { in: deptMasterIds } }, select: { id: true, data: true } })
         : [],
-      subDeptIds.length > 0
-        ? this.prisma.subDepartment.findMany({ where: { id: { in: subDeptIds } }, select: { id: true, name_en: true } })
+      subDeptMasterIds.length > 0
+        ? this.prisma.masterData.findMany({ where: { id: { in: subDeptMasterIds } }, select: { id: true, data: true } })
         : [],
     ]);
 
     const tenantMap = new Map<number, string>(tenants.map((t) => [t.id, t.name] as [number, string]));
     const projectMap = new Map<number, string>(projects.map((p) => [p.id, p.name] as [number, string]));
-    const deptMap = new Map<number, string>(departments.map((d) => [d.id, d.name] as [number, string]));
-    const subDeptMap = new Map<number, string>(subDepts.map((s) => [s.id, s.name_en] as [number, string]));
+    const deptMap = new Map<string, string>(
+      deptMasterData.map((r) => [r.id.toString(), (r.data as any)?.name ?? ''] as [string, string]),
+    );
+    const subDeptMap = new Map<string, string>(
+      subDeptMasterData.map((r) => [r.id.toString(), (r.data as any)?.name ?? ''] as [string, string]),
+    );
 
     return definitions.map((d) => ({
       ...d,
+      department_id: d.department_id ? String(d.department_id) : null,
+      sub_department_id: d.sub_department_id ? String(d.sub_department_id) : null,
       tenant_name: d.tenant_id ? (tenantMap.get(d.tenant_id) ?? null) : null,
       project_name: d.project_id ? (projectMap.get(d.project_id) ?? null) : null,
-      department_name: d.department_id ? (deptMap.get(d.department_id) ?? null) : null,
-      sub_department_name: d.sub_department_id ? (subDeptMap.get(d.sub_department_id) ?? null) : null,
+      department_name: d.department_id ? (deptMap.get(String(d.department_id)) ?? null) : null,
+      sub_department_name: d.sub_department_id ? (subDeptMap.get(String(d.sub_department_id)) ?? null) : null,
     }));
   }
 
@@ -126,6 +147,14 @@ export class MasterDefinitionService {
 
     const code = await this.generateDefinitionCode(dto.name);
 
+    // Validate parent_master_code exists if provided
+    if (dto.parent_master_code) {
+      const parent = await this.prisma.masterDefinition.findFirst({
+        where: { code: dto.parent_master_code.toUpperCase() },
+      });
+      if (!parent) throw new BadRequestException(`Parent master "${dto.parent_master_code}" not found`);
+    }
+
     return this.prisma.masterDefinition.create({
       data: {
         name: dto.name,
@@ -134,12 +163,13 @@ export class MasterDefinitionService {
         icon: dto.icon ?? null,
         tenant_id: dto.tenant_id ?? null,
         project_id: dto.project_id ?? null,
-        department_id: dto.department_id ?? null,
-        sub_department_id: dto.sub_department_id ?? null,
+        department_id: dto.department_id ? Number(dto.department_id) : null,
+        sub_department_id: dto.sub_department_id ? Number(dto.sub_department_id) : null,
         is_active: dto.is_active ?? true,
         is_system: false,
         allow_import: true,
         display_order: dto.display_order ?? 0,
+        parent_master_code: dto.parent_master_code ? dto.parent_master_code.toUpperCase() : null,
         created_by: userId ?? BigInt(0),
       },
     });
@@ -162,13 +192,44 @@ export class MasterDefinitionService {
     if (dto.is_active !== undefined) updateData.is_active = dto.is_active;
     if (dto.tenant_id !== undefined) updateData.tenant_id = dto.tenant_id;
     if (dto.project_id !== undefined) updateData.project_id = dto.project_id;
-    if (dto.department_id !== undefined) updateData.department_id = dto.department_id;
-    if (dto.sub_department_id !== undefined) updateData.sub_department_id = dto.sub_department_id;
+    if (dto.department_id !== undefined) updateData.department_id = dto.department_id ? Number(dto.department_id) : null;
+    if (dto.sub_department_id !== undefined) updateData.sub_department_id = dto.sub_department_id ? Number(dto.sub_department_id) : null;
+    if (dto.parent_master_code !== undefined) {
+      if (dto.parent_master_code) {
+        const parent = await this.prisma.masterDefinition.findFirst({
+          where: { code: dto.parent_master_code.toUpperCase() },
+        });
+        if (!parent) throw new BadRequestException(`Parent master "${dto.parent_master_code}" not found`);
+        updateData.parent_master_code = dto.parent_master_code.toUpperCase();
+      } else {
+        updateData.parent_master_code = null;
+      }
+    }
 
     return this.prisma.masterDefinition.update({
       where: { id },
       data: updateData,
     });
+  }
+
+  // Returns full ancestor chain: [Country, State, District] for Block
+  async getHierarchyChain(code: string): Promise<{ code: string; name: string }[]> {
+    const chain: { code: string; name: string }[] = [];
+    let currentCode: string | null = code.toUpperCase();
+    const visited = new Set<string>();
+
+    while (currentCode && !visited.has(currentCode)) {
+      visited.add(currentCode);
+      const def = await this.prisma.masterDefinition.findFirst({
+        where: { code: currentCode },
+        select: { code: true, name: true, parent_master_code: true },
+      });
+      if (!def) break;
+      chain.unshift({ code: def.code, name: def.name });
+      currentCode = def.parent_master_code ?? null;
+    }
+
+    return chain;
   }
 
   async remove(id: number) {
