@@ -4,6 +4,7 @@ import { RolePermissionModule } from './role-permission/role-permission.module'
 import {RolesModule} from './roles/roles.module';
 import { PermissionModule } from './permission/permission.module';
 import { UserRoleAssignmentModule } from './userRoleAssignment/user-role-assignment.module';
+import { UserManagementScopeModule } from '../user-management-scope/user-management-scope.module';
 
 @Module({
   imports: [
@@ -11,6 +12,7 @@ import { UserRoleAssignmentModule } from './userRoleAssignment/user-role-assignm
     RolesModule,
     PermissionModule,
     UserRoleAssignmentModule,
+    UserManagementScopeModule,
   ],
   controllers: [],
   providers: [],

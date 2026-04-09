@@ -848,12 +848,13 @@ model Tenant {
   updated_at    DateTime   @updatedAt
 
   // Relations
-  departments     Department[]
-  roles           roles[]
-  modules         Module[]
-  users           users[]
-  projects        TenantProject[]
-  userAssignments UserRoleAssignment[]
+  departments           Department[]
+  roles                 roles[]
+  modules               Module[]
+  users                 users[]
+  projects              TenantProject[]
+  userAssignments       UserRoleAssignment[]
+  userAssignmentScopes  UserAssignmentScope[]
 
   @@map("tenants")
 }
@@ -877,10 +878,11 @@ model TenantProject {
   updated_at        DateTime  @updatedAt
 
   // Relations
-  tenant      Tenant               @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
-  assignments UserRoleAssignment[]
-  roles       roles[]
-  modules     Module[]
+  tenant                Tenant               @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  assignments           UserRoleAssignment[]
+  userAssignmentScopes  UserAssignmentScope[]
+  roles                 roles[]
+  modules               Module[]
 
   @@unique([tenant_id, code])
   @@map("tenant_projects")
@@ -999,12 +1001,25 @@ model UserAssignmentScope {
   scope_type    ScopeType
   scope_id      Int
   scope_label   String?
-  created_at    DateTime  @default(now())
+
+  // NEW: Tenant & Project (for multi-tenancy support)
+  tenant_id     Int?
+  project_id    Int?
+  
+  // NEW: Status & Timestamps
+  is_active     Boolean  @default(true)
+  created_at    DateTime @default(now())
+  updated_at    DateTime @updatedAt
 
   // Relations
   assignment UserRoleAssignment @relation(fields: [assignment_id], references: [id], onDelete: Cascade)
+  tenant     Tenant?            @relation(fields: [tenant_id], references: [id], onDelete: SetNull)
+  project    TenantProject?     @relation(fields: [project_id], references: [id], onDelete: SetNull)
 
   @@unique([assignment_id, scope_type, scope_id])
+  @@index([tenant_id])
+  @@index([project_id])
+  @@index([is_active])
   @@map("user_assignment_scopes")
 }
 
