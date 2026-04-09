@@ -41,26 +41,24 @@ function withPyApiBase(urlOrPath: string): string {
    STYLES (injected once via a <style> tag)
 ───────────────────────────────────────────────────────────────────────────── */
 const GLOBAL_CSS = `
-@import url('https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=DM+Sans:wght@300;400;500;600;700&display=swap');
-
 .tcgPage {
-  --black:          #111827;
-  --deep:           #ffffff;
+  --black:          #1f2233;
+  --deep:           #fafafa;
   --dark-blue:      #ffffff;
-  --dark-blue-mid:  #fffdf4;
-  --dark-blue-hi:   #fff6d7;
-  --border:         rgba(242,179,0,0.22);
-  --border-hi:      rgba(242,179,0,0.48);
-  --text:           #1f2937;
-  --muted:          #6b7280;
-  --yellow:         #f2b300;
-  --yellow-dim:     #d39b00;
-  --yellow-glow:    rgba(242,179,0,0.12);
-  --yellow-glow-hi: rgba(242,179,0,0.22);
+  --dark-blue-mid:  #f7f7f8;
+  --dark-blue-hi:   #f3f4f6;
+  --border:         #e8e8ec;
+  --border-hi:      #dedee5;
+  --text:           #2e3143;
+  --muted:          #8b8fa1;
+  --yellow:         #ffea00;
+  --yellow-dim:     #f0d900;
+  --yellow-glow:    rgba(255,234,0,0.16);
+  --yellow-glow-hi: rgba(255,234,0,0.26);
   --success:        #15803d;
   --error:          #b91c1c;
-  --mono:           'Space Mono', monospace;
-  --sans:           'DM Sans', sans-serif;
+  --mono:           'Segoe UI', sans-serif;
+  --sans:           'Segoe UI', sans-serif;
 }
 
 .tcgPage *, .tcgPage *::before, .tcgPage *::after { box-sizing: border-box; margin: 0; padding: 0; }
@@ -87,19 +85,23 @@ const GLOBAL_CSS = `
 .tcgPage .shell { max-width: 1180px; margin: 0 auto; padding: 40px 24px 88px; }
 
 /* ── Hero ── */
-.tcgPage .hero { margin-bottom: 28px; animation: fadeUp 0.6s ease both; }
+.tcgPage .hero {
+  margin-bottom: 34px;
+  animation: fadeUp 0.6s ease both;
+  text-align: center;
+}
 .tcgPage .eyebrow {
-  display: inline-block; margin-bottom: 14px; color: var(--yellow);
-  font-family: var(--mono); font-size: 11px; letter-spacing: 0.22em;
-  text-transform: uppercase; padding: 4px 10px;
-  border: 1px solid var(--border-hi); border-radius: 4px; background: var(--yellow-glow);
+  display: inline-block; margin-bottom: 14px; color: var(--muted);
+  font-family: var(--mono); font-size: 0.9rem; font-weight: 700; letter-spacing: 0;
+  text-transform: none; padding: 0;
+  border: 0; border-radius: 0; background: transparent;
 }
 .tcgPage .title {
-  font-family: var(--mono); font-size: clamp(2rem,5vw,3.8rem);
-  font-weight: 700; line-height: 1.08; color: var(--text); letter-spacing: -0.02em;
+  font-family: var(--sans); font-size: clamp(2.7rem,5vw,4rem);
+  font-weight: 800; line-height: 1.08; color: var(--text); letter-spacing: -0.04em;
 }
 .tcgPage .arrow { color: var(--yellow); display: inline-block; animation: pulse 2s ease-in-out infinite; }
-.tcgPage .subcopy { max-width: 680px; margin-top: 16px; color: var(--muted); font-size: 1rem; line-height: 1.7; }
+.tcgPage .subcopy { max-width: 760px; margin: 16px auto 0; color: var(--muted); font-size: 1rem; line-height: 1.7; }
 
 /* ── Grid ── */
 .tcgPage .grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 20px; margin-top: 24px; }
@@ -118,58 +120,64 @@ const GLOBAL_CSS = `
 .tcgPage .zone {
   position: relative; display: flex; flex-direction: column;
   align-items: center; justify-content: center; gap: 10px;
-  padding: 44px 24px; border: 2px dashed var(--border-hi);
-  border-radius: 18px; background: var(--dark-blue); cursor: pointer;
+  padding: 44px 24px; border: 1px dashed var(--border-hi);
+  border-radius: 24px; background: var(--dark-blue); cursor: pointer;
   transition: all 0.25s ease; text-align: center;
   animation: fadeUp 0.5s 0.1s ease both; overflow: hidden;
+  box-shadow: 0 8px 24px rgba(24, 28, 39, 0.04);
 }
 .tcgPage .zone::before {
   content: ''; position: absolute; inset: 0; background: var(--yellow-glow);
   opacity: 0; transition: opacity 0.25s ease; border-radius: 16px;
 }
 .tcgPage .zone:hover::before { opacity: 1; }
-.tcgPage .zone:hover { border-color: var(--yellow); transform: translateY(-2px); box-shadow: 0 0 40px var(--yellow-glow-hi); }
+.tcgPage .zone:hover { border-color: #d7d9e2; transform: translateY(-2px); box-shadow: 0 14px 30px rgba(24, 28, 39, 0.08); }
 .tcgPage .zone:focus-visible { outline: 2px solid var(--yellow); outline-offset: 4px; }
-.tcgPage .zoneBusy { cursor: not-allowed; opacity: 0.75; border-style: solid; border-color: var(--border); }
+.tcgPage .zoneBusy { cursor: not-allowed; opacity: 0.75; border-style: solid; border-color: var(--border-hi); }
 .tcgPage .zoneBusy:hover { transform: none; box-shadow: none; }
 .tcgPage .zoneIconWrap {
   display: flex; align-items: center; justify-content: center;
   width: 56px; height: 56px; border-radius: 50%;
-  background: var(--dark-blue-hi); border: 1px solid var(--border); color: var(--yellow);
+  background: var(--dark-blue-hi); border: 1px solid var(--border); color: var(--muted);
 }
 .tcgPage .spinner {
-  width: 24px; height: 24px; border: 2px solid var(--border);
+  width: 24px; height: 24px; border: 2px solid var(--border-hi);
   border-top-color: var(--yellow); border-radius: 50%;
   animation: spin 0.8s linear infinite; display: block;
 }
-.tcgPage .zoneHeading { font-family: var(--mono); font-size: 1.15rem; font-weight: 700; color: var(--text); position: relative; }
+.tcgPage .zoneHeading { font-family: var(--sans); font-size: 1.15rem; font-weight: 700; color: var(--text); position: relative; }
 .tcgPage .zoneHint { color: var(--muted); font-size: 0.88rem; line-height: 1.5; position: relative; }
 .tcgPage .zoneBadge {
-  display: inline-block; padding: 3px 10px; border-radius: 999px;
-  border: 1px solid var(--border-hi); background: var(--yellow-glow);
-  color: var(--yellow); font-family: var(--mono); font-size: 10px;
-  letter-spacing: 0.1em; position: relative;
+  display: inline-block; padding: 9px 16px; border-radius: 12px;
+  border: 0; background: var(--yellow);
+  color: var(--black); font-family: var(--sans); font-size: 0.88rem;
+  font-weight: 700; letter-spacing: 0; position: relative;
 }
 
 /* ── Shared card ── */
-.tcgPage .card { background: var(--dark-blue); border: 1px solid var(--border); border-radius: 18px; padding: 26px 24px; box-shadow: 0 8px 18px rgba(15, 23, 42, 0.06); }
+.tcgPage .card { background: var(--dark-blue); border: 1px solid var(--border); border-radius: 24px; padding: 26px 24px; box-shadow: 0 8px 24px rgba(24, 28, 39, 0.04); }
 .tcgPage .cardHeading {
-  font-family: var(--mono); font-size: 0.78rem; font-weight: 700;
-  letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted);
-  margin-bottom: 18px; display: flex; align-items: center; gap: 8px;
+  font-family: var(--sans); font-size: 1rem; font-weight: 700;
+  letter-spacing: 0; text-transform: none; color: var(--text);
+  margin-bottom: 18px; display: flex; align-items: center; gap: 10px;
 }
-.tcgPage .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--yellow); display: inline-block; }
+.tcgPage .dot { width: 10px; height: 10px; border-radius: 999px; background: var(--yellow); display: inline-block; box-shadow: 0 0 0 6px rgba(255,234,0,0.14); }
 
 /* ── Pipeline ── */
 .tcgPage .pipelineCard { animation: fadeUp 0.5s 0.2s ease both; }
 .tcgPage .pipelineList { display: flex; flex-direction: column; gap: 6px; }
 .tcgPage .step {
   display: flex; align-items: center; gap: 12px; padding: 10px 12px;
-  border-radius: 10px; border: 1px solid transparent;
-  transition: all 0.3s ease; background: #fffdf4;
+  border-radius: 14px; border: 1px solid transparent;
+  transition: all 0.3s ease; background: #ffffff;
 }
-.tcgPage .stepDone { background: rgba(245,197,24,0.06); border-color: rgba(245,197,24,0.12); }
-.tcgPage .stepActive { background: var(--yellow-glow-hi); border-color: var(--border-hi); box-shadow: 0 0 18px var(--yellow-glow); }
+.tcgPage .stepDone { background: #fffef1; border-color: #f4edb0; }
+.tcgPage .stepActive { background: #fffef1; border-color: #f4edb0; box-shadow: 0 10px 22px rgba(255,234,0,0.14); }
+.tcgPage .stepLive {
+  border-color: #f0e680;
+  box-shadow: 0 12px 24px rgba(255,234,0,0.16), inset 0 0 0 1px rgba(255,234,0,0.2);
+  animation: pipelinePulse 1.25s ease-in-out infinite;
+}
 .tcgPage .stepIcon {
   display: inline-flex; align-items: center; justify-content: center;
   width: 28px; height: 28px; border-radius: 8px; font-family: var(--mono);
@@ -177,14 +185,18 @@ const GLOBAL_CSS = `
   background: var(--dark-blue-hi); color: var(--muted);
   border: 1px solid var(--border); transition: all 0.3s ease;
 }
-.tcgPage .stepIconDone   { background: rgba(245,197,24,0.2); color: var(--yellow); border-color: var(--border-hi); }
+.tcgPage .stepIconDone   { background: var(--yellow); color: var(--black); border-color: var(--yellow); }
 .tcgPage .stepIconActive { background: var(--yellow); color: var(--black); border-color: var(--yellow); }
+.tcgPage .stepIconLive {
+  animation: blink 1s ease-in-out infinite;
+  box-shadow: 0 0 16px var(--yellow-glow-hi);
+}
 .tcgPage .stepLabel { font-size: 0.87rem; color: var(--muted); flex: 1; transition: color 0.3s ease; }
 .tcgPage .stepLabelActive { color: var(--text); }
 .tcgPage .activePill {
-  font-family: var(--mono); font-size: 9px; font-weight: 700;
-  letter-spacing: 0.1em; text-transform: uppercase; color: var(--black);
-  background: var(--yellow); padding: 2px 8px; border-radius: 999px;
+  font-family: var(--sans); font-size: 0.72rem; font-weight: 700;
+  letter-spacing: 0; text-transform: none; color: var(--black);
+  background: var(--yellow); padding: 6px 12px; border-radius: 12px;
   animation: blink 1.2s ease-in-out infinite;
 }
 
@@ -193,47 +205,52 @@ const GLOBAL_CSS = `
 .tcgPage .agentList { display: flex; flex-direction: column; gap: 10px; }
 .tcgPage .agent {
   display: flex; align-items: center; gap: 12px; padding: 12px 14px;
-  border-radius: 12px; border: 1px solid transparent;
-  background: #fffdf4; transition: all 0.4s ease;
+  border-radius: 16px; border: 1px solid transparent;
+  background: #ffffff; transition: all 0.4s ease;
 }
 .tcgPage .agentRunning {
-  background: var(--yellow-glow-hi); border-color: var(--border-hi);
-  box-shadow: 0 0 24px var(--yellow-glow), inset 0 0 20px var(--yellow-glow);
+  background: #fffef1; border-color: #f0e680;
+  box-shadow: 0 12px 24px rgba(255,234,0,0.14), inset 0 0 0 1px rgba(255,234,0,0.18);
   animation: agentPulse 2s ease-in-out infinite;
 }
-.tcgPage .agentDone { background: rgba(245,197,24,0.05); border-color: rgba(245,197,24,0.15); }
+.tcgPage .agentDone { background: #fffef7; border-color: #f5f0bf; }
+.tcgPage .agentLiveFocus {
+  border-color: #f0e680;
+  box-shadow: 0 14px 26px rgba(255,234,0,0.16), inset 0 0 0 1px rgba(255,234,0,0.18);
+}
 .tcgPage .agentIconWrap {
   position: relative; width: 38px; height: 38px; display: flex;
   align-items: center; justify-content: center; flex-shrink: 0;
   border-radius: 10px; background: var(--dark-blue-hi);
   border: 1px solid var(--border); transition: all 0.4s ease;
 }
-.tcgPage .agentIconWrapRunning { background: rgba(245,197,24,0.15); border-color: var(--yellow); }
-.tcgPage .agentIconWrapDone    { background: rgba(245,197,24,0.12); border-color: rgba(245,197,24,0.3); }
+.tcgPage .agentIconWrapRunning { background: #fff9cc; border-color: #f0e680; }
+.tcgPage .agentIconWrapDone    { background: #fffceb; border-color: #f5f0bf; }
 .tcgPage .agentIcon { font-family: var(--mono); font-size: 0.7rem; font-weight: 700; color: var(--muted); transition: color 0.3s ease; z-index: 1; }
-.tcgPage .agentIconActive { color: var(--yellow); }
+.tcgPage .agentIconActive { color: #7f6b00; }
 .tcgPage .ring { position: absolute; inset: -4px; border-radius: 13px; border: 2px solid var(--yellow); animation: ringPulse 1.4s ease-out infinite; }
 .tcgPage .agentInfo { flex: 1; display: flex; flex-direction: column; gap: 2px; }
 .tcgPage .agentName { font-size: 0.88rem; font-weight: 600; color: var(--muted); transition: color 0.3s ease; }
 .tcgPage .agentNameActive { color: var(--text); }
 .tcgPage .agentRole { font-family: var(--mono); font-size: 0.68rem; color: var(--muted); letter-spacing: 0.04em; transition: color 0.3s ease; }
-.tcgPage .agentRoleRunning { color: rgba(245,197,24,0.5); }
+.tcgPage .agentRoleRunning { color: #948200; }
 .tcgPage .agentRoleDone    { color: var(--muted); }
 .tcgPage .pill {
-  font-family: var(--mono); font-size: 9px; font-weight: 700;
-  letter-spacing: 0.1em; text-transform: uppercase; padding: 3px 9px;
-  border-radius: 999px; border: 1px solid var(--border);
+  font-family: var(--sans); font-size: 0.72rem; font-weight: 700;
+  letter-spacing: 0; text-transform: none; padding: 6px 12px;
+  border-radius: 12px; border: 1px solid var(--border);
   color: var(--muted); background: var(--dark-blue-hi); flex-shrink: 0;
 }
 .tcgPage .pillRunning { color: var(--black); background: var(--yellow); border-color: var(--yellow); animation: blink 1.2s ease-in-out infinite; }
-.tcgPage .pillDone    { color: var(--yellow); background: rgba(245,197,24,0.12); border-color: rgba(245,197,24,0.3); }
+.tcgPage .pillDone    { color: #7f6b00; background: #fff9cc; border-color: #f0e680; }
 
 /* ── Console log ── */
 .tcgPage .consoleCard {
   background: var(--dark-blue); border: 1px solid var(--border);
-  border-radius: 18px; padding: 22px 20px; min-height: 320px;
+  border-radius: 24px; padding: 22px 20px; min-height: 320px;
   max-height: 380px; overflow-y: auto; font-family: var(--mono);
   animation: fadeUp 0.5s 0.4s ease both;
+  box-shadow: 0 8px 24px rgba(24, 28, 39, 0.04);
 }
 .tcgPage .consoleHeading {
   font-family: var(--mono); font-size: 0.78rem; font-weight: 700;
@@ -242,11 +259,11 @@ const GLOBAL_CSS = `
   position: sticky; top: 0; background: var(--dark-blue);
   padding-bottom: 8px; border-bottom: 1px solid var(--border);
 }
-.tcgPage .consoleDot { width: 7px; height: 7px; border-radius: 50%; background: var(--yellow); display: inline-block; animation: blink 2s ease-in-out infinite; }
+.tcgPage .consoleDot { width: 10px; height: 10px; border-radius: 999px; background: var(--yellow); display: inline-block; animation: blink 2s ease-in-out infinite; box-shadow: 0 0 0 6px rgba(255,234,0,0.14); }
 .tcgPage .consoleEmpty { color: var(--dark-blue-hi); font-size: 0.82rem; padding: 8px 0; animation: blink 1.8s ease-in-out infinite; }
 .tcgPage .consoleLine {
   display: flex; gap: 10px; padding: 8px 0;
-  border-bottom: 1px solid rgba(242,179,0,0.14);
+  border-bottom: 1px solid var(--border);
   font-size: 0.78rem; color: var(--muted); line-height: 1.5;
   animation: slideIn 0.25s ease both;
 }
@@ -256,23 +273,23 @@ const GLOBAL_CSS = `
 /* ── Result card ── */
 .tcgPage .resultCard {
   margin-top: 28px; background: var(--dark-blue);
-  border: 1px solid rgba(245,197,24,0.25); border-radius: 18px;
-  overflow: hidden; box-shadow: 0 10px 30px rgba(15, 23, 42, 0.08);
+  border: 1px solid var(--border); border-radius: 24px;
+  overflow: hidden; box-shadow: 0 10px 28px rgba(24, 28, 39, 0.05);
   animation: fadeUp 0.5s ease both;
 }
 .tcgPage .resultHeader { padding: 24px 24px 0; }
 .tcgPage .successBadge {
   display: inline-flex; align-items: center; gap: 8px; padding: 5px 14px;
-  border-radius: 999px; background: rgba(34,197,94,0.12);
-  border: 1px solid rgba(34,197,94,0.3); color: #4ade80;
-  font-family: var(--mono); font-size: 0.78rem; font-weight: 700;
+  border-radius: 12px; background: #fff9cc;
+  border: 1px solid #f0e680; color: #7f6b00;
+  font-family: var(--sans); font-size: 0.82rem; font-weight: 700;
   letter-spacing: 0.06em; margin-bottom: 12px;
 }
 .tcgPage .warningBadge {
   display: inline-flex; align-items: center; gap: 8px; padding: 5px 14px;
-  border-radius: 999px; background: rgba(245,197,24,0.12);
-  border: 1px solid rgba(245,197,24,0.3); color: var(--yellow);
-  font-family: var(--mono); font-size: 0.78rem; font-weight: 700;
+  border-radius: 12px; background: #fff9cc;
+  border: 1px solid #f0e680; color: #7f6b00;
+  font-family: var(--sans); font-size: 0.82rem; font-weight: 700;
   letter-spacing: 0.06em; margin-bottom: 12px;
 }
 .tcgPage .resultMeta { font-size: 0.88rem; color: var(--muted); margin-bottom: 6px; }
@@ -281,20 +298,20 @@ const GLOBAL_CSS = `
 .tcgPage .resultActions { display: flex; flex-wrap: wrap; gap: 10px; padding: 16px 24px 20px; border-bottom: 1px solid var(--border); }
 .tcgPage .btn {
   display: inline-flex; align-items: center; gap: 7px; padding: 9px 18px;
-  border-radius: 9px; font-family: var(--mono); font-size: 0.78rem;
+  border-radius: 14px; font-family: var(--sans); font-size: 0.88rem;
   font-weight: 700; letter-spacing: 0.05em; cursor: pointer;
   border: 1px solid transparent; transition: all 0.2s ease; text-decoration: none;
   background: none;
 }
 .tcgPage .btnPrimary   { background: var(--yellow); color: var(--black); border-color: var(--yellow); }
-.tcgPage .btnPrimary:hover { background: var(--yellow-dim); border-color: var(--yellow-dim); }
-.tcgPage .btnSecondary { background: transparent; color: var(--yellow); border-color: var(--border-hi); }
-.tcgPage .btnSecondary:hover { background: var(--yellow-glow); }
+.tcgPage .btnPrimary:hover { background: var(--yellow-dim); border-color: var(--yellow-dim); box-shadow: 0 10px 24px rgba(255,234,0,0.22); }
+.tcgPage .btnSecondary { background: #ffffff; color: var(--text); border-color: var(--border); }
+.tcgPage .btnSecondary:hover { background: var(--dark-blue-hi); border-color: var(--border-hi); }
 .tcgPage .btnGhost     { background: var(--dark-blue-hi); color: var(--text); border-color: var(--border); }
-.tcgPage .btnGhost:hover { border-color: var(--yellow); color: var(--yellow); }
+.tcgPage .btnGhost:hover { border-color: var(--border-hi); color: var(--text); background: #ededf2; }
 .tcgPage .tableSection { border-top: 1px solid var(--border); animation: fadeDown 0.3s ease both; }
 .tcgPage .previewBlock { border-top: 1px solid var(--border); padding: 20px 24px 24px; }
-.tcgPage .previewTitle { margin-bottom: 10px; color: var(--yellow); font-family: var(--mono); font-size: 0.78rem; font-weight: 700; letter-spacing: 0.06em; }
+.tcgPage .previewTitle { margin-bottom: 10px; color: var(--text); font-family: var(--sans); font-size: 0.86rem; font-weight: 700; letter-spacing: 0; }
 .tcgPage .previewText {
   margin: 0; max-height: 340px; overflow: auto; padding: 16px;
   border-radius: 12px; background: var(--dark-blue-hi); border: 1px solid var(--border);
@@ -306,7 +323,7 @@ const GLOBAL_CSS = `
 .tcgPage .tcWrap { display: flex; flex-direction: column; }
 .tcgPage .tcToolbar { display: flex; align-items: center; justify-content: space-between; padding: 14px 20px; border-bottom: 1px solid var(--border); flex-wrap: wrap; gap: 10px; }
 .tcgPage .tcMeta { display: flex; align-items: baseline; gap: 6px; }
-.tcgPage .tcCount      { font-family: var(--mono); font-size: 1.4rem; font-weight: 700; color: var(--yellow); }
+.tcgPage .tcCount      { font-family: var(--sans); font-size: 1.4rem; font-weight: 800; color: var(--text); }
 .tcgPage .tcCountLabel { font-size: 0.82rem; color: var(--muted); }
 .tcgPage .tcFiltered   { font-size: 0.75rem; color: var(--muted); font-style: italic; }
 .tcgPage .tcSearchWrap { position: relative; display: flex; align-items: center; }
@@ -321,9 +338,9 @@ const GLOBAL_CSS = `
 .tcgPage .tcTableWrap { overflow-x: auto; }
 .tcgPage .tcTable { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
 .tcgPage .tcTable thead tr { border-bottom: 1px solid var(--border-hi); }
-.tcgPage .tcTable th { padding: 10px 14px; text-align: left; font-family: var(--mono); font-size: 0.7rem; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--yellow); white-space: nowrap; background: #fff7da; }
-.tcgPage .tcTable tbody tr { border-bottom: 1px solid rgba(242,179,0,0.14); transition: background 0.15s ease; }
-.tcgPage .tcTable tbody tr:hover { background: var(--yellow-glow); }
+.tcgPage .tcTable th { padding: 10px 14px; text-align: left; font-family: var(--sans); font-size: 0.75rem; font-weight: 700; letter-spacing: 0; text-transform: none; color: var(--text); white-space: nowrap; background: var(--dark-blue-hi); }
+.tcgPage .tcTable tbody tr { border-bottom: 1px solid var(--border); transition: background 0.15s ease; }
+.tcgPage .tcTable tbody tr:hover { background: #fbfbfd; }
 .tcgPage .tcTable tbody tr:last-child { border-bottom: none; }
 .tcgPage .tcTable td { padding: 11px 14px; color: var(--text); vertical-align: top; line-height: 1.5; max-width: 220px; }
 .tcgPage .tcEmpty { text-align: center; color: var(--muted); padding: 32px !important; font-family: var(--mono); font-size: 0.8rem; }
@@ -342,8 +359,12 @@ const GLOBAL_CSS = `
 @keyframes blink    { 0%,100%{opacity:1} 50%{opacity:0.3} }
 @keyframes slideIn  { from{opacity:0;transform:translateX(-8px)} to{opacity:1;transform:translateX(0)} }
 @keyframes agentPulse {
-  0%,100%{box-shadow:0 0 20px var(--yellow-glow),inset 0 0 16px var(--yellow-glow)}
-  50%    {box-shadow:0 0 40px var(--yellow-glow-hi),inset 0 0 28px var(--yellow-glow)}
+  0%,100%{box-shadow:0 10px 20px rgba(255,234,0,0.12),inset 0 0 0 1px rgba(255,234,0,0.14)}
+  50%    {box-shadow:0 14px 28px rgba(255,234,0,0.18),inset 0 0 0 1px rgba(255,234,0,0.2)}
+}
+@keyframes pipelinePulse {
+  0%,100%{transform:translateY(0);box-shadow:0 10px 18px rgba(255,234,0,0.12),inset 0 0 0 1px rgba(255,234,0,0.14)}
+  50%{transform:translateY(-1px);box-shadow:0 14px 24px rgba(255,234,0,0.18),inset 0 0 0 1px rgba(255,234,0,0.2)}
 }
 @keyframes ringPulse { 0%{transform:scale(1);opacity:0.8} 100%{transform:scale(1.5);opacity:0} }
 `;
@@ -487,7 +508,13 @@ function FileUpload({
 /* ─────────────────────────────────────────────────────────────────────────────
    COMPONENT: Pipeline
 ───────────────────────────────────────────────────────────────────────────── */
-function Pipeline({ activeStep }: { activeStep: number }) {
+function Pipeline({
+  activeStep,
+  status,
+}: {
+  activeStep: number;
+  status: AppStatus;
+}) {
   return (
     <div className="card pipelineCard">
       <h3 className="cardHeading">
@@ -495,19 +522,27 @@ function Pipeline({ activeStep }: { activeStep: number }) {
       </h3>
       <div className="pipelineList">
         {PIPELINE_STEPS.map((label, index) => {
-          const done = index < activeStep;
-          const active = index === activeStep;
+          const hasStarted = status !== "idle";
+          const live =
+            hasStarted &&
+            status === "processing" &&
+            label === "Generating Test Cases" &&
+            activeStep >= 2;
+          const done = hasStarted && index < activeStep && !live;
+          const active = hasStarted && index === activeStep && !live;
 
           return (
             <div
               key={label}
-              className={`step${done ? " stepDone" : ""}${active ? " stepActive" : ""}`}
+              className={`step${done ? " stepDone" : ""}${active || live ? " stepActive" : ""}${live ? " stepLive" : ""}`}
             >
-              <span className={`stepIcon${done ? " stepIconDone" : ""}${active ? " stepIconActive" : ""}`}>
+              <span
+                className={`stepIcon${done ? " stepIconDone" : ""}${active || live ? " stepIconActive" : ""}${live ? " stepIconLive" : ""}`}
+              >
                 {done ? "OK" : active ? ">" : String(index + 1).padStart(2, "0")}
               </span>
-              <span className={`stepLabel${active || done ? " stepLabelActive" : ""}`}>{label}</span>
-              {active && <span className="activePill">Running</span>}
+              <span className={`stepLabel${active || done || live ? " stepLabelActive" : ""}`}>{label}</span>
+              {(active || live) && <span className="activePill">{live ? "Live" : "Running"}</span>}
             </div>
           );
         })}
@@ -524,6 +559,10 @@ function getAgentState(
   step: number,
   appStatus: AppStatus
 ): "pending" | "running" | "done" {
+  if (agent.label === "QA Engineer" && appStatus === "processing" && step >= agent.startStep) {
+    return "running";
+  }
+
   if (appStatus === "done" && step >= agent.doneStep) return "done";
 
   if (appStatus === "processing" && step >= agent.startStep) {
@@ -553,11 +592,12 @@ function AgentStatus({
         {AGENTS.map((agent) => {
           const state = getAgentState(agent, activeStep, status);
           const isActive = state === "running" || state === "done";
+          const isLiveFocus = agent.label === "QA Engineer" && state === "running";
 
           return (
             <div
               key={agent.label}
-              className={`agent${state === "running" ? " agentRunning" : ""}${state === "done" ? " agentDone" : ""}`}
+              className={`agent${state === "running" ? " agentRunning" : ""}${state === "done" ? " agentDone" : ""}${isLiveFocus ? " agentLiveFocus" : ""}`}
             >
               <div className={`agentIconWrap${state === "running" ? " agentIconWrapRunning" : ""}${state === "done" ? " agentIconWrapDone" : ""}`}>
                 <span className={`agentIcon${isActive ? " agentIconActive" : ""}`}>{agent.icon}</span>
@@ -598,7 +638,7 @@ function ConsoleLog({ logs }: { logs: string[] }) {
         <span className="consoleDot" /> Processing Log
       </h3>
       {logs.length === 0 ? (
-        <div className="consoleEmpty">_ awaiting file upload</div>
+        <div className="consoleEmpty" aria-hidden="true" />
       ) : (
         logs.map((log, i) => (
           <div key={`${log}-${i}`} className="consoleLine">
@@ -948,7 +988,7 @@ export default  function TestCaseGenerator() {
         <FileUpload onUpload={uploadFile} isProcessing={status === "processing"} />
 
         <div className="grid">
-          <Pipeline activeStep={step} />
+          <Pipeline activeStep={step} status={status} />
           <AgentStatus activeStep={step} status={status} />
           <ConsoleLog logs={logs} />
         </div>

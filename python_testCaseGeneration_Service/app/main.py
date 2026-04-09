@@ -1,6 +1,7 @@
 import json
 import os
 import re
+import time
 from pathlib import Path
 
 from fastapi import FastAPI, UploadFile, File, HTTPException
@@ -344,7 +345,39 @@ def _extract_client_error_message(exc: ClientError) -> str:
             "Gemini API quota has been exhausted for the current key/project. "
             "Wait for the quota window to reset, or switch to a billed API key/model."
         )
+    if "503" in message and "UNAVAILABLE" in message.upper():
+        return (
+            "Gemini is temporarily under high demand. "
+            "The service will retry automatically, but the provider is still unavailable right now. "
+            "Please try again shortly or switch to a different configured model."
+        )
     return message
+
+
+def _is_retryable_client_error(exc: ClientError) -> bool:
+    message = str(exc).upper()
+    retry_markers = ("503", "UNAVAILABLE", "DEADLINE_EXCEEDED", "INTERNAL")
+    return any(marker in message for marker in retry_markers)
+
+
+def _run_agents_with_retry(frs_text: str):
+    attempts = max(1, int(os.getenv("TESTCASE_RETRY_ATTEMPTS", "3")))
+    delay_seconds = max(1.0, float(os.getenv("TESTCASE_RETRY_DELAY_SECONDS", "2")))
+
+    last_error = None
+    for attempt in range(1, attempts + 1):
+        try:
+            return run_agents(frs_text)
+        except ClientError as exc:
+            last_error = exc
+            if attempt >= attempts or not _is_retryable_client_error(exc):
+                raise
+            time.sleep(delay_seconds * attempt)
+
+    if last_error is not None:
+        raise last_error
+
+    raise RuntimeError("Agent execution did not return a result.")
 
 
 @app.post("/generate-testcases/")
@@ -361,9 +394,11 @@ async def generate_testcases(file: UploadFile = File(...)):
 
     frs_text = extract_text(file_path)
     try:
-        result = run_agents(frs_text)
+        result = _run_agents_with_retry(frs_text)
     except ClientError as exc:
-        raise HTTPException(status_code=429, detail=_extract_client_error_message(exc)) from exc
+        message = _extract_client_error_message(exc)
+        status_code = 503 if _is_retryable_client_error(exc) else 429
+        raise HTTPException(status_code=status_code, detail=message) from exc
     except Exception as exc:
         raise HTTPException(
             status_code=500,

@@ -6,17 +6,11 @@ from dotenv import load_dotenv
 
 load_dotenv(Path(__file__).resolve().parents[1] / ".env")
 
-
-def _build_llm():
-    api_key = os.getenv("GOOGLE_API_KEY", "").strip()
-    if not api_key:
-        return None
-
-    return LLM(
-        model="gemini/gemini-2.5-flash",
-        api_key=api_key,
-        temperature=0.2,
-    )
+llm = LLM(
+    model=os.getenv("TESTCASE_LLM_MODEL", "gemini/gemini-2.5-flash"),
+    api_key=os.getenv("GOOGLE_API_KEY"),
+    temperature=0.2
+)
 
 
 def get_agents():
