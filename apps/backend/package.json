@@ -6,8 +6,11 @@
   "private": true,
   "license": "UNLICENSED",
   "scripts": {
-    "start": "nest start",
-    "start:dev": "nest start --watch",
+    "start": "node scripts/start-with-proxy.js",
+    "start:api": "nest start",
+    "start:dev": "node scripts/start-with-proxy.js --watch",
+    "start:dev:api": "nest start --watch",
+    "start:frs-proxy": "node scripts/start-frs-proxy.js",
     "start:debug": "nest start --debug --watch",
     "start:prod": "node dist/src/main.js",
     "build": "nest build",
