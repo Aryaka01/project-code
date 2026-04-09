@@ -7,19 +7,15 @@ import { Toast } from "primereact/toast";
 import { Tag } from "primereact/tag";
 import { Toolbar } from "primereact/toolbar";
 import { InputText } from "primereact/inputtext";
-import { Dropdown } from "primereact/dropdown";
-
-import { useDataTableManager } from "@/hooks/useDataTableManager";
 import apiClient from "@/lib/api-client";
 
-
+import { useDataTableManager } from "@/hooks/useDataTableManager";
 import {
   usePermissions,
   useCreatePermission,
   useUpdatePermission,
   useDeletePermission,
 } from "@/hooks/userManagement/usePermissions";
-
 
 import { ReusableDataTable } from "@/components/DataTable/ReusableDataTable";
 import {
@@ -28,7 +24,7 @@ import {
 } from "@/components/DataTable/types";
 
 /* ------------------------- */
-/* Interfaces */
+/* Types */
 /* ------------------------- */
 
 export interface Permission {
@@ -38,13 +34,24 @@ export interface Permission {
   description?: string;
   is_active: boolean;
   created_at: string;
-
   module?: {
     id: number;
     code: string;
     name: string;
   };
 }
+
+/* ------------------------- */
+/* Constants */
+/* ------------------------- */
+
+const ACTION_OPTIONS = [
+  { label: "Create", value: "CREATE" },
+  { label: "Read", value: "READ" },
+  { label: "Update", value: "UPDATE" },
+  { label: "Delete", value: "DELETE" },
+  { label: "Manage", value: "MANAGE" },
+];
 
 /* ------------------------- */
 /* Component */
@@ -75,20 +82,7 @@ export default function PermissionsPage() {
   /* ------------------------- */
 
   useEffect(() => {
-    const fetchModules = async () => {
-      try {
-        const res = await apiClient.get("/modules");
-        setModules(res.data || []);
-      } catch {
-        toastRef.current?.show({
-          severity: "error",
-          summary: "Error",
-          detail: "Failed to load modules",
-        });
-      }
-    };
-
-    fetchModules();
+    apiClient.get("/modules").then((res) => setModules(res.data || []));
   }, []);
 
   /* ------------------------- */
@@ -107,10 +101,10 @@ export default function PermissionsPage() {
   } = useDataTableManager<Permission>(permissions);
 
   /* ------------------------- */
-  /* Reset */
+  /* Handlers */
   /* ------------------------- */
 
-  const resetForm = useCallback(() => {
+  const resetForm = () => {
     setFormData({
       module_id: "",
       action: "",
@@ -118,11 +112,7 @@ export default function PermissionsPage() {
       is_active: true,
     });
     setEditingPermission(null);
-  }, []);
-
-  /* ------------------------- */
-  /* Submit */
-  /* ------------------------- */
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -131,7 +121,7 @@ export default function PermissionsPage() {
       module_id: Number(formData.module_id),
       action: formData.action,
       description: formData.description || undefined,
-      is_active: Boolean(formData.is_active),
+      is_active: formData.is_active,
     };
 
     try {
@@ -153,9 +143,8 @@ export default function PermissionsPage() {
           detail: "Permission created successfully",
         });
       }
-
-      resetForm();
       setShowDialog(false);
+      resetForm();
     } catch (err: any) {
       toastRef.current?.show({
         severity: "error",
@@ -165,11 +154,17 @@ export default function PermissionsPage() {
     }
   };
 
-  /* ------------------------- */
-  /* Edit / Delete */
-  /* ------------------------- */
+  const handleToggle = useCallback(
+    async (permission: Permission) => {
+      await updatePermission.mutateAsync({
+        id: permission.id,
+        data: { is_active: !permission.is_active },
+      });
+    },
+    [updatePermission],
+  );
 
-  const handleEdit = useCallback((permission: Permission) => {
+  const handleEdit = (permission: Permission) => {
     setEditingPermission(permission);
     setFormData({
       module_id: permission.module_id.toString(),
@@ -178,29 +173,12 @@ export default function PermissionsPage() {
       is_active: permission.is_active,
     });
     setShowDialog(true);
-  }, []);
+  };
 
-  const handleDelete = useCallback(
-    async (permission: Permission) => {
-      if (!confirm(`Delete permission ${permission.action}?`)) return;
-
-      try {
-        await deletePermission.mutateAsync(permission.id);
-        toastRef.current?.show({
-          severity: "success",
-          summary: "Deleted",
-          detail: "Permission deleted successfully",
-        });
-      } catch (err: any) {
-        toastRef.current?.show({
-          severity: "error",
-          summary: "Error",
-          detail: err?.response?.data?.message,
-        });
-      }
-    },
-    [deletePermission],
-  );
+  const handleDelete = async (permission: Permission) => {
+    if (!confirm(`Delete permission ${permission.action}?`)) return;
+    await deletePermission.mutateAsync(permission.id);
+  };
 
   /* ------------------------- */
   /* Table Config */
@@ -209,43 +187,52 @@ export default function PermissionsPage() {
   const tableConfig: ReusableDataTableConfig<Permission> = useMemo(
     () => ({
       columns: [
-        { field: "id", header: "ID", width: "6%" },
-
+        { field: "id", header: "ID", width: "6%", filterType: "none" },
         {
           field: "module_id",
           header: "Module",
-          width: "15%",
-          body: (p) => p.module?.name || "-",
+          width: "20%",
+          filterType: "text",
+          body: (row) => row.module?.name || "-",
         },
-
         {
           field: "action",
           header: "Action",
           width: "10%",
+          filterType: "select",
+          filterOptions: ACTION_OPTIONS,
+          body: (row) => <b>{row.action}</b>,
         },
-
         {
           field: "description",
           header: "Description",
-          width: "20%",
-          body: (p) => p.description || "-",
+          width: "30%",
+          filterType: "text",
+          body: (row) => row.description || "-",
         },
-
         {
           field: "is_active",
           header: "Status",
-          width: "10%",
-          body: (p) => (
-            <Tag value={p.is_active ? "Active" : "Inactive"} severity={p.is_active ? "success" : "danger"} />
+          width: "8%",
+          filterType: "select",
+          filterOptions: [
+            { label: "Active", value: true },
+            { label: "Inactive", value: false },
+          ],
+          body: (row) => (
+            <Tag
+              value={row.is_active ? "Active" : "Inactive"}
+              severity={row.is_active ? "success" : "danger"}
+            />
           ),
         },
-
         {
           field: "created_at",
-          header: "Created At",
-          width: "10%",
-          body: (p) =>
-            new Date(p.created_at).toLocaleDateString("en-US", {
+          header: "Created Date",
+          width: "12%",
+          filterType: "date",
+          body: (row) =>
+            new Date(row.created_at).toLocaleDateString("en-US", {
               year: "numeric",
               month: "short",
               day: "numeric",
@@ -255,14 +242,50 @@ export default function PermissionsPage() {
       dataKey: "id",
       rows: 10,
       paginator: true,
+      stripedRows: true,
       selectable: true,
       selectionMode: "multiple",
       globalFilterFields: ["action", "description"],
-      stripedRows: true,
       showGridlines: true,
       emptyMessage: "No permissions found.",
     }),
-    [modules],
+    [],
+  );
+
+  /* ------------------------- */
+  /* Row Actions*/
+  /* ------------------------- */
+
+  const rowActions: RowAction<Permission>[] = useMemo(
+    () => [
+      {
+        icon: "pi pi-pencil",
+        label: "Edit",
+        severity: "info",
+        onClick: handleEdit,
+      },
+      {
+        icon: "pi pi-check",
+        label: "Activate",
+        severity: "success",
+        onClick: handleToggle,
+        visible: (p) => !p.is_active,
+      },
+      {
+        icon: "pi pi-times",
+        label: "Deactivate",
+        severity: "warn",
+        onClick: handleToggle,
+        visible: (p) => p.is_active,
+      },
+      {
+        icon: "pi pi-trash",
+        label: "Delete",
+        severity: "error",
+        onClick: handleDelete,
+      },
+    ],
+    [handleDelete, handleEdit, handleToggle],
   );
 
   /* ------------------------- */
@@ -310,42 +333,30 @@ export default function PermissionsPage() {
         onGlobalFilterChange={handleGlobalFilterChange}
         externalFilters={filters}
         externalGlobalFilter={globalFilter}
-        rowActions={[
-          { icon: "pi pi-pencil", label: "Edit", onClick: handleEdit },
-          {
-            icon: "pi pi-trash",
-            label: "Delete",
-            severity: "error",
-            onClick: handleDelete,
-          },
-        ]}
+        rowActions={rowActions}
       />
 
+      {/* Dialog */}
       <Dialog
         visible={showDialog}
         onHide={() => {
           resetForm();
           setShowDialog(false);
         }}
-        header={<div className="ey-dialog-title">{editingPermission ? "Edit Permission" : "Add Permission"}</div>}
+        header={editingPermission ? "Edit Permission" : "Add Permission"}
         modal
-        className="ey-dialog"
         style={{ width: "50vw" }}
       >
         <form onSubmit={handleSubmit}>
           <div className="row">
-
             <div className="col-md-6 mb-3">
               <label className="form-label">Module *</label>
               <select
-                className="form-select mb-3"
-                value={formData.module_id}
+                className="form-select"
                 required
+                value={formData.module_id}
                 onChange={(e) =>
-                  setFormData((prev) => ({
-                    ...prev,
-                    module_id: e.target.value,
-                  }))
+                  setFormData((p) => ({ ...p, module_id: e.target.value }))
                 }
               >
                 <option value="">Select Module</option>
@@ -359,17 +370,21 @@ export default function PermissionsPage() {
 
             <div className="col-md-6 mb-3">
               <label className="form-label">Action *</label>
-              <InputText
-                className="w-100"
+              <select
+                className="form-select"
                 required
                 value={formData.action}
                 onChange={(e) =>
-                  setFormData((prev) => ({
-                    ...prev,
-                    action: e.target.value.toUpperCase(),
-                  }))
+                  setFormData((p) => ({ ...p, action: e.target.value }))
                 }
-              />
+              >
+                <option value="">Select Action</option>
+                {ACTION_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
             </div>
 
             <div className="col-md-12 mb-3">
@@ -378,18 +393,65 @@ export default function PermissionsPage() {
                 className="w-100"
                 value={formData.description}
                 onChange={(e) =>
-                  setFormData((prev) => ({
-                    ...prev,
-                    description: e.target.value,
-                  }))
+                  setFormData((p) => ({ ...p, description: e.target.value }))
                 }
               />
             </div>
+
+            {/* Active toggle  */}
+            <div className="mb-4">
+  <div className="form-check">
+    <input
+      id="permission_is_active"
+      className="form-check-input"
+      type="checkbox"
+      checked={formData.is_active}
+      onChange={(e) =>
+        setFormData((prev) => ({
+          ...prev,
+          is_active: e.target.checked,
+        }))
+      }
+      style={{
+        width: "1.25em",
+        height: "1.25em",
+        cursor: "pointer",
+        accentColor: "#22c55e",
+      }}
+    />
+    <label
+      className="form-check-label"
+      htmlFor="permission_is_active"
+      style={{
+        marginLeft: "0.5rem",
+        color: formData.is_active ? "#22c55e" : "inherit",
+        fontWeight: formData.is_active ? 600 : 400,
+      }}
+    >
+      Active
+    </label>
+  </div>
+
+  {/* Force green like Tenant */}
+  <style>{`
+    #permission_is_active {
+      accent-color: #22c55e !important;
+    }
+    #permission_is_active:checked {
+      background-color: #22c55e !important;
+      border-color: #22c55e !important;
+    }
+  `}</style>
+</div>
           </div>
 
-          <div className="d-flex gap-3 justify-content-end mt-3 pt-3 border-top">
-            <Button label="Cancel" severity="secondary" onClick={() => setShowDialog(false)} />
-            <Button type="submit" label={editingPermission ? "Update" : "Create"} />
+          <div className="d-flex justify-content-end gap-2">
+            <Button
+              label="Cancel"
+              severity="secondary"
+              onClick={() => setShowDialog(false)}
+            />
+            <Button label={editingPermission ? "Update" : "Create"} type="submit" />
           </div>
         </form>
       </Dialog>
