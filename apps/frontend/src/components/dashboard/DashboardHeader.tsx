@@ -135,8 +135,11 @@ export default function DashboardHeader() {
             icon: 'pi pi-sparkles',
             href: '/admin/ai-form-generate',
             submenus: [
-                { label: 'AI Form Generate', href: '/admin/ai-form-generate' },
-                { label: 'Test Cases Generate', href: '/admin/generate_test_case' }
+                { label: 'Track Progress', href: '/admin/ai-form-generate' },
+                { label: 'Build SRS', href: '/admin/ai-form-generate' },
+                { label: 'Build Your Application', href: '/admin/ai-form-generate' },
+                { label: 'Genearte Test Cases', href: '/admin/generate_test_case' },
+                { label: 'Execute Test Cases', href: '/admin/generate_test_case' },
             ]
         },
     ];
