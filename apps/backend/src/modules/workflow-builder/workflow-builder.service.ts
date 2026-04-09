@@ -32,13 +32,13 @@ export class WorkflowBuilderService {
       select: { id: true, name_en: true, name_hi: true, department_id: true },
     });
 
-    // 3. Fetch services linked to those departments
-    const services = await this.prisma.service.findMany({
+    // 3. Fetch projects for this tenant
+    const projects = await this.prisma.tenantProject.findMany({
       where: {
-        isActive: true,
-        department_id: { in: departmentIds },
+        is_active: true,
+        tenant_id: tenantId
       },
-      select: { id: true, service_id: true, service_name: true, department_id: true, sub_department_id: true },
+      select: { id: true, name: true, code: true, department_id: true, sub_department_id: true }
     });
 
     // 4. Fetch modules for this tenant
@@ -50,10 +50,10 @@ export class WorkflowBuilderService {
           { tenant_id: null },
         ],
       },
-      select: { id: true, name: true, code: true, department_id: true, tenant_id: true },
+      select: { id: true, name: true, code: true, department_id: true, tenant_project_id: true },
     });
 
-    return { departments, subDepartments, services, modules };
+    return { departments, subDepartments, projects, modules };
   }
 
   async getRoles(tenantId: number) {
@@ -81,7 +81,7 @@ export class WorkflowBuilderService {
         tenantId,
         departmentId: dto.departmentId,
         subDepartmentId: dto.subDepartmentId,
-        serviceId: dto.serviceId,
+        projectId: dto.projectId,
         moduleId: dto.moduleId,
         code: dto.code,
         name: dto.name,

@@ -121,25 +121,39 @@ async function main() {
     console.log(`✅ Created Department: ${dept.name}`);
   }
 
-  // 7. Seed an initial DRAFT Workflow Definition just for display
-  const wfCode = 'WF_DEMO_01';
-  let workflow = await prisma.workflowDefinition.findFirst({
-    where: { code: wfCode, tenantId: tenant.id, departmentId: dept.id },
-  });
+  // 7. Seed multiple Dummy Workflow Definitions
+  const seedWorkflows = [
+    { code: 'WF_DEMO_01', name: 'Demo Approval Workflow', description: 'Seeded test workflow', status: 'DRAFT', version: 1 },
+    { code: 'WF_LEGAL_02', name: 'Legal Clearance Form', description: 'Checks legal compliance', status: 'PUBLISHED', version: 2 },
+    { code: 'WF_FINANCE_03', name: 'Finance Audit Flow', description: 'Multi-level finance audit', status: 'ARCHIVED', version: 1 },
+    { code: 'WF_FINANCE_03', name: 'Finance Audit Flow', description: 'Multi-level finance audit - Updated', status: 'PUBLISHED', version: 2 },
+    { code: 'WF_HR_04', name: 'Employee Onboarding', description: 'Onboarding process for new hires', status: 'DRAFT', version: 1 },
+    { code: 'WF_DOC_05', name: 'Document Verification', description: 'Standard document verify', status: 'PUBLISHED', version: 3 },
+    { code: 'WF_TECH_06', name: 'System Access Request', description: 'Request IT access', status: 'DRAFT', version: 1 },
+    { code: 'WF_VENDOR_07', name: 'Vendor Onboarding', description: 'Register new vendor', status: 'ARCHIVED', version: 1 },
+    { code: 'WF_VENDOR_07', name: 'Vendor Onboarding', description: 'Register new vendor - V2', status: 'PUBLISHED', version: 2 },
+    { code: 'WF_REVIEW_08', name: 'Annual Performance Review', description: 'Yearly employee review', status: 'DRAFT', version: 1 },
+  ];
 
-  if (!workflow) {
-    workflow = await prisma.workflowDefinition.create({
-      data: {
-        tenantId: tenant.id,
-        departmentId: dept.id,
-        code: wfCode,
-        name: 'Demo Approval Workflow',
-        description: 'Seeded test workflow',
-        version: 1,
-        status: 'DRAFT',
-      },
+  for (const wf of seedWorkflows) {
+    let workflow = await prisma.workflowDefinition.findFirst({
+      where: { code: wf.code, version: wf.version, tenantId: tenant.id, departmentId: dept.id },
     });
-    console.log(`✅ Created Workflow Definition: ${workflow.name}`);
+
+    if (!workflow) {
+      workflow = await prisma.workflowDefinition.create({
+        data: {
+          tenantId: tenant.id,
+          departmentId: dept.id,
+          code: wf.code,
+          name: wf.name,
+          description: wf.description,
+          version: wf.version,
+          status: wf.status as any,
+        },
+      });
+      console.log(`✅ Created Workflow Definition: ${workflow.name} (v${workflow.version}) - ${workflow.status}`);
+    }
   }
 
   console.log('\n🎉 Seeding complete!');

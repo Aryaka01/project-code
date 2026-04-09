@@ -873,9 +873,10 @@ model TenantProject {
   updated_at        DateTime  @updatedAt
 
   // Relations
-  tenant      Tenant               @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
-  assignments UserRoleAssignment[]
-  modules     Module[]
+  tenant              Tenant               @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  assignments         UserRoleAssignment[]
+  modules             Module[]
+  workflowDefinitions WorkflowDefinition[] @relation("WfDefProject")
 
   @@unique([tenant_id, code])
   @@map("tenant_projects")
@@ -3120,6 +3121,7 @@ model WorkflowDefinition {
   departmentId    Int     @map("department_id")
   subDepartmentId Int?    @map("sub_department_id")
   serviceId       String? @map("service_id") @db.VarChar(20)
+  projectId       Int?    @map("project_id")
   moduleId        Int?    @map("module_id")
 
   // ── Identification ──
@@ -3140,6 +3142,7 @@ model WorkflowDefinition {
   department    Department     @relation("WfDefDepartment", fields: [departmentId], references: [id])
   subDepartment SubDepartment? @relation("WfDefSubDept", fields: [subDepartmentId], references: [id])
   service       Service?       @relation("WfDefService", fields: [serviceId], references: [service_id])
+  project       TenantProject? @relation("WfDefProject", fields: [projectId], references: [id])
   module        Module?        @relation("WfDefModule", fields: [moduleId], references: [id])
 
   processes WorkflowProcess[]

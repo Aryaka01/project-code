@@ -129,7 +129,7 @@ export default function StepConfigPanel({ open, onClose, nodeData, roles, onSave
           alignItems: 'center',
         }}>
           <span style={{ fontSize: 15, fontWeight: 700, color: '#fff', letterSpacing: '0.2px' }}>
-            <i className="bi bi-gear me-2"></i>Step Configuration
+            <i className="bi bi-gear me-2"></i>Process Configuration
           </span>
           <button
             onClick={onClose}
@@ -143,12 +143,12 @@ export default function StepConfigPanel({ open, onClose, nodeData, roles, onSave
         <div style={{ flex: 1, overflowY: 'auto', padding: '20px 20px' }}>
           {/* Basic Info */}
           <div className="mb-3">
-            <label style={labelStyle}>Step Name *</label>
+            <label style={labelStyle}>Process Name *</label>
             <input
               className="form-control"
               value={formData.label}
               onChange={(e) => handleChange('label', e.target.value)}
-              placeholder="e.g., JD Review"
+              placeholder="e.g., JD Review Process"
               style={{ borderRadius: 7, fontSize: 13 }}
             />
           </div>
@@ -158,7 +158,7 @@ export default function StepConfigPanel({ open, onClose, nodeData, roles, onSave
               className="form-control"
               value={formData.description}
               onChange={(e) => handleChange('description', e.target.value)}
-              placeholder="What happens at this step?"
+              placeholder="What happens at this process?"
               rows={2}
               style={{ borderRadius: 7, fontSize: 13 }}
             />
@@ -169,7 +169,7 @@ export default function StepConfigPanel({ open, onClose, nodeData, roles, onSave
           {/* Node Type & Assignment */}
           <div className="row mb-3">
             <div className="col-6">
-              <label style={labelStyle}>Node Type</label>
+              <label style={labelStyle}>Process Type</label>
               <select
                 className="form-select"
                 value={formData.nodeType}
@@ -180,7 +180,7 @@ export default function StepConfigPanel({ open, onClose, nodeData, roles, onSave
               </select>
             </div>
             <div className="col-6">
-              <label style={labelStyle}>Assignee Type</label>
+              <label style={labelStyle}>Assignment Type</label>
               <select
                 className="form-select"
                 value={formData.assigneeType}
@@ -211,7 +211,7 @@ export default function StepConfigPanel({ open, onClose, nodeData, roles, onSave
           {/* SLA */}
           <div className="row mb-3">
             <div className="col-6">
-              <label style={labelStyle}>SLA (Hours)</label>
+              <label style={labelStyle}>SLA Duration (Hours)</label>
               <input
                 type="number"
                 className="form-control"
@@ -222,7 +222,7 @@ export default function StepConfigPanel({ open, onClose, nodeData, roles, onSave
               />
             </div>
             <div className="col-6">
-              <label style={labelStyle}>On SLA Breach</label>
+              <label style={labelStyle}>Breach Action</label>
               <select
                 className="form-select"
                 value={formData.slaBreachAction}
@@ -238,10 +238,10 @@ export default function StepConfigPanel({ open, onClose, nodeData, roles, onSave
 
           {/* Capabilities */}
           <p style={{ fontSize: 11, fontWeight: 700, color: '#888', textTransform: 'uppercase', letterSpacing: '0.6px', marginBottom: 10 }}>
-            Step Capabilities
+            Process Capabilities
           </p>
           <div className="d-flex justify-content-between align-items-center mb-2">
-            <label style={{ fontSize: 13, color: '#333' }}>Can Verify Documents</label>
+            <label style={{ fontSize: 13, color: '#333' }}>Enable Document Verification</label>
             <div className="form-check form-switch">
               <input
                 className="form-check-input"
@@ -252,7 +252,7 @@ export default function StepConfigPanel({ open, onClose, nodeData, roles, onSave
             </div>
           </div>
           <div className="d-flex justify-content-between align-items-center mb-3">
-            <label style={{ fontSize: 13, color: '#333' }}>Can Revert to Applicant</label>
+            <label style={{ fontSize: 13, color: '#333' }}>Allow Revert to Applicant</label>
             <div className="form-check form-switch">
               <input
                 className="form-check-input"
@@ -268,7 +268,7 @@ export default function StepConfigPanel({ open, onClose, nodeData, roles, onSave
           {/* Actions */}
           <div className="d-flex justify-content-between align-items-center mb-3">
             <p style={{ fontSize: 11, fontWeight: 700, color: '#888', textTransform: 'uppercase', letterSpacing: '0.6px', margin: 0 }}>
-              Available Actions
+              Permitted Actions
             </p>
             <button
               className="btn btn-sm btn-outline-dark d-flex align-items-center gap-1"
@@ -292,7 +292,7 @@ export default function StepConfigPanel({ open, onClose, nodeData, roles, onSave
             >
               <div className="d-flex gap-2 mb-2">
                 <div style={{ flex: 1 }}>
-                  <label style={{ ...labelStyle, fontSize: 10 }}>Action Code</label>
+                  <label style={{ ...labelStyle, fontSize: 10 }}>Action Type</label>
                   <select
                     className="form-select form-select-sm"
                     value={act.actionCode}
@@ -308,7 +308,7 @@ export default function StepConfigPanel({ open, onClose, nodeData, roles, onSave
                   </select>
                 </div>
                 <div style={{ flex: 1 }}>
-                  <label style={{ ...labelStyle, fontSize: 10 }}>Label</label>
+                  <label style={{ ...labelStyle, fontSize: 10 }}>Display Label</label>
                   <input
                     className="form-control form-control-sm"
                     value={act.actionLabel}
@@ -328,15 +328,15 @@ export default function StepConfigPanel({ open, onClose, nodeData, roles, onSave
               <div className="d-flex gap-3" style={{ fontSize: 11 }}>
                 <label className="d-flex align-items-center gap-1" style={{ cursor: 'pointer' }}>
                   <input type="checkbox" checked={act.requiresComment} onChange={(e) => updateAction(i, 'requiresComment', e.target.checked)} />
-                  Comment
+                  Requires Comment
                 </label>
                 <label className="d-flex align-items-center gap-1" style={{ cursor: 'pointer' }}>
                   <input type="checkbox" checked={act.requiresDocument} onChange={(e) => updateAction(i, 'requiresDocument', e.target.checked)} />
-                  Document
+                  Requires Document
                 </label>
                 <label className="d-flex align-items-center gap-1" style={{ cursor: 'pointer' }}>
                   <input type="checkbox" checked={act.requiresReason} onChange={(e) => updateAction(i, 'requiresReason', e.target.checked)} />
-                  Reason
+                  Requires Reason
                 </label>
               </div>
             </div>
@@ -356,7 +356,7 @@ export default function StepConfigPanel({ open, onClose, nodeData, roles, onSave
             style={{ borderRadius: 6, fontWeight: 600 }}
             onClick={onDelete}
           >
-            <i className="bi bi-trash"></i> Delete Step
+            <i className="bi bi-trash"></i> Delete Process
           </button>
           <div className="d-flex gap-2">
             <button

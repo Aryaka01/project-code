@@ -24,8 +24,8 @@ export class CreateWorkflowDefDto {
   subDepartmentId?: number;
 
   @IsOptional()
-  @IsString()
-  serviceId?: string;
+  @IsInt()
+  projectId?: number;
 
   @IsOptional()
   @IsInt()

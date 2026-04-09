@@ -15,7 +15,7 @@ export default function CreateWorkflowPage() {
     description: '',
     departmentId: '',
     subDepartmentId: '',
-    serviceId: '',
+    projectId: '',
     moduleId: ''
   });
 
@@ -42,7 +42,7 @@ export default function CreateWorkflowPage() {
         description: formData.description,
         departmentId: Number(formData.departmentId),
         subDepartmentId: formData.subDepartmentId ? Number(formData.subDepartmentId) : undefined,
-        serviceId: formData.serviceId || undefined,
+        projectId: formData.projectId ? Number(formData.projectId) : undefined,
         moduleId: formData.moduleId ? Number(formData.moduleId) : undefined,
       };
 
@@ -86,22 +86,8 @@ export default function CreateWorkflowPage() {
 
         <form onSubmit={handleSubmit}>
           <div className="p-4">
-            {/* Code & Name */}
+            {/* Name & Code */}
             <div className="row mb-3">
-              <div className="col-md-6">
-                <label className="form-label" style={{ fontSize: '12px', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.4px', color: '#555' }}>
-                  Workflow Code <span className="text-danger">*</span>
-                </label>
-                <input
-                  type="text"
-                  className="form-control"
-                  required
-                  placeholder="e.g., WF_APPROVAL_01"
-                  value={formData.code}
-                  onChange={(e) => setFormData({...formData, code: e.target.value})}
-                  style={{ borderRadius: '7px', fontSize: '13px' }}
-                />
-              </div>
               <div className="col-md-6">
                 <label className="form-label" style={{ fontSize: '12px', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.4px', color: '#555' }}>
                   Workflow Name <span className="text-danger">*</span>
@@ -112,8 +98,26 @@ export default function CreateWorkflowPage() {
                   required
                   placeholder="e.g., Standard Service Approval"
                   value={formData.name}
-                  onChange={(e) => setFormData({...formData, name: e.target.value})}
+                  onChange={(e) => {
+                    const newName = e.target.value;
+                    const generatedCode = newName.toUpperCase().replace(/[^A-Z0-9]/g, '_').replace(/_+/g, '_').replace(/^_|_$/g, '');
+                    setFormData({...formData, name: newName, code: generatedCode ? `WF_${generatedCode}` : ''});
+                  }}
                   style={{ borderRadius: '7px', fontSize: '13px' }}
+                />
+              </div>
+              <div className="col-md-6">
+                <label className="form-label" style={{ fontSize: '12px', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.4px', color: '#555' }}>
+                  Workflow Code <span className="text-danger">*</span>
+                </label>
+                <input
+                  type="text"
+                  className="form-control bg-light"
+                  required
+                  readOnly
+                  placeholder="Auto-generated (e.g., WF_STANDARD_SERVICE)"
+                  value={formData.code}
+                  style={{ borderRadius: '7px', fontSize: '13px', cursor: 'not-allowed' }}
                 />
               </div>
             </div>
@@ -149,7 +153,7 @@ export default function CreateWorkflowPage() {
                   className="form-select"
                   required
                   value={formData.departmentId}
-                  onChange={(e) => setFormData({...formData, departmentId: e.target.value, subDepartmentId: '', serviceId: ''})}
+                  onChange={(e) => setFormData({...formData, departmentId: e.target.value, subDepartmentId: '', projectId: ''})}
                   style={{ borderRadius: '7px', fontSize: '13px' }}
                 >
                   <option value="">Select Department</option>
@@ -176,21 +180,21 @@ export default function CreateWorkflowPage() {
               </div>
             </div>
 
-            {/* Service & Module */}
+            {/* Project & Module */}
             <div className="row mb-3">
               <div className="col-md-6">
                 <label className="form-label" style={{ fontSize: '12px', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.4px', color: '#555' }}>
-                  Service
+                  Project
                 </label>
                 <select
                   className="form-select"
-                  value={formData.serviceId}
-                  onChange={(e) => setFormData({...formData, serviceId: e.target.value})}
+                  value={formData.projectId}
+                  onChange={(e) => setFormData({...formData, projectId: e.target.value})}
                   style={{ borderRadius: '7px', fontSize: '13px' }}
                 >
                   <option value="">None</option>
-                  {hierarchy.services?.filter((s: any) => s.department_id === Number(formData.departmentId)).map((s: any) => (
-                    <option key={s.service_id} value={s.service_id}>{s.service_name}</option>
+                  {hierarchy.projects?.map((p: any) => (
+                    <option key={p.id} value={p.id}>{p.name}</option>
                   ))}
                 </select>
               </div>
@@ -205,7 +209,10 @@ export default function CreateWorkflowPage() {
                   style={{ borderRadius: '7px', fontSize: '13px' }}
                 >
                   <option value="">None</option>
-                  {hierarchy.modules?.filter((m: any) => m.department_id === Number(formData.departmentId)).map((m: any) => (
+                  {hierarchy.modules?.filter((m: any) => 
+                    (formData.projectId ? m.tenant_project_id === Number(formData.projectId) : true) && 
+                    (formData.departmentId ? m.department_id === Number(formData.departmentId) : true)
+                  ).map((m: any) => (
                     <option key={m.id} value={m.id}>{m.name}</option>
                   ))}
                 </select>
