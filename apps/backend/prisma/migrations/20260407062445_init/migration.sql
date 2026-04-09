@@ -2166,6 +2166,7 @@ CREATE TABLE "master_definition" (
     "is_system" BOOLEAN NOT NULL DEFAULT false,
     "allow_import" BOOLEAN NOT NULL DEFAULT true,
     "display_order" INTEGER NOT NULL DEFAULT 0,
+    "parent_master_code" VARCHAR(50),
     "created_by" BIGINT NOT NULL,
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updated_at" TIMESTAMP(3) NOT NULL,
