@@ -138,8 +138,8 @@ export default function DashboardHeader() {
                 { label: 'Track Progress', href: '/admin/ai-form-generate' },
                 { label: 'Build SRS', href: '/admin/frs-to-bap-srs' },
                 { label: 'Build Your Application', href: '/admin/ai-form-generate' },
-                { label: 'Genearte Test Cases', href: '/admin/generate_test_case' },
-                { label: 'Execute Test Cases', href: '/admin/generate_test_case' },
+                { label: 'Generate Test Cases', href: '/admin/test-case-generation' },
+                { label: 'Execute Test Cases', href: '/admin/test-case-execution' },
             ]
         },
     ];
