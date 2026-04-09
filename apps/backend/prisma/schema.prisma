@@ -158,6 +158,8 @@ model users {
   masterDataCreated        MasterData[]         @relation("MasterDataCreatedBy")
   masterDataUpdated        MasterData[]         @relation("MasterDataUpdatedBy")
 
+  workflowProcesses WorkflowProcess[] @relation("WfProcessUser")
+
   @@map("users")
 }
 
@@ -345,6 +347,8 @@ model Department {
   // ADD THIS LINE
   subDepartments SubDepartment[]
 
+  workflowDefinitions WorkflowDefinition[] @relation("WfDefDepartment")
+
   @@map("m_departments")
 }
 
@@ -379,13 +383,14 @@ model DocumentType {
 }
 
 model FormType {
-  id              Int                                @id @default(autoincrement())
-  name            String
-  abbr            String                             @unique
-  isActive        Boolean                            @default(true)
-  createdAt       DateTime                           @default(now())
-  updatedAt       DateTime                           @updatedAt
-  workflowConfigs ApplicationWorkflowConfiguration[]
+  id                Int                                @id @default(autoincrement())
+  name              String
+  abbr              String                             @unique
+  isActive          Boolean                            @default(true)
+  createdAt         DateTime                           @default(now())
+  updatedAt         DateTime                           @updatedAt
+  workflowConfigs   ApplicationWorkflowConfiguration[]
+  workflowProcesses WorkflowProcess[]                  @relation("WfProcessFormType")
 
   @@map("m_fb_form_types") // <-- Prisma expects this table name
 }
@@ -776,11 +781,12 @@ model roles {
   updatedAt   DateTime @updatedAt
 
   // New relations
-  tenant          Tenant?              @relation(fields: [tenant_id], references: [id])
-  parent          roles?               @relation("RoleHierarchy", fields: [parent_id], references: [id])
-  children        roles[]              @relation("RoleHierarchy")
-  rolePermissions RolePermission[]
-  assignments     UserRoleAssignment[]
+  tenant            Tenant?              @relation(fields: [tenant_id], references: [id])
+  parent            roles?               @relation("RoleHierarchy", fields: [parent_id], references: [id])
+  children          roles[]              @relation("RoleHierarchy")
+  rolePermissions   RolePermission[]
+  assignments       UserRoleAssignment[]
+  workflowProcesses WorkflowProcess[]    @relation("WfProcessRole")
 
   // Existing relations
   roleResources RoleResource[] @relation("RoleToRoleResource")
@@ -837,12 +843,13 @@ model Tenant {
   updated_at    DateTime   @updatedAt
 
   // Relations
-  departments     Department[]
-  roles           roles[]
-  modules         Module[]
-  users           users[]
-  projects        TenantProject[]
-  userAssignments UserRoleAssignment[]
+  departments         Department[]
+  roles               roles[]
+  modules             Module[]
+  users               users[]
+  projects            TenantProject[]
+  userAssignments     UserRoleAssignment[]
+  workflowDefinitions WorkflowDefinition[]
 
   @@map("tenants")
 }
@@ -898,11 +905,12 @@ model Module {
   updated_at        DateTime     @updatedAt
 
   // Relations
-  tenant        Tenant?        @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
-  tenantProject TenantProject? @relation(fields: [tenant_project_id], references: [id], onDelete: Cascade)
-  parent        Module?        @relation("ModuleHierarchy", fields: [parent_id], references: [id], onDelete: Cascade)
-  children      Module[]       @relation("ModuleHierarchy")
-  permissions   Permission[]
+  tenant              Tenant?              @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  tenantProject       TenantProject?       @relation(fields: [tenant_project_id], references: [id], onDelete: Cascade)
+  parent              Module?              @relation("ModuleHierarchy", fields: [parent_id], references: [id], onDelete: Cascade)
+  children            Module[]             @relation("ModuleHierarchy")
+  permissions         Permission[]
+  workflowDefinitions WorkflowDefinition[] @relation("WfDefModule")
 
   @@map("modules")
 }
@@ -1311,6 +1319,8 @@ model Service {
 
   form_mappings FormMapping[] @relation("ServiceToFormMapping")
 
+  workflowDefinitions WorkflowDefinition[] @relation("WfDefService")
+
   @@map("m_service")
 }
 
@@ -1331,6 +1341,8 @@ model SubDepartment {
   department Department @relation(fields: [department_id], references: [id])
 
   services Service[]
+
+  workflowDefinitions WorkflowDefinition[] @relation("WfDefSubDept")
 
   @@map("m_sub_departments")
 }
@@ -2976,23 +2988,23 @@ enum MasterColumnDataType {
 }
 
 model MasterDefinition {
-  id            Int      @id @default(autoincrement())
-  uid           String   @unique @default(uuid()) @db.VarChar(100)
+  id                Int      @id @default(autoincrement())
+  uid               String   @unique @default(uuid()) @db.VarChar(100)
   tenant_id         Int?     @map("tenant_id")
   project_id        Int?     @map("project_id")
   department_id     Int?     @map("department_id")
   sub_department_id Int?     @map("sub_department_id")
-  name          String   @db.VarChar(100)
-  code          String   @db.VarChar(50)
-  description   String?  @db.Text
-  icon          String?  @db.VarChar(50)
-  is_active     Boolean  @default(true) @map("is_active")
-  is_system     Boolean  @default(false) @map("is_system")
-  allow_import  Boolean  @default(true) @map("allow_import")
-  display_order Int      @default(0) @map("display_order")
-  created_by    BigInt   @map("created_by")
-  created_at    DateTime @default(now()) @map("created_at")
-  updated_at    DateTime @updatedAt @map("updated_at")
+  name              String   @db.VarChar(100)
+  code              String   @db.VarChar(50)
+  description       String?  @db.Text
+  icon              String?  @db.VarChar(50)
+  is_active         Boolean  @default(true) @map("is_active")
+  is_system         Boolean  @default(false) @map("is_system")
+  allow_import      Boolean  @default(true) @map("allow_import")
+  display_order     Int      @default(0) @map("display_order")
+  created_by        BigInt   @map("created_by")
+  created_at        DateTime @default(now()) @map("created_at")
+  updated_at        DateTime @updatedAt @map("updated_at")
 
   columns MasterColumnDefinition[]
   data    MasterData[]
@@ -3063,4 +3075,295 @@ model MasterDataReference {
   @@index([from_data_id])
   @@index([to_data_id])
   @@map("master_data_reference")
+}
+
+// ══════════════════════════════════════════════════════════════
+// TENANT-DRIVEN WORKFLOW ENGINE (REPLACEMENT)
+// ══════════════════════════════════════════════════════════════
+
+enum WorkflowDefinitionStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+enum AssigneeType {
+  ROLE
+  USER
+  ROLE_AND_USER
+}
+
+enum SlaBreach {
+  ESCALATE
+  NOTIFY
+  AUTO_FORWARD
+  NONE
+}
+
+enum ProcessNodeType {
+  START // Applicant submission
+  STANDARD // Normal processing step
+  FORK // Split into parallel branches
+  JOIN // Wait for all parallel branches to complete
+  CONDITIONAL // Rule-based branching
+  END // Terminal node (approved/rejected)
+}
+
+// ─── 1. WORKFLOW DEFINITION (scoped to full hierarchy) ──────
+model WorkflowDefinition {
+  id  Int    @id @default(autoincrement())
+  uid String @unique @default(uuid()) @db.VarChar(36)
+
+  // ── Full organizational hierarchy (cascading dropdown) ──
+  tenantId        Int     @map("tenant_id")
+  departmentId    Int     @map("department_id")
+  subDepartmentId Int?    @map("sub_department_id")
+  serviceId       String? @map("service_id") @db.VarChar(20)
+  moduleId        Int?    @map("module_id")
+
+  // ── Identification ──
+  code        String                   @db.VarChar(50) // "WF_001"
+  name        String                   @db.VarChar(200) // "Standard Approval Workflow"
+  description String?                  @db.Text
+  version     Int                      @default(1)
+  status      WorkflowDefinitionStatus @default(DRAFT)
+
+  // ── Metadata ──
+  createdBy BigInt?  @map("created_by")
+  updatedBy BigInt?  @map("updated_by")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  // ── Relations ──
+  tenant        Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  department    Department     @relation("WfDefDepartment", fields: [departmentId], references: [id])
+  subDepartment SubDepartment? @relation("WfDefSubDept", fields: [subDepartmentId], references: [id])
+  service       Service?       @relation("WfDefService", fields: [serviceId], references: [service_id])
+  module        Module?        @relation("WfDefModule", fields: [moduleId], references: [id])
+
+  processes WorkflowProcess[]
+  forkJoins WorkflowForkJoin[]
+  instances WorkflowInstanceV2[]
+
+  @@unique([tenantId, departmentId, code, version])
+  @@index([tenantId, status])
+  @@index([tenantId, departmentId])
+  @@index([tenantId, departmentId, subDepartmentId])
+  @@index([serviceId])
+  @@map("wf_definitions")
+}
+
+// ─── 2. WORKFLOW PROCESS (node in the workflow graph) ───────
+model WorkflowProcess {
+  id            Int    @id @default(autoincrement())
+  uid           String @unique @default(uuid()) @db.VarChar(36)
+  workflowDefId Int @map("workflow_def_id")
+
+  // ── Process identity ──
+  processCode String          @db.VarChar(20) // "P_001", auto-generated
+  stepOrder   Int             @map("step_order")
+  name        String          @db.VarChar(200) // "JD Review"
+  description String?         @db.Text
+  nodeType    ProcessNodeType @default(STANDARD)
+
+  // ── Assignee (who handles this step) ──
+  assigneeType AssigneeType @default(ROLE)
+  roleId       Int?         @map("role_id")
+  userId       BigInt?      @map("user_id")
+
+  // ── SLA Configuration ──
+  slaHours        Int       @default(0) @map("sla_hours")
+  slaBreachAction SlaBreach @default(NONE) @map("sla_breach_action")
+
+  // ── Visual canvas position (for drag-and-drop) ──
+  positionX Float @default(0) @map("position_x")
+  positionY Float @default(0) @map("position_y")
+
+  // ── Step capabilities ──
+  canVerifyDocument    Boolean @default(false) @map("can_verify_document")
+  canRevertToApplicant Boolean @default(false) @map("can_revert_to_applicant")
+  formTypeId           Int?    @map("form_type_id")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  // ── Relations ──
+  workflowDef WorkflowDefinition @relation(fields: [workflowDefId], references: [id], onDelete: Cascade)
+  role        roles?             @relation("WfProcessRole", fields: [roleId], references: [id])
+  user        users?             @relation("WfProcessUser", fields: [userId], references: [id])
+  formType    FormType?          @relation("WfProcessFormType", fields: [formTypeId], references: [id])
+
+  actions             WorkflowProcessAction[]
+  outgoingTransitions WorkflowTransition[]    @relation("TransitionSource")
+  incomingTransitions WorkflowTransition[]    @relation("TransitionTarget")
+
+  // Fork/Join relations
+  forkJoinsAsFork WorkflowForkJoin[]       @relation("ForkProcess")
+  forkJoinsAsJoin WorkflowForkJoin[]       @relation("JoinProcess")
+  forkBranches    WorkflowForkJoinBranch[]
+
+  @@unique([workflowDefId, processCode])
+  @@index([workflowDefId, stepOrder])
+  @@map("wf_processes")
+}
+
+// ─── 3. PROCESS ACTIONS (available at a step) ──────────────
+model WorkflowProcessAction {
+  id        Int    @id @default(autoincrement())
+  uid       String @unique @default(uuid()) @db.VarChar(36)
+  processId Int @map("process_id")
+
+  actionCode  String @db.VarChar(30) // "FORWARD","APPROVE","REJECT","REVERT","HOLD"
+  actionLabel String @db.VarChar(100) // "Forward to Next Level"
+
+  requiresComment  Boolean @default(false) @map("requires_comment")
+  requiresDocument Boolean @default(false) @map("requires_document")
+  requiresReason   Boolean @default(false) @map("requires_reason")
+
+  displayOrder Int      @default(0) @map("display_order")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  process     WorkflowProcess      @relation(fields: [processId], references: [id], onDelete: Cascade)
+  transitions WorkflowTransition[]
+
+  @@unique([processId, actionCode])
+  @@map("wf_process_actions")
+}
+
+// ─── 4. TRANSITIONS (edges — with conditional rules) ───────
+//
+// conditionJson supports rule-based branching.
+// Example: { "field": "investment_amount", "operator": ">", "value": 100000000 }
+// Multiple conditions: { "operator": "AND", "rules": [...] }
+// If conditionJson is null → unconditional (always taken)
+//
+model WorkflowTransition {
+  id              Int    @id @default(autoincrement())
+  uid             String @unique @default(uuid()) @db.VarChar(36)
+  sourceProcessId Int @map("source_process_id")
+  targetProcessId Int @map("target_process_id")
+  actionId        Int @map("action_id")
+
+  // ── Conditional branching (V1 requirement) ──
+  // JSON rule expression evaluated at runtime against application data.
+  // Schema: { field, operator, value } or { operator: "AND"|"OR", rules: [...] }
+  // null = unconditional (always taken when action is executed)
+  conditionJson Json? @map("condition_json") @db.JsonB
+
+  // Label shown on the condition edge (e.g., "> 10Cr" or "Default")
+  conditionLabel String? @map("condition_label") @db.VarChar(100)
+
+  // Priority for evaluation order (higher = evaluated first)
+  // The first matching condition wins. Priority 0 = default/fallback.
+  priority Int @default(0)
+
+  // Visual edge label (auto-derived from action, but overridable)
+  label String? @db.VarChar(100)
+
+  createdAt DateTime @default(now()) @map("created_at")
+
+  sourceProcess WorkflowProcess       @relation("TransitionSource", fields: [sourceProcessId], references: [id], onDelete: Cascade)
+  targetProcess WorkflowProcess       @relation("TransitionTarget", fields: [targetProcessId], references: [id], onDelete: Cascade)
+  action        WorkflowProcessAction @relation(fields: [actionId], references: [id], onDelete: Cascade)
+
+  @@unique([sourceProcessId, actionId, priority])
+  @@index([sourceProcessId])
+  @@index([targetProcessId])
+  @@map("wf_transitions")
+}
+
+// ─── 5. FORK/JOIN (parallel process support) ───────────────
+model WorkflowForkJoin {
+  id            Int    @id @default(autoincrement())
+  uid           String @unique @default(uuid()) @db.VarChar(36)
+  workflowDefId Int @map("workflow_def_id")
+  forkProcessId Int @map("fork_process_id") // The FORK type node
+  joinProcessId Int @map("join_process_id") // The JOIN type node
+
+  joinStrategy String @default("ALL") @db.VarChar(20) // "ALL" = wait for all, "ANY" = first to finish
+
+  createdAt DateTime @default(now()) @map("created_at")
+
+  workflowDef WorkflowDefinition       @relation(fields: [workflowDefId], references: [id], onDelete: Cascade)
+  forkProcess WorkflowProcess          @relation("ForkProcess", fields: [forkProcessId], references: [id])
+  joinProcess WorkflowProcess          @relation("JoinProcess", fields: [joinProcessId], references: [id])
+  branches    WorkflowForkJoinBranch[]
+
+  @@unique([workflowDefId, forkProcessId])
+  @@map("wf_fork_joins")
+}
+
+// ─── 6. FORK BRANCH (each parallel path) ──────────────────
+model WorkflowForkJoinBranch {
+  id              Int    @id @default(autoincrement())
+  uid             String @unique @default(uuid()) @db.VarChar(36)
+  forkJoinId      Int     @map("fork_join_id")
+  branchProcessId Int     @map("branch_process_id") // First process in this branch
+  branchLabel     String? @db.VarChar(100) // "Finance Review", "Legal Review"
+  branchOrder     Int     @default(0) @map("branch_order")
+
+  createdAt DateTime @default(now()) @map("created_at")
+
+  forkJoin      WorkflowForkJoin @relation(fields: [forkJoinId], references: [id], onDelete: Cascade)
+  branchProcess WorkflowProcess  @relation(fields: [branchProcessId], references: [id])
+
+  @@unique([forkJoinId, branchProcessId])
+  @@map("wf_fork_join_branches")
+}
+
+// ─── 7. WORKFLOW INSTANCE (runtime — per application) ──────
+model WorkflowInstanceV2 {
+  id            BigInt @id @default(autoincrement())
+  uid           String @unique @default(uuid()) @db.VarChar(36)
+  workflowDefId Int    @map("workflow_def_id")
+  tenantId      Int    @map("tenant_id")
+  departmentId  Int    @map("department_id")
+  applicationId BigInt @map("application_id")
+
+  // For sequential: single currentProcessId
+  // For parallel (fork): multiple active processes tracked in activeProcessIds
+  currentProcessId Int  @map("current_process_id")
+  activeProcessIds Json @default("[]") @map("active_process_ids") @db.JsonB // [3, 5] during fork
+
+  status       String  @default("ACTIVE") @db.VarChar(20) // ACTIVE, COMPLETED, CANCELLED, WAITING_JOIN, ORPHANED
+  orphanReason String? @map("orphan_reason") @db.VarChar(50) // ROLE_REMOVED, etc.
+
+  startedAt   DateTime  @default(now()) @map("started_at")
+  completedAt DateTime? @map("completed_at")
+  dueAt       DateTime? @map("due_at")
+
+  workflowDef WorkflowDefinition @relation(fields: [workflowDefId], references: [id])
+  auditLogs   WorkflowAuditV2[]
+
+  @@index([applicationId])
+  @@index([tenantId, status])
+  @@index([tenantId, departmentId])
+  @@map("wf_instances")
+}
+
+// ─── 8. WORKFLOW AUDIT (runtime — action history) ──────────
+model WorkflowAuditV2 {
+  id            BigInt @id @default(autoincrement())
+  uid           String @unique @default(uuid()) @db.VarChar(36)
+  instanceId    BigInt  @map("instance_id")
+  fromProcessId Int?    @map("from_process_id")
+  toProcessId   Int?    @map("to_process_id")
+  actionCode    String  @map("action_code") @db.VarChar(30)
+  actorUserId   BigInt  @map("actor_user_id")
+  actorRoleId   Int?    @map("actor_role_id")
+  remarks       String? @db.Text
+  payload       Json?   @db.JsonB
+  ipAddress     String? @map("ip_address") @db.VarChar(45)
+  userAgent     String? @map("user_agent") @db.VarChar(512)
+
+  // Condition evaluation result (for audit trail on conditional transitions)
+  conditionMatched String? @map("condition_matched") @db.VarChar(200)
+
+  createdAt DateTime @default(now()) @map("created_at")
+
+  instance WorkflowInstanceV2 @relation(fields: [instanceId], references: [id], onDelete: Cascade)
+
+  @@index([instanceId])
+  @@index([actorUserId])
+  @@map("wf_audit")
 }

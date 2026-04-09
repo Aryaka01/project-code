@@ -44,11 +44,12 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     }
 
     return {
-      id: user.id.toString(),
+      id: user.id,
       email: user.email,
       userType: user.user_type,
       roleId: user.role_id,
       roleName: user.role?.name || '',
+      tenant_id: user.tenant_id, // 👈 Required for workflow builder
       isEmailVerified: user.is_email_verified,
       lastLoginAt: user.last_login_at,
       investorProfileUid: profile?.uid ?? null, // 👈 crucial

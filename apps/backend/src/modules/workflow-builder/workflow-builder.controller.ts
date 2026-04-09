@@ -1,0 +1,102 @@
+import { Controller, Get, Post, Patch, Delete, Body, Param, Query, UseGuards, Request } from '@nestjs/common';
+import { WorkflowBuilderService } from './workflow-builder.service';
+import { WorkflowBuilderConditionService } from './workflow-builder-condition.service';
+import { JwtGuard } from '../auth/guards/jwt.guard';
+import { WorkflowAdminGuard } from './guards/workflow-admin.guard';
+import { CreateWorkflowDefDto, UpdateWorkflowDefDto, BulkSaveCanvasDto } from './dto/workflow-builder.dto';
+import { SkipResourceCheck } from '../../common/skip-resource-check.decorator';
+
+@SkipResourceCheck()
+@UseGuards(JwtGuard, WorkflowAdminGuard)
+@Controller('workflow-builder')
+export class WorkflowBuilderController {
+  constructor(
+    private readonly builderService: WorkflowBuilderService,
+    private readonly conditionService: WorkflowBuilderConditionService,
+  ) {}
+
+  @Get('hierarchy')
+  async getHierarchy(@Request() req) {
+    const tenantId = req.user?.tenant_id;
+    return this.builderService.getHierarchy(tenantId);
+  }
+
+  @Get('roles')
+  async getRoles(@Request() req) {
+    const tenantId = req.user?.tenant_id;
+    return this.builderService.getRoles(tenantId);
+  }
+
+  @Get('condition-fields')
+  async getConditionFields(@Query('serviceId') serviceId: string, @Query('departmentId') departmentId: number) {
+    return this.conditionService.getConditionFields(serviceId, Number(departmentId));
+  }
+
+  @Get('definitions')
+  async getDefinitions(@Request() req, @Query('departmentId') departmentId?: number) {
+    const tenantId = req.user?.tenant_id;
+    return this.builderService.getDefinitions(tenantId, departmentId);
+  }
+
+  @Post('definitions')
+  async createDefinition(@Request() req, @Body() dto: CreateWorkflowDefDto) {
+    const tenantId = req.user?.tenant_id;
+    const userId = req.user?.id;
+    return this.builderService.createDefinition(tenantId, userId, dto);
+  }
+
+  @Get('definitions/:id')
+  async getDefinitionById(@Request() req, @Param('id') id: string) {
+    const tenantId = req.user?.tenant_id;
+    return this.builderService.getDefinitionById(Number(id), tenantId);
+  }
+
+  @Patch('definitions/:id')
+  async updateDefinition(@Request() req, @Param('id') id: string, @Body() dto: UpdateWorkflowDefDto) {
+    const tenantId = req.user?.tenant_id;
+    return this.builderService.updateDefinition(Number(id), tenantId, dto);
+  }
+
+  @Delete('definitions/:id')
+  async archiveDefinition(@Request() req, @Param('id') id: string) {
+    const tenantId = req.user?.tenant_id;
+    return this.builderService.archiveDefinition(Number(id), tenantId);
+  }
+
+  @Post('definitions/:id/publish')
+  async publishDefinition(@Request() req, @Param('id') id: string) {
+    const tenantId = req.user?.tenant_id;
+    return this.builderService.publishDefinition(Number(id), tenantId);
+  }
+
+  @Post('save-canvas')
+  async bulkSaveCanvas(@Request() req, @Body() dto: BulkSaveCanvasDto) {
+    const tenantId = req.user?.tenant_id;
+    return this.builderService.bulkSaveCanvas(tenantId, dto);
+  }
+
+  @Get('orphaned')
+  async getOrphanedInstances(@Request() req) {
+    const tenantId = req.user?.tenant_id;
+    return this.builderService.getOrphanedInstances(tenantId);
+  }
+
+  @Post('orphaned/bulk-action')
+  async bulkActionOrphaned(@Request() req, @Body() body: { instanceIds: string[]; action: string; targetProcessId?: number }) {
+    const tenantId = req.user?.tenant_id;
+    const userId = req.user?.id;
+    const ids = body.instanceIds.map((id) => BigInt(id));
+    return this.builderService.bulkActionOrphaned(
+      tenantId,
+      ids,
+      body.action as any,
+      body.targetProcessId || null,
+      userId,
+    );
+  }
+
+  @Get('audit/:instanceId')
+  async getAuditTrail(@Param('instanceId') instanceId: string) {
+    return this.builderService.getAuditTrail(BigInt(instanceId));
+  }
+}

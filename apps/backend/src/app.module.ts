@@ -30,6 +30,7 @@ import { DocumentTypeModule } from './modules/master_backup/documentType/documen
 import { DocumentTypeRootModule } from './modules/master_backup/documentType/document-type.root.module';
 import { FormTypeModule } from './modules/master_backup/formType/form-type.module';
 import { AiModule } from './ai/ai.module';
+import { WorkflowBuilderModule } from './modules/workflow-builder/workflow-builder.module';
 
 @Module({
   imports: [
@@ -72,6 +73,7 @@ import { AiModule } from './ai/ai.module';
     InvestorServicesModule,
     FbDashboardModule,
     AiModule,
+    WorkflowBuilderModule,
   ],
   controllers: [AppController],
   providers: [
