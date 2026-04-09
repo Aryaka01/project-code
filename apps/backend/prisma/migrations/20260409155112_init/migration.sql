@@ -91,6 +91,18 @@ CREATE TYPE "RecommendationStatus" AS ENUM ('recommended', 'not_recommended');
 -- CreateEnum
 CREATE TYPE "MasterColumnDataType" AS ENUM ('TEXT', 'NUMBER', 'BOOLEAN', 'DATE', 'SELECT', 'MULTI_SELECT', 'FILE');
 
+-- CreateEnum
+CREATE TYPE "WorkflowDefinitionStatus" AS ENUM ('DRAFT', 'PUBLISHED', 'ARCHIVED');
+
+-- CreateEnum
+CREATE TYPE "AssigneeType" AS ENUM ('ROLE', 'USER', 'ROLE_AND_USER');
+
+-- CreateEnum
+CREATE TYPE "SlaBreach" AS ENUM ('ESCALATE', 'NOTIFY', 'AUTO_FORWARD', 'NONE');
+
+-- CreateEnum
+CREATE TYPE "ProcessNodeType" AS ENUM ('START', 'STANDARD', 'FORK', 'JOIN', 'CONDITIONAL', 'END');
+
 -- CreateTable
 CREATE TABLE "users" (
     "id" BIGSERIAL NOT NULL,
@@ -578,23 +590,16 @@ CREATE TABLE "roles" (
     "id" SERIAL NOT NULL,
     "name" VARCHAR(255) NOT NULL,
     "tenant_id" INTEGER,
+    "project_id" INTEGER,
     "parent_id" INTEGER,
     "level" INTEGER NOT NULL DEFAULT 0,
     "description" TEXT,
     "is_system" BOOLEAN NOT NULL DEFAULT false,
+    "is_active" BOOLEAN NOT NULL DEFAULT true,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
     CONSTRAINT "roles_pkey" PRIMARY KEY ("id")
-);
-
--- CreateTable
-CREATE TABLE "role_projects" (
-    "id" SERIAL NOT NULL,
-    "role_id" INTEGER NOT NULL,
-    "project_id" INTEGER NOT NULL,
-    "assigned_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-
-    CONSTRAINT "role_projects_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateTable
@@ -699,7 +704,9 @@ CREATE TABLE "role_permissions" (
     "role_id" INTEGER NOT NULL,
     "permission_id" INTEGER NOT NULL,
     "effect" "permission_effect" NOT NULL DEFAULT 'ALLOW',
+    "is_active" BOOLEAN NOT NULL DEFAULT true,
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updated_at" TIMESTAMP(3) NOT NULL,
     "created_by" BIGINT,
 
     CONSTRAINT "role_permissions_pkey" PRIMARY KEY ("id")
@@ -733,7 +740,11 @@ CREATE TABLE "user_assignment_scopes" (
     "scope_type" "scope_type" NOT NULL,
     "scope_id" INTEGER NOT NULL,
     "scope_label" TEXT,
+    "tenant_id" INTEGER,
+    "project_id" INTEGER,
+    "is_active" BOOLEAN NOT NULL DEFAULT true,
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updated_at" TIMESTAMP(3) NOT NULL,
 
     CONSTRAINT "user_assignment_scopes_pkey" PRIMARY KEY ("id")
 );
@@ -746,6 +757,8 @@ CREATE TABLE "user_assignment_permission_overrides" (
     "effect" "permission_effect" NOT NULL,
     "reason" TEXT,
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updated_at" TIMESTAMP(3) NOT NULL,
+    "is_active" BOOLEAN NOT NULL DEFAULT true,
     "created_by" BIGINT,
 
     CONSTRAINT "user_assignment_permission_overrides_pkey" PRIMARY KEY ("id")
@@ -2232,6 +2245,152 @@ CREATE TABLE "master_data_reference" (
     CONSTRAINT "master_data_reference_pkey" PRIMARY KEY ("id")
 );
 
+-- CreateTable
+CREATE TABLE "wf_definitions" (
+    "id" SERIAL NOT NULL,
+    "uid" VARCHAR(36) NOT NULL,
+    "tenant_id" INTEGER NOT NULL,
+    "department_id" INTEGER NOT NULL,
+    "sub_department_id" INTEGER,
+    "service_id" VARCHAR(20),
+    "project_id" INTEGER,
+    "module_id" INTEGER,
+    "code" VARCHAR(50) NOT NULL,
+    "name" VARCHAR(200) NOT NULL,
+    "description" TEXT,
+    "version" INTEGER NOT NULL DEFAULT 1,
+    "status" "WorkflowDefinitionStatus" NOT NULL DEFAULT 'DRAFT',
+    "created_by" BIGINT,
+    "updated_by" BIGINT,
+    "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updated_at" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "wf_definitions_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "wf_processes" (
+    "id" SERIAL NOT NULL,
+    "uid" VARCHAR(36) NOT NULL,
+    "workflow_def_id" INTEGER NOT NULL,
+    "processCode" VARCHAR(20) NOT NULL,
+    "step_order" INTEGER NOT NULL,
+    "name" VARCHAR(200) NOT NULL,
+    "description" TEXT,
+    "nodeType" "ProcessNodeType" NOT NULL DEFAULT 'STANDARD',
+    "assigneeType" "AssigneeType" NOT NULL DEFAULT 'ROLE',
+    "role_id" INTEGER,
+    "user_id" BIGINT,
+    "sla_hours" INTEGER NOT NULL DEFAULT 0,
+    "sla_breach_action" "SlaBreach" NOT NULL DEFAULT 'NONE',
+    "position_x" DOUBLE PRECISION NOT NULL DEFAULT 0,
+    "position_y" DOUBLE PRECISION NOT NULL DEFAULT 0,
+    "can_verify_document" BOOLEAN NOT NULL DEFAULT false,
+    "can_revert_to_applicant" BOOLEAN NOT NULL DEFAULT false,
+    "form_type_id" INTEGER,
+    "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updated_at" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "wf_processes_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "wf_process_actions" (
+    "id" SERIAL NOT NULL,
+    "uid" VARCHAR(36) NOT NULL,
+    "process_id" INTEGER NOT NULL,
+    "actionCode" VARCHAR(30) NOT NULL,
+    "actionLabel" VARCHAR(100) NOT NULL,
+    "requires_comment" BOOLEAN NOT NULL DEFAULT false,
+    "requires_document" BOOLEAN NOT NULL DEFAULT false,
+    "requires_reason" BOOLEAN NOT NULL DEFAULT false,
+    "display_order" INTEGER NOT NULL DEFAULT 0,
+    "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "wf_process_actions_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "wf_transitions" (
+    "id" SERIAL NOT NULL,
+    "uid" VARCHAR(36) NOT NULL,
+    "source_process_id" INTEGER NOT NULL,
+    "target_process_id" INTEGER NOT NULL,
+    "action_id" INTEGER NOT NULL,
+    "condition_json" JSONB,
+    "condition_label" VARCHAR(100),
+    "priority" INTEGER NOT NULL DEFAULT 0,
+    "label" VARCHAR(100),
+    "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "wf_transitions_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "wf_fork_joins" (
+    "id" SERIAL NOT NULL,
+    "uid" VARCHAR(36) NOT NULL,
+    "workflow_def_id" INTEGER NOT NULL,
+    "fork_process_id" INTEGER NOT NULL,
+    "join_process_id" INTEGER NOT NULL,
+    "joinStrategy" VARCHAR(20) NOT NULL DEFAULT 'ALL',
+    "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "wf_fork_joins_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "wf_fork_join_branches" (
+    "id" SERIAL NOT NULL,
+    "uid" VARCHAR(36) NOT NULL,
+    "fork_join_id" INTEGER NOT NULL,
+    "branch_process_id" INTEGER NOT NULL,
+    "branchLabel" VARCHAR(100),
+    "branch_order" INTEGER NOT NULL DEFAULT 0,
+    "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "wf_fork_join_branches_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "wf_instances" (
+    "id" BIGSERIAL NOT NULL,
+    "uid" VARCHAR(36) NOT NULL,
+    "workflow_def_id" INTEGER NOT NULL,
+    "tenant_id" INTEGER NOT NULL,
+    "department_id" INTEGER NOT NULL,
+    "application_id" BIGINT NOT NULL,
+    "current_process_id" INTEGER NOT NULL,
+    "active_process_ids" JSONB NOT NULL DEFAULT '[]',
+    "status" VARCHAR(20) NOT NULL DEFAULT 'ACTIVE',
+    "orphan_reason" VARCHAR(50),
+    "started_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "completed_at" TIMESTAMP(3),
+    "due_at" TIMESTAMP(3),
+
+    CONSTRAINT "wf_instances_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "wf_audit" (
+    "id" BIGSERIAL NOT NULL,
+    "uid" VARCHAR(36) NOT NULL,
+    "instance_id" BIGINT NOT NULL,
+    "from_process_id" INTEGER,
+    "to_process_id" INTEGER,
+    "action_code" VARCHAR(30) NOT NULL,
+    "actor_user_id" BIGINT NOT NULL,
+    "actor_role_id" INTEGER,
+    "remarks" TEXT,
+    "payload" JSONB,
+    "ip_address" VARCHAR(45),
+    "user_agent" VARCHAR(512),
+    "condition_matched" VARCHAR(200),
+    "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "wf_audit_pkey" PRIMARY KEY ("id")
+);
+
 -- CreateIndex
 CREATE INDEX "idx_user_logs_user_id" ON "user_logs"("user_id");
 
@@ -2335,7 +2494,7 @@ CREATE UNIQUE INDEX "department_users_user_id_key" ON "department_users"("user_i
 CREATE UNIQUE INDEX "user_tokens_token_hash_key" ON "user_tokens"("token_hash");
 
 -- CreateIndex
-CREATE UNIQUE INDEX "role_projects_role_id_project_id_key" ON "role_projects"("role_id", "project_id");
+CREATE UNIQUE INDEX "roles_project_id_name_key" ON "roles"("project_id", "name");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "resources_code_key" ON "resources"("code");
@@ -2372,6 +2531,15 @@ CREATE INDEX "user_role_assignments_user_id_tenant_id_is_active_idx" ON "user_ro
 
 -- CreateIndex
 CREATE INDEX "user_role_assignments_valid_from_valid_until_idx" ON "user_role_assignments"("valid_from", "valid_until");
+
+-- CreateIndex
+CREATE INDEX "user_assignment_scopes_tenant_id_idx" ON "user_assignment_scopes"("tenant_id");
+
+-- CreateIndex
+CREATE INDEX "user_assignment_scopes_project_id_idx" ON "user_assignment_scopes"("project_id");
+
+-- CreateIndex
+CREATE INDEX "user_assignment_scopes_is_active_idx" ON "user_assignment_scopes"("is_active");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "user_assignment_scopes_assignment_id_scope_type_scope_id_key" ON "user_assignment_scopes"("assignment_id", "scope_type", "scope_id");
@@ -2700,6 +2868,84 @@ CREATE INDEX "master_data_reference_to_data_id_idx" ON "master_data_reference"("
 -- CreateIndex
 CREATE UNIQUE INDEX "master_data_reference_from_data_id_to_data_id_column_key_key" ON "master_data_reference"("from_data_id", "to_data_id", "column_key");
 
+-- CreateIndex
+CREATE UNIQUE INDEX "wf_definitions_uid_key" ON "wf_definitions"("uid");
+
+-- CreateIndex
+CREATE INDEX "wf_definitions_tenant_id_status_idx" ON "wf_definitions"("tenant_id", "status");
+
+-- CreateIndex
+CREATE INDEX "wf_definitions_tenant_id_department_id_idx" ON "wf_definitions"("tenant_id", "department_id");
+
+-- CreateIndex
+CREATE INDEX "wf_definitions_tenant_id_department_id_sub_department_id_idx" ON "wf_definitions"("tenant_id", "department_id", "sub_department_id");
+
+-- CreateIndex
+CREATE INDEX "wf_definitions_service_id_idx" ON "wf_definitions"("service_id");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "wf_definitions_tenant_id_department_id_code_version_key" ON "wf_definitions"("tenant_id", "department_id", "code", "version");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "wf_processes_uid_key" ON "wf_processes"("uid");
+
+-- CreateIndex
+CREATE INDEX "wf_processes_workflow_def_id_step_order_idx" ON "wf_processes"("workflow_def_id", "step_order");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "wf_processes_workflow_def_id_processCode_key" ON "wf_processes"("workflow_def_id", "processCode");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "wf_process_actions_uid_key" ON "wf_process_actions"("uid");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "wf_process_actions_process_id_actionCode_key" ON "wf_process_actions"("process_id", "actionCode");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "wf_transitions_uid_key" ON "wf_transitions"("uid");
+
+-- CreateIndex
+CREATE INDEX "wf_transitions_source_process_id_idx" ON "wf_transitions"("source_process_id");
+
+-- CreateIndex
+CREATE INDEX "wf_transitions_target_process_id_idx" ON "wf_transitions"("target_process_id");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "wf_transitions_source_process_id_action_id_priority_key" ON "wf_transitions"("source_process_id", "action_id", "priority");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "wf_fork_joins_uid_key" ON "wf_fork_joins"("uid");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "wf_fork_joins_workflow_def_id_fork_process_id_key" ON "wf_fork_joins"("workflow_def_id", "fork_process_id");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "wf_fork_join_branches_uid_key" ON "wf_fork_join_branches"("uid");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "wf_fork_join_branches_fork_join_id_branch_process_id_key" ON "wf_fork_join_branches"("fork_join_id", "branch_process_id");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "wf_instances_uid_key" ON "wf_instances"("uid");
+
+-- CreateIndex
+CREATE INDEX "wf_instances_application_id_idx" ON "wf_instances"("application_id");
+
+-- CreateIndex
+CREATE INDEX "wf_instances_tenant_id_status_idx" ON "wf_instances"("tenant_id", "status");
+
+-- CreateIndex
+CREATE INDEX "wf_instances_tenant_id_department_id_idx" ON "wf_instances"("tenant_id", "department_id");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "wf_audit_uid_key" ON "wf_audit"("uid");
+
+-- CreateIndex
+CREATE INDEX "wf_audit_instance_id_idx" ON "wf_audit"("instance_id");
+
+-- CreateIndex
+CREATE INDEX "wf_audit_actor_user_id_idx" ON "wf_audit"("actor_user_id");
+
 -- AddForeignKey
 ALTER TABLE "users" ADD CONSTRAINT "users_role_id_fkey" FOREIGN KEY ("role_id") REFERENCES "roles"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
@@ -2791,13 +3037,10 @@ ALTER TABLE "user_tokens" ADD CONSTRAINT "user_tokens_user_id_fkey" FOREIGN KEY 
 ALTER TABLE "roles" ADD CONSTRAINT "roles_tenant_id_fkey" FOREIGN KEY ("tenant_id") REFERENCES "tenants"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
+ALTER TABLE "roles" ADD CONSTRAINT "roles_project_id_fkey" FOREIGN KEY ("project_id") REFERENCES "tenant_projects"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
 ALTER TABLE "roles" ADD CONSTRAINT "roles_parent_id_fkey" FOREIGN KEY ("parent_id") REFERENCES "roles"("id") ON DELETE SET NULL ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "role_projects" ADD CONSTRAINT "role_projects_role_id_fkey" FOREIGN KEY ("role_id") REFERENCES "roles"("id") ON DELETE CASCADE ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "role_projects" ADD CONSTRAINT "role_projects_project_id_fkey" FOREIGN KEY ("project_id") REFERENCES "tenant_projects"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "role_resources" ADD CONSTRAINT "role_resources_role_id_fkey" FOREIGN KEY ("role_id") REFERENCES "roles"("id") ON DELETE CASCADE ON UPDATE CASCADE;
@@ -2843,6 +3086,12 @@ ALTER TABLE "user_role_assignments" ADD CONSTRAINT "user_role_assignments_transf
 
 -- AddForeignKey
 ALTER TABLE "user_assignment_scopes" ADD CONSTRAINT "user_assignment_scopes_assignment_id_fkey" FOREIGN KEY ("assignment_id") REFERENCES "user_role_assignments"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "user_assignment_scopes" ADD CONSTRAINT "user_assignment_scopes_tenant_id_fkey" FOREIGN KEY ("tenant_id") REFERENCES "tenants"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "user_assignment_scopes" ADD CONSTRAINT "user_assignment_scopes_project_id_fkey" FOREIGN KEY ("project_id") REFERENCES "tenant_projects"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "user_assignment_permission_overrides" ADD CONSTRAINT "user_assignment_permission_overrides_assignment_id_fkey" FOREIGN KEY ("assignment_id") REFERENCES "user_role_assignments"("id") ON DELETE CASCADE ON UPDATE CASCADE;
@@ -3062,3 +3311,66 @@ ALTER TABLE "master_data_reference" ADD CONSTRAINT "master_data_reference_from_d
 
 -- AddForeignKey
 ALTER TABLE "master_data_reference" ADD CONSTRAINT "master_data_reference_to_data_id_fkey" FOREIGN KEY ("to_data_id") REFERENCES "master_data"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "wf_definitions" ADD CONSTRAINT "wf_definitions_tenant_id_fkey" FOREIGN KEY ("tenant_id") REFERENCES "tenants"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "wf_definitions" ADD CONSTRAINT "wf_definitions_department_id_fkey" FOREIGN KEY ("department_id") REFERENCES "m_departments"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "wf_definitions" ADD CONSTRAINT "wf_definitions_sub_department_id_fkey" FOREIGN KEY ("sub_department_id") REFERENCES "m_sub_departments"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "wf_definitions" ADD CONSTRAINT "wf_definitions_service_id_fkey" FOREIGN KEY ("service_id") REFERENCES "m_service"("service_id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "wf_definitions" ADD CONSTRAINT "wf_definitions_project_id_fkey" FOREIGN KEY ("project_id") REFERENCES "tenant_projects"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "wf_definitions" ADD CONSTRAINT "wf_definitions_module_id_fkey" FOREIGN KEY ("module_id") REFERENCES "modules"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "wf_processes" ADD CONSTRAINT "wf_processes_workflow_def_id_fkey" FOREIGN KEY ("workflow_def_id") REFERENCES "wf_definitions"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "wf_processes" ADD CONSTRAINT "wf_processes_role_id_fkey" FOREIGN KEY ("role_id") REFERENCES "roles"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "wf_processes" ADD CONSTRAINT "wf_processes_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "users"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "wf_processes" ADD CONSTRAINT "wf_processes_form_type_id_fkey" FOREIGN KEY ("form_type_id") REFERENCES "m_fb_form_types"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "wf_process_actions" ADD CONSTRAINT "wf_process_actions_process_id_fkey" FOREIGN KEY ("process_id") REFERENCES "wf_processes"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "wf_transitions" ADD CONSTRAINT "wf_transitions_source_process_id_fkey" FOREIGN KEY ("source_process_id") REFERENCES "wf_processes"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "wf_transitions" ADD CONSTRAINT "wf_transitions_target_process_id_fkey" FOREIGN KEY ("target_process_id") REFERENCES "wf_processes"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "wf_transitions" ADD CONSTRAINT "wf_transitions_action_id_fkey" FOREIGN KEY ("action_id") REFERENCES "wf_process_actions"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "wf_fork_joins" ADD CONSTRAINT "wf_fork_joins_workflow_def_id_fkey" FOREIGN KEY ("workflow_def_id") REFERENCES "wf_definitions"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "wf_fork_joins" ADD CONSTRAINT "wf_fork_joins_fork_process_id_fkey" FOREIGN KEY ("fork_process_id") REFERENCES "wf_processes"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "wf_fork_joins" ADD CONSTRAINT "wf_fork_joins_join_process_id_fkey" FOREIGN KEY ("join_process_id") REFERENCES "wf_processes"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "wf_fork_join_branches" ADD CONSTRAINT "wf_fork_join_branches_fork_join_id_fkey" FOREIGN KEY ("fork_join_id") REFERENCES "wf_fork_joins"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "wf_fork_join_branches" ADD CONSTRAINT "wf_fork_join_branches_branch_process_id_fkey" FOREIGN KEY ("branch_process_id") REFERENCES "wf_processes"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "wf_instances" ADD CONSTRAINT "wf_instances_workflow_def_id_fkey" FOREIGN KEY ("workflow_def_id") REFERENCES "wf_definitions"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "wf_audit" ADD CONSTRAINT "wf_audit_instance_id_fkey" FOREIGN KEY ("instance_id") REFERENCES "wf_instances"("id") ON DELETE CASCADE ON UPDATE CASCADE;

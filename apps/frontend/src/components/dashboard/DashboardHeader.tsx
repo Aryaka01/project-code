@@ -68,8 +68,8 @@ export default function DashboardHeader() {
       href: "/en/admin/tenant/tenants",
       submenus: [
         { label: "Tenant", href: "/admin/tenant/tenants" },
-        { label: "Modules", href: "/admin/tenant/module" },
         { label: "Projects", href: "/admin/tenant/project" },
+        { label: "Modules", href: "/admin/tenant/module" },
       ],
     },
     {
@@ -80,13 +80,9 @@ export default function DashboardHeader() {
       submenus: [
         { label: "Roles", href: "/admin/user-management/roles" },
         { label: "Permissions", href: "/admin/user-management/permissions" },
-        { label: "Role Management", href: "/admin/rbac/roles" },
-        { label: "Permissions", href: "/admin/users/permissions" },
-        { label: "Users", href: "/admin/users" },
-        { label: "Transfer History", href: "/admin/users/transfers" },
         {
-          label: "Permission Overrides",
-          href: "/admin/users/permission-overrides",
+          label: "Permissions for Role",
+          href: "/admin/user-management/role-permissions",
         },
       ],
     },
@@ -96,11 +92,8 @@ export default function DashboardHeader() {
       icon: "pi pi-database",
       href: "/admin/dynamic-master/definitions",
       submenus: [
-        {
-          label: "Master Definition",
-          href: "/admin/dynamic-master/definitions",
-        },
-        { label: "Master Data", href: "/admin/dynamic-master/data" },
+        { label: "Define Master", href: "/admin/dynamic-master/definitions" },
+        { label: "Manage Master", href: "/admin/dynamic-master/data" },
       ],
     },
     {
@@ -109,8 +102,8 @@ export default function DashboardHeader() {
       icon: "pi pi-file-edit",
       href: "/admin/master/form-type",
       submenus: [
-        { label: "Manage Form Type", href: "/admin/master/form-type" },
-        { label: "Manage Form Category", href: "/admin/master/form-category" },
+        // { label: 'Manage Form Type', href: '/admin/master/form-type' },
+        { label: "Manage Form Section", href: "/admin/master/form-category" },
         { label: "Manage Form Field", href: "/admin/master/form-field" },
         { label: "Map Fields with Forms", href: "/admin/master/form-builder" },
       ],
@@ -121,10 +114,8 @@ export default function DashboardHeader() {
       icon: "pi pi-sitemap",
       href: "/permission",
       submenus: [
-        { label: "Permission List", href: "/permission/list" },
-        { label: "Create Permission", href: "/permission/create" },
-        { label: "Permission Groups", href: "/permission/groups" },
-        { label: "Bulk Assign", href: "/permission/bulk-assign" },
+        { label: "Build Workflow", href: "" },
+        { label: "Manage Communication", href: "" },
       ],
     },
     {
@@ -133,10 +124,18 @@ export default function DashboardHeader() {
       icon: "pi pi-chart-bar",
       href: "/permission",
       submenus: [
-        { label: "Permission List", href: "/permission/list" },
-        { label: "Create Permission", href: "/permission/create" },
-        { label: "Permission Groups", href: "/permission/groups" },
-        { label: "Bulk Assign", href: "/permission/bulk-assign" },
+        { label: "Configure", href: "" },
+        { label: "Report", href: "" },
+      ],
+    },
+    {
+      id: "dataMigration",
+      label: "Data Migration",
+      icon: "pi pi-sparkles",
+      href: "",
+      submenus: [
+        //{ label: 'AI Form Generate', href: '/admin/ai-form-generate' },
+        //{ label: 'Test Cases Generate', href: '/admin/generate_test_case' }
       ],
     },
     {
@@ -145,8 +144,11 @@ export default function DashboardHeader() {
       icon: "pi pi-sparkles",
       href: "/admin/ai-form-generate",
       submenus: [
-        { label: "AI Form Generate", href: "/admin/ai-form-generate" },
-        { label: "Test Cases Generate", href: "/admin/generate_test_case" },
+        { label: "Track Progress", href: "/admin/ai-form-generate" },
+        { label: "Build SRS", href: "/admin/frs-to-bap-srs" },
+        { label: "Build Your Application", href: "/admin/ai-form-generate" },
+        { label: "Generate Test Cases", href: "/admin/test-case-generation" },
+        { label: "Execute Test Cases", href: "/admin/test-case-execution" },
       ],
     },
   ];

@@ -3,19 +3,21 @@ import {
   IsOptional,
   IsBoolean,
   IsInt,
+  IsNotEmpty
 } from 'class-validator';
 
 export class CreateRoleDto {
   @IsString()
+  @IsNotEmpty()
   name: string;
 
   @IsOptional()
   @IsInt()
-  tenant_id?: number | null;
+  tenant_id?: number;
 
-  
+  @IsOptional()
   @IsInt()
-  project_id: number;
+  project_id?: number;
 
   @IsOptional()
   @IsString()

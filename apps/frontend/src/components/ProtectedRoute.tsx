@@ -2,7 +2,7 @@
 
 import { useAuth } from '@/hooks/useAuth';
 import { useRouter } from '@/navigation';
-import { ReactNode, useEffect, useMemo,useState,useRef } from 'react';
+import { ReactNode, useEffect, useMemo, useState, useRef } from 'react';
 
 interface ProtectedRouteProps {
   children: ReactNode;
@@ -20,24 +20,31 @@ export const ProtectedRoute = ({ children, requiredRole }: ProtectedRouteProps) 
     if (!user) return false; // Not logged in
     if (!requiredRole) return true; // No specific role required
 
-    if (!roles || roles.length === 0) return false; // Roles not loaded yet
-
-    const role = roles.find(r => r.name.toLowerCase() === requiredRole.toLowerCase());
-
-    // If the required role doesn't exist in the system, deny access
-    if (!role) {
-      console.error(`Required role '${requiredRole}' not found in system roles.`);
-      return false;
-    }
+    // For admin routes, also accept TENANT_ADMIN role
+    const acceptableRoleNames = requiredRole.toLowerCase() === 'admin'
+      ? ['admin', 'tenant_admin']
+      : [requiredRole.toLowerCase()];
 
     // Safety check: Prevent investors from accessing admin routes
-    // This handles cases where data might be inconsistent
-    if (requiredRole.toLowerCase() === 'admin' && (user.userType === 'INVESTOR' || user.email.includes('investor'))) {
+    if (requiredRole.toLowerCase() === 'admin' && (user.userType === 'INVESTOR')) {
       return false;
     }
 
-    // Check if user has the required role ID
-    return user.roleId === role.id;
+    // Path 1: Direct check on user.roleName (works even if roles list is empty)
+    if (user.roleName && acceptableRoleNames.includes(user.roleName.toLowerCase())) {
+      return true;
+    }
+
+    // Path 2: Check against the fetched roles list by ID
+    if (roles && roles.length > 0) {
+      const role = roles.find((r: any) => acceptableRoleNames.includes(r.name.toLowerCase()));
+      if (role && user.roleId === role.id) {
+        return true;
+      }
+    }
+
+    console.warn(`[ProtectedRoute] User roleId=${user.roleId}, roleName=${user.roleName} not authorized for requiredRole='${requiredRole}'`);
+    return false;
   }, [user, roles, loading, requiredRole]);
 
   useEffect(() => {

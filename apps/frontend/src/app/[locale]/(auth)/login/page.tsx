@@ -29,6 +29,10 @@ export default function LoginPage() {
       router.replace('/admin/dashboard');
       return;
     }
+    if (normalizedRole === 'tenant_admin') {
+      router.replace('/admin/workflow-builder');
+      return;
+    }
     if (normalizedUserType === 'INSPECTOR' || normalizedRole === 'inspector') {
       router.replace('/department/inspector/dashboard');
       return;

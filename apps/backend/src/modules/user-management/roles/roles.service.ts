@@ -61,11 +61,32 @@ export class RolesService {
       }
 
       return await this.prisma.roles.create({
-        data: {
-          ...dto,
-          is_system: false,
-        },
-      });
+  data: {
+    name: dto.name,
+    description: dto.description,
+    level: dto.level ?? 0,
+    is_active: dto.is_active ?? true,
+    is_system: false,
+
+    ...(dto.tenant_id !== undefined && {
+      tenant: {
+        connect: { id: dto.tenant_id },
+      },
+    }),
+
+    ...(dto.project_id !== undefined && {
+      project: {
+        connect: { id: dto.project_id },
+      },
+    }),
+
+    ...(dto.parent_id !== undefined && dto.parent_id !== null && {
+      parent: {
+        connect: { id: dto.parent_id },
+      },
+    }),
+  },
+});
     } catch (error) {
       throw this.handleError(error);
     }
@@ -185,13 +206,35 @@ export class RolesService {
         }
       }
 
-      return await this.prisma.roles.update({
-        where: { id },
-        data: {
-          ...dto,
-          is_system: false,
-        },
-      });
+     const updateData: Prisma.rolesUpdateInput = {
+  name: dto.name,
+  description: dto.description,
+  level: dto.level,
+  is_active: dto.is_active,
+};
+
+if (dto.tenant_id !== undefined) {
+  updateData.tenant = dto.tenant_id
+    ? { connect: { id: dto.tenant_id } }
+    : { disconnect: true };
+}
+
+if (dto.project_id !== undefined) {
+  updateData.project = dto.project_id
+    ? { connect: { id: dto.project_id } }
+    : { disconnect: true };
+}
+
+if (dto.parent_id !== undefined) {
+  updateData.parent = dto.parent_id
+    ? { connect: { id: dto.parent_id } }
+    : { disconnect: true };
+}
+
+return this.prisma.roles.update({
+  where: { id },
+  data: updateData,
+});
     } catch (error) {
       throw this.handleError(error);
     }

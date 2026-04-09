@@ -4,11 +4,13 @@ import {
   IsOptional,
   IsBoolean,
   IsInt,
+  IsNotEmpty
 } from 'class-validator';
 
 export class UpdateRoleDto {
   @IsOptional()
   @IsString()
+  @IsNotEmpty()
   name?: string;
 
   @IsOptional()

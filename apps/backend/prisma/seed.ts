@@ -77,6 +77,9 @@ import { seedServiceBackfill } from './seeds/service-backfill.seed';
 // NEW: demo sso seed
 import { seedDemoSso } from './seeds/demo-sso.seed';
 
+// Workflow V2 Builder seed
+import { seedWorkflowV2 } from './seeds/workflow-v2.seed';
+
 // KYA (Know Your Approval) seed
 import { seedKya } from './seeds/kya.seed';
 
@@ -100,6 +103,15 @@ async function truncateAllTables(prisma: PrismaClient) {
   console.log('\n🗑️  Truncating all tables...');
 
   const tablesToTruncate = [
+    // Workflow V2 tables (must come before tenants, departments, roles)
+    'wf_audit_v2',
+    'wf_instances_v2',
+    'wf_fork_join_branches',
+    'wf_fork_joins',
+    'wf_transitions',
+    'wf_process_actions',
+    'wf_processes',
+    'wf_definitions',
     // Multi-tenancy and RBAC (must come before users and roles)
     'user_assignment_permission_overrides',
     'user_assignment_scopes',
@@ -423,7 +435,7 @@ async function main() {
     await seedFbPageMaster(prisma);
     await seedFbPageCategoryMapping(prisma);
     await seedWorkflowConfig(prisma);
-    await seedInprincipleLiveSnapshot(prisma);
+    //await seedInprincipleLiveSnapshot(prisma);
     await seedActPolicyNotifications(prisma);
     await seedActPolicyNotificationDepartments(prisma);
     await seedActPolicyNotificationAmendments(prisma);
@@ -463,10 +475,14 @@ async function main() {
     // --- Step 4: Ensure demo SSO rows exist (safe upserts) ---
     await seedDemoSso(prisma);
 
-    console.log('\n✅ Database seeding completed successfully.');
-
     // --- Step 5: Final sequence reset ---
+    // Sequences must be reset before Workflow V2 seed because it relies on autoincrement for roles & users
     await resetAllSequences(prisma);
+
+    // --- Step 6: Seed Workflow V2 Builder data ---
+    await seedWorkflowV2(prisma);
+
+    console.log('\n✅ Database seeding Phase 1 completed successfully.');
 
     console.log('\n📋 Test Credentials:');
     console.log('  Admin: admin@example.com / admin@123');
@@ -489,7 +505,7 @@ async function main() {
     await seedOrganisationNature(prisma);
     await seedServices(prisma);
     // KYA seed (must run after services so service IDs exist)
-    await seedKya(prisma);
+   // await seedKya(prisma);
     // NOTE: Skip all t_* transactional seed data
 
     console.log('✅ Database seeding completed successfully!');

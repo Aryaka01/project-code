@@ -32,18 +32,40 @@ interface Tenant {
   name: string;
 }
 
+interface TenantProject {
+  id: number;
+  name: string;
+  tenant_id?: number;
+  is_active: boolean;
+}
+
 export interface Role {
   id: number;
   name: string;
   description?: string;
+
+  // Relations
   tenant_id?: number;
   parent_id?: number | null;
+  project_id?: number;
+
+  // Hierarchy
   level?: number;
+
+  // Status
+  is_active: boolean;
   is_system: boolean;
-  created_at: string;
-  updated_at: string;
+
+  // Timestamps (match backend response)
+  createdAt: string;
+  updatedAt: string;
+
+  // Optional relation (for edit/view use cases)
   roleProjects?: {
-    project: any;
+    project: {
+      id: number;
+      name?: string;
+    };
   }[];
 }
 
@@ -60,6 +82,8 @@ export default function RolesPage() {
   const deleteRole = useDeleteRole();
 
   const [tenants, setTenants] = useState<Tenant[]>([]);
+  const [projects, setProjects] = useState<TenantProject[]>([]);
+  const [filteredProjects, setFilteredProjects] = useState<TenantProject[]>([]);
   const [showDialog, setShowDialog] = useState(false);
   const [editingRole, setEditingRole] = useState<Role | null>(null);
 
@@ -68,8 +92,9 @@ export default function RolesPage() {
     description: "",
     tenant_id: "",
     parent_id: "",
+    project_id: "",
     level: 0,
-    projectIds: [] as number[],
+    is_active: true,
   });
 
   /* ------------------------- */
@@ -77,20 +102,25 @@ export default function RolesPage() {
   /* ------------------------- */
 
   useEffect(() => {
-    const fetchTenants = async () => {
+    const fetchInitialData = async () => {
       try {
-        const res = await apiClient.get("/tenants");
-        setTenants(res.data || []);
+        const [tenantRes, projectRes] = await Promise.all([
+          apiClient.get("/tenants"),
+          apiClient.get("/projects"),
+        ]);
+
+        setTenants(tenantRes.data || []);
+        setProjects(projectRes.data || []);
       } catch {
         toastRef.current?.show({
           severity: "error",
           summary: "Error",
-          detail: "Failed to load tenants",
+          detail: "Failed to load tenants or projects",
         });
       }
     };
 
-    fetchTenants();
+    fetchInitialData();
   }, []);
 
   /* ------------------------- */
@@ -132,8 +162,9 @@ export default function RolesPage() {
       description: "",
       tenant_id: "",
       parent_id: "",
+      project_id: "",
       level: 0,
-      projectIds: [],
+      is_active: true,
     });
     setEditingRole(null);
   }, []);
@@ -148,9 +179,11 @@ export default function RolesPage() {
     const payload = {
       name: formData.name,
       description: formData.description || undefined,
-      tenant_id: formData.tenant_id ? Number(formData.tenant_id) : undefined,
+      tenant_id: Number(formData.tenant_id),
       parent_id: formData.parent_id ? Number(formData.parent_id) : null,
+      project_id: formData.project_id ? Number(formData.project_id) : undefined,
       level: formData.level,
+      is_active: formData.is_active,
     };
 
     try {
@@ -188,19 +221,65 @@ export default function RolesPage() {
   /* Edit / Delete */
   /* ------------------------- */
 
-  const handleEdit = useCallback((role: Role) => {
-    setEditingRole(role);
-    setFormData({
-      name: role.name,
-      description: role.description || "",
-      tenant_id: role.tenant_id?.toString() || "",
-      parent_id: role.parent_id?.toString() || "",
-      level: role.level ?? 0,
-      projectIds: role.roleProjects?.map((rp) => rp.project?.id) || [],
-    });
-    setShowDialog(true);
-  }, []);
+  const handleEdit = useCallback(
+    (role: Role) => {
+      setEditingRole(role);
 
+      setFormData({
+        name: role.name,
+        description: role.description || "",
+        tenant_id: role.tenant_id?.toString() || "",
+        parent_id: role.parent_id?.toString() || "",
+        project_id:
+          role.project_id?.toString() ||
+          role.roleProjects?.[0]?.project?.id?.toString() ||
+          "",
+        level: role.level ?? 0,
+        is_active: role.is_active ?? true,
+      });
+
+      if (role.tenant_id) {
+        const tenantProjects = projects.filter(
+          (p) => p.tenant_id === role.tenant_id,
+        );
+        setFilteredProjects(tenantProjects);
+      }
+
+      setShowDialog(true);
+    },
+    [projects],
+  );
+  const handleToggleRole = async (role: Role) => {
+    if (role.is_system) {
+      toastRef.current?.show({
+        severity: "warn",
+        summary: "Not Allowed",
+        detail: "System roles cannot be deactivated",
+      });
+      return;
+    }
+
+    try {
+      await updateRole.mutateAsync({
+        id: role.id,
+        data: {
+          is_active: !role.is_active,
+        },
+      });
+
+      toastRef.current?.show({
+        severity: "success",
+        summary: "Success",
+        detail: `Role ${role.is_active ? "deactivated" : "activated"} successfully`,
+      });
+    } catch (err: any) {
+      toastRef.current?.show({
+        severity: "error",
+        summary: "Error",
+        detail: err?.response?.data?.message || "Failed to update role status",
+      });
+    }
+  };
   const handleDelete = useCallback(
     async (role: Role) => {
       if (role.is_system) {
@@ -235,6 +314,19 @@ export default function RolesPage() {
   /* ------------------------- */
   /* Table Config */
   /* ------------------------- */
+  const enrichedTableData = useMemo(() => {
+    return tableData.map((r) => ({
+      ...r,
+
+      tenant_name:
+        tenants.find((t: Tenant) => t.id === r.tenant_id)?.name || "",
+
+      project_name:
+        projects.find((p: TenantProject) => p.id === r.project_id)?.name || "",
+
+      parent_name: roles.find((pr: Role) => pr.id === r.parent_id)?.name || "",
+    }));
+  }, [tableData, tenants, projects, roles]);
 
   const tableConfig: ReusableDataTableConfig<Role> = useMemo(
     () => ({
@@ -251,52 +343,57 @@ export default function RolesPage() {
           field: "description",
           header: "Description",
           width: "15%",
+          filterType: "text",
           body: (r) => r.description || "-",
         },
         {
-          field: "tenant_id",
+          field: "tenant_name",
           header: "Tenant",
           width: "10%",
-
+          filterType: "text",
           body: (r) => {
             const tenant = tenants.find((t: Tenant) => t.id === r.tenant_id);
             return tenant?.name || "-";
           },
         },
         {
-          field: "projects",
-          header: "Projects",
+          field: "project_name",
+          header: "Project",
           width: "10%",
+          filterType: "text",
           body: (r) => {
-            const projects =
-              r.roleProjects?.map((rp) => rp.project?.name).filter(Boolean) ||
-              [];
-            if (!projects.length) return "-";
-            return (
-              <div className="flex flex-wrap gap-1">
-                {projects.map((name, idx) => (
-                  <Tag key={idx} value={name} severity="info" />
-                ))}
-              </div>
+            const project = projects.find(
+              (p: TenantProject) => p.id === r.project_id,
             );
+            return project?.name || "-";
           },
         },
         {
-          field: "parent_id",
+          field: "parent_name",
           header: "Parent",
           width: "10%",
-          body: (r) => r.parent_id || "-",
+          filterType: "text",
+          body: (r) => {
+            const parentRole = roles.find((p: Role) => p.id === r.parent_id);
+            return parentRole?.name || "-";
+          },
         },
         {
           field: "level",
           header: "Level",
           width: "5%",
-          body: (r) => r.level || "-",
+          filterType: "text",
+          body: (r) => r.level || "0",
         },
         {
           field: "is_system",
           header: "Type",
           width: "10%",
+          filterType: "select",
+          filterOptions: [
+            { label: "System", value: true },
+            { label: "Custom", value: false },
+          ],
           body: (r) => (
             <Tag
               value={r.is_system ? "System" : "Custom"}
@@ -305,11 +402,28 @@ export default function RolesPage() {
           ),
         },
         {
-          field: "created_at",
+          field: "is_active",
+          header: "Status",
+          width: "10%",
+          filterType: "select",
+          filterOptions: [
+            { label: "Active", value: true },
+            { label: "Inactive", value: false },
+          ],
+          body: (row) => (
+            <Tag
+              value={row.is_active ? "Active" : "Inactive"}
+              severity={row.is_active ? "success" : "danger"}
+            />
+          ),
+        },
+        {
+          field: "createdAt",
           header: "Created Date",
           width: "10%",
+          filterType: "date",
           body: (r) =>
-            new Date(r.created_at).toLocaleDateString("en-US", {
+            new Date(r.createdAt).toLocaleDateString("en-US", {
               year: "numeric",
               month: "short",
               day: "numeric",
@@ -336,36 +450,38 @@ export default function RolesPage() {
   return (
     <div className="p-4">
       <Toast ref={toastRef} />
-
-      <Toolbar
-        left={
-          <Button
-            label="Add Role"
-            icon="pi pi-plus"
-            severity="success"
-            onClick={() => {
-              resetForm();
-              setShowDialog(true);
-            }}
-          />
-        }
-        right={
-          <Button
-            label="Clear Filters"
-            icon="pi pi-filter-slash"
-            outlined
-            onClick={() => {
-              clearFilters();
-              handleGlobalFilterChange("");
-              handleFiltersChange({});
-            }}
-          />
-        }
-        className="mb-3"
-      />
+      <div className="mb-4">
+        <h1 className="h2 mb-3">Roles Management</h1>
+        <Toolbar
+          left={
+            <Button
+              label="Add Role"
+              icon="pi pi-plus"
+              severity="success"
+              onClick={() => {
+                resetForm();
+                setShowDialog(true);
+              }}
+            />
+          }
+          right={
+            <Button
+              label="Clear Filters"
+              icon="pi pi-filter-slash"
+              outlined
+              onClick={() => {
+                clearFilters();
+                handleGlobalFilterChange("");
+                handleFiltersChange({});
+              }}
+            />
+          }
+          className="mb-3"
+        />
+      </div>
 
       <ReusableDataTable
-        data={tableData}
+        data={enrichedTableData}
         config={tableConfig}
         loading={isLoading}
         selectedRows={selectedRows}
@@ -375,13 +491,36 @@ export default function RolesPage() {
         externalFilters={filters}
         externalGlobalFilter={globalFilter}
         rowActions={[
-          { icon: "pi pi-pencil", label: "Edit", onClick: handleEdit },
+          {
+            icon: "pi pi-pencil",
+            label: "Edit",
+            severity: "info",
+            onClick: handleEdit,
+            tooltip: "Edit",
+          },
+          {
+            icon: "pi pi-check",
+            label: "Activate",
+            severity: "success",
+            tooltip: "Activate",
+            visible: (role: Role) => !role.is_active,
+            onClick: (role: Role) => handleToggleRole(role),
+          },
+          {
+            icon: "pi pi-times",
+            label: "Deactivate",
+            severity: "warn",
+            tooltip: "Deactivate",
+            visible: (role: Role) => role.is_active && !role.is_system,
+            onClick: (role: Role) => handleToggleRole(role),
+          },
           {
             icon: "pi pi-trash",
             label: "Delete",
             severity: "error",
-            visible: (r) => !r.is_system,
+            visible: (role: Role) => !role.is_system,
             onClick: handleDelete,
+            tooltip: "Delete",
           },
         ]}
       />
@@ -415,7 +554,6 @@ export default function RolesPage() {
                 required
               />
             </div>
-
             <div className="col-md-6 mb-3">
               <label className="form-label">Description</label>
               <InputText
@@ -429,21 +567,34 @@ export default function RolesPage() {
                 className="w-100 mb-3"
               />
             </div>
-
             <div className="col-md-6 mb-3">
               <label className="form-label">Tenant *</label>
               <select
                 className="form-select mb-3"
                 value={formData.tenant_id}
                 required
-                onChange={(e) =>
+                onChange={(e) => {
+                  const tenantId = e.target.value;
+
                   setFormData((prev) => ({
                     ...prev,
-                    tenant_id: e.target.value,
-                    parent_id: "",
-                    level: 0,
-                  }))
-                }
+                    tenant_id: tenantId,
+
+                    ...(editingRole
+                      ? {}
+                      : {
+                          parent_id: "",
+                          project_id: "",
+                          level: 0,
+                        }),
+                  }));
+
+                  const tenantProjects = projects.filter(
+                    (p) => p.tenant_id === Number(tenantId),
+                  );
+
+                  setFilteredProjects(tenantProjects);
+                }}
               >
                 <option value="">Select Tenant</option>
                 {tenants.map((t) => (
@@ -453,7 +604,31 @@ export default function RolesPage() {
                 ))}
               </select>
             </div>
-
+            <div className="col-md-6 mb-3">
+              <label className="form-label">Project *</label>
+              <select
+                className="form-select mb-3"
+                required
+                value={formData.project_id}
+                disabled={!formData.tenant_id}
+                onChange={(e) =>
+                  setFormData((prev) => ({
+                    ...prev,
+                    project_id: e.target.value,
+                  }))
+                }
+              >
+                <option value="">Select Project</option>
+                {filteredProjects.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+              {!formData.tenant_id && (
+                <small className="text-muted">Select a tenant first</small>
+              )}
+            </div>
             <div className="col-md-6 mb-3">
               <label className="form-label">Parent Role</label>
               <select
@@ -471,7 +646,6 @@ export default function RolesPage() {
                   ))}
               </select>
             </div>
-
             <div className="col-md-6 mb-3">
               <label className="form-label">Level</label>
               <InputText
@@ -479,6 +653,41 @@ export default function RolesPage() {
                 disabled
                 className="w-100 mb-3"
               />
+            </div>
+            <div className="col-md-6 mb-3">
+              <label className="form-label d-block">Status</label>
+
+              <div className="form-check">
+                <input
+                  type="checkbox"
+                  id="is_active"
+                  className="form-check-input"
+                  checked={formData.is_active}
+                  onChange={(e) =>
+                    setFormData((prev) => ({
+                      ...prev,
+                      is_active: e.target.checked, // ✅ true if checked, false if not
+                    }))
+                  }
+                  style={{
+                    width: "1.2rem",
+                    height: "1.2rem",
+                    cursor: "pointer",
+                  }}
+                />
+
+                <label
+                  htmlFor="is_active"
+                  className="form-check-label"
+                  style={{
+                    marginLeft: "8px",
+                    fontWeight: 500,
+                    color: formData.is_active ? "#16a34a" : "#dc2626",
+                  }}
+                >
+                  {formData.is_active ? "Active" : "Inactive"}
+                </label>
+              </div>
             </div>
           </div>
 

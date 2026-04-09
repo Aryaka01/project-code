@@ -2,18 +2,35 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import apiClient from "@/lib/api-client";
 
 /**
- * Role interface (matches backend response shape)
+ * Role interface (aligned with backend & UI)
  */
 export interface Role {
   id: number;
   name: string;
   description?: string;
+
+  // Relations
   tenant_id?: number;
+  parent_id?: number | null;
+  project_id?: number;
+
+  // Hierarchy
+  level?: number;
+
+  // Status
+  is_active: boolean;
   is_system: boolean;
-  created_at: string;
-  updated_at: string;
+
+  // Timestamps
+  createdAt: string;
+  updatedAt: string;
+
+  // Optional relation (read-only / edit support)
   roleProjects?: {
-    project: any;
+    project: {
+      id: number;
+      name?: string;
+    };
   }[];
 }
 
@@ -21,7 +38,7 @@ export interface Role {
  * Fetch all roles
  */
 export const useRoles = () => {
-  return useQuery({
+  return useQuery<Role[]>({
     queryKey: ["roles"],
     queryFn: async () => {
       const response = await apiClient.get("/roles");
@@ -34,7 +51,7 @@ export const useRoles = () => {
  * Fetch single role by ID
  */
 export const useRole = (id: number) => {
-  return useQuery({
+  return useQuery<Role>({
     queryKey: ["roles", id],
     enabled: !!id,
     queryFn: async () => {
@@ -54,8 +71,11 @@ export const useCreateRole = () => {
     mutationFn: async (data: {
       name: string;
       description?: string;
-      tenant_id?: number;
-      projectIds?: number[];
+      tenant_id: number | null;
+      project_id?: number | null;
+      parent_id?: number | null;
+      level?: number;
+      is_active?: boolean;
     }) => {
       const response = await apiClient.post("/roles", data);
       return response.data;
@@ -67,7 +87,7 @@ export const useCreateRole = () => {
 };
 
 /**
- * Update role
+ * Update role (supports toggle, hierarchy, project, tenant, etc.)
  */
 export const useUpdateRole = () => {
   const queryClient = useQueryClient();
@@ -81,8 +101,11 @@ export const useUpdateRole = () => {
       data: {
         name?: string;
         description?: string;
-        tenant_id?: number;
-        projectIds?: number[];
+        tenant_id?: number | null;
+        project_id?: number | null;
+        parent_id?: number | null;
+        level?: number;
+        is_active?: boolean;
       };
     }) => {
       const response = await apiClient.patch(`/roles/${id}`, data);

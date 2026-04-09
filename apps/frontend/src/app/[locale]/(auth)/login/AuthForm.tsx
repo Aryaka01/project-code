@@ -177,6 +177,13 @@ export default function AuthForm() {
         router.replace("/department/inspector/dashboard");
         return;
       }
+      // Tenant Admin → Workflow Builder
+      if (String(user.roleName || "").toUpperCase() === "TENANT_ADMIN") {
+        console.log("Tenant Admin detected, redirecting to Workflow Builder");
+        router.replace("/admin/workflow-builder");
+        return;
+      }
+
       if (
         normalizedUserType === "DEPARTMENT" ||
         [3, 7, 33].includes(numericRoleId)
