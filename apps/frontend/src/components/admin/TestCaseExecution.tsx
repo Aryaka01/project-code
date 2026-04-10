@@ -27,7 +27,7 @@ import {
 
 // Initialize Gemini
 const genAI = new GoogleGenAI({
-  apiKey: process.env.GEMINI_API_KEY || "",
+  apiKey: process.env.NEXT_PUBLIC_GEMINI_API_KEY || "",
 });
 
 interface TestCase {
@@ -794,7 +794,7 @@ Each object must have:
 
                   <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: "20px", marginBottom: "40px" }}>
                     {[
-                      { label: "Accuracy", value: `${metrics.accuracy.toFixed(1)}%`, color: COLORS.primary },
+                      
                       { label: "Passed", value: metrics.passed, color: COLORS.greenText },
                       { label: "Failed", value: metrics.failed, color: COLORS.redText },
                       { label: "Total Cases", value: metrics.total, color: COLORS.mediumGray },
