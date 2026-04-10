@@ -1,9 +1,10 @@
 
 'use client';
 
-import { useState, useRef, useEffect, useMemo } from 'react';
-import { ReusableDataTableProps, DataTableColumnConfig } from './types';
+import { useState, useEffect, useMemo } from 'react';
+import { ReusableDataTableProps } from './types';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { InputText } from 'primereact/inputtext';
 import styles from './ReusableDataTable.module.css';
 
 /** Safely resolve nested fields using dot-notation */
@@ -208,52 +209,21 @@ export const ReusableDataTable = <T extends { id: number | string }>({
 
   return (
     <div style={{ width: '100%', overflowX: 'auto' }}>
-    <DataTable<T[]>
-      ref={dt}
-      value={filteredData}
-      paginator={config.paginator !== false}
-      rows={config.rows || 10}
-      rowsPerPageOptions={config.rowsPerPageOptions || [5, 10, 25, 50]}
-      tableStyle={{ minWidth: '50rem' }}
-      className={config.tableClassName}
-      loading={loading}
-      dataKey={String(config.dataKey)}
-      /** ❌ Do NOT set selectionMode on DataTable; that's for cell selection
-       * If you ever need cell selection:
-       *   selectionMode="cell"
-       *   cellSelection="single" | "multiple"
-       */
-      selection={selectedRows as any}
-      onSelectionChange={(e) => {
-        // Normalize to T[] for consumer (your props expect arrays)
-        const next = Array.isArray(e.value) ? e.value : e.value ? [e.value] : [];
-        onSelectionChange?.(next as T[]);
-      }}
-      emptyMessage={config.emptyMessage || 'No records found.'}
-      stripedRows={config.stripedRows !== false}
-      showGridlines={config.showGridlines !== false}
-      responsiveLayout="scroll"
-      scrollable={!!config.scrollable}
-      scrollHeight={config.scrollHeight}
-      filterDisplay={config.filterDisplay || 'row'}
-      header={
-        config.showHeader === false ? null : (
-          <div className="d-flex align-items-center gap-2">
-            <span className="p-input-icon-left">
-              <i className="pi pi-search" />
-              <InputText
-                type="search"
-                value={globalFilter}
-                onChange={(e) => handleGlobalFilterChangeLocal(e.target.value)}
-                placeholder="Global search..."
-                className="dt-global-search"
-              />
-            </div>
-          </div>
+      {config.showHeader !== false && (
+        <div className="d-flex align-items-center gap-2 mb-3">
+          <span className="p-input-icon-left">
+            <i className="pi pi-search" />
+            <InputText
+              type="search"
+              value={globalFilter}
+              onChange={(e) => handleGlobalFilterChangeLocal(e.target.value)}
+              placeholder="Global search..."
+              className="dt-global-search"
+            />
+          </span>
         </div>
       )}
 
-      {/* Table */}
       <div className="table-responsive">
         {loading ? (
           <div className="d-flex justify-content-center align-items-center p-5">
@@ -275,7 +245,9 @@ export const ReusableDataTable = <T extends { id: number | string }>({
                         if (e.target.checked) {
                           onSelectionChange?.([...selectedRows, ...paginatedData]);
                         } else {
-                          onSelectionChange?.(selectedRows.filter(row => !paginatedData.find(d => String(d.id) === String(row.id))));
+                          onSelectionChange?.(
+                            selectedRows.filter((row) => !paginatedData.find((d) => String(d.id) === String(row.id)))
+                          );
                         }
                       }}
                     />
@@ -303,12 +275,12 @@ export const ReusableDataTable = <T extends { id: number | string }>({
                       <input
                         type="checkbox"
                         className="form-check-input"
-                        checked={selectedRows.some(r => String(r.id) === String(row.id))}
+                        checked={selectedRows.some((r) => String(r.id) === String(row.id))}
                         onChange={(e) => {
                           if (e.target.checked) {
                             onSelectionChange?.([...selectedRows, row]);
                           } else {
-                            onSelectionChange?.(selectedRows.filter(r => String(r.id) !== String(row.id)));
+                            onSelectionChange?.(selectedRows.filter((r) => String(r.id) !== String(row.id)));
                           }
                         }}
                       />
@@ -318,25 +290,49 @@ export const ReusableDataTable = <T extends { id: number | string }>({
                     const value = resolveField(row, String(column.field));
                     const display = column.body ? column.body(row) : value ?? '—';
 
-        return (
-          <Column
-            key={String(column.field)}
-            field={String(column.field)}
-            header={column.header}
-            body={column.body}
-            style={{ width: column.width || '12%' }}
-            filter={column.filterType !== 'none'}
-            filterElement={filterInput ? <div style={{ padding: '0.5rem 0' }}>{filterInput}</div> : null}
-            showFilterMenu={false}
-            sortable={column.sortable !== false}
-          />
-        );
-      })}
+                    return (
+                      <td key={String(column.field)} className="align-middle">
+                        {display}
+                      </td>
+                    );
+                  })}
+                  {rowActions.length > 0 && (
+                    <td className="align-middle">{renderRowActions(row)}</td>
+                  )}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        ) : (
+          <div className="p-3 text-center">{config.emptyMessage || 'No records found.'}</div>
+        )}
+      </div>
 
-      {rowActions.length > 0 && (
-        <Column body={(rowData: T) => renderRowActions(rowData)} header="Actions" style={{ width: '11%' }} />
+      {totalPages > 1 && (
+        <div className="d-flex justify-content-between align-items-center mt-3">
+          <div className="small text-muted">
+            Showing {paginatedData.length} of {filteredData.length} records
+          </div>
+          <div className="btn-group">
+            <button
+              type="button"
+              className="btn btn-outline-secondary"
+              disabled={currentPage === 1}
+              onClick={() => setCurrentPage((page) => Math.max(1, page - 1))}
+            >
+              <ChevronLeft size={16} />
+            </button>
+            <button
+              type="button"
+              className="btn btn-outline-secondary"
+              disabled={currentPage === totalPages}
+              onClick={() => setCurrentPage((page) => Math.min(totalPages, page + 1))}
+            >
+              <ChevronRight size={16} />
+            </button>
+          </div>
+        </div>
       )}
-    </DataTable>
     </div>
   );
 };

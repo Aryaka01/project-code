@@ -438,9 +438,9 @@ export const DynamicMasterDefinition = () => {
     <div className="p-4">
       <Toast ref={toastRef} />
 
-      <div className="mb-4">
-        <h1 className="h2 mb-3">Master Definitions</h1>
-        <Toolbar left={leftToolbar} right={rightToolbar} className="mb-3" />
+      <div className="mb-4 d-flex align-items-center justify-content-between page-header">
+        <h1>Master Definitions</h1>
+        <Toolbar left={leftToolbar} right={rightToolbar} />
       </div>
 
       <ReusableDataTable

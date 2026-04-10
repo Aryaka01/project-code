@@ -119,6 +119,26 @@ export default function App() {
     gradientEnd: "#FFF6BF",
   };
 
+  const getStatValueClass = (label: string) => {
+    switch (label) {
+      case "Accuracy":
+        return "test-case-stat-value primary";
+      case "Passed":
+        return "test-case-stat-value success";
+      case "Failed":
+        return "test-case-stat-value danger";
+      default:
+        return "test-case-stat-value default";
+    }
+  };
+
+  const getProgressFillClass = (count: number) => {
+    if (!metrics) return "test-case-progress-fill other width-0";
+    const ratio = (count / metrics.total) * 100;
+    const rounded = Math.min(100, Math.max(0, Math.round(ratio / 5) * 5));
+    return `test-case-progress-fill ${rounded >= 100 ? "width-100" : `width-${rounded}`} ${count === 0 ? "other" : ""}`.trim();
+  };
+
   const handleSrsPdfUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -567,49 +587,19 @@ Each object must have:
   };
 
   return (
-    <div
-      style={{
-        minHeight: "100vh",
-        backgroundColor: "#F9FAFB",
-        fontFamily: "'Inter', sans-serif",
-      }}
-    >
+    <div className="test-case-execution">
       {/* Navigation Bar */}
-      <nav
-        style={{
-          position: "sticky",
-          top: 0,
-          zIndex: 50,
-          backgroundColor: COLORS.white,
-          borderBottom: `1px solid ${COLORS.lightGray}`,
-          padding: "0 24px",
-          height: "64px",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          boxShadow: "0 2px 4px rgba(0,0,0,0.02)",
-        }}
-      >
-        <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
-          <div
-            style={{
-              width: "32px",
-              height: "32px",
-              backgroundColor: COLORS.primary,
-              borderRadius: "8px",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-            }}
-          >
-            <CheckCircle2 style={{ width: "20px", height: "20px", color: COLORS.mediumGray }} />
+      <nav className="test-case-nav">
+        <div className="test-case-logo">
+          <div className="test-case-logo-icon">
+            <CheckCircle2 />
           </div>
-          <span style={{ fontWeight: 800, fontSize: "18px", color: COLORS.mediumGray }}>
+          <span className="test-case-logo-text">
             AI Validator
           </span>
         </div>
 
-        <div style={{ display: "flex", gap: "8px" }}>
+        <div className="test-case-tabs">
           {[
             { id: "validation", label: "Start Validation", icon: LayoutDashboard },
             { id: "analysis", label: "Analysis", icon: BarChart3 },
@@ -618,38 +608,25 @@ Each object must have:
             <button
               key={tab.id}
               onClick={() => setActiveTab(tab.id as TabType)}
-              style={{
-                display: "flex",
-                alignItems: "center",
-                gap: "8px",
-                padding: "8px 16px",
-                borderRadius: "10px",
-                fontSize: "14px",
-                fontWeight: 600,
-                transition: "all 0.2s ease",
-                border: "none",
-                cursor: "pointer",
-                backgroundColor: activeTab === tab.id ? COLORS.softYellow : "transparent",
-                color: activeTab === tab.id ? COLORS.mediumGray : COLORS.faintReadableGray,
-              }}
+              className={`test-case-tab-btn ${activeTab === tab.id ? 'active' : ''}`}
             >
-              <tab.icon style={{ width: "16px", height: "16px" }} />
+              <tab.icon />
               {tab.label}
             </button>
           ))}
         </div>
 
-        <div style={{ width: "120px", display: "flex", justifyContent: "flex-end" }}>
+        <div className="test-case-progress">
           {isProcessing && (
-            <div style={{ display: "flex", alignItems: "center", gap: "8px", color: COLORS.faintReadableGray, fontSize: "12px" }}>
-              <Loader2 className="animate-spin" style={{ width: "16px", height: "16px" }} />
+            <div className="test-case-progress-text">
+              <Loader2 className="animate-spin" />
               {progress}%
             </div>
           )}
         </div>
       </nav>
 
-      <main style={{ maxWidth: "1280px", margin: "0 auto", padding: "40px 24px" }}>
+      <main className="test-case-main">
         <AnimatePresence mode="wait">
           {activeTab === "validation" && (
             <motion.div
@@ -658,116 +635,102 @@ Each object must have:
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -20 }}
             >
-              <header style={{ marginBottom: "48px", textAlign: "center" }}>
-                <h1 style={{ fontSize: "40px", fontWeight: 800, color: COLORS.mediumGray, marginBottom: "16px" }}>
-                  Setup Validation
-                </h1>
-                <p style={{ color: COLORS.faintReadableGray, maxWidth: "640px", margin: "0 auto" }}>
+              <header className="test-case-header">
+                <h1>Execute Test Cases</h1>
+                <p>
                   Upload your project documents to begin the AI-powered validation process.
                 </p>
               </header>
 
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(360px, 1fr))", gap: "24px", marginBottom: "40px" }}>
+              <div className="test-case-grid">
                 {/* SRS Upload */}
-                <div style={{ backgroundColor: COLORS.white, padding: "24px", borderRadius: "24px", border: `1px solid ${COLORS.lightGray}`, boxShadow: "0 4px 6px rgba(0,0,0,0.02)" }}>
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "20px" }}>
-                    <h3 style={{ fontSize: "18px", fontWeight: 700, color: COLORS.mediumGray }}>1. SRS Document</h3>
+                <div className="test-case-card">
+                  <div className="test-case-card-header">
+                    <h3>1. SRS Document</h3>
                     <button
                       onClick={() => srsPdfInputRef.current?.click()}
-                      style={{ padding: "8px 12px", borderRadius: "8px", backgroundColor: COLORS.primary, border: "none", fontSize: "12px", fontWeight: 700, cursor: "pointer" }}
+                      className="test-case-upload-btn"
                     >
                       Upload PDF
                     </button>
-                    <input type="file" ref={srsPdfInputRef} onChange={handleSrsPdfUpload} accept="application/pdf" className="hidden" style={{ display: "none" }}/>
+                    <input type="file" ref={srsPdfInputRef} onChange={handleSrsPdfUpload} accept="application/pdf" className="hidden" />
                   </div>
                   <textarea
                     value={srsText}
                     onChange={(e) => setSrsText(e.target.value)}
                     placeholder="SRS content will appear here..."
-                    style={{ width: "100%", height: "200px", padding: "16px", borderRadius: "12px", border: `1px solid ${COLORS.lightGray}`, fontSize: "14px", resize: "none", outline: "none" }}
+                    className="test-case-textarea"
                   />
-                  {srsFileName && <div style={{ marginTop: "12px", fontSize: "12px", color: COLORS.greenText, display: "flex", alignItems: "center", gap: "4px" }}><CheckCircle2 style={{ width: "14px" }} /> {srsFileName}</div>}
+                  {srsFileName && <div className="test-case-file-name"><CheckCircle2 /> {srsFileName}</div>}
                 </div>
 
                 {/* JSON Upload */}
-                <div style={{ backgroundColor: COLORS.white, padding: "24px", borderRadius: "24px", border: `1px solid ${COLORS.lightGray}`, boxShadow: "0 4px 6px rgba(0,0,0,0.02)" }}>
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "20px" }}>
-                    <h3 style={{ fontSize: "18px", fontWeight: 700, color: COLORS.mediumGray }}>2. JSON Data</h3>
+                <div className="test-case-card">
+                  <div className="test-case-card-header">
+                    <h3>2. JSON Data</h3>
                     <button
                       onClick={() => jsonInputRef.current?.click()}
-                      style={{ padding: "8px 12px", borderRadius: "8px", backgroundColor: COLORS.primary, border: "none", fontSize: "12px", fontWeight: 700, cursor: "pointer" }}
+                      className="test-case-upload-btn"
                     >
                       Upload JSON
                     </button>
-                    <input type="file" ref={jsonInputRef} onChange={handleJsonUpload} accept=".json" className="hidden" style={{ display: "none" }}/>
+                    <input type="file" ref={jsonInputRef} onChange={handleJsonUpload} accept=".json" className="hidden" />
                   </div>
                   <textarea
                     value={jsonText}
                     onChange={(e) => setJsonText(e.target.value)}
                     placeholder="JSON content will appear here..."
-                    style={{ width: "100%", height: "200px", padding: "16px", borderRadius: "12px", border: `1px solid ${COLORS.lightGray}`, fontSize: "14px", resize: "none", outline: "none", fontFamily: "monospace" }}
+                    className="test-case-textarea json"
                   />
-                  {jsonFileName && <div style={{ marginTop: "12px", fontSize: "12px", color: COLORS.greenText, display: "flex", alignItems: "center", gap: "4px" }}><CheckCircle2 style={{ width: "14px" }} /> {jsonFileName}</div>}
+                  {jsonFileName && <div className="test-case-file-name"><CheckCircle2 /> {jsonFileName}</div>}
                 </div>
 
                 {/* Excel Upload */}
-                <div style={{ backgroundColor: COLORS.white, padding: "24px", borderRadius: "24px", border: `1px solid ${COLORS.lightGray}`, boxShadow: "0 4px 6px rgba(0,0,0,0.02)" }}>
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "20px" }}>
-                    <h3 style={{ fontSize: "18px", fontWeight: 700, color: COLORS.mediumGray }}>3. Test Cases</h3>
+                <div className="test-case-card">
+                  <div className="test-case-card-header">
+                    <h3>3. Test Cases</h3>
                     <button
                       onClick={() => excelInputRef.current?.click()}
-                      style={{ padding: "8px 12px", borderRadius: "8px", backgroundColor: COLORS.primary, border: "none", fontSize: "12px", fontWeight: 700, cursor: "pointer" }}
+                      className="test-case-upload-btn"
                     >
                       Upload Excel
                     </button>
-                    <input type="file" ref={excelInputRef} onChange={handleExcelUpload} accept=".xlsx,.xls" className="hidden" style={{ display: "none" }}/>
+                    <input type="file" ref={excelInputRef} onChange={handleExcelUpload} accept=".xlsx,.xls" className="hidden" />
                   </div>
                   <div
                     onClick={() => excelInputRef.current?.click()}
-                    style={{ width: "100%", height: "200px", border: `2px dashed ${COLORS.lightGray}`, borderRadius: "12px", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", cursor: "pointer", backgroundColor: "#F9FAFB" }}
+                    className="test-case-drop-area"
                   >
                     {testCases.length > 0 ? (
-                      <div style={{ textAlign: "center" }}>
-                        <FileSpreadsheet style={{ width: "40px", height: "40px", color: COLORS.primary, margin: "0 auto 12px" }} />
-                        <p style={{ fontWeight: 700, fontSize: "14px" }}>{fileName}</p>
-                        <p style={{ fontSize: "12px", color: COLORS.faintReadableGray }}>{testCases.length} cases loaded</p>
+                      <div className="test-case-loaded-file">
+                        <FileSpreadsheet className="test-case-file-icon" />
+                        <p>{fileName}</p>
+                        <p>{testCases.length} cases loaded</p>
                       </div>
                     ) : (
                       <>
-                        <Upload style={{ width: "32px", height: "32px", color: COLORS.secondLightGray, marginBottom: "12px" }} />
-                        <p style={{ fontSize: "14px", color: COLORS.faintReadableGray }}>Click to upload .xlsx</p>
+                        <Upload className="test-case-drop-icon" />
+                        <p className="test-case-drop-text">Click to upload .xlsx</p>
                       </>
                     )}
                   </div>
                 </div>
               </div>
 
-              <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "16px" }}>
+              <div className="test-case-actions">
                 {error && (
-                  <div style={{ display: "flex", alignItems: "center", gap: "8px", padding: "12px 20px", backgroundColor: COLORS.redBg, color: COLORS.redText, borderRadius: "12px", fontSize: "14px", border: `1px solid ${COLORS.redBorder}` }}>
-                    <AlertCircle style={{ width: "16px" }} /> {error}
+                  <div className="test-case-error">
+                    <AlertCircle />
+                    {error}
                   </div>
                 )}
                 <button
                   onClick={validateTestCases}
                   disabled={isProcessing || !srsText || !jsonText || testCases.length === 0}
-                  style={{
-                    padding: "16px 48px",
-                    borderRadius: "16px",
-                    backgroundColor: isProcessing || !srsText || !jsonText || testCases.length === 0 ? COLORS.secondLightGray : COLORS.primary,
-                    color: COLORS.mediumGray,
-                    fontWeight: 800,
-                    fontSize: "18px",
-                    border: "none",
-                    cursor: "pointer",
-                    boxShadow: "0 10px 20px rgba(246,230,0,0.2)",
-                    display: "flex",
-                    alignItems: "center",
-                    gap: "12px",
-                  }}
+                  className={`test-case-validate-btn ${isProcessing || !srsText || !jsonText || testCases.length === 0 ? 'disabled' : ''}`}
                 >
                   {isProcessing ? <Loader2 className="animate-spin" /> : <ArrowRight />}
-                  {isProcessing ? "Validating..." : "Start Validation"}
+                  {isProcessing ? "Validating..." : "Test"}
                 </button>
               </div>
             </motion.div>
@@ -781,56 +744,56 @@ Each object must have:
               exit={{ opacity: 0, y: -20 }}
             >
               {!metrics ? (
-                <div style={{ textAlign: "center", padding: "80px 0" }}>
-                  <BarChart3 style={{ width: "64px", height: "64px", color: COLORS.secondLightGray, margin: "0 auto 24px" }} />
-                  <h2 style={{ fontSize: "24px", fontWeight: 700, color: COLORS.mediumGray }}>No Analysis Data</h2>
-                  <p style={{ color: COLORS.faintReadableGray }}>Complete a validation to see metrics and analysis.</p>
+                <div className="test-case-no-data">
+                  <BarChart3 />
+                  <h2>No Analysis Data</h2>
+                  <p>Complete a validation to see metrics and analysis.</p>
                 </div>
               ) : (
                 <>
-                  <header style={{ marginBottom: "40px" }}>
-                    <h1 style={{ fontSize: "32px", fontWeight: 800, color: COLORS.mediumGray }}>Validation Analysis</h1>
+                  <header className="test-case-analysis-header">
+                    <h1>Validation Analysis</h1>
                   </header>
 
-                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: "20px", marginBottom: "40px" }}>
+                  <div className="test-case-stats-grid">
                     {[
                       { label: "Accuracy", value: `${metrics.accuracy.toFixed(1)}%`, color: COLORS.primary },
                       { label: "Passed", value: metrics.passed, color: COLORS.greenText },
                       { label: "Failed", value: metrics.failed, color: COLORS.redText },
                       { label: "Total Cases", value: metrics.total, color: COLORS.mediumGray },
                     ].map((stat, i) => (
-                      <div key={i} style={{ backgroundColor: COLORS.white, padding: "24px", borderRadius: "20px", border: `1px solid ${COLORS.lightGray}` }}>
-                        <p style={{ fontSize: "12px", fontWeight: 700, color: COLORS.faintReadableGray, textTransform: "uppercase", marginBottom: "8px" }}>{stat.label}</p>
-                        <p style={{ fontSize: "32px", fontWeight: 800, color: stat.color }}>{stat.value}</p>
+                      <div key={i} className="test-case-stat-card">
+                        <p className="test-case-stat-label">{stat.label}</p>
+                        <p className={getStatValueClass(stat.label)}>{stat.value}</p>
                       </div>
                     ))}
                   </div>
 
-                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(400px, 1fr))", gap: "24px" }}>
-                    <div style={{ backgroundColor: COLORS.white, padding: "32px", borderRadius: "24px", border: `1px solid ${COLORS.lightGray}` }}>
-                      <h3 style={{ fontSize: "20px", fontWeight: 700, marginBottom: "24px" }}>Defect Severity</h3>
-                      <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
+                  <div className="test-case-charts-grid">
+                    <div className="test-case-chart-card">
+                      <h3>Defect Severity</h3>
+                      <div className="test-case-severity-list">
                         {Object.entries(metrics.severityBreakdown).map(([sev, count]) => (
                           <div key={sev}>
-                            <div style={{ display: "flex", justifyContent: "space-between", fontSize: "14px", marginBottom: "6px" }}>
-                              <span style={{ fontWeight: 600 }}>{sev}</span>
-                              <span style={{ fontWeight: 700 }}>{count}</span>
+                            <div className="test-case-severity-item">
+                              <span className="test-case-severity-label">{sev}</span>
+                              <span className="test-case-severity-count">{count}</span>
                             </div>
-                            <div style={{ height: "8px", backgroundColor: "#F3F4F6", borderRadius: "4px", overflow: "hidden" }}>
-                              <div style={{ height: "100%", width: `${((count as number) / metrics.total) * 100}%`, backgroundColor: sev === "Critical" ? "#EF4444" : sev === "High" ? "#F97316" : COLORS.primary }} />
+                            <div className="test-case-progress-bar">
+                              <div className={getProgressFillClass(count as number)} />
                             </div>
                           </div>
                         ))}
                       </div>
                     </div>
 
-                    <div style={{ backgroundColor: COLORS.white, padding: "32px", borderRadius: "24px", border: `1px solid ${COLORS.lightGray}` }}>
-                      <h3 style={{ fontSize: "20px", fontWeight: 700, marginBottom: "24px" }}>Defect Types</h3>
-                      <div style={{ display: "flex", flexWrap: "wrap", gap: "12px" }}>
+                    <div className="test-case-chart-card">
+                      <h3>Defect Types</h3>
+                      <div className="test-case-types-list">
                         {Object.entries(metrics.typeBreakdown).map(([type, count]) => (
-                          <div key={type} style={{ padding: "12px 20px", borderRadius: "12px", backgroundColor: COLORS.softYellow, border: `1px solid ${COLORS.primary}`, textAlign: "center", minWidth: "120px" }}>
-                            <p style={{ fontSize: "24px", fontWeight: 800, color: COLORS.mediumGray }}>{count}</p>
-                            <p style={{ fontSize: "12px", fontWeight: 600, color: COLORS.faintReadableGray }}>{type}</p>
+                          <div key={type} className="test-case-type-item">
+                            <p className="test-case-type-count">{count}</p>
+                            <p className="test-case-type-label">{type}</p>
                           </div>
                         ))}
                       </div>
@@ -848,73 +811,63 @@ Each object must have:
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -20 }}
             >
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "32px" }}>
-                <h1 style={{ fontSize: "32px", fontWeight: 800, color: COLORS.mediumGray }}>Validation Results</h1>
-                <div style={{ display: "flex", gap: "12px" }}>
+              <div className="test-case-results-header">
+                <h1>Validation Results</h1>
+                <div className="test-case-results-buttons">
                   <button
                     onClick={downloadExcel}
                     disabled={results.length === 0}
-                    style={{ display: "flex", alignItems: "center", gap: "8px", padding: "10px 20px", borderRadius: "12px", backgroundColor: COLORS.primary, border: "none", fontWeight: 700, cursor: "pointer" }}
+                    className="test-case-export-btn"
                   >
-                    <Download style={{ width: "18px" }} /> Export Excel
+                    <Download /> Export Excel
                   </button>
                   <button
                     onClick={reset}
-                    style={{ display: "flex", alignItems: "center", gap: "8px", padding: "10px 20px", borderRadius: "12px", backgroundColor: COLORS.white, border: `1px solid ${COLORS.lightGray}`, fontWeight: 700, cursor: "pointer" }}
+                    className="test-case-reset-btn"
                   >
-                    <RefreshCw style={{ width: "18px" }} /> Reset
+                    <RefreshCw /> Reset
                   </button>
                 </div>
               </div>
 
               {results.length === 0 ? (
-                <div style={{ textAlign: "center", padding: "80px 0", backgroundColor: COLORS.white, borderRadius: "24px", border: `1px solid ${COLORS.lightGray}` }}>
-                  <ClipboardList style={{ width: "64px", height: "64px", color: COLORS.secondLightGray, margin: "0 auto 24px" }} />
-                  <h2 style={{ fontSize: "24px", fontWeight: 700, color: COLORS.mediumGray }}>No Results Yet</h2>
-                  <p style={{ color: COLORS.faintReadableGray }}>Run a validation to see detailed test case results.</p>
+                <div className="test-case-no-results">
+                  <ClipboardList />
+                  <h2>No Results Yet</h2>
+                  <p>Run a validation to see detailed test case results.</p>
                 </div>
               ) : (
-                <div style={{ backgroundColor: COLORS.white, borderRadius: "24px", border: `1px solid ${COLORS.lightGray}`, overflow: "hidden", boxShadow: "0 4px 6px rgba(0,0,0,0.02)" }}>
-                  <div style={{ overflowX: "auto" }}>
-                    <table style={{ width: "100%", borderCollapse: "collapse", textAlign: "left" }}>
-                      <thead>
-                        <tr style={{ backgroundColor: "#F9FAFB", borderBottom: `1px solid ${COLORS.lightGray}` }}>
-                          <th style={{ padding: "16px 24px", fontSize: "12px", fontWeight: 700, color: COLORS.faintReadableGray, textTransform: "uppercase" }}>ID</th>
-                          <th style={{ padding: "16px 24px", fontSize: "12px", fontWeight: 700, color: COLORS.faintReadableGray, textTransform: "uppercase" }}>Status</th>
-                          <th style={{ padding: "16px 24px", fontSize: "12px", fontWeight: 700, color: COLORS.faintReadableGray, textTransform: "uppercase" }}>Severity</th>
-                          <th style={{ padding: "16px 24px", fontSize: "12px", fontWeight: 700, color: COLORS.faintReadableGray, textTransform: "uppercase" }}>Type</th>
-                          <th style={{ padding: "16px 24px", fontSize: "12px", fontWeight: 700, color: COLORS.faintReadableGray, textTransform: "uppercase" }}>Actual Result</th>
+                <div className="test-case-table-container">
+                  <div className="test-case-table-wrapper">
+                    <table className="test-case-table">
+                      <thead className="test-case-thead">
+                        <tr>
+                          <th className="test-case-th">ID</th>
+                          <th className="test-case-th">Status</th>
+                          <th className="test-case-th">Severity</th>
+                          <th className="test-case-th">Type</th>
+                          <th className="test-case-th">Actual Result</th>
                         </tr>
                       </thead>
                       <tbody>
                         {results.map((res, idx) => (
-                          <tr key={idx} style={{ borderBottom: `1px solid ${COLORS.lightGray}`, transition: "background-color 0.2s ease" }} className="hover:bg-gray-50">
-                            <td style={{ padding: "16px 24px", fontSize: "14px", fontWeight: 600 }}>#{idx + 1}</td>
-                            <td style={{ padding: "16px 24px" }}>
-                              <span style={{
-                                display: "inline-flex",
-                                alignItems: "center",
-                                gap: "6px",
-                                padding: "4px 12px",
-                                borderRadius: "999px",
-                                fontSize: "12px",
-                                fontWeight: 700,
-                                backgroundColor: res.status === "Pass" ? COLORS.greenSoft : COLORS.redBg,
-                                color: res.status === "Pass" ? COLORS.greenText : COLORS.redText
-                              }}>
-                                {res.status === "Pass" ? <CheckCircle2 style={{ width: "14px" }} /> : <XCircle style={{ width: "14px" }} />}
+                          <tr key={idx} className="hover:bg-gray-50">
+                            <td className="test-case-td id">#{idx + 1}</td>
+                            <td className="test-case-td">
+                              <span className={`test-case-status-badge ${res.status === "Pass" ? "pass" : "fail"}`}>
+                                {res.status === "Pass" ? <CheckCircle2 /> : <XCircle />}
                                 {res.status}
                               </span>
                             </td>
-                            <td style={{ padding: "16px 24px" }}>
-                              <span style={{ fontSize: "12px", fontWeight: 600, color: COLORS.mediumGray }}>{res.severity}</span>
+                            <td className="test-case-td">
+                              <span className="test-case-severity-text">{res.severity}</span>
                             </td>
-                            <td style={{ padding: "16px 24px" }}>
-                              <span style={{ fontSize: "12px", color: COLORS.faintReadableGray }}>{res.defectType}</span>
+                            <td className="test-case-td">
+                              <span className="test-case-type-text">{res.defectType}</span>
                             </td>
-                            <td style={{ padding: "16px 24px", fontSize: "14px", color: COLORS.mediumGray, maxWidth: "400px" }}>
-                              <p style={{ margin: 0, lineHeight: 1.5 }}>{res.actualResult}</p>
-                              {res.remarks && <p style={{ margin: "4px 0 0", fontSize: "12px", color: COLORS.faintReadableGray, fontStyle: "italic" }}>Note: {res.remarks}</p>}
+                            <td className="test-case-td">
+                              <p className="test-case-result-text">{res.actualResult}</p>
+                              {res.remarks && <p className="test-case-result-note">Note: {res.remarks}</p>}
                             </td>
                           </tr>
                         ))}
@@ -930,4 +883,3 @@ Each object must have:
     </div>
   );
 }
-//added css

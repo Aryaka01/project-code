@@ -14,7 +14,7 @@ export default function AdminLayout({
         <AdminSidebar />
         <div style={{ display: 'flex', flexDirection: 'column', flexGrow: 1, minWidth: 0, overflowX: 'clip' }}>
           <DashboardHeader />
-          <main style={{ flex: 1, minWidth: 0, overflowX: 'auto' }}>{children}</main>
+          <main>{children}</main>
         </div>
       </div>
     </ProtectedRoute>
