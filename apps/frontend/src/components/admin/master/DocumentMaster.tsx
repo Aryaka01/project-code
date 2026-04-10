@@ -261,7 +261,9 @@ export const DocumentMasterComponent = () => {
           width: '8%',
           filterType: 'text',
           body: (row: DocumentMaster) => (
-            <span className="badge bg-info">{row.checklistDocumentExtension}</span>
+            <span style={{ color: '#0099ff', fontWeight: 500 }}>
+              {row.checklistDocumentExtension}
+            </span>
           ),
         },
         {
@@ -274,10 +276,19 @@ export const DocumentMasterComponent = () => {
             { label: 'Inactive', value: false },
           ],
           body: (row: DocumentMaster) => (
-            <Tag
-              value={row.isDocActive ? 'Active' : 'Inactive'}
-              severity={row.isDocActive ? 'success' : 'danger'}
-            />
+            <div className="d-flex align-items-center gap-2">
+              {row.isDocActive ? (
+                <>
+                  <CheckCircle size={14} style={{ color: '#28a745' }} />
+                  <span style={{ color: '#28a745', fontWeight: 600 }}>Active</span>
+                </>
+              ) : (
+                <>
+                  <XCircle size={14} style={{ color: '#dc3545' }} />
+                  <span style={{ color: '#dc3545', fontWeight: 600 }}>Inactive</span>
+                </>
+              )}
+            </div>
           ),
         },
         {

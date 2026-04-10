@@ -398,9 +398,9 @@ export const DynamicMasterData = () => {
     <div className="p-4">
       <Toast ref={toastRef} />
 
-      <div className="mb-4">
-        <h1 className="h2 mb-3">Master Data</h1>
-        <Toolbar left={leftToolbar} right={rightToolbar} className="mb-3" />
+      <div className="mt-4 mb-5 d-flex align-items-center justify-content-between page-header">
+        <h1>Master Data</h1>
+        <Toolbar left={leftToolbar} right={rightToolbar} />
       </div>
 
       {!selectedDefId ? (

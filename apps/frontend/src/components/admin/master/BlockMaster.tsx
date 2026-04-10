@@ -133,7 +133,11 @@ export const BlockMaster = () => {
           header: 'Unit Category',
           width: '10%',
           filterType: 'text',
-          body: (row) => <span className="badge bg-secondary">{row.unitCategory || 'N/A'}</span>,
+          body: (row) => (
+            <span style={{ color: '#6c757d', fontFamily: 'monospace', fontWeight: 500 }}>
+              {row.unitCategory || 'N/A'}
+            </span>
+          ),
         },
         { field: 'districtCode', header: 'District Code', width: '10%', filterType: 'text' },
         {
@@ -146,7 +150,19 @@ export const BlockMaster = () => {
             { label: 'Inactive', value: false },
           ],
           body: (row) => (
-            <Tag value={row.isActive ? 'Active' : 'Inactive'} severity={row.isActive ? 'success' : 'danger'} />
+            <div className="d-flex align-items-center gap-2">
+              {row.isActive ? (
+                <>
+                  <CheckCircle size={14} style={{ color: '#28a745' }} />
+                  <span style={{ color: '#28a745', fontWeight: 600 }}>Active</span>
+                </>
+              ) : (
+                <>
+                  <XCircle size={14} style={{ color: '#dc3545' }} />
+                  <span style={{ color: '#dc3545', fontWeight: 600 }}>Inactive</span>
+                </>
+              )}
+            </div>
           ),
         },
         {

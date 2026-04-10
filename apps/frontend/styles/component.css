@@ -112,15 +112,15 @@ textarea.form-control { min-height:100px;}
 /* Table */
 .table-responsive { border-radius:5px;}
 .table>tbody { border:1px solid #D2D2D2;}
-.table>:not(:last-child)>:last-child>* { background-color:#ebebeb;color:#000000;font-size:87.5%;font-weight:600;text-align:center;line-height:20px;border:1px solid #dfdfdf;}
+.table>:not(:last-child)>:last-child>* { background-color:#ebebeb;color:#000000;font-size:70.5%;font-weight:600;text-align:center;line-height:20px;border:1px solid #dfdfdf;}
 .table-striped>tbody>tr:nth-of-type(odd) { background-color:#fff9fb;}
 .table-hover>tbody>tr:hover { background-color:#fff2f6;}
 .table-hover>tbody>tr:hover td { color:#000000;}
-.table>:not(caption)>*>* { font-size:87.5%;text-align:center;vertical-align:middle;color:#4D4D4D;border:1px solid #dfdfdf;}
+.table>:not(caption)>*>* { font-size:70.5%;text-align:center;vertical-align:middle;color:#4D4D4D;border:1px solid #dfdfdf;}
 .table.table-light { border-collapse:separate;border-spacing:0 10px;}
 .table.table-light>thead tr th { padding:15px;}
 .table.table-light>tbody { border:none;}
-.table.table-light>tbody tr td { font-size:87.5%;padding:15px;}
+.table.table-light>tbody tr td { font-size:70.5%;padding:15px;}
 .table.table-light>tbody tr:hover td,
 .table.table-light>tbody tr:hover th { background-color:#FFF3F8;}
 .table.table-light>:not(:last-child)>:last-child>* { background-color:#FFFFFF;color:#000000;font-weight:600;white-space:nowrap;}

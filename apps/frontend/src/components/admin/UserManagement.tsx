@@ -4,11 +4,11 @@ import { useEffect, useRef, useState } from "react";
 import { Button } from "primereact/button";
 import { Dialog } from "primereact/dialog";
 import { Toast } from "primereact/toast";
-import { Tag } from "primereact/tag";
 import { Toolbar } from "primereact/toolbar";
 import { InputText } from "primereact/inputtext";
 import { Dropdown } from "primereact/dropdown";
 import { MultiSelect } from "primereact/multiselect";
+import { Shield, CheckCircle, XCircle } from "lucide-react";
 import {
   ReusableDataTable,
   ReusableDataTableConfig,
@@ -282,7 +282,12 @@ export const UserManagement = () => {
         width: "15%",
         filterType: "text",
         body: (row) => (
-          <Tag value={(row as any).roleName || "N/A"} severity="success" />
+          <div className="d-flex align-items-center gap-2">
+            <Shield size={14} style={{ color: '#28a745' }} />
+            <span style={{ color: '#28a745', fontWeight: 500 }}>
+              {(row as any).roleName || "N/A"}
+            </span>
+          </div>
         ),
       },
       {
@@ -294,12 +299,19 @@ export const UserManagement = () => {
           { label: "Active", value: true },
           { label: "Inactive", value: false },
         ],
-        body: (row) => (
-          <Tag
-            value={(row as any).isActive ? "Active" : "Inactive"}
-            severity={(row as any).isActive ? "success" : "danger"}
-          />
-        ),
+        body: (row) => {
+          const isActive = (row as any).isActive;
+          return (
+            <div className="d-flex align-items-center gap-2">
+              <span style={{ color: isActive ? '#28a745' : '#dc3545' }}>
+                {isActive ? <CheckCircle size={14} /> : <XCircle size={14} />}
+              </span>
+              <span style={{ color: isActive ? '#28a745' : '#dc3545', fontWeight: 600 }}>
+                {isActive ? "Active" : "Inactive"}
+              </span>
+            </div>
+          );
+        },
       },
       {
         field: "createdAt",

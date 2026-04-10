@@ -5,10 +5,10 @@ import { useRef, useState, useMemo, useCallback } from 'react';
 import { Button } from 'primereact/button';
 import { Dialog } from 'primereact/dialog';
 import { Toast } from 'primereact/toast';
-import { Tag } from 'primereact/tag';
 import { Toolbar } from 'primereact/toolbar';
 import { InputText } from 'primereact/inputtext';
 import { Dropdown } from 'primereact/dropdown';
+import { Tag as TagIcon, Check, X } from 'lucide-react';
 
 import 'primereact/resources/themes/lara-light-blue/theme.css';
 import 'primereact/resources/primereact.min.css';
@@ -228,14 +228,23 @@ export const DepartmentMaster = () => {
           header: 'Unique Tag',
           width: '12%',
           filterType: 'text',
-          body: (row) => <span className="badge bg-primary">{row.uniqueTag}</span>,
+          body: (row) => (
+            <div className="d-flex align-items-center gap-2">
+              <TagIcon size={14} style={{ color: '#0d6efd' }} />
+              <span style={{ color: '#0d6efd', fontWeight: 600 }}>{row.uniqueTag}</span>
+            </div>
+          ),
         },
         {
           field: 'abbreviation',
           header: 'Abbreviation',
           width: '10%',
           filterType: 'text',
-          body: (row) => <span className="badge bg-secondary">{row.abbreviation}</span>,
+          body: (row) => (
+            <span style={{ color: '#6c757d', fontFamily: 'monospace', fontWeight: 500 }}>
+              {row.abbreviation}
+            </span>
+          ),
         },
         { field: 'ip', header: 'IP Address', width: '10%', filterType: 'text' },
         {
@@ -243,9 +252,19 @@ export const DepartmentMaster = () => {
           header: 'Issuer Type',
           width: '15%',
           filterType: 'text',
-          body: (row) => (
-            <Tag value={row.issuer?.name || 'N/A'} severity={row.issuer?.isIssuerActive ? 'success' : 'danger'} />
-          ),
+          body: (row) => {
+            const isActive = row.issuer?.isIssuerActive;
+            return (
+              <div className="d-flex align-items-center gap-2">
+                <span style={{ color: isActive ? '#28a745' : '#dc3545' }}>
+                  {isActive ? <Check size={14} /> : <X size={14} />}
+                </span>
+                <span style={{ color: isActive ? '#28a745' : '#dc3545', fontWeight: 500 }}>
+                  {row.issuer?.name || 'N/A'}
+                </span>
+              </div>
+            );
+          },
         },
         { field: 'order', header: 'Order', width: '8%', filterType: 'number' },
         {

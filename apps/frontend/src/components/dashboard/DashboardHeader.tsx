@@ -241,7 +241,6 @@ export default function DashboardHeader() {
                             key={item.id}
                             onClick={() => toggleSubmenu(item.id)}
                             className={`text-decoration-none d-flex align-items-center rounded nav-link border-0 ${activeSubmenu === item.id || isMenuActive(item) ? 'active-nav-link' : ''}`}
-                            style={{ cursor: 'pointer', whiteSpace: 'nowrap', flexShrink: 0 }}
                         >
                             <i className={`${item.icon} me-1`} style={{ fontSize: '12px' }}></i>
                             {item.label}
@@ -255,8 +254,7 @@ export default function DashboardHeader() {
             {activeSubmenu && (
                 <div
                     ref={submenuRef}
-                    className="position-absolute w-100 submenu-wrap"
-                    style={{ top: '100%', left: 0, zIndex: 1051 }}
+                    className="position-relative start-0 w-100 submenu-wrap"
                 >
                     <div className="p-3">
                         <div className="d-flex gap-3 justify-content-center">

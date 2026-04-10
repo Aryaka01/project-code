@@ -24,7 +24,7 @@ export default function Timeline() {
   return (
     <div className="timeline-wrapper">
 
-      <h2 className="timeline-title">Process Flow</h2>
+      {/* <h2 className="timeline-title">Process Flow</h2> */}
 
       <div className="timeline-scroll">
         <div className="timeline-container">
