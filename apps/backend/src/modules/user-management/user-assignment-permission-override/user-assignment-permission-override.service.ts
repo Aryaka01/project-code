@@ -1,6 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 // import { PrismaService } from '../../../common/prisma.service';
-import { PrismaService } from 'src/modules/database/prisma.service';
+import { PrismaService } from '../../database/prisma.service';
 import { CreateUserAssignmentPermissionOverrideDto } from './dto/create-user-assignment-permission-override.dto';
 import { UpdateUserAssignmentPermissionOverrideDto } from './dto/update-user-assignment-permission-override.dto';
 

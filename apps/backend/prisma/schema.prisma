@@ -132,31 +132,35 @@ enum TransferReason {
 // USERS
 // ------------------------------------------------------
 model users {
-  id                BigInt             @id @default(autoincrement())
-  email             String            @db.VarChar(255)
-  password_hash     String?            @map("password_hash")
-  salt              String?            @db.VarChar(255)
-  password_algo     String             @default("argon2") @db.VarChar(50)
-  user_type         user_type          @default(INVESTOR)
+  id                BigInt    @id @default(autoincrement())
+  email             String    @db.VarChar(255)
+  password_hash     String?   @map("password_hash")
+  salt              String?   @db.VarChar(255)
+  password_algo     String    @default("argon2") @db.VarChar(50)
+  user_type         user_type @default(INVESTOR)
   role_id           Int? // Foreign key to roles table
   tenant_id         Int? // NULL = super admin, Value = tenant-specific user
   project_id        Int?
-  is_email_verified Int                @default(0) @db.SmallInt
-  is_active         Boolean            @default(true)
-  last_login_at     DateTime?          @db.Timestamptz(6)
-  deleted_at        DateTime?          @db.Timestamptz(6)
+  department_id     BigInt?
+  sub_department_id BigInt?
+  is_email_verified Int       @default(0) @db.SmallInt
+  is_active         Boolean   @default(true)
+  last_login_at     DateTime? @db.Timestamptz(6)
+  deleted_at        DateTime? @db.Timestamptz(6)
 
-  created_at        DateTime           @default(now())
-  updated_at        DateTime           @updatedAt
-  investor_profile  investor_profiles?
-  department_user   department_users?
-  user_tokens       user_tokens[]
-  user_logs         user_logs[]
+  created_at       DateTime           @default(now())
+  updated_at       DateTime           @updatedAt
+  investor_profile investor_profiles?
+  department_user  department_users?
+  user_tokens      user_tokens[]
+  user_logs        user_logs[]
 
   // Relation to roles - CRITICAL for RBAC
   role                     roles?               @relation(fields: [role_id], references: [id])
   tenant                   Tenant?              @relation(fields: [tenant_id], references: [id])
-  project                  TenantProject?        @relation(fields: [project_id], references: [id])
+  project                  TenantProject?       @relation(fields: [project_id], references: [id])
+  department               MasterData?          @relation("UserDepartment", fields: [department_id], references: [id])
+  subDepartment            MasterData?          @relation("UserSubDepartment", fields: [sub_department_id], references: [id])
   investorDocuments        InvestorDocument[]
   thirdPartyInspector      ThirdPartyInspector?
   assignments              UserRoleAssignment[]
@@ -794,12 +798,12 @@ model roles {
   updatedAt DateTime @updatedAt
 
   // New relations
-  tenant          Tenant?              @relation(fields: [tenant_id], references: [id])
-  project         TenantProject?       @relation(fields: [project_id], references: [id])
-  parent          roles?               @relation("RoleHierarchy", fields: [parent_id], references: [id])
-  children        roles[]              @relation("RoleHierarchy")
-  rolePermissions RolePermission[]
-  assignments     UserRoleAssignment[]
+  tenant            Tenant?              @relation(fields: [tenant_id], references: [id])
+  project           TenantProject?       @relation(fields: [project_id], references: [id])
+  parent            roles?               @relation("RoleHierarchy", fields: [parent_id], references: [id])
+  children          roles[]              @relation("RoleHierarchy")
+  rolePermissions   RolePermission[]
+  assignments       UserRoleAssignment[]
   workflowProcesses WorkflowProcess[]    @relation("WfProcessRole")
 
   // Existing relations
@@ -890,12 +894,12 @@ model TenantProject {
   updated_at        DateTime  @updatedAt
 
   // Relations
-  tenant      Tenant               @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
-  assignments UserRoleAssignment[]
-  roles       roles[]
-  users       users[]
-  modules     Module[]
-  workflowDefinitions WorkflowDefinition[] @relation("WfDefProject")
+  tenant               Tenant                @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  assignments          UserRoleAssignment[]
+  roles                roles[]
+  users                users[]
+  modules              Module[]
+  workflowDefinitions  WorkflowDefinition[]  @relation("WfDefProject")
   userAssignmentScopes UserAssignmentScope[]
 
   @@unique([tenant_id, code])
@@ -964,7 +968,7 @@ model RolePermission {
   effect        PermissionEffect @default(ALLOW)
   is_active     Boolean          @default(true)
   created_at    DateTime         @default(now())
-  updated_at        DateTime     @updatedAt
+  updated_at    DateTime         @updatedAt
   created_by    BigInt?
 
   // Relations
@@ -3028,16 +3032,16 @@ enum MasterColumnDataType {
 }
 
 model MasterDefinition {
-  id                Int      @id @default(autoincrement())
-  uid               String   @unique @default(uuid()) @db.VarChar(100)
-  tenant_id         Int?     @map("tenant_id")
-  project_id        Int?     @map("project_id")
-  department_id     Int?     @map("department_id")
-  sub_department_id Int?     @map("sub_department_id")
-  name          String   @db.VarChar(100)
-  code          String   @db.VarChar(50)
-  description   String?  @db.Text
-  icon          String?  @db.VarChar(50)
+  id                 Int      @id @default(autoincrement())
+  uid                String   @unique @default(uuid()) @db.VarChar(100)
+  tenant_id          Int?     @map("tenant_id")
+  project_id         Int?     @map("project_id")
+  department_id      Int?     @map("department_id")
+  sub_department_id  Int?     @map("sub_department_id")
+  name               String   @db.VarChar(100)
+  code               String   @db.VarChar(50)
+  description        String?  @db.Text
+  icon               String?  @db.VarChar(50)
   is_active          Boolean  @default(true) @map("is_active")
   is_system          Boolean  @default(false) @map("is_system")
   allow_import       Boolean  @default(true) @map("allow_import")
@@ -3092,11 +3096,13 @@ model MasterData {
   created_at DateTime @default(now()) @map("created_at")
   updated_at DateTime @updatedAt @map("updated_at")
 
-  master         MasterDefinition      @relation(fields: [master_id], references: [id], onDelete: Cascade)
-  createdBy      users?                @relation("MasterDataCreatedBy", fields: [created_by], references: [id])
-  updatedBy      users?                @relation("MasterDataUpdatedBy", fields: [updated_by], references: [id])
-  referencesFrom MasterDataReference[] @relation("FromData")
-  referencesTo   MasterDataReference[] @relation("ToData")
+  master             MasterDefinition      @relation(fields: [master_id], references: [id], onDelete: Cascade)
+  createdBy          users?                @relation("MasterDataCreatedBy", fields: [created_by], references: [id])
+  updatedBy          users?                @relation("MasterDataUpdatedBy", fields: [updated_by], references: [id])
+  referencesFrom     MasterDataReference[] @relation("FromData")
+  referencesTo       MasterDataReference[] @relation("ToData")
+  usersDepartment    users[]               @relation("UserDepartment")
+  usersSubDepartment users[]               @relation("UserSubDepartment")
 
   @@index([master_id, is_active])
   @@index([master_id, tenant_id])
@@ -3200,7 +3206,7 @@ model WorkflowDefinition {
 model WorkflowProcess {
   id            Int    @id @default(autoincrement())
   uid           String @unique @default(uuid()) @db.VarChar(36)
-  workflowDefId Int @map("workflow_def_id")
+  workflowDefId Int    @map("workflow_def_id")
 
   // ── Process identity ──
   processCode String          @db.VarChar(20) // "P_001", auto-generated
@@ -3254,7 +3260,7 @@ model WorkflowProcess {
 model WorkflowProcessAction {
   id        Int    @id @default(autoincrement())
   uid       String @unique @default(uuid()) @db.VarChar(36)
-  processId Int @map("process_id")
+  processId Int    @map("process_id")
 
   actionCode  String @db.VarChar(30) // "FORWARD","APPROVE","REJECT","REVERT","HOLD"
   actionLabel String @db.VarChar(100) // "Forward to Next Level"
@@ -3283,9 +3289,9 @@ model WorkflowProcessAction {
 model WorkflowTransition {
   id              Int    @id @default(autoincrement())
   uid             String @unique @default(uuid()) @db.VarChar(36)
-  sourceProcessId Int @map("source_process_id")
-  targetProcessId Int @map("target_process_id")
-  actionId        Int @map("action_id")
+  sourceProcessId Int    @map("source_process_id")
+  targetProcessId Int    @map("target_process_id")
+  actionId        Int    @map("action_id")
 
   // ── Conditional branching (V1 requirement) ──
   // JSON rule expression evaluated at runtime against application data.
@@ -3319,9 +3325,9 @@ model WorkflowTransition {
 model WorkflowForkJoin {
   id            Int    @id @default(autoincrement())
   uid           String @unique @default(uuid()) @db.VarChar(36)
-  workflowDefId Int @map("workflow_def_id")
-  forkProcessId Int @map("fork_process_id") // The FORK type node
-  joinProcessId Int @map("join_process_id") // The JOIN type node
+  workflowDefId Int    @map("workflow_def_id")
+  forkProcessId Int    @map("fork_process_id") // The FORK type node
+  joinProcessId Int    @map("join_process_id") // The JOIN type node
 
   joinStrategy String @default("ALL") @db.VarChar(20) // "ALL" = wait for all, "ANY" = first to finish
 
@@ -3338,8 +3344,8 @@ model WorkflowForkJoin {
 
 // ─── 6. FORK BRANCH (each parallel path) ──────────────────
 model WorkflowForkJoinBranch {
-  id              Int    @id @default(autoincrement())
-  uid             String @unique @default(uuid()) @db.VarChar(36)
+  id              Int     @id @default(autoincrement())
+  uid             String  @unique @default(uuid()) @db.VarChar(36)
   forkJoinId      Int     @map("fork_join_id")
   branchProcessId Int     @map("branch_process_id") // First process in this branch
   branchLabel     String? @db.VarChar(100) // "Finance Review", "Legal Review"
@@ -3386,8 +3392,8 @@ model WorkflowInstanceV2 {
 
 // ─── 8. WORKFLOW AUDIT (runtime — action history) ──────────
 model WorkflowAuditV2 {
-  id            BigInt @id @default(autoincrement())
-  uid           String @unique @default(uuid()) @db.VarChar(36)
+  id            BigInt  @id @default(autoincrement())
+  uid           String  @unique @default(uuid()) @db.VarChar(36)
   instanceId    BigInt  @map("instance_id")
   fromProcessId Int?    @map("from_process_id")
   toProcessId   Int?    @map("to_process_id")

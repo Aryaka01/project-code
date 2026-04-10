@@ -84,6 +84,11 @@ export default function DashboardHeader() {
           label: "Permissions for Role",
           href: "/admin/user-management/role-permissions",
         },
+        {
+          label: "Users",
+          href: "/admin/user-management/users",
+        }
+        
       ],
     },
     {

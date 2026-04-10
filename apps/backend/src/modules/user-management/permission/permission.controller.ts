@@ -15,7 +15,7 @@ import { CreatePermissionDto } from './dto/create-permission.dto';
 import { UpdatePermissionDto } from './dto/update-permission.dto';
 
 // 👇 ADD THIS IMPORT (required for public routes)
-import { Public } from 'src/common/public.decorator';
+import { Public } from '../../../common/public.decorator';
 @Controller('permissions')
 export class PermissionController {
   constructor(private readonly permissionService: PermissionService) {}

@@ -12,8 +12,9 @@ import {
 import { RolePermissionService } from './role-permission.service';
 import { CreateRolePermissionDto } from './dto/create-role-permission.dto';
 import { UpdateRolePermissionDto } from './dto/update-role-permission.dto';
-import { Resource } from 'src/common/resource.decorator';
-import { Public } from 'src/common/public.decorator';
+import { Resource } from '../../../common/resource.decorator';
+import { Public } from '../../../common/public.decorator';
+
 
 @Controller('role-permissions')
 @Resource('MASTER_ROLES')

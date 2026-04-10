@@ -20,7 +20,7 @@ import {
 import { ReusableDataTable } from "@/components/DataTable/ReusableDataTable";
 import {
   ReusableDataTableConfig,
-  RowAction,
+  RowAction, 
 } from "@/components/DataTable/types";
 
 /* ------------------------- */

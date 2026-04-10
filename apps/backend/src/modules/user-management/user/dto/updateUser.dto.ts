@@ -35,6 +35,13 @@ export class UpdateUserDto {
   @IsInt()
   project_id?: number | null;
 
+  @IsInt()
+  department_id !: number | null;
+
+  @IsOptional()
+  @IsInt()
+  sub_department_id ?: number | null;
+
   @IsOptional()
   @IsBoolean()
   is_active?: boolean;
@@ -42,4 +49,21 @@ export class UpdateUserDto {
   @IsOptional()
   @IsInt()
   is_email_verified?: number;
+
+  // IF USER-TYPE = INVESTOR
+  @IsOptional()
+  @IsString()
+  first_name ?: string;
+
+  @IsOptional()
+  @IsString()
+  last_name ?: string;
+
+  @IsOptional()
+  @IsString()
+  full_name ?: string;
+
+  @IsOptional()
+  @IsInt()
+  dept_id ?: number;
 }

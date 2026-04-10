@@ -10,8 +10,8 @@ import {
 } from '@nestjs/common';
 import { RolesService } from './roles.service';
 import { CreateRoleDto ,  UpdateRoleDto} from './dto';
+import { Resource } from '../../../common/resource.decorator';
 
-import { Resource } from 'src/common/resource.decorator';
 
 @Controller('roles')
 @Resource('MASTER_ROLES')
