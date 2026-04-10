@@ -87,8 +87,18 @@ export default function DashboardHeader() {
         {
           label: "Users",
           href: "/admin/user-management/users",
-        }
+        },
         
+        
+    {
+      label: "User Assignment Overrides",
+      href: "/admin/user-management/permission-overrides",
+    },
+
+        {
+          label: "User Assignment Scope",
+          href: "/admin/user-management/user-management-scope",
+        },
       ],
     },
     {

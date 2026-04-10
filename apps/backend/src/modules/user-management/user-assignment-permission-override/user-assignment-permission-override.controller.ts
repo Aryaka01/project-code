@@ -9,20 +9,12 @@ import {
   Req,
 } from '@nestjs/common';
 import { UserAssignmentPermissionOverrideService } from './user-assignment-permission-override.service';
-// import {
-//   CreateUserAssignmentPermissionOverrideDto,
-//   UpdateUserAssignmentPermissionOverrideDto,
-// } from './dto';
-
-
-import { CreateUserAssignmentPermissionOverrideDto } 
-  from './dto/create-user-assignment-permission-override.dto';
-
-import { UpdateUserAssignmentPermissionOverrideDto } 
-  from './dto/update-user-assignment-permission-override.dto';
-
+import { CreateUserAssignmentPermissionOverrideDto } from './dto/create-user-assignment-permission-override.dto';
+import { UpdateUserAssignmentPermissionOverrideDto } from './dto/update-user-assignment-permission-override.dto';
+import { Resource } from 'src/common/resource.decorator';
 
 @Controller('user-assignment-permission-overrides')
+@Resource('MASTER_ROLES')
 export class UserAssignmentPermissionOverrideController {
   constructor(private readonly service: UserAssignmentPermissionOverrideService) {}
 

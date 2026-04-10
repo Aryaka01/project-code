@@ -13,11 +13,13 @@ import { join } from 'path';
 
 async function bootstrap() {
   initSystem();
-  const app = await NestFactory.create<NestExpressApplication>(AppModule);
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
+    logger: ['error', 'warn'],
+  });
 
   app.useStaticAssets(join(process.cwd(), 'uploads'), { prefix: '/uploads' });
 
-  // ✅ cookieParser MUST be registered before CORS and guards so JWT can read cookies
+  // cookieParser MUST be registered before CORS and guards so JWT can read cookies
   app.use(cookieParser());
 
   // Increase payload limit for large base64 file uploads (e.g., checklist evidence)
@@ -26,40 +28,49 @@ async function bootstrap() {
 
   app.useGlobalPipes(new ValidationPipe({ transform: true, whitelist: true }));
 
+  const configuredOrigins = (process.env.FRONTEND_URL || 'http://localhost:3000')
+    .split(',')
+    .map((origin) => origin.trim())
+    .filter(Boolean);
+  const isProduction = (process.env.NODE_ENV || '').toLowerCase() === 'production';
+
   app.enableCors({
-    origin: process.env.FRONTEND_URL || 'http://localhost:3000',
+    origin: (origin, callback) => {
+      // Allow non-browser requests (e.g. curl/postman/server-to-server)
+      if (!origin) return callback(null, true);
+
+      if (configuredOrigins.includes(origin)) {
+        return callback(null, true);
+      }
+
+      // In development, allow localhost and private-LAN origins on any port.
+      if (!isProduction) {
+        try {
+          const parsed = new URL(origin);
+          const host = parsed.hostname;
+          const isLocalHost = host === 'localhost' || host === '127.0.0.1' || host === '::1';
+          const isPrivateLan = /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[0-1])\.)/.test(host);
+
+          if (isLocalHost || isPrivateLan) {
+            return callback(null, true);
+          }
+        } catch {
+          // Ignore parse errors; reject below.
+        }
+      }
+
+      return callback(new Error(`CORS blocked for origin: ${origin}`), false);
+    },
     credentials: true,
     methods: ['GET', 'HEAD', 'PUT', 'PATCH', 'POST', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization', 'Accept', 'X-Requested-With'],
     preflightContinue: false,
     optionsSuccessStatus: 204,
   });
 
   app.use('/uploads', express.static(join(process.cwd(), 'uploads')));
 
-  // ✅ Safe route-table debug for Express
-  try {
-    const instance = app.getHttpAdapter().getInstance() as any; // Express app
-    const stack = instance?._router?.stack;
-    if (Array.isArray(stack)) {
-      console.log('--- Route table (paths & methods) ---');
-      stack.forEach((layer: any) => {
-        if (layer?.route?.path && layer?.route?.methods) {
-          const path = layer.route.path;
-          const methods = Object.keys(layer.route.methods)
-            .filter((m) => layer.route.methods[m])
-            .map((m) => m.toUpperCase())
-            .join(', ');
-          console.log(`${methods} ${path}`);
-        }
-      });
-      console.log('-------------------------------------');
-    }
-  } catch (e) {
-    console.log('Route-table debug skipped:', e?.message || e);
-  }
-
-  await app.listen(process.env.PORT || 3001);
-  console.log(`🚀 Backend running on http://localhost:${process.env.PORT || 3001}`);
+  const port = Number(process.env.PORT || 3001);
+  await app.listen(port);
+  console.log(`Server is running on port ${port}`);
 }
 bootstrap();

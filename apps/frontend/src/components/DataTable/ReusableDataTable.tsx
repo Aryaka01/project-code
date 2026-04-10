@@ -119,6 +119,9 @@ export const ReusableDataTable = <T extends { id: number | string }>({
             }
             className="btn-sm"
             onClick={() => action.onClick(row)}
+            tooltip={action.tooltip || action.label}
+            tooltipOptions={{ position: 'top' }}
+            aria-label={action.tooltip || action.label}
             title={action.tooltip || action.label}
           />
         ))}
