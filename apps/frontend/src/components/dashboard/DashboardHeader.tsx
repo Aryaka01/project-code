@@ -115,7 +115,7 @@ export default function DashboardHeader() {
             icon: 'pi pi-chart-bar',
             href: '/permission',
             submenus: [
-                { label: 'Configure', href: '' },
+                { label: 'Configure', href: 'http://pocey.online:8088/' },
                 { label: 'Report', href: '' },
             ]
         },

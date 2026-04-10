@@ -6,6 +6,25 @@ const PROXY = process.env.NEXT_PUBLIC_FRS_BAP_PROXY_URL || 'http://localhost:301
 const MIME_PDF = 'application/pdf';
 const MIME_DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 
+const COLORS = {
+    primary: "#F6E600",
+    lightGray: "#E5E5EA",
+    secondLightGray: "#C7C7D1",
+    faintReadableGray: "#7A7A85",
+    mediumGray: "#3A3A45",
+    white: "#FFFFFF",
+    softYellow: "#FFFDE7",
+    softYellow2: "#FFF9C4",
+    redBg: "#FFF1F2",
+    redBorder: "#FECDD3",
+    redText: "#BE123C",
+    greenSoft: "#ECFDF5",
+    greenBorder: "#A7F3D0",
+    greenText: "#047857",
+    gradientStart: "#FFFFFF",
+    gradientEnd: "#FFF6BF",
+  };
+
 const UI = {
   bg: '#f3f4f6',
   surface: '#f9fafb',
@@ -407,8 +426,8 @@ export default function FrsToBapSrs() {
       <div className="build-srs-wrap mt-5">
         <div className="m-auto">
           {/* <span className="badge mb-2">AI QA AUTOMATION</span> */}
-          <h1 className="section-title">FRS to BAP SRS Generator</h1>
-          <p>Upload an SRS document, let the pipeline process it in real time, then download your structured SRS output as PDF or DOCX.</p>
+          <h1 style={{ fontSize: "40px",textAlign: "center" , fontWeight: 800, color: COLORS.mediumGray, marginBottom: "16px" }}>FRS to BAP SRS Generator</h1>
+          <p style={{ textAlign: "center" }}>Upload an SRS document, let the pipeline process it in real time, then download your structured SRS output as PDF or DOCX.</p>
 
           <section className="upload-wrap p-5 my-5 rounded-4">
             <div style={S.uploadWrap}>
