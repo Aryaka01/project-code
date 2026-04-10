@@ -90,6 +90,10 @@ export default function DashboardHeader() {
       href: "/admin/user-management/permission-overrides",
     },
 
+        {
+          label: "User Assignment Scope",
+          href: "/admin/user-management/user-management-scope",
+        },
       ],
     },
     {

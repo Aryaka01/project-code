@@ -1025,8 +1025,8 @@ model UserAssignmentScope {
 
   // NEW: Status & Timestamps
   is_active  Boolean  @default(true)
-  created_at DateTime @default(now())
-  updated_at DateTime @updatedAt
+  created_at DateTime  @default(now())
+  updated_at DateTime?
 
   // Relations
   assignment UserRoleAssignment @relation(fields: [assignment_id], references: [id], onDelete: Cascade)

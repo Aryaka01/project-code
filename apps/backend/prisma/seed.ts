@@ -215,10 +215,6 @@ async function resetAllSequences(prisma: PrismaClient) {
       seqName: 'user_role_assignments_id_seq',
     },
     {
-      tableName: 'user_assignment_scopes',
-      seqName: 'user_assignment_scopes_id_seq',
-    },
-    {
       tableName: 'user_assignment_permission_overrides',
       seqName: 'user_assignment_permission_overrides_id_seq',
     },
@@ -313,10 +309,6 @@ async function main() {
       {
         tableName: 'user_role_assignments',
         seqName: 'user_role_assignments_id_seq',
-      },
-      {
-        tableName: 'user_assignment_scopes',
-        seqName: 'user_assignment_scopes_id_seq',
       },
       {
         tableName: 'user_assignment_permission_overrides',
