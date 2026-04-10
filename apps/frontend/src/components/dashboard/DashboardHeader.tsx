@@ -84,6 +84,10 @@ export default function DashboardHeader() {
           label: "Permissions for Role",
           href: "/admin/user-management/role-permissions",
         },
+        {
+          label: "User Assignment Scope",
+          href: "/admin/user-management/user-management-scope",
+        },
       ],
     },
     {

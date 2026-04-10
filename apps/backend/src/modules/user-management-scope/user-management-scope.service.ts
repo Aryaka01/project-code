@@ -1,5 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../database/prisma.service';
+import { ScopeType } from '@prisma/client';
 import {
   CreateUserManagementScopeDto,
   UpdateUserManagementScopeDto,
@@ -19,6 +20,7 @@ export class UserManagementScopeService {
         tenant_id: dto.tenant_id,
         project_id: dto.project_id,
         is_active: dto.is_active,
+        updated_at: null,
       },
     });
   }
@@ -34,7 +36,18 @@ export class UserManagementScopeService {
       );
     }
 
-    const data: any = {};
+    const data: {
+      assignment_id?: number;
+      scope_type?: ScopeType;
+      scope_id?: number;
+      scope_label?: string;
+      tenant_id?: number;
+      project_id?: number;
+      is_active?: boolean;
+      updated_at: Date;
+    } = {
+      updated_at: new Date(),
+    };
     if (dto.assignment_id !== undefined) data.assignment_id = dto.assignment_id;
     if (dto.scope_type !== undefined) data.scope_type = dto.scope_type;
     if (dto.scope_id !== undefined) data.scope_id = dto.scope_id;
