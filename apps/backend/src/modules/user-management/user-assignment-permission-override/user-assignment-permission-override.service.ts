@@ -35,11 +35,19 @@ export class UserAssignmentPermissionOverrideService {
         });
     }
 
-    findAll() {
-        return this.prisma.userAssignmentPermissionOverride.findMany({
-            where: { is_active: true },
-        });
-    }
+    async findAll() {
+  return this.prisma.userAssignmentPermissionOverride.findMany({
+    include: {
+      permission: {
+        select: {
+          id: true,
+          action: true,
+        },
+      },
+    },
+    orderBy: { id: "asc" },
+  });
+}
 
     async findOne(id: number) {
         const record =
