@@ -1,516 +1,847 @@
 "use client";
 
+import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { Tag } from "primereact/tag";
+import { useDataTableManager } from "@/hooks/useDataTableManager";
+import { ReusableDataTable } from "@/components/DataTable/ReusableDataTable";
+import { ReusableDataTableConfig, RowAction } from "@/components/DataTable/types";
+import apiClient from "@/lib/api-client";
 import {
+  SCOPE_TYPE_OPTIONS,
   ScopeType,
-  ScopeOption,
+  UserManagementScope,
+  UserManagementScopePayload,
+  useCreateUserManagementScope,
+  useDeleteUserManagementScope,
+  useUpdateUserManagementScope,
+  useUserManagementScopes,
 } from "@/hooks/userManagement/useUserManagementScope";
 
-export default function UserManagementScopePage() {
-  return (
-    <div>
-      <h1>User Management Scope</h1>
-      <p>This page is under development.</p>
-    </div>
-  );
-}
-                        }
-                      />
-                    </th>
-                    <th>
-                      <select
-                        className="form-select scope-control-sm"
-                        value={columnFilters.status}
-                        onChange={(e) =>
-                          setColumnFilters((prev) => ({
-                            ...prev,
-                            status: e.target.value as "ALL" | "ACTIVE" | "INACTIVE",
-                          }))
-                        }
-                      >
-                        <option value="ALL">All</option>
-                        <option value="ACTIVE">Active</option>
-                        <option value="INACTIVE">Inactive</option>
-                      </select>
-                    </th>
-                    <th>
-                      <Calendar
-                        value={columnFilters.created_date}
-                        onChange={(e) =>
-                          setColumnFilters((prev) => ({
-                            ...prev,
-                            created_date: (e.value as Date | null) ?? null,
-                          }))
-                        }
-                        showIcon
-                        placeholder="Date"
-                        dateFormat="M d, yy"
-                        inputClassName="scope-control-sm"
-                        className="w-100"
-                      />
-                    </th>
-                    <th>
-                      <input
-                        className="form-control scope-control-sm"
-                        placeholder="Search"
-                        value={columnFilters.updated_date}
-                        onChange={(e) =>
-                          setColumnFilters((prev) => ({
-                            ...prev,
-                            updated_date: e.target.value,
-                          }))
-                        }
-                      />
-                    </th>
-                    <th></th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filteredScopes.map((scope) => (
-                    <tr
-                      key={scope.id}
-                      className={selectedScopeIds.includes(scope.id) ? "scope-row-selected" : ""}
-                    >
-                      <td>
-                        <div className="d-flex justify-content-center">
-                          <input
-                            className="form-check-input"
-                            type="checkbox"
-                            checked={selectedScopeIds.includes(scope.id)}
-                            onChange={(e) => handleRowSelection(scope.id, e.target.checked)}
-                            aria-label={`Select scope ${scope.id}`}
-                          />
-                        </div>
-                      </td>
-                      <td>{scope.id}</td>
-                      <td>{scope.assignment_id}</td>
-                      <td>
-                        <span className="badge scope-type-badge">{scope.scope_type}</span>
-                      </td>
-                      <td>{scope.scope_id}</td>
-                      <td>{scope.scope_label || "-"}</td>
-                      <td>{scope.tenant_id ?? "-"}</td>
-                      <td>{scope.project_id ?? "-"}</td>
-                      <td>
-                        <span
-                          className={`badge rounded-pill px-3 py-2 ${
-                            scope.is_active ? "scope-status-active" : "scope-status-inactive"
-                          }`}
-                        >
-                          {scope.is_active ? "Active" : "Inactive"}
-                        </span>
-                      </td>
-                      <td>{formatDateLabel(scope.created_at)}</td>
-                      <td>{formatDateLabel(scope.updated_at)}</td>
-                      <td className="text-end">
-                        {(() => {
-                          const editColor = "#22a6f2";
-                          const toggleColor = scope.is_active ? "#f97316" : "#22c55e";
-                          const deleteColor = "#ef4444";
+type ScopeFormState = {
+  assignment_id: string;
+  scope_type: ScopeType;
+  scope_id: string;
+  scope_label: string;
+  tenant_id: string;
+  project_id: string;
+  is_active: boolean;
+};
 
-                          return (
-                        <div className="d-inline-flex align-items-center gap-2">
-                          <button
-                            className="btn p-0 d-inline-flex align-items-center justify-content-center rounded-circle bg-white scope-action-btn"
-                            data-label="Edit"
-                            style={{
-                              width: "40px",
-                              height: "40px",
-                              border: `1.5px solid ${editColor}`,
-                              color: editColor,
-                            }}
-                            onClick={() => openEditModal(scope)}
-                            disabled={loadingAction}
-                            title="Edit"
-                          >
-                            <i
-                              className="bi bi-pencil"
-                              style={{ fontSize: "20px", color: editColor }}
-                            ></i>
-                          </button>
-                          <button
-                            className="btn p-0 d-inline-flex align-items-center justify-content-center rounded-circle bg-white scope-action-btn"
-                            data-label={scope.is_active ? "Deactivate" : "Activate"}
-                            style={{
-                              width: "40px",
-                              height: "40px",
-                              border: `1.5px solid ${toggleColor}`,
-                              color: toggleColor,
-                            }}
-                            onClick={() => handleToggleActive(scope)}
-                            disabled={loadingAction}
-                            title={scope.is_active ? "Deactivate" : "Activate"}
-                          >
-                            <i
-                              className={scope.is_active ? "bi bi-x-lg" : "bi bi-check-lg"}
-                              style={{ fontSize: "20px", color: toggleColor }}
-                            ></i>
-                          </button>
-                          <button
-                            className="btn p-0 d-inline-flex align-items-center justify-content-center rounded-circle bg-white scope-action-btn"
-                            data-label="Delete"
-                            style={{
-                              width: "40px",
-                              height: "40px",
-                              border: `1.5px solid ${deleteColor}`,
-                              color: deleteColor,
-                            }}
-                            onClick={() => handleDelete(scope)}
-                            disabled={loadingAction}
-                            title="Delete"
-                          >
-                            <i
-                              className="bi bi-trash"
-                              style={{ fontSize: "20px", color: deleteColor }}
-                            ></i>
-                          </button>
-                        </div>
-                          );
-                        })()}
-                      </td>
-                    </tr>
-                  ))}
-                  {filteredScopes.length === 0 && (
-                    <tr>
-                      <td colSpan={12} className="text-center py-4 text-muted">
-                        No scope records found.
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
-          )}
+const initialFormState: ScopeFormState = {
+  assignment_id: "",
+  scope_type: "DISTRICT",
+  scope_id: "",
+  scope_label: "",
+  tenant_id: "",
+  project_id: "",
+  is_active: true,
+};
+
+type SelectOption = {
+  value: string;
+  label: string;
+};
+
+type ProjectSelectOption = SelectOption & {
+  tenantId?: number;
+};
+
+const isRecord = (value: unknown): value is Record<string, unknown> => {
+  return typeof value === "object" && value !== null;
+};
+
+const extractArrayFromResponse = (payload: unknown): Record<string, unknown>[] => {
+  if (Array.isArray(payload)) {
+    return payload.filter(isRecord);
+  }
+
+  if (isRecord(payload)) {
+    const data = payload.data;
+    if (Array.isArray(data)) return data.filter(isRecord);
+
+    const items = payload.items;
+    if (Array.isArray(items)) return items.filter(isRecord);
+  }
+
+  return [];
+};
+
+const getFirstString = (item: Record<string, unknown>, keys: string[]): string | null => {
+  for (const key of keys) {
+    const value = item[key];
+    if (typeof value === "string" && value.trim().length > 0) {
+      return value.trim();
+    }
+  }
+  return null;
+};
+
+const getFirstNumber = (item: Record<string, unknown>, keys: string[]): number | null => {
+  for (const key of keys) {
+    const value = item[key];
+    if (typeof value === "number" && Number.isFinite(value)) {
+      return value;
+    }
+    if (typeof value === "string" && value.trim().length > 0) {
+      const parsed = Number(value);
+      if (Number.isFinite(parsed)) return parsed;
+    }
+  }
+  return null;
+};
+
+const toOptionalNumber = (value: string): number | undefined => {
+  if (!value.trim()) return undefined;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : undefined;
+};
+
+const toRequiredNumber = (value: string): number | null => {
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed)) return null;
+  return parsed;
+};
+
+const extractErrorMessage = (error: unknown, fallback: string): string => {
+  if (typeof error === "object" && error !== null) {
+    const response = (error as { response?: { data?: { message?: string | string[] } } }).response;
+    const message = response?.data?.message;
+    if (typeof message === "string" && message.trim().length > 0) return message;
+    if (Array.isArray(message) && message.length > 0) return message.join(", ");
+  }
+  return fallback;
+};
+
+const formatDate = (value?: string | null) => {
+  if (!value) return "-";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "-";
+  return date.toLocaleDateString("en-US", {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+  });
+};
+
+export default function UserManagementScopePage() {
+  const { data: scopes = [], isLoading, isError, error } = useUserManagementScopes();
+  const createScope = useCreateUserManagementScope();
+  const updateScope = useUpdateUserManagementScope();
+  const deleteScope = useDeleteUserManagementScope();
+
+  const {
+    data: tableData,
+    selectedRows,
+    filters,
+    globalFilter,
+    handleSelectionChange,
+    handleGlobalFilterChange,
+    handleFiltersChange,
+    clearFilters,
+  } = useDataTableManager<UserManagementScope>(scopes);
+
+  const sortedTableData = useMemo(() => {
+    return [...tableData].sort((a, b) => Number(a.id) - Number(b.id));
+  }, [tableData]);
+
+  const displayIdById = useMemo(() => {
+    return new Map(sortedTableData.map((row, index) => [Number(row.id), index + 1]));
+  }, [sortedTableData]);
+
+  const [showModal, setShowModal] = useState(false);
+  const [editingScope, setEditingScope] = useState<UserManagementScope | null>(null);
+  const [formData, setFormData] = useState<ScopeFormState>(initialFormState);
+  const [assignmentOptions, setAssignmentOptions] = useState<SelectOption[]>([]);
+  const [tenantOptions, setTenantOptions] = useState<SelectOption[]>([]);
+  const [projectOptions, setProjectOptions] = useState<ProjectSelectOption[]>([]);
+  const [scopeOptionsByType, setScopeOptionsByType] = useState<
+    Partial<Record<ScopeType, SelectOption[]>>
+  >({});
+  const [isFormOptionsLoading, setIsFormOptionsLoading] = useState(false);
+  const [scopeOptionsLoading, setScopeOptionsLoading] = useState<
+    Partial<Record<ScopeType, boolean>>
+  >({});
+
+  const loadingAction = createScope.isPending || updateScope.isPending || deleteScope.isPending;
+
+  const assignmentSelectOptions = useMemo(() => {
+    if (!formData.assignment_id.trim()) return assignmentOptions;
+    if (assignmentOptions.some((option) => option.value === formData.assignment_id)) {
+      return assignmentOptions;
+    }
+    return [
+      { value: formData.assignment_id, label: formData.assignment_id },
+      ...assignmentOptions,
+    ];
+  }, [assignmentOptions, formData.assignment_id]);
+
+  const tenantSelectOptions = useMemo(() => {
+    if (!formData.tenant_id.trim()) return tenantOptions;
+    if (tenantOptions.some((option) => option.value === formData.tenant_id)) {
+      return tenantOptions;
+    }
+    return [{ value: formData.tenant_id, label: formData.tenant_id }, ...tenantOptions];
+  }, [tenantOptions, formData.tenant_id]);
+
+  const filteredProjectOptions = useMemo(() => {
+    const selectedTenantId = toOptionalNumber(formData.tenant_id);
+    const filtered =
+      selectedTenantId == null
+        ? projectOptions
+        : projectOptions.filter((option) => option.tenantId === selectedTenantId);
+
+    if (!formData.project_id.trim()) return filtered;
+    if (filtered.some((option) => option.value === formData.project_id)) return filtered;
+
+    return [{ value: formData.project_id, label: `Project #${formData.project_id}` }, ...filtered];
+  }, [projectOptions, formData.project_id, formData.tenant_id]);
+
+  const currentScopeOptions = useMemo(() => {
+    const mapped = scopeOptionsByType[formData.scope_type] ?? [];
+    if (!formData.scope_id.trim()) return mapped;
+    if (mapped.some((option) => option.value === formData.scope_id)) return mapped;
+
+    return [
+      {
+        value: formData.scope_id,
+        label: formData.scope_label.trim() || `Scope #${formData.scope_id}`,
+      },
+      ...mapped,
+    ];
+  }, [formData.scope_id, formData.scope_label, formData.scope_type, scopeOptionsByType]);
+
+  const scopeLabelOptions = useMemo(() => {
+    const unique = new Map<string, SelectOption>();
+    currentScopeOptions.forEach((option) => {
+      if (!unique.has(option.label)) {
+        unique.set(option.label, option);
+      }
+    });
+    return Array.from(unique.values());
+  }, [currentScopeOptions]);
+
+  const loadBaseOptions = useCallback(async () => {
+    try {
+      setIsFormOptionsLoading(true);
+
+      const [assignmentsResult, tenantsResult, projectsResult] = await Promise.allSettled([
+        apiClient.get("/user-role-assignments"),
+        apiClient.get("/tenants"),
+        apiClient.get("/projects"),
+      ]);
+
+      if (assignmentsResult.status === "fulfilled") {
+        const rows = extractArrayFromResponse(assignmentsResult.value.data);
+        const normalized = rows
+          .map((item) => {
+            const id = getFirstNumber(item, ["id"]);
+            if (id == null) return null;
+            return { value: String(id), label: String(id) };
+          })
+          .filter((option): option is SelectOption => option !== null)
+          .sort((a, b) => Number(a.value) - Number(b.value));
+
+        setAssignmentOptions(normalized);
+      }
+
+      if (tenantsResult.status === "fulfilled") {
+        const rows = extractArrayFromResponse(tenantsResult.value.data);
+        const normalized = rows
+          .map((item) => {
+            const id = getFirstNumber(item, ["id"]);
+            if (id == null) return null;
+            return { value: String(id), label: String(id) };
+          })
+          .filter((option): option is SelectOption => option !== null)
+          .sort((a, b) => Number(a.value) - Number(b.value));
+
+        setTenantOptions(normalized);
+      }
+
+      if (projectsResult.status === "fulfilled") {
+        const rows = extractArrayFromResponse(projectsResult.value.data);
+        const normalized = rows
+          .map((item): ProjectSelectOption | null => {
+            const id = getFirstNumber(item, ["id"]);
+            if (id == null) return null;
+
+            const name = getFirstString(item, ["name", "label", "title"]) ?? `Project #${id}`;
+            const code = getFirstString(item, ["code"]);
+            const tenantId = getFirstNumber(item, ["tenant_id", "tenantId"]);
+
+            const option: ProjectSelectOption = {
+              value: String(id),
+              label: code ? `${name} (${code})` : name,
+            };
+            if (tenantId != null) {
+              option.tenantId = tenantId;
+            }
+            return option;
+          })
+          .filter((option): option is ProjectSelectOption => option !== null)
+          .sort((a, b) => Number(a.value) - Number(b.value));
+
+        setProjectOptions(normalized);
+      }
+    } finally {
+      setIsFormOptionsLoading(false);
+    }
+  }, []);
+
+  const loadScopeOptions = useCallback(async (scopeType: ScopeType) => {
+    if (scopeOptionsByType[scopeType]) return;
+
+    try {
+      setScopeOptionsLoading((prev) => ({ ...prev, [scopeType]: true }));
+
+      let rows: Record<string, unknown>[] = [];
+
+      try {
+        const response = await apiClient.get("/admin/user-management/assignment-scope-options", {
+          params: { scopeType },
+        });
+        rows = extractArrayFromResponse(response.data);
+      } catch {
+        const endpointByType: Record<ScopeType, string> = {
+          STATE: "/master/states",
+          DISTRICT: "/master/districts",
+          BLOCK: "/master/blocks",
+          TEHSIL: "/tehsils",
+          CIRCLE: "/admin/circle-options",
+          DIVISION: "/master/ujs-divisions",
+          VILLAGE: "/villages",
+          PROJECT: "/projects",
+        };
+
+        const fallbackResponse = await apiClient.get(endpointByType[scopeType]);
+        rows = extractArrayFromResponse(fallbackResponse.data);
+      }
+
+      const normalized = rows
+        .map((item) => {
+          const idNumber = getFirstNumber(item, ["id", "value", "scope_id"]);
+          const idValue = idNumber == null ? null : String(idNumber);
+          if (!idValue || toRequiredNumber(idValue) == null) return null;
+
+          const name =
+            getFirstString(item, ["name", "label", "scope_label", "title"]) ?? `Scope #${idValue}`;
+          const code = getFirstString(item, ["code", "value"]);
+          return {
+            value: idValue,
+            label: code && code !== name ? `${name} (${code})` : name,
+          };
+        })
+        .filter((option): option is SelectOption => option !== null)
+        .sort((a, b) => Number(a.value) - Number(b.value));
+
+      setScopeOptionsByType((prev) => ({ ...prev, [scopeType]: normalized }));
+    } finally {
+      setScopeOptionsLoading((prev) => ({ ...prev, [scopeType]: false }));
+    }
+  }, [scopeOptionsByType]);
+
+  useEffect(() => {
+    if (!showModal) return;
+    void loadBaseOptions();
+  }, [showModal, loadBaseOptions]);
+
+  useEffect(() => {
+    if (!showModal) return;
+    void loadScopeOptions(formData.scope_type);
+  }, [formData.scope_type, loadScopeOptions, showModal]);
+
+  useEffect(() => {
+    if (!showModal || !formData.project_id) return;
+    if (filteredProjectOptions.some((option) => option.value === formData.project_id)) return;
+
+    setFormData((prev) => ({ ...prev, project_id: "" }));
+  }, [filteredProjectOptions, formData.project_id, showModal]);
+
+  const openCreateModal = () => {
+    setEditingScope(null);
+    setFormData(initialFormState);
+    setShowModal(true);
+  };
+
+  const openEditModal = (scope: UserManagementScope) => {
+    setEditingScope(scope);
+    setFormData({
+      assignment_id: String(scope.assignment_id),
+      scope_type: scope.scope_type,
+      scope_id: String(scope.scope_id),
+      scope_label: scope.scope_label ?? "",
+      tenant_id: scope.tenant_id != null ? String(scope.tenant_id) : "",
+      project_id: scope.project_id != null ? String(scope.project_id) : "",
+      is_active: scope.is_active,
+    });
+    setShowModal(true);
+  };
+
+  const closeModal = () => {
+    setShowModal(false);
+    setEditingScope(null);
+    setFormData(initialFormState);
+  };
+
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+
+    const assignmentId = toRequiredNumber(formData.assignment_id);
+    const scopeId = toRequiredNumber(formData.scope_id);
+
+    if (assignmentId == null || assignmentId <= 0) {
+      alert("Assignment ID should be a valid number.");
+      return;
+    }
+
+    if (scopeId == null || scopeId <= 0) {
+      alert("Scope ID should be a valid number.");
+      return;
+    }
+
+    const payload: UserManagementScopePayload = {
+      assignment_id: assignmentId,
+      scope_type: formData.scope_type,
+      scope_id: scopeId,
+      scope_label: formData.scope_label.trim() || undefined,
+      tenant_id: toOptionalNumber(formData.tenant_id),
+      project_id: toOptionalNumber(formData.project_id),
+      is_active: formData.is_active,
+    };
+
+    try {
+      if (editingScope) {
+        await updateScope.mutateAsync({ id: editingScope.id, data: payload });
+      } else {
+        await createScope.mutateAsync(payload);
+      }
+      closeModal();
+    } catch (submitError) {
+      alert(extractErrorMessage(submitError, "Failed to save scope"));
+    }
+  };
+
+  const handleToggleActive = async (scope: UserManagementScope) => {
+    try {
+      await updateScope.mutateAsync({
+        id: scope.id,
+        data: { is_active: !scope.is_active },
+      });
+    } catch (toggleError) {
+      alert(extractErrorMessage(toggleError, "Failed to update scope status"));
+    }
+  };
+
+  const handleDelete = async (scope: UserManagementScope) => {
+    const isConfirmed = window.confirm(`Delete scope #${scope.id}?`);
+    if (!isConfirmed) return;
+
+    try {
+      await deleteScope.mutateAsync(scope.id);
+    } catch (removeError) {
+      alert(extractErrorMessage(removeError, "Failed to delete scope"));
+    }
+  };
+
+  const tableConfig: ReusableDataTableConfig<UserManagementScope> = useMemo(
+    () => ({
+      columns: [
+        {
+          field: "id",
+          header: "ID",
+          width: "6%",
+          filterType: "none",
+          body: (row) => displayIdById.get(Number(row.id)) ?? row.id,
+        },
+        {
+          field: "assignment_id",
+          header: "Assignment ID",
+          width: "10%",
+          filterType: "number",
+        },
+        {
+          field: "scope_type",
+          header: "Scope Type",
+          width: "12%",
+          filterType: "select",
+          filterOptions: SCOPE_TYPE_OPTIONS.map((scopeType) => ({
+            label: scopeType,
+            value: scopeType,
+          })),
+          body: (row) => <b>{row.scope_type}</b>,
+        },
+        {
+          field: "scope_id",
+          header: "Scope ID",
+          width: "9%",
+          filterType: "number",
+        },
+        {
+          field: "scope_label",
+          header: "Scope Label",
+          width: "18%",
+          filterType: "text",
+          body: (row) => row.scope_label || "-",
+        },
+        {
+          field: "tenant_id",
+          header: "Tenant ID",
+          width: "9%",
+          filterType: "none",
+          body: (row) => row.tenant_id ?? "-",
+        },
+        {
+          field: "project_id",
+          header: "Project ID",
+          width: "9%",
+          filterType: "none",
+          body: (row) => row.project_id ?? "-",
+        },
+        {
+          field: "is_active",
+          header: "Status",
+          width: "9%",
+          filterType: "select",
+          filterOptions: [
+            { label: "Active", value: true },
+            { label: "Inactive", value: false },
+          ],
+          body: (row) => (
+            <Tag
+              value={row.is_active ? "Active" : "Inactive"}
+              severity={row.is_active ? "success" : "danger"}
+            />
+          ),
+        },
+        {
+          field: "created_at",
+          header: "Created Date",
+          width: "12%",
+          filterType: "date",
+          body: (row) => formatDate(row.created_at),
+        },
+        {
+          field: "updated_at",
+          header: "Updated",
+          width: "10%",
+          filterType: "none",
+          body: (row) => formatDate(row.updated_at),
+        },
+      ],
+      dataKey: "id",
+      rows: 5,
+      rowsPerPageOptions: [5, 10, 25, 50],
+      paginator: true,
+      stripedRows: true,
+      selectable: true,
+      selectionMode: "multiple",
+      globalFilterFields: [
+        "id",
+        "assignment_id",
+        "scope_type",
+        "scope_id",
+        "scope_label",
+        "tenant_id",
+        "project_id",
+      ],
+      showGridlines: true,
+      emptyMessage: "No scope records found.",
+    }),
+    [displayIdById],
+  );
+
+  const rowActions: RowAction<UserManagementScope>[] = useMemo(
+    () => [
+      {
+        icon: "pi pi-pencil",
+        label: "Edit",
+        severity: "info",
+        onClick: openEditModal,
+      },
+      {
+        icon: "pi pi-check",
+        label: "Activate",
+        severity: "success",
+        onClick: handleToggleActive,
+        visible: (scope) => !scope.is_active,
+      },
+      {
+        icon: "pi pi-times",
+        label: "Deactivate",
+        severity: "warn",
+        onClick: handleToggleActive,
+        visible: (scope) => scope.is_active,
+      },
+      {
+        icon: "pi pi-trash",
+        label: "Delete",
+        severity: "error",
+        onClick: handleDelete,
+      },
+    ],
+    [],
+  );
+
+  return (
+    <div className="p-4">
+      {isError && (
+        <div className="alert alert-danger mb-3">
+          {extractErrorMessage(error, "Failed to load user management scopes")}
         </div>
+      )}
+
+      <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 p-3 rounded border bg-light">
+        <button
+          type="button"
+          className="btn btn-dark d-inline-flex align-items-center gap-2"
+          onClick={(event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            openCreateModal();
+          }}
+        >
+          <i className="pi pi-plus" />
+          Add Scope
+        </button>
+        <button
+          type="button"
+          className="btn btn-outline-primary d-inline-flex align-items-center gap-2"
+          onClick={() => {
+            clearFilters();
+            handleGlobalFilterChange("");
+            handleFiltersChange({});
+          }}
+        >
+          <i className="pi pi-filter-slash" />
+          Clear Filters
+        </button>
       </div>
 
-      {showModal && <div className="modal-backdrop fade show"></div>}
-      <div
-        className={`modal fade ${showModal ? "show d-block" : ""}`}
-        style={{ display: showModal ? "block" : "none" }}
-        tabIndex={-1}
-        aria-hidden={!showModal}
-      >
-        <div className="modal-dialog modal-lg modal-dialog-centered">
-          <div className="modal-content">
-            <div className="modal-header">
-              <h5 className="modal-title">
-                {editingScope ? "Edit Management Scope" : "Add Management Scope"}
-              </h5>
-              <button type="button" className="btn-close" onClick={closeModal}></button>
+      <ReusableDataTable
+        data={sortedTableData}
+        config={tableConfig}
+        loading={isLoading}
+        selectedRows={selectedRows}
+        onSelectionChange={handleSelectionChange}
+        onFiltersChange={handleFiltersChange}
+        onGlobalFilterChange={handleGlobalFilterChange}
+        externalFilters={filters}
+        externalGlobalFilter={globalFilter}
+        rowActions={rowActions}
+      />
+
+      {showModal && (
+        <div
+          className="modal d-block"
+          tabIndex={-1}
+          role="dialog"
+          aria-modal="true"
+          style={{ backgroundColor: "rgba(0, 0, 0, 0.45)" }}
+          onClick={closeModal}
+        >
+          <div
+            className="modal-dialog modal-dialog-centered modal-lg"
+            role="document"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="modal-content">
+              <div className="modal-header">
+                <h5 className="modal-title">
+                  {editingScope ? `Edit Scope #${editingScope.id}` : "Add User Management Scope"}
+                </h5>
+                <button type="button" className="btn-close" aria-label="Close" onClick={closeModal} />
+              </div>
+              <div className="modal-body">
+                <form onSubmit={handleSubmit}>
+          <div className="row g-3">
+            <div className="col-md-6">
+              <label className="form-label">Assignment ID *</label>
+              <select
+                className="form-select"
+                value={formData.assignment_id}
+                onChange={(event) =>
+                  setFormData((prev) => ({
+                    ...prev,
+                    assignment_id: event.target.value,
+                  }))
+                }
+                required
+                disabled={isFormOptionsLoading && assignmentSelectOptions.length === 0}
+              >
+                <option value="">Select Assignment</option>
+                {assignmentSelectOptions.map((option) => (
+                  <option key={`assignment-${option.value}`} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
             </div>
 
-            <form onSubmit={handleSubmit}>
-              <div className="modal-body">
-                <div className="row g-3">
-                  <div className="col-md-6">
-                    <label className="form-label">Assignment ID *</label>
-                    <input
-                      className="form-control"
-                      value={formData.assignment_id}
-                      onChange={(e) =>
-                        setFormData((prev) => ({ ...prev, assignment_id: e.target.value }))
-                      }
-                      placeholder="Enter assignment id"
-                      required
-                    />
-                  </div>
+            <div className="col-md-6">
+              <label className="form-label">Scope Type *</label>
+              <select
+                className="form-select"
+                value={formData.scope_type}
+                onChange={(event) =>
+                  setFormData((prev) => ({
+                    ...prev,
+                    scope_type: event.target.value as ScopeType,
+                    scope_id: "",
+                    scope_label: "",
+                  }))
+                }
+                required
+              >
+                {SCOPE_TYPE_OPTIONS.map((scopeType) => (
+                  <option key={scopeType} value={scopeType}>
+                    {scopeType}
+                  </option>
+                ))}
+              </select>
+            </div>
 
-                  <div className="col-md-6">
-                    <label className="form-label">Scope Type *</label>
-                    <select
-                      className="form-select"
-                      value={formData.scope_type}
-                      onChange={(e) =>
-                        setFormData((prev) => ({
-                          ...prev,
-                          scope_type: e.target.value as ScopeType,
-                        }))
-                      }
-                      required
-                    >
-                      {SCOPE_TYPE_OPTIONS.map((type) => (
-                        <option key={type} value={type}>
-                          {type}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
+            <div className="col-md-6">
+              <label className="form-label">Scope ID *</label>
+              <select
+                className="form-select"
+                value={formData.scope_id}
+                onChange={(event) => {
+                  const selectedValue = event.target.value;
+                  const selectedOption = currentScopeOptions.find(
+                    (option) => option.value === selectedValue,
+                  );
+                  setFormData((prev) => ({
+                    ...prev,
+                    scope_id: selectedValue,
+                    scope_label: selectedOption?.label ?? "",
+                  }));
+                }}
+                required
+                disabled={(scopeOptionsLoading[formData.scope_type] ?? false) && currentScopeOptions.length === 0}
+              >
+                <option value="">
+                  {scopeOptionsLoading[formData.scope_type] ? "Loading scope options..." : "Select Scope ID"}
+                </option>
+                {currentScopeOptions.map((option) => (
+                  <option key={`scope-id-${formData.scope_type}-${option.value}`} value={option.value}>
+                    {option.value}
+                  </option>
+                ))}
+              </select>
+            </div>
 
-                  <div className="col-md-6">
-                    <label className="form-label">Scope ID *</label>
-                    <input
-                      type="number"
-                      className="form-control"
-                      value={formData.scope_id}
-                      onChange={(e) =>
-                        setFormData((prev) => ({ ...prev, scope_id: e.target.value }))
-                      }
-                      placeholder="Numeric scope id"
-                      required
-                    />
-                  </div>
+            <div className="col-md-6">
+              <label className="form-label">Scope Label</label>
+              <select
+                className="form-select"
+                value={formData.scope_label}
+                onChange={(event) => {
+                  const selectedLabel = event.target.value;
+                  const selectedOption = scopeLabelOptions.find((option) => option.label === selectedLabel);
+                  setFormData((prev) => ({
+                    ...prev,
+                    scope_label: selectedLabel,
+                    scope_id: selectedOption ? selectedOption.value : prev.scope_id,
+                  }));
+                }}
+              >
+                <option value="">Select Scope Label</option>
+                {scopeLabelOptions.map((option) => (
+                  <option key={`scope-label-${formData.scope_type}-${option.value}`} value={option.label}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+            </div>
 
-                  <div className="col-md-6">
-                    <label className="form-label">Scope Label / Reason</label>
-                    <input
-                      className="form-control"
-                      value={formData.scope_label}
-                      onChange={(e) =>
-                        setFormData((prev) => ({ ...prev, scope_label: e.target.value }))
-                      }
-                      placeholder="Optional reason"
-                    />
-                  </div>
+            <div className="col-md-6">
+              <label className="form-label">Tenant ID</label>
+              <select
+                className="form-select"
+                value={formData.tenant_id}
+                onChange={(event) =>
+                  setFormData((prev) => ({
+                    ...prev,
+                    tenant_id: event.target.value,
+                    project_id:
+                      prev.project_id &&
+                      projectOptions.some(
+                        (option) =>
+                          option.value === prev.project_id &&
+                          String(option.tenantId ?? "") === event.target.value,
+                      )
+                        ? prev.project_id
+                        : "",
+                  }))
+                }
+                disabled={isFormOptionsLoading && tenantSelectOptions.length === 0}
+              >
+                <option value="">Select Tenant</option>
+                {tenantSelectOptions.map((option) => (
+                  <option key={`tenant-${option.value}`} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+            </div>
 
-                  <div className="col-md-6">
-                    <label className="form-label">Tenant ID</label>
-                    <input
-                      type="number"
-                      className="form-control"
-                      value={formData.tenant_id}
-                      onChange={(e) =>
-                        setFormData((prev) => ({ ...prev, tenant_id: e.target.value }))
-                      }
-                      placeholder="Optional tenant id"
-                    />
-                  </div>
+            <div className="col-md-6">
+              <label className="form-label">Project ID</label>
+              <select
+                className="form-select"
+                value={formData.project_id}
+                onChange={(event) =>
+                  setFormData((prev) => ({
+                    ...prev,
+                    project_id: event.target.value,
+                  }))
+                }
+                disabled={isFormOptionsLoading && filteredProjectOptions.length === 0}
+              >
+                <option value="">Select Project</option>
+                {filteredProjectOptions.map((option) => (
+                  <option key={`project-${option.value}`} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+            </div>
 
-                  <div className="col-md-6">
-                    <label className="form-label">Project ID</label>
-                    <input
-                      type="number"
-                      className="form-control"
-                      value={formData.project_id}
-                      onChange={(e) =>
-                        setFormData((prev) => ({ ...prev, project_id: e.target.value }))
-                      }
-                      placeholder="Optional project id"
-                    />
-                  </div>
-
-                  <div className="col-md-6">
-                    <label className="form-label">Created Date</label>
-                    <input
-                      type="date"
-                      className="form-control"
-                      value={
-                        editingScope?.created_at
-                          ? toDateInputValue(editingScope.created_at)
-                          : toDateInputValue(new Date().toISOString())
-                      }
-                      disabled
-                    />
-                  </div>
-
-                  <div className="col-md-6 d-flex align-items-end">
-                    <div className="form-check form-switch mt-2">
-                      <input
-                        id="scope-active-toggle"
-                        className="form-check-input"
-                        type="checkbox"
-                        checked={formData.is_active}
-                        onChange={(e) =>
-                          setFormData((prev) => ({ ...prev, is_active: e.target.checked }))
-                        }
-                      />
-                      <label className="form-check-label ms-2" htmlFor="scope-active-toggle">
-                        {formData.is_active ? "Active" : "Inactive"}
-                      </label>
-                    </div>
-                  </div>
-                </div>
+            <div className="col-12">
+              <div className="form-check form-switch">
+                <input
+                  id="scope-is-active"
+                  className="form-check-input"
+                  type="checkbox"
+                  checked={formData.is_active}
+                  onChange={(event) =>
+                    setFormData((prev) => ({
+                      ...prev,
+                      is_active: event.target.checked,
+                    }))
+                  }
+                />
+                <label className="form-check-label" htmlFor="scope-is-active">
+                  Active
+                </label>
               </div>
+            </div>
+          </div>
 
-              <div className="modal-footer">
-                <button type="button" className="btn btn-secondary" onClick={closeModal}>
-                  Cancel
-                </button>
-                <button type="submit" className="btn btn-primary" disabled={loadingAction}>
-                  {loadingAction
-                    ? "Saving..."
-                    : editingScope
-                      ? "Update Scope"
-                      : "Create Scope"}
-                </button>
+                  <div className="d-flex justify-content-end gap-2 mt-4">
+                    <button type="button" className="btn btn-outline-secondary" onClick={closeModal}>
+                      Cancel
+                    </button>
+                    <button type="submit" className="btn btn-primary" disabled={loadingAction}>
+                      {loadingAction ? "Saving..." : editingScope ? "Update Scope" : "Create Scope"}
+                    </button>
+                  </div>
+                </form>
               </div>
-            </form>
+            </div>
           </div>
         </div>
-      </div>
-      <style jsx>{`
-        .scope-page {
-          --bg-page: #eef1f5;
-          --border-light: #d7dbe2;
-          --text-primary: #0f172a;
-          --text-muted: #64748b;
-          --head-bg: #2f3136;
-          --accent-yellow: #e3d400;
-          --btn-dark: #34363b;
-          --btn-blue: #2563eb;
-          background: var(--bg-page);
-          color: var(--text-primary);
-          font-size: 1.02rem;
-        }
-        .scope-title {
-          font-size: 2rem;
-          font-weight: 700;
-          color: var(--text-primary);
-        }
-        .scope-add-btn {
-          background: var(--btn-dark);
-          color: #fff;
-          border: 1px solid var(--btn-dark);
-          border-radius: 10px;
-          padding: 0.55rem 1rem;
-          font-weight: 600;
-        }
-        .scope-add-btn:hover {
-          background: #2a2c31;
-          border-color: #2a2c31;
-          color: #fff;
-        }
-        .scope-clear-btn {
-          background: #f8fbff;
-          color: var(--btn-blue);
-          border: 1px solid #3b82f6;
-          border-radius: 10px;
-          padding: 0.55rem 1rem;
-          font-weight: 600;
-        }
-        .scope-clear-btn:hover {
-          background: #edf4ff;
-          color: #1d4ed8;
-          border-color: #2563eb;
-        }
-        .scope-page :global(.card) {
-          border: 1px solid var(--border-light);
-          background: #f3f5f8;
-        }
-        .scope-page :global(.form-label) {
-          color: #334155;
-          font-weight: 600;
-          font-size: 0.95rem;
-        }
-        .scope-control {
-          height: 40px;
-          border-radius: 10px;
-          border: 1px solid #c8ced7;
-          background: #f7f9fc;
-          color: #334155;
-        }
-        .scope-control::placeholder {
-          color: #8b95a7;
-        }
-        .scope-page :global(.p-calendar) {
-          width: 100%;
-        }
-        .scope-page :global(.p-datepicker-trigger) {
-          border: 1px solid #c8ced7;
-          border-left: 0;
-          background: #f7f9fc;
-          color: #6b7280;
-          border-radius: 0 10px 10px 0;
-        }
-        .scope-table {
-          border: 1px solid var(--border-light);
-        }
-        .scope-table-head th {
-          background: var(--head-bg);
-          color: #fff;
-          border: 1px solid #3b3d43;
-          border-bottom: 2px solid var(--accent-yellow);
-          font-size: 1.03rem;
-          font-weight: 700;
-          text-transform: uppercase;
-        }
-        .scope-table-filters th {
-          background: #eef1f5;
-          border: 1px solid var(--border-light);
-          border-bottom: 1px solid var(--border-light);
-          text-transform: none;
-          font-weight: 500;
-          padding: 10px;
-        }
-        .scope-control-sm {
-          height: 34px;
-          border-radius: 8px;
-          border: 1px solid #c8ced7;
-          background: #f8fafc;
-          color: #334155;
-          font-size: 0.96rem;
-        }
-        .scope-control-sm::placeholder {
-          color: #8b95a7;
-        }
-        .scope-page :global(.p-calendar .scope-control-sm) {
-          padding-right: 2.25rem;
-        }
-        .scope-table tbody td {
-          border: 1px solid var(--border-light);
-          background: #f0f3f7;
-          color: #1f2937;
-          font-size: 1.02rem;
-        }
-        .scope-table tbody tr:nth-child(even) td {
-          background: #eaedf2;
-        }
-        .scope-row-selected td {
-          background: #dbeafe !important;
-        }
-        .scope-page :global(.form-check-input) {
-          width: 1.15rem;
-          height: 1.15rem;
-          border: 1.5px solid #cbd5e1;
-        }
-        .scope-page :global(.form-check-input:checked) {
-          background-color: #3b82f6;
-          border-color: #3b82f6;
-        }
-        .scope-type-badge {
-          background: #dbeafe;
-          color: #1d4ed8;
-          font-weight: 600;
-          border-radius: 999px;
-        }
-        .scope-status-active {
-          background: #1f8f58;
-          color: #fff;
-        }
-        .scope-status-inactive {
-          background: #64748b;
-          color: #fff;
-        }
-        .scope-action-btn {
-          position: relative;
-          transition: transform 0.16s ease, box-shadow 0.16s ease;
-        }
-        .scope-action-btn:hover:not(:disabled) {
-          transform: scale(1.08);
-          box-shadow: 0 2px 8px rgba(15, 23, 42, 0.14);
-        }
-        .scope-action-btn::after {
-          content: attr(data-label);
-          position: absolute;
-          left: 50%;
-          bottom: calc(100% + 6px);
-          transform: translateX(-50%) scale(0.96);
-          background: #111827;
-          color: #fff;
-          border-radius: 6px;
-          padding: 4px 8px;
-          font-size: 0.76rem;
-          line-height: 1;
-          white-space: nowrap;
-          opacity: 0;
-          pointer-events: none;
-          z-index: 30;
-          transition: opacity 0.16s ease, transform 0.16s ease;
-        }
-        .scope-action-btn:hover:not(:disabled)::after {
-          opacity: 1;
-          transform: translateX(-50%) scale(1);
-        }
-      `}</style>
+      )}
     </div>
   );
 }
