@@ -35,6 +35,7 @@ export class UpdateUserDto {
   @IsInt()
   project_id?: number | null;
 
+  @IsOptional()
   @IsInt()
   department_id !: number | null;
 

@@ -120,7 +120,7 @@ export class UserService {
             tenant_id: dto.tenant_id ?? null,
             project_id: dto.project_id ?? null,
 
-            // 🔥 NEW FIELDS
+            
             department_id: dto.department_id
               ? BigInt(dto.department_id)
               : null,
@@ -189,8 +189,10 @@ export class UserService {
           role: true,
           tenant: true,
           project: true,
-          department: true,       // 🔥 NEW
-          subDepartment: true,    // 🔥 NEW
+          department: true,       
+          subDepartment: true,  
+          investor_profile:true,
+          department_user:true,  
         },
         orderBy: { created_at: 'desc' },
       });
@@ -257,7 +259,7 @@ export class UserService {
             ...(dto.tenant_id !== undefined && { tenant_id: dto.tenant_id }),
             ...(dto.project_id !== undefined && { project_id: dto.project_id }),
 
-            // 🔥 NEW
+            
             ...(dto.department_id !== undefined && {
               department_id: dto.department_id
                 ? BigInt(dto.department_id)

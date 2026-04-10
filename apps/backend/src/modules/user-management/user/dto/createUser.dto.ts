@@ -34,7 +34,7 @@ export class CreateUserDto{
 
     @IsOptional()
     @IsInt()
-    department_id ?: number;
+    department_id ?: number | null;
 
     @IsOptional()
     @IsInt()

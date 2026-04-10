@@ -20,7 +20,7 @@ export class UserManagementScopeService {
         tenant_id: dto.tenant_id,
         project_id: dto.project_id,
         is_active: dto.is_active,
-        updated_at: null,
+        // updated_at: null,
       },
     });
   }

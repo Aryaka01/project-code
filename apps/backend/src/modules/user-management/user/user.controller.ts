@@ -11,8 +11,10 @@ import {
 
 import {CreateUserDto, UpdateUserDto } from './dto';
 import {UserService } from './user.service';
+import { Resource } from '../../../common/resource.decorator';
 
 @Controller('users')
+@Resource('MASTER_ROLES')
 export class UserController{
     constructor(private readonly userService : UserService){}
 

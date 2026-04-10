@@ -25,6 +25,13 @@ export interface User {
   tenant_id?: number | null;
   project_id?: number | null;
 
+  department_id ?: number | null;
+  sub_department_id ?: number | null;
+
+  first_name ?: string | null;
+  last_name ?: string | null;
+  full_name ?: string | null;
+
   is_email_verified: number;
   is_active: boolean;
 
