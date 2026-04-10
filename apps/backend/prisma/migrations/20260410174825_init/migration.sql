@@ -748,7 +748,7 @@ CREATE TABLE "user_assignment_scopes" (
     "project_id" INTEGER,
     "is_active" BOOLEAN NOT NULL DEFAULT true,
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "updated_at" TIMESTAMP(3) NOT NULL,
+    "updated_at" TIMESTAMP(3),
 
     CONSTRAINT "user_assignment_scopes_pkey" PRIMARY KEY ("id")
 );
