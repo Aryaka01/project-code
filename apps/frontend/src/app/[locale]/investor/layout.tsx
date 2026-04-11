@@ -9,12 +9,14 @@ import Footer from '@/components/(investor)/Footer';
 import { SidebarProvider, useSidebar } from '@/context/SidebarContext';
 import { useAuth } from '@/hooks/useAuth';
 import { useRouter } from '@/navigation';
+import { useLoading } from '@/contexts/LoadingContext';
 
 function InvestorLayoutContent({ children }: { children: React.ReactNode }) {
   const { collapsed } = useSidebar();
   const { user, loading } = useAuth();
   const router = useRouter();
   const pathname = usePathname();
+  const { stopLoading } = useLoading();
 
   useEffect(() => {
     if (loading) return;
@@ -31,23 +33,33 @@ function InvestorLayoutContent({ children }: { children: React.ReactNode }) {
   }, [loading, user, router, pathname]);
 
   useEffect(() => {
-    // Defensive cleanup for orphan bootstrap backdrops that can block investor pages
+    // Stop any persisting global loader from the login transition
+    stopLoading();
+
+    // Defensive cleanup for orphan overlays that can block investor pages
     if (typeof document === 'undefined') return;
     const cleanupOrphanBackdrops = () => {
       const hasBootstrapModal = !!document.querySelector('.modal.show, .modal.d-block');
-      if (hasBootstrapModal) return;
-
-      const backdrops = document.querySelectorAll('.modal-backdrop');
-      if (backdrops.length > 0) {
-        backdrops.forEach((el) => el.parentElement?.removeChild(el));
+      if (!hasBootstrapModal) {
+        // Remove Bootstrap modal backdrops
+        document.querySelectorAll('.modal-backdrop').forEach((el) => el.parentElement?.removeChild(el));
+        document.body.classList.remove('modal-open');
+        if (document.body.style.overflow === 'hidden') document.body.style.overflow = '';
+        if (document.body.style.paddingRight) document.body.style.paddingRight = '';
       }
 
-      document.body.classList.remove('modal-open');
-      if (document.body.style.overflow === 'hidden') {
+      // Remove orphan PrimeReact overlay masks (left behind after admin dialog navigation)
+      document.querySelectorAll('.p-dialog-mask, .p-sidebar-mask, .p-component-overlay').forEach((el) => {
+        const hasActiveDialog = el.querySelector('.p-dialog, .p-sidebar');
+        if (!hasActiveDialog) {
+          el.parentElement?.removeChild(el);
+        }
+      });
+
+      // PrimeReact also sets overflow:hidden on body when dialogs open
+      if (document.body.classList.contains('p-overflow-hidden')) {
+        document.body.classList.remove('p-overflow-hidden');
         document.body.style.overflow = '';
-      }
-      if (document.body.style.paddingRight) {
-        document.body.style.paddingRight = '';
       }
     };
 
@@ -77,7 +89,7 @@ function InvestorLayoutContent({ children }: { children: React.ReactNode }) {
         cancelAnimationFrame(rafId);
       }
     };
-  }, [pathname]);
+  }, [pathname, stopLoading]);
 
   if (loading) {
     return (

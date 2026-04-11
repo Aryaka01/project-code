@@ -147,15 +147,15 @@ export default function DashboardHeader() {
     const pathname = usePathname();
 
     const isMenuActive = (item: typeof navigationItems[0]) => {
-        return item.submenus.some((s) => pathname.includes(s.href));
+        return item.submenus.some((s) => s.href && pathname.includes(s.href));
     };
 
-    const isSubmenuItemActive = (href: string) => pathname.includes(href);
+    const isSubmenuItemActive = (href: string) => !!href && pathname.includes(href);
 
     // Auto-open the submenu that matches the current page on route change
     useEffect(() => {
         const matched = navigationItems.find((item) =>
-            item.submenus.some((s) => pathname.includes(s.href))
+            item.submenus.some((s) => s.href && pathname.includes(s.href))
         );
         setActiveSubmenu(matched ? matched.id : null);
     }, [pathname]);
