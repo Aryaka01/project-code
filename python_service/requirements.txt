@@ -6,5 +6,10 @@ python-dotenv
 pdfplumber
 python-docx
 requests
+# Data Migration
+sqlalchemy
+pandas
+openpyxl
+# Data Migration
 # Optional — only needed when AI_MODE=gemini:
 # google-generativeai
