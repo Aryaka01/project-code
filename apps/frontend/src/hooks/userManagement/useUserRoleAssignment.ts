@@ -7,6 +7,7 @@ import apiClient from "@/lib/api-client";
 
 export interface UserRoleAssignment {
   id: number;
+  assignment_identifier?: string | null;
 
   user_id: string; // bigint serialized as string
   role_id: number;

@@ -1,44 +1,95 @@
-import { PrismaClient, ScopeType } from '@prisma/client';
+import { PrismaClient, ScopeType, UserRoleAssignment } from "@prisma/client";
+
+const buildAssignmentIdentifier = (
+  assignmentId: number,
+  roleId: number,
+  transferOrderNo?: string | null,
+) => {
+  const safeTransferOrderNo =
+    transferOrderNo && transferOrderNo.trim().length > 0
+      ? transferOrderNo.trim()
+      : "NA";
+
+  return `ASG-${assignmentId}-R${roleId}-TO-${safeTransferOrderNo}`;
+};
 
 export async function seedUserAssignmentScope(prisma: PrismaClient) {
-  console.log('🌱 Seeding UserAssignmentScope table...');
+  console.log("Seeding UserAssignmentScope table...");
 
-  // Fetch existing assignments to use real IDs
   const assignments = await prisma.userRoleAssignment.findMany({
     take: 2,
-    orderBy: { id: 'asc' },
+    orderBy: { id: "asc" },
   });
 
   if (assignments.length === 0) {
-    console.warn('  ⚠️  No assignments found in database, skipping UserAssignmentScope seeding');
+    console.warn("No assignments found in database, skipping UserAssignmentScope seeding");
     return;
   }
 
+  const firstAssignment = assignments[0];
+  const secondAssignment = assignments[1];
+
+  const ensureAssignmentIdentifier = async (
+    assignment: UserRoleAssignment,
+  ): Promise<string> => {
+    const identifier =
+      assignment.assignment_identifier ||
+      buildAssignmentIdentifier(
+        assignment.id,
+        assignment.role_id,
+        assignment.transfer_order_no,
+      );
+
+    if (!assignment.assignment_identifier) {
+      await prisma.userRoleAssignment.update({
+        where: { id: assignment.id },
+        data: { assignment_identifier: identifier },
+      });
+    }
+
+    return identifier;
+  };
+
+  const firstAssignmentIdentifier =
+    await ensureAssignmentIdentifier(firstAssignment);
+
+  const secondAssignmentIdentifier = secondAssignment
+    ? await ensureAssignmentIdentifier(secondAssignment)
+    : null;
+
   const scopes = [
     {
-      assignment_id: assignments[0].id,
-      scope_type: 'STATE' as ScopeType,
-      scope_id: 0, // 0 = all states
-      scope_label: 'All States',
+      assignment_id: firstAssignmentIdentifier,
+      assignment_identifier: firstAssignmentIdentifier,
+      scope_type: "STATE" as ScopeType,
+      scope_id: 0,
+      scope_label: "All States",
     },
-    ...(assignments.length > 0 ? [{
-      assignment_id: assignments[0].id,
-      scope_type: 'DISTRICT' as ScopeType,
-      scope_id: 1, // Assuming district ID 1 exists
-      scope_label: 'Dehradun',
-    }] : []),
-    ...(assignments.length > 0 ? [{
-      assignment_id: assignments[0].id,
-      scope_type: 'DISTRICT' as ScopeType,
-      scope_id: 2, // Assuming district ID 2 exists
-      scope_label: 'Haridwar',
-    }] : []),
-    ...(assignments.length > 1 ? [{
-      assignment_id: assignments[1].id,
-      scope_type: 'PROJECT' as ScopeType,
-      scope_id: 1, // MSME_2024 project
-      scope_label: 'MSME Clearance 2024',
-    }] : []),
+    {
+      assignment_id: firstAssignmentIdentifier,
+      assignment_identifier: firstAssignmentIdentifier,
+      scope_type: "DISTRICT" as ScopeType,
+      scope_id: 1,
+      scope_label: "Dehradun",
+    },
+    {
+      assignment_id: firstAssignmentIdentifier,
+      assignment_identifier: firstAssignmentIdentifier,
+      scope_type: "DISTRICT" as ScopeType,
+      scope_id: 2,
+      scope_label: "Haridwar",
+    },
+    ...(secondAssignment && secondAssignmentIdentifier
+      ? [
+          {
+            assignment_id: secondAssignmentIdentifier,
+            assignment_identifier: secondAssignmentIdentifier,
+            scope_type: "PROJECT" as ScopeType,
+            scope_id: 1,
+            scope_label: "MSME Clearance 2024",
+          },
+        ]
+      : []),
   ];
 
   for (const scope of scopes) {
@@ -54,11 +105,13 @@ export async function seedUserAssignmentScope(prisma: PrismaClient) {
         update: scope,
         create: scope,
       });
-      console.log(`  ✓ Scope created: assignment ${scope.assignment_id} - ${scope.scope_type} ${scope.scope_id}`);
+      console.log(
+        `Scope created: assignment ${scope.assignment_id} - ${scope.scope_type} ${scope.scope_id}`,
+      );
     } catch (error) {
-      console.error(`  ✗ Error seeding scope:`, error);
+      console.error("Error seeding scope:", error);
     }
   }
 
-  console.log('✅ UserAssignmentScope seeding completed.\n');
+  console.log("UserAssignmentScope seeding completed.\n");
 }

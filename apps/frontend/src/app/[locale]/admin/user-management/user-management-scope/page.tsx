@@ -37,6 +37,21 @@ const initialFormState: ScopeFormState = {
   is_active: true,
 };
 
+const buildAssignmentIdentifier = (
+  id?: number | null,
+  roleId?: number | null,
+  transferOrderNo?: string | null,
+) => {
+  if (id == null) return "";
+  const safeRoleId = roleId != null && Number.isFinite(roleId) ? String(roleId) : "NA";
+  const safeTransferOrderNo =
+    transferOrderNo && transferOrderNo.trim().length > 0
+      ? transferOrderNo.trim()
+      : "NA";
+
+  return `ASG-${id}-R${safeRoleId}-TO-${safeTransferOrderNo}`;
+};
+
 type SelectOption = {
   value: string;
   label: string;
@@ -210,15 +225,10 @@ export default function UserManagementScopePage() {
     ];
   }, [formData.scope_id, formData.scope_label, formData.scope_type, scopeOptionsByType]);
 
-  const scopeLabelOptions = useMemo(() => {
-    const unique = new Map<string, SelectOption>();
-    currentScopeOptions.forEach((option) => {
-      if (!unique.has(option.label)) {
-        unique.set(option.label, option);
-      }
-    });
-    return Array.from(unique.values());
-  }, [currentScopeOptions]);
+  const scopeLabelOptions = useMemo(
+    () => currentScopeOptions,
+    [currentScopeOptions],
+  );
 
   const loadBaseOptions = useCallback(async () => {
     try {
@@ -236,10 +246,34 @@ export default function UserManagementScopePage() {
           .map((item) => {
             const id = getFirstNumber(item, ["id"]);
             if (id == null) return null;
-            return { value: String(id), label: String(id) };
+            const roleId = getFirstNumber(item, ["role_id", "roleId"]);
+            const transferOrderNo = getFirstString(item, [
+              "transfer_order_no",
+              "transferOrderNo",
+            ]);
+            const identifierFromApi = getFirstString(item, [
+              "assignment_identifier",
+              "assignmentIdentifier",
+            ]);
+
+            const assignmentIdentifier =
+              identifierFromApi || buildAssignmentIdentifier(id, roleId, transferOrderNo);
+
+            return {
+              value: assignmentIdentifier,
+              label: assignmentIdentifier,
+              sortId: id,
+            };
           })
-          .filter((option): option is SelectOption => option !== null)
-          .sort((a, b) => Number(a.value) - Number(b.value));
+          .filter(
+            (
+              option,
+            ): option is SelectOption & {
+              sortId: number;
+            } => option !== null,
+          )
+          .sort((a, b) => a.sortId - b.sortId)
+          .map(({ value, label }) => ({ value, label }));
 
         setAssignmentOptions(normalized);
       }
@@ -366,7 +400,7 @@ export default function UserManagementScopePage() {
   const openEditModal = (scope: UserManagementScope) => {
     setEditingScope(scope);
     setFormData({
-      assignment_id: String(scope.assignment_id),
+      assignment_id: scope.assignment_id,
       scope_type: scope.scope_type,
       scope_id: String(scope.scope_id),
       scope_label: scope.scope_label ?? "",
@@ -386,11 +420,10 @@ export default function UserManagementScopePage() {
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
 
-    const assignmentId = toRequiredNumber(formData.assignment_id);
     const scopeId = toRequiredNumber(formData.scope_id);
 
-    if (assignmentId == null || assignmentId <= 0) {
-      alert("Assignment ID should be a valid number.");
+    if (!formData.assignment_id.trim()) {
+      alert("Please select a valid assignment.");
       return;
     }
 
@@ -400,7 +433,7 @@ export default function UserManagementScopePage() {
     }
 
     const payload: UserManagementScopePayload = {
-      assignment_id: assignmentId,
+      assignment_id: formData.assignment_id.trim(),
       scope_type: formData.scope_type,
       scope_id: scopeId,
       scope_label: formData.scope_label.trim() || undefined,
@@ -456,8 +489,18 @@ export default function UserManagementScopePage() {
         {
           field: "assignment_id",
           header: "Assignment ID",
-          width: "10%",
-          filterType: "number",
+          width: "18%",
+          filterType: "text",
+          body: (row) =>
+            row.assignment_id ||
+            row.assignment_identifier ||
+            row.assignment?.assignment_identifier ||
+            buildAssignmentIdentifier(
+              row.assignment?.id,
+              row.assignment?.role_id,
+              row.assignment?.transfer_order_no,
+            ) ||
+            "-",
         },
         {
           field: "scope_type",
@@ -538,6 +581,7 @@ export default function UserManagementScopePage() {
       globalFilterFields: [
         "id",
         "assignment_id",
+        "assignment_identifier",
         "scope_type",
         "scope_id",
         "scope_label",
@@ -655,7 +699,7 @@ export default function UserManagementScopePage() {
                 <form onSubmit={handleSubmit}>
           <div className="row g-3">
             <div className="col-md-6">
-              <label className="form-label">Assignment ID *</label>
+              <label className="form-label">Assignment (ID-Role-Transfer) *</label>
               <select
                 className="form-select"
                 value={formData.assignment_id}
@@ -724,7 +768,7 @@ export default function UserManagementScopePage() {
                 </option>
                 {currentScopeOptions.map((option) => (
                   <option key={`scope-id-${formData.scope_type}-${option.value}`} value={option.value}>
-                    {option.value}
+                    {option.value} - {option.label}
                   </option>
                 ))}
               </select>
@@ -734,20 +778,22 @@ export default function UserManagementScopePage() {
               <label className="form-label">Scope Label</label>
               <select
                 className="form-select"
-                value={formData.scope_label}
+                value={formData.scope_id}
                 onChange={(event) => {
-                  const selectedLabel = event.target.value;
-                  const selectedOption = scopeLabelOptions.find((option) => option.label === selectedLabel);
+                  const selectedId = event.target.value;
+                  const selectedOption = scopeLabelOptions.find(
+                    (option) => option.value === selectedId,
+                  );
                   setFormData((prev) => ({
                     ...prev,
-                    scope_label: selectedLabel,
-                    scope_id: selectedOption ? selectedOption.value : prev.scope_id,
+                    scope_id: selectedId,
+                    scope_label: selectedOption?.label ?? prev.scope_label,
                   }));
                 }}
               >
                 <option value="">Select Scope Label</option>
                 {scopeLabelOptions.map((option) => (
-                  <option key={`scope-label-${formData.scope_type}-${option.value}`} value={option.label}>
+                  <option key={`scope-label-${formData.scope_type}-${option.value}`} value={option.value}>
                     {option.label}
                   </option>
                 ))}

@@ -9,11 +9,13 @@ import {
   ParseIntPipe,
   UseGuards,
   Query,
+  BadRequestException,
 } from '@nestjs/common';
 import { JwtGuard } from '../auth/guards/jwt.guard';
 import { Resource } from '../../common/resource.decorator';
 import { AdminService } from '../admin/admin.service';
 import { ResponseHelper } from '../../common/response.helper';
+import { ScopeType } from '@prisma/client';
 
 @Controller('admin')
 @UseGuards(JwtGuard)
@@ -78,6 +80,53 @@ export class AdminController {
     return ResponseHelper.success(
       'Permissions fetched successfully',
       permissions,
+    );
+  }
+
+  @Resource('MASTER_ALL')
+  @Get('user-management/assignment-scope-options')
+  async getAssignmentScopeOptions(
+    @Query('scopeType') scopeType: string,
+    @Query('tenantId') tenantId?: string,
+    @Query('projectId') projectId?: string,
+    @Query('stateId') stateId?: string,
+    @Query('districtId') districtId?: string,
+    @Query('blockId') blockId?: string,
+    @Query('tehsilId') tehsilId?: string,
+  ) {
+    const normalizedScopeType = (scopeType || '').trim().toUpperCase() as ScopeType;
+    const validScopeTypes: ScopeType[] = [
+      'STATE',
+      'DISTRICT',
+      'BLOCK',
+      'TEHSIL',
+      'CIRCLE',
+      'DIVISION',
+      'VILLAGE',
+      'PROJECT',
+    ];
+
+    if (!validScopeTypes.includes(normalizedScopeType)) {
+      throw new BadRequestException(
+        `Invalid scopeType. Allowed values: ${validScopeTypes.join(', ')}`,
+      );
+    }
+
+    const options = await this.adminService.getAssignmentScopeOptions(
+      normalizedScopeType,
+      {
+        tenantId: tenantId ? parseInt(tenantId, 10) : undefined,
+        projectId: projectId ? parseInt(projectId, 10) : undefined,
+        stateId: stateId ? parseInt(stateId, 10) : undefined,
+        districtId: districtId ? parseInt(districtId, 10) : undefined,
+        blockId: blockId ? parseInt(blockId, 10) : undefined,
+        tehsilId: tehsilId ? parseInt(tehsilId, 10) : undefined,
+      },
+    );
+
+    return ResponseHelper.success(
+      `Scope options fetched for ${normalizedScopeType}`,
+      options,
     );
   }
 }

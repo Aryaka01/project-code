@@ -2,8 +2,8 @@ import { IsInt, IsEnum, IsOptional, IsString } from 'class-validator';
 import { PermissionEffect } from '@prisma/client';
 
 export class CreateUserAssignmentPermissionOverrideDto {
-  @IsInt()
-  assignment_id!: number;
+  @IsString()
+  assignment_id!: string;
 
   @IsInt()
   permission_id!: number;

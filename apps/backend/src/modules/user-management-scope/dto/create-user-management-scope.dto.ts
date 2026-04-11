@@ -2,8 +2,8 @@ import { IsEnum, IsInt, IsOptional, IsString, IsBoolean } from 'class-validator'
 import { ScopeType } from '@prisma/client';
 
 export class CreateUserManagementScopeDto {
-  @IsInt()
-  assignment_id: number;
+  @IsString()
+  assignment_id: string;
 
   @IsEnum(ScopeType)
   scope_type: ScopeType;

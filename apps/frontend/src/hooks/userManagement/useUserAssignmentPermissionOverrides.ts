@@ -7,7 +7,8 @@ import apiClient from "@/lib/api-client";
 
 export interface UserAssignmentPermissionOverride {
   id: number;
-  assignment_id: number;
+  assignment_id: string;
+  assignment_identifier?: string | null;
   permission_id: number;
   effect: "ALLOW" | "DENY";
   reason?: string;
@@ -15,6 +16,21 @@ export interface UserAssignmentPermissionOverride {
   created_at: string;
   updated_at: string;
   created_by: number;
+  assignment?: {
+    id: number;
+    user_id: string;
+    role_id: number;
+    valid_from?: string | null;
+    valid_until?: string | null;
+    transfer_order_no?: string | null;
+    assignment_identifier?: string | null;
+  };
+  permission?: {
+    id: number;
+    action: string;
+    module_id?: number;
+    description?: string | null;
+  };
 }
 
 /* =========================================================
@@ -42,12 +58,11 @@ export const useCreateUserAssignmentPermissionOverride = () => {
 
   return useMutation({
     mutationFn: async (payload: {
-      assignment_id: number;
+      assignment_id: string;
       permission_id: number;
       effect: "ALLOW" | "DENY";
       reason?: string;
       is_active?: boolean;
-      created_by: number | null;
     }) => {
       const res = await apiClient.post(
         "/user-assignment-permission-overrides",

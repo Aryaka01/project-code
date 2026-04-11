@@ -3,6 +3,7 @@ import {
   Get,
   Post,
   Put,
+  Delete,
   Param,
   Body,
   ParseIntPipe,
@@ -42,5 +43,10 @@ export class UserAssignmentPermissionOverrideController {
     @Body() dto: UpdateUserAssignmentPermissionOverrideDto,
   ) {
     return this.service.update(id, dto);
+  }
+
+  @Delete(':id')
+  remove(@Param('id', ParseIntPipe) id: number) {
+    return this.service.remove(id);
   }
 }

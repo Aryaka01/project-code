@@ -31,7 +31,14 @@ export interface ScopeOption {
 
 export interface UserManagementScope {
   id: number;
-  assignment_id: number;
+  assignment_id: string;
+  assignment_identifier?: string | null;
+  assignment?: {
+    id: number;
+    assignment_identifier?: string | null;
+    role_id?: number;
+    transfer_order_no?: string | null;
+  } | null;
   scope_type: ScopeType;
   scope_id: number;
   scope_label?: string | null;
@@ -43,7 +50,7 @@ export interface UserManagementScope {
 }
 
 export interface UserManagementScopePayload {
-  assignment_id: number;
+  assignment_id: string;
   scope_type: ScopeType;
   scope_id: number;
   scope_label?: string;
