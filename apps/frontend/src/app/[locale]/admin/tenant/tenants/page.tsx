@@ -6,6 +6,7 @@ import { Dialog } from "primereact/dialog";
 import { Toast } from "primereact/toast";
 import { Toolbar } from "primereact/toolbar";
 import { InputText } from "primereact/inputtext";
+import { Tag } from "primereact/tag";
 import { AxiosError } from "axios";
 import { Hash, Shield, Crown, CheckCircle, XCircle, Edit2, Trash2, ToggleRight, ToggleLeft } from "lucide-react";
 import "primereact/resources/themes/lara-light-blue/theme.css";
@@ -407,12 +408,14 @@ export default function TenantsPage() {
   const rowActions: RowAction<Tenant>[] = useMemo(
     () => [
       {
+        icon: <Edit2 size={16} />,
         label: "Edit",
         severity: "info",
         onClick: (tenant) => handleEdit(tenant),
         tooltip: "Edit",
       },
       {
+        icon: <ToggleRight size={16} />,
         label: "Activate",
         severity: "success",
         onClick: (tenant) => handleToggle(tenant),
@@ -420,6 +423,7 @@ export default function TenantsPage() {
         visible: (tenant) => !tenant.is_active,
       },
       {
+        icon: <ToggleLeft size={16} />,
         label: "Deactivate",
         severity: "warn",
         onClick: (tenant) => handleToggle(tenant),
@@ -427,6 +431,7 @@ export default function TenantsPage() {
         visible: (tenant) => tenant.is_active,
       },
       {
+        icon: <Trash2 size={16} />,
         label: "Delete",
         severity: "error",
         onClick: (tenant) => handleDelete(tenant),

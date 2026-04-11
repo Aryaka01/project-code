@@ -35,6 +35,7 @@ export default function StepConfigPanel({ open, onClose, nodeData, roles, onSave
         roleId: nodeData.roleId ? String(nodeData.roleId) : '',
         slaHours: nodeData.slaHours || 0,
         slaBreachAction: nodeData.slaBreachAction || 'NONE',
+        slaBreachPercentage: nodeData.slaBreachPercentage || '',
         canVerifyDocument: nodeData.canVerifyDocument || false,
         canRevertToApplicant: nodeData.canRevertToApplicant || false,
         actions: nodeData.actions || [{ actionCode: 'FORWARD', actionLabel: 'Forward' }],
@@ -75,6 +76,7 @@ export default function StepConfigPanel({ open, onClose, nodeData, roles, onSave
       roleId: formData.roleId ? Number(formData.roleId) : null,
       roleName,
       slaHours: Number(formData.slaHours),
+      slaBreachPercentage: formData.slaBreachPercentage ? Number(formData.slaBreachPercentage) : null,
     });
     onClose();
   };
@@ -231,6 +233,22 @@ export default function StepConfigPanel({ open, onClose, nodeData, roles, onSave
               >
                 {SLA_BREACH_ACTIONS.map((t) => <option key={t} value={t}>{t}</option>)}
               </select>
+            </div>
+          </div>
+
+          <div className="row mb-3">
+            <div className="col-12">
+              <label style={labelStyle}>SLA Breach Threshold (%)</label>
+              <input
+                type="number"
+                className="form-control"
+                min={0}
+                max={100}
+                value={formData.slaBreachPercentage || ''}
+                onChange={(e) => handleChange('slaBreachPercentage', e.target.value)}
+                placeholder="e.g. 80"
+                style={{ borderRadius: 7, fontSize: 13 }}
+              />
             </div>
           </div>
 
