@@ -62,21 +62,21 @@ export async function seedUserAssignmentScope(prisma: PrismaClient) {
       assignment_id: firstAssignmentIdentifier,
       assignment_identifier: firstAssignmentIdentifier,
       scope_type: "STATE" as ScopeType,
-      scope_id: 0,
+      scope: "ALL_STATES",
       scope_label: "All States",
     },
     {
       assignment_id: firstAssignmentIdentifier,
       assignment_identifier: firstAssignmentIdentifier,
       scope_type: "DISTRICT" as ScopeType,
-      scope_id: 1,
+      scope: "DEHRADUN",
       scope_label: "Dehradun",
     },
     {
       assignment_id: firstAssignmentIdentifier,
       assignment_identifier: firstAssignmentIdentifier,
       scope_type: "DISTRICT" as ScopeType,
-      scope_id: 2,
+      scope: "HARIDWAR",
       scope_label: "Haridwar",
     },
     ...(secondAssignment && secondAssignmentIdentifier
@@ -85,7 +85,7 @@ export async function seedUserAssignmentScope(prisma: PrismaClient) {
             assignment_id: secondAssignmentIdentifier,
             assignment_identifier: secondAssignmentIdentifier,
             scope_type: "PROJECT" as ScopeType,
-            scope_id: 1,
+            scope: "MSME_CLEARANCE_2024",
             scope_label: "MSME Clearance 2024",
           },
         ]
@@ -96,17 +96,17 @@ export async function seedUserAssignmentScope(prisma: PrismaClient) {
     try {
       await prisma.userAssignmentScope.upsert({
         where: {
-          assignment_id_scope_type_scope_id: {
+          assignment_id_scope_type_scope: {
             assignment_id: scope.assignment_id,
             scope_type: scope.scope_type,
-            scope_id: scope.scope_id,
+            scope: scope.scope,
           },
         },
         update: scope,
         create: scope,
       });
       console.log(
-        `Scope created: assignment ${scope.assignment_id} - ${scope.scope_type} ${scope.scope_id}`,
+        `Scope created: assignment ${scope.assignment_id} - ${scope.scope_type} ${scope.scope}`,
       );
     } catch (error) {
       console.error("Error seeding scope:", error);

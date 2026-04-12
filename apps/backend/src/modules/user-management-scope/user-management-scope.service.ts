@@ -79,12 +79,12 @@ export class UserManagementScopeService {
         assignment_id: assignmentIdentifier,
         assignment_identifier: assignmentIdentifier,
         scope_type: dto.scope_type,
-        scope_id: dto.scope_id,
+        scope: dto.scope,
         scope_label: dto.scope_label,
-        tenant_id: dto.tenant_id,
-        project_id: dto.project_id,
+        tenant: dto.tenant,
+        project: dto.project,
         is_active: dto.is_active,
-      },
+      } as any,
     });
   }
 
@@ -104,32 +104,22 @@ export class UserManagementScopeService {
       assignmentId,
     );
 
-    const data: {
-      assignment_id?: string;
-      assignment_identifier?: string;
-      scope_type?: ScopeType;
-      scope_id?: number;
-      scope_label?: string;
-      tenant_id?: number;
-      project_id?: number;
-      is_active?: boolean;
-      updated_at: Date;
-    } = {
-      updated_at: new Date(),
+    const data: Record<string, unknown> = {
+      updated_on: new Date(),
       assignment_identifier: assignmentIdentifier,
     };
 
     if (dto.assignment_id !== undefined) data.assignment_id = assignmentIdentifier;
     if (dto.scope_type !== undefined) data.scope_type = dto.scope_type;
-    if (dto.scope_id !== undefined) data.scope_id = dto.scope_id;
+    if (dto.scope !== undefined) data.scope = dto.scope;
     if (dto.scope_label !== undefined) data.scope_label = dto.scope_label;
-    if (dto.tenant_id !== undefined) data.tenant_id = dto.tenant_id;
-    if (dto.project_id !== undefined) data.project_id = dto.project_id;
+    if (dto.tenant !== undefined) data.tenant = dto.tenant;
+    if (dto.project !== undefined) data.project = dto.project;
     if (dto.is_active !== undefined) data.is_active = dto.is_active;
 
     return this.prisma.userAssignmentScope.update({
       where: { id },
-      data,
+      data: data as any,
     });
   }
 

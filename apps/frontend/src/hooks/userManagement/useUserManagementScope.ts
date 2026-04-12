@@ -40,22 +40,22 @@ export interface UserManagementScope {
     transfer_order_no?: string | null;
   } | null;
   scope_type: ScopeType;
-  scope_id: number;
+  scope: string;
   scope_label?: string | null;
-  tenant_id?: number | null;
-  project_id?: number | null;
+  tenant?: string | null;
+  project?: string | null;
   is_active: boolean;
-  created_at: string;
-  updated_at?: string | null;
+  created_on: string;
+  updated_on?: string | null;
 }
 
 export interface UserManagementScopePayload {
   assignment_id: string;
   scope_type: ScopeType;
-  scope_id: number;
+  scope: string;
   scope_label?: string;
-  tenant_id?: number;
-  project_id?: number;
+  tenant?: string;
+  project?: string;
   is_active?: boolean;
 }
 

@@ -872,8 +872,6 @@ model Tenant {
   userAssignments     UserRoleAssignment[]
   workflowDefinitions WorkflowDefinition[]
 
-  userAssignmentScopes UserAssignmentScope[]
-
   @@map("tenants")
 }
 
@@ -902,7 +900,6 @@ model TenantProject {
   users                users[]
   modules              Module[]
   workflowDefinitions  WorkflowDefinition[]  @relation("WfDefProject")
-  userAssignmentScopes UserAssignmentScope[]
 
   @@unique([tenant_id, code])
   @@map("tenant_projects")
@@ -1028,26 +1025,24 @@ model UserAssignmentScope {
   assignment_id         String    @db.VarChar(255)
   assignment_identifier String    @db.VarChar(255)
   scope_type            ScopeType
-  scope_id              Int
+  scope                 String    @db.VarChar(255)
   scope_label           String?
 
   // NEW: Tenant & Project (for multi-tenancy support)
-  tenant_id  Int?
-  project_id Int?
+  tenant  String? @db.VarChar(255)
+  project String? @db.VarChar(255)
 
   // NEW: Status & Timestamps
-  is_active  Boolean   @default(true)
-  created_at DateTime  @default(now())
-  updated_at DateTime?
+  is_active  Boolean  @default(true)
+  created_on DateTime @default(now())
+  updated_on DateTime?
 
   // Relations
   assignment UserRoleAssignment @relation(fields: [assignment_id], references: [assignment_identifier], onDelete: Cascade)
-  tenant     Tenant?            @relation(fields: [tenant_id], references: [id], onDelete: SetNull)
-  project    TenantProject?     @relation(fields: [project_id], references: [id], onDelete: SetNull)
 
-  @@unique([assignment_id, scope_type, scope_id])
-  @@index([tenant_id])
-  @@index([project_id])
+  @@unique([assignment_id, scope_type, scope])
+  @@index([tenant])
+  @@index([project])
   @@index([is_active])
   @@map("user_assignment_scopes")
 }
