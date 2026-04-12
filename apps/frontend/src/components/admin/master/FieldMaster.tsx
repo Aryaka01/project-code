@@ -1,5 +1,6 @@
 "use client";
 
+import { Tag } from "primereact/tag";
 import { useRef, useState, useMemo, useCallback } from "react";
 import { Button } from "primereact/button";
 import { Dialog } from "primereact/dialog";

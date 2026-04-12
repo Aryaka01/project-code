@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Dialog } from 'primereact/dialog';
 import { Button } from 'primereact/button';
 import { InputText } from 'primereact/inputtext';
@@ -8,6 +8,15 @@ import { Checkbox } from 'primereact/checkbox';
 import { MultiSelect } from 'primereact/multiselect';
 import apiClient from '@/lib/api-client';
 import { useFormFields } from '@/hooks/master/useFormFields';
+import {
+  extractFieldTokens,
+  evaluateFormulaSync,
+  preloadMathjs,
+  FORMULA_OPERATORS,
+  FORMULA_FUNCTIONS,
+  type FormulaTrigger,
+  type FormulaOnError,
+} from '@/utils/formulaEngine';
 
 const INPUT_TYPES = [
   { label: 'Text Input', value: 'text' },
@@ -185,6 +194,18 @@ export function EditInputModal({
   >([]);
   const [extraComponentProps, setExtraComponentProps] = useState<any>({});
 
+  // ── Section 6: Calculation Formula ──────────────────────────────────────
+  const [enableFormula, setEnableFormula] = useState(false);
+  const [formulaExpression, setFormulaExpression] = useState('');
+  const [formulaTrigger, setFormulaTrigger] = useState<FormulaTrigger>('onChange');
+  const [formulaDecimals, setFormulaDecimals] = useState(2);
+  const [formulaPrefix, setFormulaPrefix] = useState('');
+  const [formulaSuffix, setFormulaSuffix] = useState('');
+  const [formulaOnError, setFormulaOnError] = useState<FormulaOnError>('showZero');
+  const [formulaInsertField, setFormulaInsertField] = useState('');
+  const [formulaTestValues, setFormulaTestValues] = useState<Record<string, string>>({});
+  const formulaTextareaRef = useRef<HTMLTextAreaElement>(null);
+
   const masterFieldOptions = useMemo(() => {
     return (allFields || []).map((f: any) => ({
       label: `${f.name || f.field_label || 'Unknown'} (${resolveFieldCode(f) || f.id})`,
@@ -226,6 +247,24 @@ export function EditInputModal({
     return resolveFieldCode(matched);
   }, [allFields, row, currentRuleFieldCode]);
 
+  // Extract unique field codes referenced in formula
+  const formulaFields = useMemo(
+    () => (enableFormula && formulaExpression ? extractFieldTokens(formulaExpression) : []),
+    [enableFormula, formulaExpression],
+  );
+
+  // Live test result
+  const formulaLiveResult = useMemo(() => {
+    if (!enableFormula || !formulaExpression.trim() || formulaFields.length === 0) {
+      return { value: null, formatted: '', error: null };
+    }
+    return evaluateFormulaSync(formulaExpression, formulaTestValues, {
+      decimals: formulaDecimals,
+      prefix: formulaPrefix,
+      suffix: formulaSuffix,
+    });
+  }, [enableFormula, formulaExpression, formulaTestValues, formulaDecimals, formulaPrefix, formulaSuffix, formulaFields]);
+
   const requiredAnyOfPreviewJson = useMemo(() => {
     if (!enableRequiredAnyOfRule) return '';
     const payload = {
@@ -248,6 +287,9 @@ export function EditInputModal({
     requiredAnyOfWhenValue,
     requiredAnyOfMessage,
   ]);
+
+  // Pre-load mathjs so evaluateFormulaSync works synchronously
+  useEffect(() => { preloadMathjs(); }, []);
 
   useEffect(() => {
     if (!open || !row) return;
@@ -377,12 +419,35 @@ export function EditInputModal({
       setTextApiMappings([]);
     }
 
+    // Load formula config
+    const formula = componentProps?.formula;
+    if (formula?.enabled) {
+      setEnableFormula(true);
+      setFormulaExpression(String(formula.expression ?? ''));
+      setFormulaTrigger((formula.trigger as FormulaTrigger) ?? 'onChange');
+      setFormulaDecimals(formula.resultFormat?.decimals ?? 2);
+      setFormulaPrefix(formula.resultFormat?.prefix ?? '');
+      setFormulaSuffix(formula.resultFormat?.suffix ?? '');
+      setFormulaOnError((formula.onError as FormulaOnError) ?? 'showZero');
+    } else {
+      setEnableFormula(false);
+      setFormulaExpression('');
+      setFormulaTrigger('onChange');
+      setFormulaDecimals(2);
+      setFormulaPrefix('');
+      setFormulaSuffix('');
+      setFormulaOnError('showZero');
+    }
+    setFormulaTestValues({});
+    setFormulaInsertField('');
+
     const preservedComponentProps = { ...componentProps };
     delete preservedComponentProps.textApi;
     delete preservedComponentProps.text_api;
     delete preservedComponentProps.autoFetch;
     delete preservedComponentProps.autofill;
     delete preservedComponentProps.prefill;
+    delete preservedComponentProps.formula;
     setExtraComponentProps(preservedComponentProps);
   }, [open, row, currentFieldCode, fieldCodeOptions]);
 
@@ -412,6 +477,25 @@ export function EditInputModal({
       reconciled.some((v, i) => v !== requiredAnyOfFields[i]);
     if (changed) setRequiredAnyOfFields(reconciled);
   }, [open, enableRequiredAnyOfRule, requiredAnyOfFields, fieldCodeOptions]);
+
+  // Insert text at current cursor position in formula textarea
+  const insertAtCursor = (text: string) => {
+    const ta = formulaTextareaRef.current;
+    if (!ta) {
+      setFormulaExpression((prev) => prev + text);
+      return;
+    }
+    const start = ta.selectionStart ?? formulaExpression.length;
+    const end = ta.selectionEnd ?? formulaExpression.length;
+    const next = formulaExpression.slice(0, start) + text + formulaExpression.slice(end);
+    setFormulaExpression(next);
+    // Restore cursor after React re-render
+    setTimeout(() => {
+      ta.focus();
+      ta.selectionStart = start + text.length;
+      ta.selectionEnd = start + text.length;
+    }, 0);
+  };
 
   const handleSave = async () => {
     if (!row) return;
@@ -457,6 +541,22 @@ export function EditInputModal({
       }
 
       const generatedComponentProps: any = { ...extraComponentProps };
+
+      // Save formula config
+      if (enableFormula && formulaExpression.trim()) {
+        generatedComponentProps.formula = {
+          enabled: true,
+          expression: formulaExpression.trim(),
+          trigger: formulaTrigger,
+          resultFormat: {
+            decimals: formulaDecimals,
+            prefix: formulaPrefix,
+            suffix: formulaSuffix,
+          },
+          onError: formulaOnError,
+        };
+      }
+
       if (enableTextApiPrefill && String(textApiUrl || '').trim()) {
         const cleanedMappings = textApiMappings
           .filter((m) => String(m.targetField || '').trim() && String(m.valueKey || '').trim())
@@ -971,6 +1071,370 @@ export function EditInputModal({
           </div>
         </div>
       </div>
+
+      {/* ── Section 6: Calculation Formula ─────────────────────────────── */}
+      <div className="border rounded p-3 bg-light shadow-sm">
+        <div className="d-flex justify-content-between align-items-center border-bottom pb-2 mb-3">
+          <h6 className="fw-bold mb-0 text-primary">6. Calculation Formula</h6>
+          <div className="d-flex align-items-center gap-2">
+            <Checkbox
+              inputId="enableFormula"
+              checked={enableFormula}
+              onChange={(e) => setEnableFormula(e.checked ?? false)}
+            />
+            <label htmlFor="enableFormula" className="small mb-0 cursor-pointer">
+              Enable
+            </label>
+          </div>
+        </div>
+
+        {!enableFormula && (
+          <div className="text-muted small">
+            <div className="mb-2">Enable this to auto-calculate this field value using other fields in the form.</div>
+            <div className="mb-1 fw-bold" style={{ color: '#555' }}>Examples:</div>
+            <div className="d-flex flex-wrap gap-2">
+              <span className="border rounded px-2 py-1" style={{ fontSize: '11px', background: '#f8f9fa', color: '#333' }}>
+                Male + Female = <strong>Total Employees</strong>
+              </span>
+              <span className="border rounded px-2 py-1" style={{ fontSize: '11px', background: '#f8f9fa', color: '#333' }}>
+                Basic + DA + HRA = <strong>Total Salary</strong>
+              </span>
+              <span className="border rounded px-2 py-1" style={{ fontSize: '11px', background: '#f8f9fa', color: '#333' }}>
+                (Female / Total) × 100 = <strong>Female %</strong>
+              </span>
+              <span className="border rounded px-2 py-1" style={{ fontSize: '11px', background: '#f8f9fa', color: '#333' }}>
+                Area × Rate = <strong>Tax Amount</strong>
+              </span>
+            </div>
+          </div>
+        )}
+
+        {enableFormula && (
+          <div className="row g-3">
+
+            {/* Formula Expression */}
+            <div className="col-12">
+              <label className="form-label fw-bold small">
+                Formula Expression
+                <span className="text-muted fw-normal ms-2">
+                  — use <code>{'{{fieldCode}}'}</code> as field variables
+                </span>
+              </label>
+              <textarea
+                ref={formulaTextareaRef}
+                value={formulaExpression}
+                onChange={(e) => setFormulaExpression(e.target.value)}
+                className="form-control font-monospace"
+                rows={3}
+                spellCheck={false}
+                placeholder={'e.g. round(({{Area}} + {{ExtraArea}}) * {{Rate}} / 12, 2)'}
+                style={{ fontSize: '13px', letterSpacing: '0.02em' }}
+              />
+            </div>
+
+            {/* Field Picker */}
+            <div className="col-12">
+              <label className="form-label small fw-bold">Insert Field Token</label>
+              <div className="d-flex gap-2">
+                <div className="flex-grow-1">
+                  <Dropdown
+                    value={formulaInsertField}
+                    options={fieldCodeOptions}
+                    onChange={(e) => setFormulaInsertField(String(e.value ?? ''))}
+                    filter
+                    showClear
+                    placeholder="Select a field…"
+                    className="w-100"
+                  />
+                </div>
+                <Button
+                  type="button"
+                  label="Insert"
+                  icon="pi pi-plus"
+                  size="small"
+                  severity="secondary"
+                  disabled={!formulaInsertField}
+                  onClick={() => {
+                    if (formulaInsertField) {
+                      insertAtCursor(`{{${formulaInsertField}}}`);
+                      setFormulaInsertField('');
+                    }
+                  }}
+                />
+              </div>
+            </div>
+
+            {/* Operators */}
+            <div className="col-12">
+              <label className="form-label small fw-bold">Operators</label>
+              <div className="d-flex flex-wrap gap-1">
+                {FORMULA_OPERATORS.map((op) => (
+                  <button
+                    key={op.label}
+                    type="button"
+                    title={op.title}
+                    className="btn btn-outline-secondary btn-sm font-monospace px-2"
+                    style={{ minWidth: '36px', fontSize: '15px' }}
+                    onClick={() => insertAtCursor(op.insert)}
+                  >
+                    {op.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Functions */}
+            <div className="col-12">
+              <label className="form-label small fw-bold">Functions</label>
+              <div className="d-flex flex-wrap gap-1">
+                {FORMULA_FUNCTIONS.map((fn) => (
+                  <button
+                    key={fn.label}
+                    type="button"
+                    title={fn.title}
+                    className="btn btn-outline-dark btn-sm font-monospace px-2"
+                    style={{ fontSize: '11px' }}
+                    onClick={() => insertAtCursor(fn.insert)}
+                  >
+                    {fn.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Live Test */}
+            <div className="col-12">
+              <div className="border rounded p-2 bg-white">
+                <label className="form-label small fw-bold text-success mb-2">
+                  <i className="pi pi-play-circle me-1" />
+                  Live Test
+                </label>
+
+                {formulaFields.length === 0 ? (
+                  <small className="text-muted d-block">
+                    Add field tokens to the formula above to test it here.
+                  </small>
+                ) : (
+                  <>
+                    <div className="row g-2 mb-2">
+                      {formulaFields.map((fieldCode) => {
+                        const opt = fieldCodeOptions.find((o) => o.value === fieldCode);
+                        const shortLabel = opt
+                          ? opt.label.split('(')[0].trim()
+                          : fieldCode;
+                        return (
+                          <div key={fieldCode} className="col-6">
+                            <label className="form-label small mb-1">
+                              {shortLabel}
+                              <code className="ms-1 text-muted" style={{ fontSize: '10px' }}>
+                                {`{{${fieldCode}}}`}
+                              </code>
+                            </label>
+                            <InputText
+                              value={formulaTestValues[fieldCode] ?? ''}
+                              onChange={(e) =>
+                                setFormulaTestValues((prev) => ({
+                                  ...prev,
+                                  [fieldCode]: e.target.value,
+                                }))
+                              }
+                              className="w-100 p-inputtext-sm"
+                              placeholder="0"
+                            />
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    <div
+                      className={`p-2 rounded d-flex align-items-center gap-2 ${
+                        formulaLiveResult.error
+                          ? 'bg-danger bg-opacity-10 border border-danger border-opacity-25'
+                          : 'bg-success bg-opacity-10 border border-success border-opacity-25'
+                      }`}
+                    >
+                      {formulaLiveResult.error ? (
+                        <>
+                          <i className="pi pi-times-circle text-danger" />
+                          <small className="text-danger">{formulaLiveResult.error}</small>
+                        </>
+                      ) : (
+                        <>
+                          <i className="pi pi-check-circle text-success" />
+                          <small className="text-success fw-bold">
+                            Result:{' '}
+                            <span style={{ fontSize: '14px' }}>
+                              {formulaLiveResult.formatted || '—'}
+                            </span>
+                          </small>
+                        </>
+                      )}
+                    </div>
+                  </>
+                )}
+              </div>
+            </div>
+
+            {/* Settings Row */}
+            <div className="col-12">
+              <div className="border rounded p-2 bg-white">
+                <label className="form-label small fw-bold mb-3 d-block">Result Settings</label>
+                <div className="row g-3">
+
+                  {/* Trigger */}
+                  <div className="col-12">
+                    <label className="form-label small fw-bold mb-1">
+                      When to Calculate?
+                      <span className="text-muted fw-normal ms-1">— choose when the formula runs</span>
+                    </label>
+                    <Dropdown
+                      value={formulaTrigger}
+                      options={[
+                        { label: 'On Every Change — recalculates as user types (Recommended)', value: 'onChange' },
+                        { label: 'On Field Blur — recalculates when user leaves the input field', value: 'onBlur' },
+                        { label: 'On Form Submit — calculates only when form is submitted', value: 'onSubmit' },
+                      ]}
+                      onChange={(e) => setFormulaTrigger(e.value)}
+                      className="w-100"
+                    />
+                  </div>
+
+                  {/* Decimals */}
+                  <div className="col-12">
+                    <label className="form-label small fw-bold mb-1">
+                      Decimal Places
+                      <span className="text-muted fw-normal ms-1">— how many digits to show after the decimal point</span>
+                    </label>
+                    <div className="d-flex align-items-center gap-3">
+                      <InputNumber
+                        value={formulaDecimals}
+                        onValueChange={(e) => setFormulaDecimals(e.value ?? 0)}
+                        min={0}
+                        max={10}
+                        style={{ width: '100px' }}
+                      />
+                      <div className="d-flex gap-2 flex-wrap">
+                        <span className="border rounded px-2 py-1" style={{ fontSize: '11px', background: '#f8f9fa', color: '#333' }}>
+                          0 → <strong>50</strong> &nbsp;(Employee count, Quantity)
+                        </span>
+                        <span className="border rounded px-2 py-1" style={{ fontSize: '11px', background: '#f8f9fa', color: '#333' }}>
+                          2 → <strong>50.75</strong> &nbsp;(Salary, Area in sqft)
+                        </span>
+                        <span className="border rounded px-2 py-1" style={{ fontSize: '11px', background: '#f8f9fa', color: '#333' }}>
+                          2 → <strong>85.50</strong> &nbsp;(Percentage)
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Prefix & Suffix */}
+                  <div className="col-12">
+                    <label className="form-label small fw-bold mb-1">
+                      Prefix &amp; Suffix
+                      <span className="text-muted fw-normal ms-1">— symbol to display before / after the result</span>
+                    </label>
+                    <div className="d-flex align-items-center gap-2 mb-2">
+                      <div style={{ width: '130px' }}>
+                        <small className="text-muted d-block mb-1">Prefix (before number)</small>
+                        <InputText
+                          value={formulaPrefix}
+                          onChange={(e) => setFormulaPrefix(e.target.value)}
+                          className="w-100"
+                          placeholder="e.g. ₹"
+                        />
+                      </div>
+                      <div className="text-center pt-3 px-1">
+                        <small className="text-muted">Number</small>
+                      </div>
+                      <div style={{ width: '130px' }}>
+                        <small className="text-muted d-block mb-1">Suffix (after number)</small>
+                        <InputText
+                          value={formulaSuffix}
+                          onChange={(e) => setFormulaSuffix(e.target.value)}
+                          className="w-100"
+                          placeholder="e.g. %"
+                        />
+                      </div>
+                    </div>
+                    <div className="d-flex gap-2 flex-wrap">
+                      <span className="border rounded px-2 py-1" style={{ fontSize: '11px', background: '#f8f9fa', color: '#333' }}>
+                        Prefix ₹ → <strong>₹15000</strong> &nbsp;(Salary / Amount)
+                      </span>
+                      <span className="border rounded px-2 py-1" style={{ fontSize: '11px', background: '#f8f9fa', color: '#333' }}>
+                        Suffix % → <strong>85%</strong> &nbsp;(Percentage)
+                      </span>
+                      <span className="border rounded px-2 py-1" style={{ fontSize: '11px', background: '#f8f9fa', color: '#333' }}>
+                        Both empty → <strong>50</strong> &nbsp;(Employee count)
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* On Error */}
+                  <div className="col-12">
+                    <label className="form-label small fw-bold mb-1">
+                      If a field is empty, what should Total show?
+                    </label>
+                    <div className="border rounded p-2 mb-2" style={{ background: '#fffbeb', borderColor: '#fcd34d' }}>
+                      <small style={{ color: '#92400e' }}>
+                        <strong>Example:</strong> Formula is <code>Male + Female = Total</code>.
+                        If user has not filled Male yet — Total cannot be calculated.
+                        What should Total display at that moment?
+                      </small>
+                    </div>
+                    <Dropdown
+                      value={formulaOnError}
+                      options={[
+                        { label: 'Show 0  →  Total displays: 0  (Recommended)', value: 'showZero' },
+                        { label: 'Show Blank  →  Total displays: empty  (nothing shown)', value: 'showBlank' },
+                        { label: 'Show #ERROR  →  Total displays: #ERROR  (for debugging)', value: 'showError' },
+                      ]}
+                      onChange={(e) => setFormulaOnError(e.value)}
+                      className="w-100"
+                    />
+                  </div>
+
+                </div>
+              </div>
+            </div>
+
+            {/* Generated JSON Preview */}
+            <div className="col-12">
+              <label className="form-label fw-bold small text-primary">
+                Generated Config (Read Only)
+              </label>
+              <textarea
+                value={
+                  enableFormula && formulaExpression.trim()
+                    ? JSON.stringify(
+                        {
+                          enabled: true,
+                          expression: formulaExpression.trim(),
+                          trigger: formulaTrigger,
+                          resultFormat: {
+                            decimals: formulaDecimals,
+                            prefix: formulaPrefix,
+                            suffix: formulaSuffix,
+                          },
+                          onError: formulaOnError,
+                        },
+                        null,
+                        2,
+                      )
+                    : ''
+                }
+                rows={6}
+                className="form-control font-monospace"
+                readOnly
+                placeholder="Enable formula and enter expression to see config."
+                style={{ fontSize: '11px' }}
+              />
+            </div>
+
+          </div>
+        )}
+      </div>
+      {/* ── End Section 6 ─────────────────────────────────────────────── */}
+
       <style jsx global>{`
         .fb-rule-dd-panel,
         .fb-rule-ms-panel {

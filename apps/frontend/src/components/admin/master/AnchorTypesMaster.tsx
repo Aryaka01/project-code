@@ -9,6 +9,8 @@ import { Toolbar } from "primereact/toolbar";
 import { InputText } from "primereact/inputtext";
 import { Calendar } from "primereact/calendar";
 
+import { CheckCircle, XCircle } from "lucide-react";
+
 import {
   useAnchorTypes,
   useCreateAnchorType,
