@@ -1,23 +1,23 @@
 /*
   Warnings:
 
-  - A unique constraint covering the columns `[uid]` on the table `permissions` will be added. If there are existing duplicate values, this will fail.
-  - A unique constraint covering the columns `[uid]` on the table `role_permissions` will be added. If there are existing duplicate values, this will fail.
-  - A unique constraint covering the columns `[uid]` on the table `roles` will be added. If there are existing duplicate values, this will fail.
-  - A unique constraint covering the columns `[uid]` on the table `user_assignment_permission_overrides` will be added. If there are existing duplicate values, this will fail.
-  - A unique constraint covering the columns `[uid]` on the table `user_assignment_scopes` will be added. If there are existing duplicate values, this will fail.
-  - A unique constraint covering the columns `[uid]` on the table `user_role_assignments` will be added. If there are existing duplicate values, this will fail.
-  - A unique constraint covering the columns `[assignment_identifier]` on the table `user_role_assignments` will be added. If there are existing duplicate values, this will fail.
-  - A unique constraint covering the columns `[uid]` on the table `users` will be added. If there are existing duplicate values, this will fail.
-  - The required column `uid` was added to the `permissions` table with a prisma-level default value. This is not possible if the table is not empty. Please add this column as optional, then populate it before making it required.
-  - The required column `uid` was added to the `role_permissions` table with a prisma-level default value. This is not possible if the table is not empty. Please add this column as optional, then populate it before making it required.
-  - The required column `uid` was added to the `roles` table with a prisma-level default value. This is not possible if the table is not empty. Please add this column as optional, then populate it before making it required.
-  - Added the required column `assignment_identifier` to the `user_assignment_permission_overrides` table without a default value. This is not possible if the table is not empty.
-  - The required column `uid` was added to the `user_assignment_permission_overrides` table with a prisma-level default value. This is not possible if the table is not empty. Please add this column as optional, then populate it before making it required.
-  - Added the required column `assignment_identifier` to the `user_assignment_scopes` table without a default value. This is not possible if the table is not empty.
-  - The required column `uid` was added to the `user_assignment_scopes` table with a prisma-level default value. This is not possible if the table is not empty. Please add this column as optional, then populate it before making it required.
-  - The required column `uid` was added to the `user_role_assignments` table with a prisma-level default value. This is not possible if the table is not empty. Please add this column as optional, then populate it before making it required.
-  - The required column `uid` was added to the `users` table with a prisma-level default value. This is not possible if the table is not empty. Please add this column as optional, then populate it before making it required.
+Hum uid naam ka ek unique field multiple tables me add kar rahe hain (jaise permissions, roles, users, etc.).
+Problem yeh hai ki agar pehle se database me duplicate values hain, toh yeh unique constraint fail ho jayega.
+Hum uid ko required (mandatory) bana rahe hain, lekin table already data se bhari hui hai.
+Aise case me direct required banana possible nahi hota, kyunki existing rows me yeh field empty hoga.
+
+--Isliye pehle:
+
+uid ko optional rakhenge
+Saare existing records me value fill karenge
+Phir usko required + unique bana denge
+Kuch tables me hum assignment_identifier naam ka field add kar rahe hain jo required hai, lekin uska koi default value nahi diya.
+Agar table me already data hai, toh yeh bhi error dega.
+
+--Iska solution:
+
+Ya toh default value de denge
+Ya pehle optional banayenge, phir manually data fill karenge
 
 */
 -- DropForeignKey
