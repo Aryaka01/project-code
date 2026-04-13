@@ -94,6 +94,7 @@ export default function DashboardHeader() {
             href: '/admin/master/form-type',
             submenus: [
                // { label: 'Manage Form Type', href: '/admin/master/form-type' },
+                { label: 'Add Service', href: '/admin/master/service' },
                 { label: 'Manage Form Section', href: '/admin/master/form-category' },
                 { label: 'Manage Form Field', href: '/admin/master/form-field' },
                 { label: 'Map Fields with Forms', href: '/admin/master/form-builder' },

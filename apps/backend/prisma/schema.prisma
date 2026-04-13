@@ -397,6 +397,7 @@ model FormType {
 
 model FormCategory {
   id           Int       @id @default(autoincrement())
+  uid          String?   @unique @default(uuid()) @db.VarChar(100)
   categoryName String    @map("category_name")
   nameInHindi  String?   @map("name_in_hindi")
   nameAlt      String?   @map("name") // legacy optional "name"
@@ -405,19 +406,26 @@ model FormCategory {
   isActive     Boolean   @default(true) @map("is_active")
   created      DateTime? @map("created")
   modified     DateTime? @map("modified")
+  tenantId     Int?      @map("tenant_id")
+  projectId    Int?      @map("project_id")
 
   // Relations
-  fields FormField[] // <-- link to form fields
+  fields  FormField[]    // <-- link to form fields
+  tenant  Tenant?        @relation(fields: [tenantId], references: [id])
+  project TenantProject? @relation(fields: [projectId], references: [id])
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   @@index([parentId])
+  @@index([tenantId])
+  @@index([projectId])
   @@map("m_fb_form_categories")
 }
 
 model FormField {
   id          Int       @id @default(autoincrement())
+  uid         String?   @unique @default(uuid()) @db.VarChar(100)
   formCheckId String    @unique @map("formchk_id")
   parentId    Int       @default(0) @map("parent_id")
   categoryId  Int?      @map("category_id")
@@ -426,15 +434,21 @@ model FormField {
   isEditable  String    @default("Y") @map("is_editable")
   createdDate DateTime? @map("created_date")
   isActive    Boolean   @default(true) @map("is_formvar_active")
+  tenantId    Int?      @map("tenant_id")
+  projectId   Int?      @map("project_id")
 
-  // NEW: proper relation to FormCategory (FK)
-  category FormCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  // Relations
+  category FormCategory?  @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  tenant   Tenant?        @relation(fields: [tenantId], references: [id])
+  project  TenantProject? @relation(fields: [projectId], references: [id])
 
   createdAt         DateTime           @default(now())
   updatedAt         DateTime           @updatedAt
   formBuilderFields FormBuilderField[]
 
   @@index([parentId])
+  @@index([tenantId])
+  @@index([projectId])
   @@map("m_fb_form_field")
 }
 
@@ -468,6 +482,9 @@ model FormPageMaster {
   form_code     String?   @db.VarChar(250)
   created       DateTime?
   modified      DateTime?
+  uid           String?   @unique @db.VarChar(100)
+  tenantId      Int?      @map("tenant_id")
+  projectId     Int?      @map("project_id")
 
   @@index([form_id])
   @@map("m_fb_page_master")
@@ -850,6 +867,9 @@ model Tenant {
   projects            TenantProject[]
   userAssignments     UserRoleAssignment[]
   workflowDefinitions WorkflowDefinition[]
+  formCategories      FormCategory[]
+  formFields          FormField[]
+  services            Service[]
 
   @@map("tenants")
 }
@@ -877,6 +897,9 @@ model TenantProject {
   assignments         UserRoleAssignment[]
   modules             Module[]
   workflowDefinitions WorkflowDefinition[] @relation("WfDefProject")
+  formCategories      FormCategory[]
+  formFields          FormField[]
+  services            Service[]
 
   @@unique([tenant_id, code])
   @@map("tenant_projects")
@@ -1238,9 +1261,15 @@ model Issuerby {
 // ------------------------------------------------------
 
 model Service {
-  id Int @id @default(autoincrement())
+  id  Int     @id @default(autoincrement())
+  uid String? @unique @default(uuid()) @db.VarChar(100)
 
   service_id String? @unique
+
+  tenantId  Int?          @map("tenant_id")
+  projectId Int?          @map("project_id")
+  tenant    Tenant?        @relation(fields: [tenantId], references: [id])
+  project   TenantProject? @relation(fields: [projectId], references: [id])
 
   // Department
   department_id Int?

@@ -49,6 +49,8 @@ export class FormFieldService {
               nameInHindi: data.nameInHindi?.trim() || null,
               isActive: data.isActive ?? true,
               formCheckId: rootCode,
+              tenantId: data.tenantId ?? null,
+              projectId: data.projectId ?? null,
             },
           });
         } catch (err) {
@@ -62,6 +64,8 @@ export class FormFieldService {
               nameInHindi: data.nameInHindi?.trim() || null,
               isActive: data.isActive ?? true,
               formCheckId: rootCode,
+              tenantId: data.tenantId ?? null,
+              projectId: data.projectId ?? null,
             },
           });
         }
@@ -133,6 +137,8 @@ export class FormFieldService {
           nameInHindi: data.nameInHindi?.trim() || null,
           isActive: data.isActive ?? true,
           formCheckId: childCode,
+          tenantId: data.tenantId ?? null,
+          projectId: data.projectId ?? null,
         },
       });
     });
@@ -151,6 +157,10 @@ export class FormFieldService {
     return this.prisma.formField.findMany({
       where,
       orderBy: [{ parentId: 'asc' }, { id: 'asc' }],
+      include: {
+        tenant: { select: { id: true, name: true, tenant_ID: true } },
+        project: { select: { id: true, name: true, project_ID: true, code: true } },
+      },
     });
   }
 
