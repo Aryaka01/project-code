@@ -321,7 +321,7 @@ export default function UsersPage() {
         last_name: formData.last_name,
       }),
 
-      ...(formData.user_type === UserType.DEPARTMENT && {
+      ...(formData.user_type !== UserType.INVESTOR && {
         full_name: formData.full_name,
       }),
 
@@ -628,7 +628,7 @@ export default function UsersPage() {
     </div>
 
     {/* ===== DEPARTMENT USER ===== */}
-    {formData.user_type === UserType.DEPARTMENT && (
+    {formData.user_type !== UserType.INVESTOR && (
       <>
         {/* FULL NAME */}
         <div className="col-md-6 mb-3">
