@@ -128,4 +128,12 @@ export class CreateServiceDto {
   @IsBoolean()
   isActive?: boolean;
 
+  @IsOptional()
+  @IsNumber()
+  tenantId?: number;
+
+  @IsOptional()
+  @IsNumber()
+  projectId?: number;
+
 }

@@ -114,9 +114,32 @@ export class FormBuilderService {
   async getServicesWithFormsAndPages(departmentId: number) {
     const services = await this.prisma.service.findMany({
       where: { department_id: departmentId, isActive: true },
-      select: { service_id: true, service_name: true },
+      select: { id: true, service_id: true, service_name: true },
       orderBy: { id: 'asc' },
     });
+
+    // Fetch tenant/project for these services via raw SQL
+    const numericIds = services.map((s) => s.id).filter(Number.isFinite);
+    const tenantProjectMap: Record<number, { tenantId: number | null; projectId: number | null; tenantName: string | null; tenantCode: string | null; projectName: string | null; projectCode: string | null }> = {};
+    if (numericIds.length) {
+      const idList = numericIds.join(',');
+      const tpRows = await this.prisma.$queryRawUnsafe<any[]>(`
+        SELECT s.id,
+               s.tenant_id          AS "tenantId",
+               s.project_id         AS "projectId",
+               t.name               AS "tenantName",
+               t.tenant_id_code     AS "tenantCode",
+               p.name               AS "projectName",
+               COALESCE(p.project_id_code, p.code) AS "projectCode"
+        FROM m_service s
+        LEFT JOIN tenants t ON t.id = s.tenant_id
+        LEFT JOIN tenant_projects p ON p.id = s.project_id
+        WHERE s.id IN (${idList})
+      `);
+      for (const r of tpRows) {
+        tenantProjectMap[Number(r.id)] = r;
+      }
+    }
 
     const rawServiceIds = (services ?? []).map((s) => s.service_id).filter(Boolean) as string[];
 
@@ -181,11 +204,18 @@ export class FormBuilderService {
     return services.map((s, idx) => {
       const sid = String(s.service_id).trim();
       const sidNoDotZero = sid.replace(/\.0$/, '');
+      const tp = tenantProjectMap[s.id];
       return {
         id: idx + 1,
         serviceId: sid,
         serviceName: s.service_name,
         forms: byService.get(sid) ?? byService.get(sidNoDotZero) ?? [],
+        tenantId: tp?.tenantId ?? null,
+        projectId: tp?.projectId ?? null,
+        tenantName: tp?.tenantName ?? null,
+        tenantCode: tp?.tenantCode ?? null,
+        projectName: tp?.projectName ?? null,
+        projectCode: tp?.projectCode ?? null,
       };
     });
   }
@@ -260,7 +290,7 @@ export class FormBuilderService {
     });
     const nextPref = (max._max.preference ?? 0) + 1;
 
-    return this.prisma.formPageMaster.create({
+    const created = await this.prisma.formPageMaster.create({
       data: {
         service_id: serviceId,
         form_id: formTypeId,
@@ -272,6 +302,25 @@ export class FormBuilderService {
         created: new Date(),
       },
     });
+
+    // Auto-inherit tenant_id and project_id from the linked service
+    try {
+      const rows = await this.prisma.$queryRawUnsafe<any[]>(
+        `SELECT tenant_id AS "tenantId", project_id AS "projectId" FROM m_service WHERE service_id = $1 LIMIT 1`,
+        serviceId,
+      );
+      const svc = rows[0];
+      if (svc) {
+        await this.prisma.$executeRawUnsafe(
+          `UPDATE m_fb_page_master SET tenant_id = $1, project_id = $2 WHERE id = $3`,
+          svc.tenantId ?? null, svc.projectId ?? null, created.id,
+        );
+      }
+    } catch (_) {
+      // non-critical: page created, just tenant/project not set
+    }
+
+    return created;
   }
 
   async updatePage(pageId: number, dto: UpdatePageDto) {

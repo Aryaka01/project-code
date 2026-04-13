@@ -33,6 +33,10 @@ export function FormBuilderMaster() {
     serviceId: string;
     formTypeId: number;
     formName: string;
+    tenantName?: string | null;
+    tenantCode?: string | null;
+    projectName?: string | null;
+    projectCode?: string | null;
   } | null>(null);
 
   const [addFormOpen, setAddFormOpen] = useState(false);
@@ -175,7 +179,7 @@ export function FormBuilderMaster() {
                         severity="info"
                         style={{ height: '28px', fontSize: '11px', whiteSpace: 'nowrap' }}
                         onClick={() => {
-                          setActiveService({ serviceId: row.serviceId, formTypeId: f.formTypeId, formName: f.formName });
+                          setActiveService({ serviceId: row.serviceId, formTypeId: f.formTypeId, formName: f.formName, tenantName: row.tenantName, tenantCode: row.tenantCode, projectName: row.projectName, projectCode: row.projectCode });
                           setModalOpen(true);
                         }}
                       />
@@ -240,6 +244,10 @@ export function FormBuilderMaster() {
           serviceId={activeService.serviceId}
           formTypeId={activeService.formTypeId}
           formName={activeService.formName}
+          tenantName={activeService.tenantName}
+          tenantCode={activeService.tenantCode}
+          projectName={activeService.projectName}
+          projectCode={activeService.projectCode}
         />
       )}
 
