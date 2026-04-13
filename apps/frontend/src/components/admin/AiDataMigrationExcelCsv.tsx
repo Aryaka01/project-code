@@ -1,5 +1,6 @@
 "use client";
 
+import "./migration.css";
 import { useState } from "react";
 import * as XLSX from "xlsx";
 
@@ -16,7 +17,7 @@ export default function AiDataMigrationCreateScript() {
   const [flagValue, setFlagValue] = useState(1);
   const [dark, setDark] = useState(false);
 
-  const BASE_URL = "http://localhost:8000";
+  const BASE_URL = "http://localhost:8001";
 
   const isValidFile = (file: File) => {
     return (
@@ -112,7 +113,7 @@ export default function AiDataMigrationCreateScript() {
   };
 
   return (
-    <div className={dark ? "dark" : ""}>
+    <div className={`migration-page ${dark ? "dark" : ""}`}>
       <main>
 
         <div className="upload-box">

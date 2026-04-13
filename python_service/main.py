@@ -28,6 +28,8 @@ from validate_json     import validate_generated_json
 from json_fixer        import fix_generated_json
 from fastapi import APIRouter, HTTPException
 import asyncio
+from ai_mapping import get_ai_mapping
+from migrator import run_migration
 
 load_dotenv()
 
@@ -1022,6 +1024,102 @@ def get_workflow(service_id: str, department_id: int = 0):
         return {"success": True, "service_id": service_id, "steps": steps}
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
+
+# Data-Migration
+
+@app.post("/analyze")
+async def analyze(data: dict = Body(...)):
+    """
+    Generate AI mapping + accuracy
+    """
+
+    ssms = data.get("ssms", "").strip()
+    pg = data.get("pg", "").strip()
+
+    if not ssms or not pg:
+        raise HTTPException(
+            status_code=400,
+            detail="Both schemas are required."
+        )
+
+    print("\n──── ANALYZE REQUEST ────")
+    print(f"SSMS: {len(ssms)} chars")
+    print(f"PG:   {len(pg)} chars")
+
+    try:
+        result = get_ai_mapping(ssms, pg)
+
+        return result
+
+    except Exception as e:
+        print("❌ ANALYZE ERROR:", e)
+
+        return {
+            "mapping": [],
+            "accuracy": 0,
+            "error": str(e)
+        }
+
+@app.post("/migrate")
+async def migrate(data: dict = Body(...)):
+    """
+    Execute migration using:
+    - AI mappings
+    - Dynamic flag column
+    - Dynamic conflict column
+    """
+
+    ssms_url = os.getenv("SSMS_CONN_STR")
+    pg_url = os.getenv("PG_CONN_STR")
+
+    mappings = data.get("mappings", [])
+    migrated_val = data.get("migrated_val", 1)
+    flag_column = data.get("flag_column", "")
+    conflict_column = data.get("conflict_column", "id")
+
+    if not ssms_url or not pg_url:
+        return {
+            "status": "failed",
+            "error": "Missing DB connection strings in .env"
+        }
+
+    if not mappings:
+        return {
+            "status": "failed",
+            "error": "No mappings provided"
+        }
+
+    print("\n──── MIGRATION REQUEST ────")
+    print(f"Mappings: {len(mappings)}")
+    print(f"Flag Column: {flag_column}")
+    print(f"Flag Value: {migrated_val}")
+    # print(f"Conflict Column: {conflict_column}")
+
+    try:
+        success = run_migration(
+            ssms_url,
+            pg_url,
+            mappings,
+            migrated_val,
+            flag_column
+            # conflict_column
+        )
+
+        return {
+            "status": "success" if success else "failed"
+        }
+
+    except Exception as e:
+        print("❌ MIGRATION ERROR:", e)
+
+        return {
+            "status": "failed",
+            "error": str(e)
+        }
+
+
+# Data-Migration
+
 
 
 # ── Entry point ───────────────────────────────────────────────────────────────

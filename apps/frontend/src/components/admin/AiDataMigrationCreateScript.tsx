@@ -1,5 +1,6 @@
 "use client";
 
+import "./migration.css";
 import { useState } from "react";
 
 type MappingRow = {
@@ -11,9 +12,10 @@ type MappingRow = {
 type TypeMap = Record<string, string>;
 
 export default function AiDataMigrationCreateScript() {
-  const BASE_URL =
-    process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+  // const BASE_URL =
+  //   process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
+  const BASE_URL = "http://localhost:8001";
   const [ssms, setSsms] = useState("");
   const [pg, setPg] = useState("");
   const [status, setStatus] = useState("");
@@ -282,6 +284,7 @@ export default function AiDataMigrationCreateScript() {
   };
 
   return (
+    <div className="migration-page">
     <main>
 
       <div className="container">
@@ -500,5 +503,6 @@ export default function AiDataMigrationCreateScript() {
         </table>
       )}
     </main>
+    </div>
   );
 }
