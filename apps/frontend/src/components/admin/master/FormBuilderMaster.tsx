@@ -211,7 +211,7 @@ export function FormBuilderMaster() {
     <div className="p-4">
       <Toast ref={toast} />
 
-      <div className="mb-4">
+      <div className="mb-4 d-flex align-items-center justify-content-between page-header">
         <h1 className="h2 mb-3">Map Fields with Forms</h1>
         <Toolbar left={leftToolbar} className="mb-3" />
       </div>
