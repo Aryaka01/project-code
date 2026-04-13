@@ -577,7 +577,7 @@ export default function UserManagementScopePage() {
           field: "updated_on",
           header: "Updated On",
           width: "10%",
-          filterType: "none",
+          filterType: "date",
           body: (row) => formatDate(row.updated_on),
         },
       ],
