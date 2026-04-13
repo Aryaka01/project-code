@@ -146,11 +146,126 @@ export class WorkflowBuilderService {
     });
   }
 
-  async publishDefinition(id: number, tenantId: number) {
-    // Ensure valid nodes structure exists
-    const def = await this.getDefinitionById(id, tenantId);
+  private async validateGraph(def: any): Promise<string[]> {
+    const errors: string[] = [];
     if (!def.processes || def.processes.length === 0) {
-       throw new BadRequestException('Cannot publish workflow without any valid processes');
+      errors.push('Workflow has no processes.');
+      return errors;
+    }
+
+    const startNodes = def.processes.filter((p: any) => p.nodeType === 'START');
+    const endNodes = def.processes.filter((p: any) => p.nodeType === 'END');
+
+    if (startNodes.length === 0) {
+      errors.push('Workflow must have exactly one START process.');
+    } else if (startNodes.length > 1) {
+      errors.push('Workflow cannot have more than one START process.');
+    }
+
+    if (endNodes.length === 0) {
+      errors.push('Workflow must have at least one END process.');
+    }
+
+    // Process-level validations
+    for (const process of def.processes) {
+      // Role validation
+      if (['STANDARD', 'CONDITIONAL'].includes(process.nodeType)) {
+        if (!process.roleId && !process.userId && process.assigneeType !== 'APPLICANT') {
+          errors.push(`Process "${process.name}" must have an assigned role or user.`);
+        }
+        
+        if (!process.actions || process.actions.length === 0) {
+          errors.push(`Process "${process.name}" must have at least one permitted action.`);
+        } else {
+          // Action-to-transition mapping validation
+          for (const action of process.actions) {
+             const hasTransition = process.outgoingTransitions?.some((t: any) => t.actionId === action.id);
+             if (!hasTransition) {
+                 errors.push(`Action "${action.actionLabel}" in process "${process.name}" does not connect to any target process.`);
+             }
+          }
+        }
+      }
+    }
+
+    // Reachability graph validation
+    // Adjacency list: processId -> array of targetProcessIds
+    const adj = new Map<number, number[]>();
+    for (const process of def.processes) {
+       adj.set(process.id, process.outgoingTransitions?.map((t: any) => t.targetProcessId) || []);
+    }
+
+    // Reachability from START
+    const reachableFromStart = new Set<number>();
+    if (startNodes.length > 0) {
+       const queue = [startNodes[0].id];
+       reachableFromStart.add(startNodes[0].id);
+       
+       while (queue.length > 0) {
+          const curr = queue.shift()!;
+          const neighbors = adj.get(curr) || [];
+          for (const neighbor of neighbors) {
+             if (!reachableFromStart.has(neighbor)) {
+                reachableFromStart.add(neighbor);
+                queue.push(neighbor);
+             }
+          }
+       }
+    }
+
+    for (const process of def.processes) {
+       if (!reachableFromStart.has(process.id)) {
+          errors.push(`Process "${process.name}" is unreachable from the START process.`);
+       }
+    }
+
+    // Reachability to END (from every node)
+    const canReachEnd = new Set<number>();
+    
+    // Reverse adjacency list
+    const revAdj = new Map<number, number[]>();
+    for (const process of def.processes) {
+       revAdj.set(process.id, []);
+    }
+    for (const process of def.processes) {
+       const neighbors = adj.get(process.id) || [];
+       for (const neighbor of neighbors) {
+          revAdj.get(neighbor)?.push(process.id);
+       }
+    }
+
+    const endQueue = endNodes.map((e: any) => e.id);
+    endQueue.forEach((id: number) => canReachEnd.add(id));
+
+    while (endQueue.length > 0) {
+       const curr = endQueue.shift()!;
+       const predecessors = revAdj.get(curr) || [];
+       for (const pred of predecessors) {
+          if (!canReachEnd.has(pred)) {
+             canReachEnd.add(pred);
+             endQueue.push(pred);
+          }
+       }
+    }
+
+    for (const process of def.processes) {
+       if (reachableFromStart.has(process.id) && !canReachEnd.has(process.id)) {
+          errors.push(`Process "${process.name}" is a dead end (cannot reach any END process).`);
+       }
+    }
+
+    return errors;
+  }
+
+  async publishDefinition(id: number, tenantId: number) {
+    const def = await this.getDefinitionById(id, tenantId);
+    
+    const errors = await this.validateGraph(def);
+    if (errors.length > 0) {
+       throw new BadRequestException({
+         message: 'Workflow validation failed',
+         errors: errors
+       });
     }
 
     // Optional: mark old versions as ARCHIVED
@@ -271,7 +386,7 @@ export class WorkflowBuilderService {
 
   // ─── ORPHANED INSTANCES ──────────────────────────────
   async getOrphanedInstances(tenantId: number) {
-    return this.prisma.workflowInstanceV2.findMany({
+    return this.prisma.tWorkflowForwardLevel.findMany({
       where: {
         tenantId,
         status: 'ORPHANED',
@@ -282,12 +397,12 @@ export class WorkflowBuilderService {
 
   async reassignOrphanedInstance(instanceId: bigint, newProcessId: number, tenantId: number, actorUserId: bigint) {
     return this.prisma.$transaction(async (tx) => {
-      const instance = await tx.workflowInstanceV2.findFirst({
+      const instance = await tx.tWorkflowForwardLevel.findFirst({
         where: { id: instanceId, tenantId, status: 'ORPHANED' },
       });
       if (!instance) throw new NotFoundException('Orphaned instance not found');
 
-      await tx.workflowInstanceV2.update({
+      await tx.tWorkflowForwardLevel.update({
         where: { id: instanceId },
         data: {
           currentProcessId: newProcessId,
@@ -296,9 +411,9 @@ export class WorkflowBuilderService {
         },
       });
 
-      await tx.workflowAuditV2.create({
+      await tx.tWorkflowAudit.create({
         data: {
-          instanceId,
+          forwardLevelId: instanceId,
           fromProcessId: instance.currentProcessId,
           toProcessId: newProcessId,
           actionCode: 'REASSIGN',
@@ -319,26 +434,26 @@ export class WorkflowBuilderService {
         if (action === 'REASSIGN' && targetProcessId) {
           await this.reassignOrphanedInstance(id, targetProcessId, tenantId, actorUserId);
         } else if (action === 'FORCE_COMPLETE') {
-          await this.prisma.workflowInstanceV2.update({
+          await this.prisma.tWorkflowForwardLevel.update({
             where: { id },
             data: { status: 'COMPLETED', completedAt: new Date() },
           });
-          await this.prisma.workflowAuditV2.create({
+          await this.prisma.tWorkflowAudit.create({
             data: {
-              instanceId: id,
+              forwardLevelId: id,
               actionCode: 'FORCE_COMPLETE',
               actorUserId,
               remarks: 'Force-completed from orphaned state',
             },
           });
         } else if (action === 'CANCEL') {
-          await this.prisma.workflowInstanceV2.update({
+          await this.prisma.tWorkflowForwardLevel.update({
             where: { id },
             data: { status: 'CANCELLED' },
           });
-          await this.prisma.workflowAuditV2.create({
+          await this.prisma.tWorkflowAudit.create({
             data: {
-              instanceId: id,
+              forwardLevelId: id,
               actionCode: 'CANCEL',
               actorUserId,
               remarks: 'Cancelled from orphaned state',
@@ -355,9 +470,9 @@ export class WorkflowBuilderService {
   }
 
   // ─── AUDIT TRAIL ────────────────────────────────────
-  async getAuditTrail(instanceId: bigint) {
-    return this.prisma.workflowAuditV2.findMany({
-      where: { instanceId },
+  async getAuditTrail(forwardLevelId: bigint) {
+    return this.prisma.tWorkflowAudit.findMany({
+      where: { forwardLevelId },
       orderBy: { createdAt: 'asc' },
     });
   }

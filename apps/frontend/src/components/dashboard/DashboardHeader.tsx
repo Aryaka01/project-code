@@ -110,7 +110,7 @@ export default function DashboardHeader() {
             ]
         },
         {
-            id: 'reportAndDashboard',
+            id: 'reportAndDashboard',   
             label: 'Report & Dashboard',
             icon: 'pi pi-chart-bar',
             href: '/permission',
