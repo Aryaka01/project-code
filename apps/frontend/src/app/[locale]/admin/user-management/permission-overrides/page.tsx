@@ -52,7 +52,7 @@ const buildAssignmentIdentifier = (
       ? transferOrderNo.trim()
       : "NA";
 
-  return `ASG-${id}-R${safeRoleId}-TO-${safeTransferOrderNo}`;
+  return `ASG-${id}-${safeRoleId}-TO-${safeTransferOrderNo}`;
 };
 
 const toTime = (value?: string | null) => {
@@ -160,15 +160,23 @@ export default function PermissionOverridesPage() {
     try {
       setOptionsLoading(true);
 
-      const [assignmentsRes, permissionsRes] = await Promise.all([
+      const [assignmentsRes, permissionsRes, usersRes] = await Promise.all([
         apiClient.get("/user-role-assignments"),
         apiClient.get("/permissions", { params: { skip: 0, take: 1000 } }),
+        apiClient.get("/users"),
       ]);
 
       const assignmentRows: AssignmentRow[] = Array.isArray(assignmentsRes.data)
         ? assignmentsRes.data
         : [];
       const latestOpenAssignments = pickLatestOpenAssignmentsByUser(assignmentRows);
+
+      const users = Array.isArray(usersRes.data) ? usersRes.data : [];
+      const userNameMap = new Map<number, string>();
+      users.forEach((user: any) => {
+        const name = user.name || `${user.investor_profile?.first_name || ''} ${user.investor_profile?.last_name || ''}`.trim() || user.department_user?.full_name || `User ${user.id}`;
+        userNameMap.set(Number(user.id), name);
+      });
 
       const normalizedAssignments = latestOpenAssignments.map((assignment) => {
         const identifier =
@@ -179,9 +187,11 @@ export default function PermissionOverridesPage() {
             assignment.transfer_order_no,
           );
 
+        const userName = userNameMap.get(Number(assignment.user_id)) || `User ${assignment.user_id}`;
+
         return {
           value: identifier,
-          label: `${identifier} | USER-${assignment.user_id}`,
+          label: `${identifier} | USER-${userName}`,
         };
       });
       setAssignmentOptions(normalizedAssignments);
@@ -431,32 +441,35 @@ export default function PermissionOverridesPage() {
     <div className="p-4">
       <Toast ref={toastRef} />
 
-      <Toolbar
-        left={
-          <Button
-            label="Add Override"
-            icon="pi pi-plus"
-            severity="success"
-            onClick={() => {
-              resetForm();
-              setShowDialog(true);
-            }}
-          />
-        }
-        right={
-          <Button
-            label="Clear Filters"
-            icon="pi pi-filter-slash"
-            outlined
-            onClick={() => {
-              clearFilters();
-              handleGlobalFilterChange("");
-              handleFiltersChange({});
-            }}
-          />
-        }
-        className="mb-3"
-      />
+      <div className="mb-4">
+        <h1 className="h2 mb-3">User Assignment Override</h1>
+        <Toolbar
+          left={
+            <Button
+              label="Add Override"
+              icon="pi pi-plus"
+              severity="success"
+              onClick={() => {
+                resetForm();
+                setShowDialog(true);
+              }}
+            />
+          }
+          right={
+            <Button
+              label="Clear Filters"
+              icon="pi pi-filter-slash"
+              outlined
+              onClick={() => {
+                clearFilters();
+                handleGlobalFilterChange("");
+                handleFiltersChange({});
+              }}
+            />
+          }
+          className="mb-3"
+        />
+      </div>
 
       <ReusableDataTable
         data={tableData}

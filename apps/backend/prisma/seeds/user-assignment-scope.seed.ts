@@ -2,24 +2,37 @@ import { PrismaClient, ScopeType, UserRoleAssignment } from "@prisma/client";
 
 const buildAssignmentIdentifier = (
   assignmentId: number,
-  roleId: number,
+  roleId?: number | null,
   transferOrderNo?: string | null,
+  roleName?: string | null,
 ) => {
+  const safeRolePart =
+    roleName && roleName.trim().length > 0
+      ? roleName.trim()
+      : roleId != null && Number.isFinite(roleId)
+      ? String(roleId)
+      : "NA";
+
   const safeTransferOrderNo =
     transferOrderNo && transferOrderNo.trim().length > 0
       ? transferOrderNo.trim()
       : "NA";
 
-  return `ASG-${assignmentId}-R${roleId}-TO-${safeTransferOrderNo}`;
+  return `ASG-${assignmentId}-${safeRolePart}-TO-${safeTransferOrderNo}`;
 };
 
 export async function seedUserAssignmentScope(prisma: PrismaClient) {
   console.log("Seeding UserAssignmentScope table...");
 
+  type AssignmentWithRole = UserRoleAssignment & {
+    role?: { name: string | null } | null;
+  };
+
   const assignments = await prisma.userRoleAssignment.findMany({
     take: 2,
     orderBy: { id: "asc" },
-  });
+    include: { role: { select: { name: true } } },
+  }) as AssignmentWithRole[];
 
   if (assignments.length === 0) {
     console.warn("No assignments found in database, skipping UserAssignmentScope seeding");
@@ -30,7 +43,7 @@ export async function seedUserAssignmentScope(prisma: PrismaClient) {
   const secondAssignment = assignments[1];
 
   const ensureAssignmentIdentifier = async (
-    assignment: UserRoleAssignment,
+    assignment: AssignmentWithRole,
   ): Promise<string> => {
     const identifier =
       assignment.assignment_identifier ||
@@ -38,6 +51,7 @@ export async function seedUserAssignmentScope(prisma: PrismaClient) {
         assignment.id,
         assignment.role_id,
         assignment.transfer_order_no,
+        assignment.role?.name,
       );
 
     if (!assignment.assignment_identifier) {

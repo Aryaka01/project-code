@@ -38,6 +38,10 @@ export interface UserManagementScope {
     assignment_identifier?: string | null;
     role_id?: number;
     transfer_order_no?: string | null;
+    role?: {
+      id: number;
+      name?: string | null;
+    } | null;
   } | null;
   scope_type: ScopeType;
   scope: string;
