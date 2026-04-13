@@ -119,16 +119,18 @@ export default function DashboardHeader() {
                 { label: 'Report', href: '' },
             ]
         },
+        //Data Migration
         {
             id: 'dataMigration',
             label: 'Data Migration',
             icon: 'pi pi-sparkles',
             href: '',
             submenus: [
-                //{ label: 'AI Form Generate', href: '/admin/ai-form-generate' },
-                //{ label: 'Test Cases Generate', href: '/admin/generate_test_case' }
+                { label: 'Migrate Through Create Script', href: '/admin/data-migration/ai-data-migration-create-script' },
+                { label: 'Migrate Through Excel/CSV', href: '/admin/data-migration/ai-data-migration-excel-csv' }
             ]
         },
+        //Data Migration
         {
             id: 'agenticAI',
             label: 'Agentic AI',
