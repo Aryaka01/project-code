@@ -96,35 +96,67 @@ export class ServiceService {
 
     });
 
-    return services.map((s) => ({
+    // Fetch tenant/project via raw SQL (stale Prisma client may not know these fields)
+    const ids = services.map((s) => s.id);
+    const tenantProjectMap: Record<number, { tenantId: number | null; projectId: number | null; tenantName: string | null; tenantCode: string | null; projectName: string | null; projectCode: string | null }> = {};
+    if (ids.length) {
+      // Inline IDs directly to avoid Prisma array-param limitations
+      const idList = ids.map(Number).filter(Number.isFinite).join(',');
+      const rows = await this.prisma.$queryRawUnsafe<any[]>(`
+        SELECT s.id,
+               s.tenant_id          AS "tenantId",
+               s.project_id         AS "projectId",
+               t.name               AS "tenantName",
+               t.tenant_id_code     AS "tenantCode",
+               p.name               AS "projectName",
+               COALESCE(p.project_id_code, p.code) AS "projectCode"
+        FROM m_service s
+        LEFT JOIN tenants t ON t.id = s.tenant_id
+        LEFT JOIN tenant_projects p ON p.id = s.project_id
+        WHERE s.id IN (${idList})
+      `);
+      for (const r of rows) {
+        tenantProjectMap[Number(r.id)] = r;
+      }
+    }
 
-      ...s,
+    return services.map((s) => {
+      const tp = tenantProjectMap[s.id];
+      return {
 
-      // convert DB → old frontend structure
+        ...s,
 
-      service_name: s.service_name,
+        // convert DB → old frontend structure
 
-      nameInHindi: s.nameInHindi,
+        service_name: s.service_name,
 
-      sub_department: s.sub_department_id
-        ? String(s.sub_department_id)
-        : '',
+        nameInHindi: s.nameInHindi,
 
-      act_name: s.act_id
-        ? String(s.act_id)
-        : '',
+        sub_department: s.sub_department_id
+          ? String(s.sub_department_id)
+          : '',
 
-      service_go_live_date: s.service_go_live_date,
+        act_name: s.act_id
+          ? String(s.act_id)
+          : '',
 
-      service_end_date: s.service_end_date,
+        service_go_live_date: s.service_go_live_date,
 
-      department_name: s.department?.name ?? null,
+        service_end_date: s.service_end_date,
 
-      issuer_name: s.issuer?.name ?? null,
+        department_name: s.department?.name ?? null,
 
-      sub_department_name: s.subDepartment?.name_en ?? null,
+        issuer_name: s.issuer?.name ?? null,
 
-    }));
+        sub_department_name: s.subDepartment?.name_en ?? null,
+
+        tenantId: tp?.tenantId ?? null,
+        projectId: tp?.projectId ?? null,
+        tenant: tp?.tenantName ? { id: tp.tenantId, name: tp.tenantName, tenant_ID: tp.tenantCode } : null,
+        project: tp?.projectName ? { id: tp.projectId, name: tp.projectName, project_ID: tp.projectCode, code: tp.projectCode } : null,
+
+      };
+    });
 
   }
 
@@ -182,7 +214,7 @@ export class ServiceService {
 
   async create(dto: CreateServiceDto) {
 
-    return this.prisma.service.create({
+    const created = await this.prisma.service.create({
 
       data: {
 
@@ -250,6 +282,16 @@ export class ServiceService {
 
     });
 
+    // Raw SQL for tenant/project (Prisma client may not have regenerated yet)
+    const tenantId = dto.tenantId ?? null;
+    const projectId = dto.projectId ?? null;
+    await this.prisma.$executeRawUnsafe(
+      `UPDATE m_service SET tenant_id = $1, project_id = $2 WHERE id = $3`,
+      tenantId, projectId, created.id,
+    );
+
+    return created;
+
   }
 
 
@@ -257,7 +299,7 @@ export class ServiceService {
 
   async update(id: number, dto: UpdateServiceDto) {
 
-    return this.prisma.service.update({
+    await this.prisma.service.update({
 
       where: { id },
 
@@ -323,7 +365,23 @@ export class ServiceService {
 
       },
 
+      // Select only stable columns — excludes tenantId/projectId which may differ
+      // between the stale Prisma client and the current DB schema
+      select: { id: true },
+
     });
+
+    const updated = { id };
+
+    // Raw SQL for tenant/project (Prisma client may not have regenerated yet)
+    if (dto.tenantId !== undefined || dto.projectId !== undefined) {
+      await this.prisma.$executeRawUnsafe(
+        `UPDATE m_service SET tenant_id = $1, project_id = $2 WHERE id = $3`,
+        dto.tenantId ?? null, dto.projectId ?? null, id,
+      );
+    }
+
+    return updated;
 
   }
 

@@ -31,6 +31,9 @@ import { ReusableDataTable } from '@/components/DataTable/ReusableDataTable';
 import { ReusableDataTableConfig, RowAction } from '@/components/DataTable/types';
 import { exportToCSV, exportToExcel, exportToPDF, prepareModuleExportData } from '@/lib/export-utils';
 import { serviceExportConfig } from '@/lib/export-configs';
+import { Dropdown } from 'primereact/dropdown';
+import { useTenants } from '@/hooks/common/useTenants';
+import { useTenantProjects } from '@/hooks/common/useTenantProjects';
 
 type ServiceStatus =
   | "NOT_APPLICABLE"
@@ -43,6 +46,7 @@ type ServiceStatus =
 
 interface Service {
   id: number;
+  uid?: string | null;
   service_id: string;
   department_id: number;
   department_name?: string;
@@ -67,35 +71,10 @@ interface Service {
   isActive: boolean;
   createdAt: string;
   updatedAt: string;
-}
-
-
-interface Service {
-  id: number;
-  service_id: string;
-  department_id: number;
-  department_name?: string;
-  issuer_id?: number | null;
-  issuer_name?: string | null;
-  service_level?: string | null;
-  document_checklist?: string | null;
-  document_checklist_mapping?: any[] | null;
-  document_type_mapping?: any[] | null;
-  document_checkpoint_mapping?: any[] | null;
-  comments?: string | null;
-  service_name: string;
-  nameInHindi?: string | null;
-  service_url?: string;
-  development_url?: string;
-  is_in_SWCS_act: boolean;
-  description?: string;
-  is_integrated_with_dms: boolean;
-  service_status: ServiceStatus;
-  service_go_live_date?: string | null;
-  service_end_date?: string | null;
-  isActive: boolean;
-  createdAt: string;
-  updatedAt: string;
+  tenantId?: number | null;
+  projectId?: number | null;
+  tenant?: { id: number; name: string; tenant_ID?: string | null } | null;
+  project?: { id: number; name: string; project_ID?: string | null; code: string } | null;
 }
 
 interface ServiceFormData {
@@ -132,6 +111,9 @@ interface ServiceFormData {
   module_go_live_date?: string | null;
   module_valid_till?: string | null;
 
+  tenantId?: number | null;
+  projectId?: number | null;
+
 }
 
 export const ServiceMaster = () => {
@@ -142,6 +124,7 @@ export const ServiceMaster = () => {
   const router = useRouter();
   const { data: servicetypes = [] } = useServiceTypes();
   const { data: serviceincidences = [] } = useServiceIncidences();
+  const { data: tenants = [] } = useTenants();
   const createMutation = useCreateService();
   const updateMutation = useUpdateService();
   const deleteMutation = useDeleteService();
@@ -149,6 +132,17 @@ export const ServiceMaster = () => {
 
   const toastRef = useRef<Toast>(null);
   const [showDialog, setShowDialog] = useState(false);
+  const [selectedTenantId, setSelectedTenantId] = useState<number | null>(null);
+  const { data: tenantProjects = [] } = useTenantProjects(selectedTenantId);
+
+  const tenantOptions = useMemo(
+    () => tenants.map((t: any) => ({ label: t.name, value: t.id })),
+    [tenants],
+  );
+  const projectOptions = useMemo(
+    () => tenantProjects.map((p: any) => ({ label: `${p.code} — ${p.name}`, value: p.id })),
+    [tenantProjects],
+  );
   const [showViewDialog, setShowViewDialog] = useState(false);
   const [selectedService, setSelectedService] = useState<Service | null>(null);
   const [editingId, setEditingId] = useState<number | null>(null);
@@ -170,7 +164,8 @@ export const ServiceMaster = () => {
     service_stage: "",
     module_go_live_date: null,
     module_valid_till: null,
-
+    tenantId: null,
+    projectId: null,
 
     module_name: {
       en: "",
@@ -326,7 +321,35 @@ export const ServiceMaster = () => {
   const tableConfig: ReusableDataTableConfig<Service> = useMemo(
     () => ({
       columns: [
-        { field: 'id', header: 'ID', width: '5%', filterType: 'none' },
+        { field: 'id', header: 'ID', width: '4%', filterType: 'none' },
+        {
+          field: 'tenant',
+          header: 'Tenant Name',
+          width: '10%',
+          filterType: 'text',
+          body: (row) => row.tenant ? <span>{row.tenant.name}</span> : <span className="text-muted">—</span>,
+        },
+        {
+          field: 'tenantId',
+          header: 'Tenant Code',
+          width: '8%',
+          filterType: 'text',
+          body: (row) => row.tenant?.tenant_ID ? <span>{row.tenant.tenant_ID}</span> : <span className="text-muted">—</span>,
+        },
+        {
+          field: 'project',
+          header: 'Project Name',
+          width: '10%',
+          filterType: 'text',
+          body: (row) => row.project ? <span>{row.project.name}</span> : <span className="text-muted">—</span>,
+        },
+        {
+          field: 'projectId',
+          header: 'Project Code',
+          width: '8%',
+          filterType: 'text',
+          body: (row) => row.project ? <span>{row.project.project_ID || row.project.code}</span> : <span className="text-muted">—</span>,
+        },
         {
           field: 'service_id',
           header: 'Service ID',
@@ -513,8 +536,12 @@ export const ServiceMaster = () => {
       ? 0
       : findServiceTypeIdByDecimal(parts.decimal);
 
+    const tId = service.tenantId ? Number(service.tenantId) : null;
+    const pId = service.projectId ? Number(service.projectId) : null;
+    setSelectedTenantId(tId);
     setformData((prev) => ({
       ...prev,
+      service_id: service.service_id || '',
       department_id: service.department_id,
       issuer_id: issuerId,
       service_level: parsedLevels,
@@ -526,6 +553,8 @@ export const ServiceMaster = () => {
       service_go_live_date: formatDateForInput(service.service_go_live_date),
       service_end_date: formatDateForInput(service.service_end_date),
       isActive: service.isActive,
+      tenantId: tId,
+      projectId: pId,
     }));
 
     setEditingId(service.id);
@@ -617,6 +646,7 @@ export const ServiceMaster = () => {
   const resetForm = () => {
     const nextBase = getNextServiceIdBase();
 
+    setSelectedTenantId(null);
     setformData({
       service_id: `${nextBase}.0`,   // simple default
 
@@ -646,6 +676,8 @@ export const ServiceMaster = () => {
       module_valid_till: null,
 
       isActive: true,
+      tenantId: null,
+      projectId: null,
     });
 
     setEditingId(null);
@@ -739,6 +771,38 @@ export const ServiceMaster = () => {
       >
         <form onSubmit={handleSubmit}>
           <div className="row">
+            <div className="col-md-6 mb-3">
+              <label className="form-label">Tenant</label>
+              <Dropdown
+                value={serviceData.tenantId}
+                options={tenantOptions}
+                onChange={(e) => {
+                  setSelectedTenantId(e.value ?? null);
+                  setformData((p) => ({ ...p, tenantId: e.value ?? null, projectId: null }));
+                }}
+                placeholder="Select Tenant"
+                className="w-100"
+                filter
+                showClear
+                appendTo="self"
+              />
+            </div>
+
+            <div className="col-md-6 mb-3">
+              <label className="form-label">Project</label>
+              <Dropdown
+                value={serviceData.projectId}
+                options={projectOptions}
+                onChange={(e) => setformData((p) => ({ ...p, projectId: e.value ?? null }))}
+                placeholder={serviceData.tenantId ? 'Select Project' : 'Select Tenant first'}
+                className="w-100"
+                filter
+                showClear
+                appendTo="self"
+                disabled={!serviceData.tenantId}
+              />
+            </div>
+
             <div className="col-md-6 mb-3">
               <label className="form-label">Issuer Type *</label>
               <select

@@ -17,9 +17,12 @@ import {
     useDeleteCategory,
     useToggleCategory,
 } from '@/hooks/master/useFormCategories';
+import { useTenants } from '@/hooks/common/useTenants';
+import { useTenantProjects } from '@/hooks/common/useTenantProjects';
 
 type Category = {
     id: number;
+    uid?: string | null;
     categoryName: string;
     nameInHindi?: string | null;
     nameAlt?: string | null;
@@ -30,6 +33,10 @@ type Category = {
     modified?: string | null;
     createdAt: string;
     updatedAt: string;
+    tenantId?: number | null;
+    projectId?: number | null;
+    tenant?: { id: number; name: string; tenant_ID?: string | null } | null;
+    project?: { id: number; name: string; project_ID?: string | null; code: string } | null;
 };
 
 export const FormCategoryMaster = () => {
@@ -38,21 +45,37 @@ export const FormCategoryMaster = () => {
     const updateMutation = useUpdateCategory();
     const deleteMutation = useDeleteCategory();
     const toggleMutation = useToggleCategory();
+    const { data: tenants = [] } = useTenants();
 
     const toastRef = useRef<Toast>(null);
     const [showDialog, setShowDialog] = useState(false);
     const [editingId, setEditingId] = useState<number | null>(null);
     const [isRoot, setIsRoot] = useState(true);
+    const [selectedTenantId, setSelectedTenantId] = useState<number | null>(null);
     const [formData, setFormData] = useState({
         categoryName: '',
         nameInHindi: '',
         nameAlt: '',
         parentId: '0',
         isActive: true,
+        tenantId: null as number | null,
+        projectId: null as number | null,
     });
+
+    const { data: tenantProjects = [] } = useTenantProjects(selectedTenantId);
 
     // 👇 anchor for Dropdown panel so it stays inside dialog
     const dialogContentRef = useRef<HTMLDivElement | null>(null);
+
+    const tenantOptions = useMemo(
+        () => tenants.map((t: any) => ({ label: t.name, value: t.id })),
+        [tenants]
+    );
+
+    const projectOptions = useMemo(
+        () => tenantProjects.map((p: any) => ({ label: `${p.code} — ${p.name}`, value: p.id })),
+        [tenantProjects]
+    );
 
     const rootCategories = useMemo(
         () => (categories || []).filter((c: Category) => c.parentId === 0),
@@ -71,15 +94,43 @@ export const FormCategoryMaster = () => {
     const tableConfig: ReusableDataTableConfig<Category> = useMemo(
         () => ({
             columns: [
-                { field: 'id', header: 'ID', width: '6%', filterType: 'number' },
-                { field: 'categoryCode', header: 'Code', width: '14%', filterType: 'text' },
-                { field: 'categoryName', header: 'Category Name', width: '28%', filterType: 'text' },
-                { field: 'nameInHindi', header: 'Name (Hindi)', width: '28%', filterType: 'text' },
-                { field: 'parentId', header: 'Parent ID', width: '8%', filterType: 'number' },
+                { field: 'id', header: 'ID', width: '5%', filterType: 'number' },
+                {
+                    field: 'tenant',
+                    header: 'Tenant Name',
+                    width: '13%',
+                    filterType: 'text',
+                    body: (row) => row.tenant ? <span>{row.tenant.name}</span> : <span className="text-muted">—</span>,
+                },
+                {
+                    field: 'tenantId',
+                    header: 'Tenant Code',
+                    width: '9%',
+                    filterType: 'text',
+                    body: (row) => row.tenant?.tenant_ID ? <span>{row.tenant.tenant_ID}</span> : <span className="text-muted">—</span>,
+                },
+                {
+                    field: 'project',
+                    header: 'Project Name',
+                    width: '13%',
+                    filterType: 'text',
+                    body: (row) => row.project ? <span>{row.project.name}</span> : <span className="text-muted">—</span>,
+                },
+                {
+                    field: 'projectId',
+                    header: 'Project Code',
+                    width: '9%',
+                    filterType: 'text',
+                    body: (row) => row.project ? <span>{row.project.project_ID || row.project.code}</span> : <span className="text-muted">—</span>,
+                },
+                { field: 'categoryCode', header: 'Code', width: '10%', filterType: 'text' },
+                { field: 'categoryName', header: 'Category Name', width: '18%', filterType: 'text' },
+                { field: 'nameInHindi', header: 'Name (Hindi)', width: '14%', filterType: 'text' },
+                { field: 'parentId', header: 'Parent ID', width: '7%', filterType: 'number' },
                 {
                     field: 'isActive',
                     header: 'Status',
-                    width: '10%',
+                    width: '8%',
                     filterType: 'select',
                     filterOptions: [
                         { label: 'Active', value: true },
@@ -113,12 +164,16 @@ export const FormCategoryMaster = () => {
 
     const handleEdit = useCallback((r: Category) => {
         setIsRoot(r.parentId === 0);
+        const tId = (r as any).tenantId ?? null;
+        setSelectedTenantId(tId);
         setFormData({
             categoryName: r.categoryName || '',
             nameInHindi: r.nameInHindi || '',
             nameAlt: r.nameAlt || '',
             parentId: String(r.parentId),
             isActive: r.isActive,
+            tenantId: tId,
+            projectId: (r as any).projectId ?? null,
         });
         setEditingId(r.id);
         setShowDialog(true);
@@ -160,6 +215,8 @@ export const FormCategoryMaster = () => {
                 nameAlt: formData.nameAlt?.trim() || undefined,
                 parentId: isRoot ? 0 : Number(formData.parentId),
                 isActive: formData.isActive,
+                tenantId: formData.tenantId ?? undefined,
+                projectId: formData.projectId ?? undefined,
             };
 
             try {
@@ -173,7 +230,8 @@ export const FormCategoryMaster = () => {
                 setShowDialog(false);
                 setEditingId(null);
                 setIsRoot(true);
-                setFormData({ categoryName: '', nameInHindi: '', nameAlt: '', parentId: '0', isActive: true });
+                setSelectedTenantId(null);
+                setFormData({ categoryName: '', nameInHindi: '', nameAlt: '', parentId: '0', isActive: true, tenantId: null, projectId: null });
             } catch (e: any) {
                 const msg = e?.response?.data?.message || e?.message || 'Failed to save';
                 toastRef.current?.show({ severity: 'error', summary: 'Error', detail: msg });
@@ -195,7 +253,8 @@ export const FormCategoryMaster = () => {
                             severity="success"
                             onClick={() => {
                                 setIsRoot(true);
-                                setFormData({ categoryName: '', nameInHindi: '', nameAlt: '', parentId: '0', isActive: true });
+                                setSelectedTenantId(null);
+                                setFormData({ categoryName: '', nameInHindi: '', nameAlt: '', parentId: '0', isActive: true, tenantId: null, projectId: null });
                                 setEditingId(null);
                                 setShowDialog(true);
                             }}
@@ -215,6 +274,38 @@ export const FormCategoryMaster = () => {
                 <div ref={dialogContentRef}>
                     <form onSubmit={handleSubmit}>
                         <div className="row">
+                            <div className="col-md-6 mb-3">
+                                <label className="form-label">Tenant</label>
+                                <Dropdown
+                                    value={formData.tenantId}
+                                    options={tenantOptions}
+                                    onChange={(e) => {
+                                        setSelectedTenantId(e.value ?? null);
+                                        setFormData((p) => ({ ...p, tenantId: e.value ?? null, projectId: null }));
+                                    }}
+                                    placeholder="Select Tenant"
+                                    className="w-100"
+                                    filter
+                                    showClear
+                                    appendTo="self"
+                                />
+                            </div>
+
+                            <div className="col-md-6 mb-3">
+                                <label className="form-label">Project</label>
+                                <Dropdown
+                                    value={formData.projectId}
+                                    options={projectOptions}
+                                    onChange={(e) => setFormData((p) => ({ ...p, projectId: e.value ?? null }))}
+                                    placeholder={formData.tenantId ? 'Select Project' : 'Select Tenant first'}
+                                    className="w-100"
+                                    filter
+                                    showClear
+                                    appendTo="self"
+                                    disabled={!formData.tenantId}
+                                />
+                            </div>
+
                             <div className="col-md-6 mb-3">
                                 <label className="form-label">Category Name *</label>
                                 <InputText
