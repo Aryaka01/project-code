@@ -48,21 +48,12 @@ interface TenantProject {
 }
 
 const getUserDisplayName = (user: any): string => {
-if (!user) return "";
-
-if (user.user_type === UserType.INVESTOR) {
-const name = `${user.investor_profile?.first_name ?? ""} ${
-user.investor_profile?.last_name ?? ""
-}`.trim();
-
-return name;
-}
-
- else{
-return user.department_user?.full_name || user.email;
-}
-
-
+  if (!user) return "";
+  if (user.name) return user.name;
+  if (user.user_type === UserType.INVESTOR) {
+    return `${user.investor_profile?.first_name ?? ""} ${user.investor_profile?.last_name ?? ""}`.trim();
+  }
+  return user.department_user?.full_name || user.email || user.id;
 };
 
 /* ------------------------------------------------------------------ */
