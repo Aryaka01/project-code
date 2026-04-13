@@ -59,6 +59,8 @@ export class FormCategoryService {
             isActive: data.isActive ?? true,
             created: new Date(),
             categoryCode: code, // final code in one step
+            tenantId: data.tenantId ?? null,
+            projectId: data.projectId ?? null,
           },
         });
       }
@@ -87,6 +89,8 @@ export class FormCategoryService {
           isActive: data.isActive ?? true,
           created: new Date(),
           categoryCode: code, // final code in one step
+          tenantId: data.tenantId ?? null,
+          projectId: data.projectId ?? null,
         },
       });
     });
@@ -107,6 +111,10 @@ export class FormCategoryService {
     return this.prisma.formCategory.findMany({
       where,
       orderBy: [{ parentId: 'asc' }, { id: 'asc' }],
+      include: {
+        tenant: { select: { id: true, name: true, tenant_ID: true } },
+        project: { select: { id: true, name: true, project_ID: true, code: true } },
+      },
     });
   }
 

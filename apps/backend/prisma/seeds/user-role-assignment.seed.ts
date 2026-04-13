@@ -2,15 +2,23 @@ import { PrismaClient } from '@prisma/client';
 
 const buildAssignmentIdentifier = (
   assignmentId: number,
-  roleId: number,
+  roleId?: number | null,
   transferOrderNo?: string | null,
+  roleName?: string | null,
 ) => {
+  const safeRolePart =
+    roleName && roleName.trim().length > 0
+      ? roleName.trim()
+      : roleId != null && Number.isFinite(roleId)
+      ? String(roleId)
+      : 'NA';
+
   const safeTransferOrderNo =
     transferOrderNo && transferOrderNo.trim().length > 0
       ? transferOrderNo.trim()
       : 'NA';
 
-  return `ASG-${assignmentId}-R${roleId}-TO-${safeTransferOrderNo}`;
+  return `ASG-${assignmentId}-${safeRolePart}-TO-${safeTransferOrderNo}`;
 };
 
 export async function seedUserRoleAssignment(prisma: PrismaClient) {
@@ -76,12 +84,20 @@ export async function seedUserRoleAssignment(prisma: PrismaClient) {
     try {
       const created = await prisma.userRoleAssignment.create({
         data: assignment,
+        include: {
+          role: {
+            select: {
+              name: true,
+            },
+          },
+        },
       });
 
       const assignmentIdentifier = buildAssignmentIdentifier(
         created.id,
         created.role_id,
         created.transfer_order_no,
+        created.role?.name,
       );
 
       await prisma.userRoleAssignment.update({

@@ -45,15 +45,21 @@ const buildAssignmentIdentifier = (
   id?: number | null,
   roleId?: number | null,
   transferOrderNo?: string | null,
+  roleName?: string | null,
 ) => {
   if (id == null) return "";
-  const safeRoleId = roleId != null && Number.isFinite(roleId) ? String(roleId) : "NA";
+  const safeRolePart =
+    roleName && roleName.trim().length > 0
+      ? roleName.trim()
+      : roleId != null && Number.isFinite(roleId)
+      ? String(roleId)
+      : "NA";
   const safeTransferOrderNo =
     transferOrderNo && transferOrderNo.trim().length > 0
       ? transferOrderNo.trim()
       : "NA";
 
-  return `ASG-${id}-R${safeRoleId}-TO-${safeTransferOrderNo}`;
+  return `ASG-${id}-${safeRolePart}-TO-${safeTransferOrderNo}`;
 };
 
 type SelectOption = {
@@ -63,6 +69,18 @@ type SelectOption = {
 
 type ProjectSelectOption = SelectOption & {
   tenant?: string;
+};
+
+type AssignmentRow = {
+  id: number;
+  user_id?: number | string;
+  role_id?: number | null;
+  transfer_order_no?: string | null;
+  assignment_identifier?: string | null;
+  valid_from?: string | null;
+  valid_until?: string | null;
+  updated_at?: string | null;
+  role?: Record<string, unknown> | null;
 };
 
 const isRecord = (value: unknown): value is Record<string, unknown> => {
@@ -112,6 +130,52 @@ const getFirstNumber = (item: Record<string, unknown>, keys: string[]): number |
 const toOptionalText = (value: string): string | undefined => {
   const normalized = value.trim();
   return normalized.length > 0 ? normalized : undefined;
+};
+
+const toTime = (value?: string | null) => {
+  if (!value) return 0;
+  const parsed = new Date(value).getTime();
+  return Number.isNaN(parsed) ? 0 : parsed;
+};
+
+const pickLatestOpenAssignmentsByUser = (rows: AssignmentRow[]): AssignmentRow[] => {
+  const openRows = rows.filter((row) => row.valid_until == null);
+  const latestByUser = new Map<string, AssignmentRow>();
+
+  openRows.forEach((row) => {
+    const userKey = String(row.user_id ?? "");
+    if (!userKey) return;
+
+    const existing = latestByUser.get(userKey);
+    if (!existing) {
+      latestByUser.set(userKey, row);
+      return;
+    }
+
+    const nextValidFrom = toTime(row.valid_from);
+    const currentValidFrom = toTime(existing.valid_from);
+
+    if (nextValidFrom > currentValidFrom) {
+      latestByUser.set(userKey, row);
+      return;
+    }
+
+    if (nextValidFrom === currentValidFrom) {
+      const nextUpdatedAt = toTime(row.updated_at);
+      const currentUpdatedAt = toTime(existing.updated_at);
+
+      if (nextUpdatedAt > currentUpdatedAt) {
+        latestByUser.set(userKey, row);
+        return;
+      }
+
+      if (nextUpdatedAt === currentUpdatedAt && Number(row.id) > Number(existing.id)) {
+        latestByUser.set(userKey, row);
+      }
+    }
+  });
+
+  return Array.from(latestByUser.values()).sort((a, b) => Number(a.id) - Number(b.id));
 };
 
 const extractErrorMessage = (error: unknown, fallback: string): string => {
@@ -232,47 +296,70 @@ export default function UserManagementScopePage() {
     try {
       setIsFormOptionsLoading(true);
 
-      const [assignmentsResult, tenantsResult, projectsResult] = await Promise.allSettled([
+      const [assignmentsResult, tenantsResult, projectsResult, usersResult] = await Promise.allSettled([
         apiClient.get("/user-role-assignments"),
         apiClient.get("/tenants"),
         apiClient.get("/projects"),
+        apiClient.get("/users"),
       ]);
       const tenantNameById = new Map<number, string>();
 
       if (assignmentsResult.status === "fulfilled") {
-        const rows = extractArrayFromResponse(assignmentsResult.value.data);
-        const normalized = rows
-          .map((item) => {
+        const rows = extractArrayFromResponse(assignmentsResult.value.data)
+          .map((item): AssignmentRow | null => {
             const id = getFirstNumber(item, ["id"]);
             if (id == null) return null;
-            const roleId = getFirstNumber(item, ["role_id", "roleId"]);
-            const transferOrderNo = getFirstString(item, [
-              "transfer_order_no",
-              "transferOrderNo",
-            ]);
-            const identifierFromApi = getFirstString(item, [
-              "assignment_identifier",
-              "assignmentIdentifier",
-            ]);
-
-            const assignmentIdentifier =
-              identifierFromApi || buildAssignmentIdentifier(id, roleId, transferOrderNo);
 
             return {
-              value: assignmentIdentifier,
-              label: assignmentIdentifier,
-              sortId: id,
+              id,
+              user_id: getFirstNumber(item, ["user_id", "userId"]),
+              role_id: getFirstNumber(item, ["role_id", "roleId"]),
+              transfer_order_no: getFirstString(item, [
+                "transfer_order_no",
+                "transferOrderNo",
+              ]),
+              assignment_identifier: getFirstString(item, [
+                "assignment_identifier",
+                "assignmentIdentifier",
+              ]),
+              valid_from: getFirstString(item, ["valid_from", "validFrom"]),
+              valid_until: getFirstString(item, ["valid_until", "validUntil"]),
+              updated_at: getFirstString(item, ["updated_at", "updatedAt"]),
+              role: isRecord(item["role"]) ? (item["role"] as Record<string, unknown>) : null,
             };
           })
-          .filter(
-            (
-              option,
-            ): option is SelectOption & {
-              sortId: number;
-            } => option !== null,
-          )
-          .sort((a, b) => a.sortId - b.sortId)
-          .map(({ value, label }) => ({ value, label }));
+          .filter((item): item is AssignmentRow => item !== null);
+
+        const latestOpenAssignments = pickLatestOpenAssignmentsByUser(rows);
+
+        const userNameMap = new Map<number, string>();
+        if (usersResult.status === "fulfilled") {
+          const users = extractArrayFromResponse(usersResult.value.data);
+          users.forEach((user: any) => {
+            const name = user.name || `${user.investor_profile?.first_name || ''} ${user.investor_profile?.last_name || ''}`.trim() || user.department_user?.full_name || `User ${user.id}`;
+            userNameMap.set(Number(user.id), name);
+          });
+        }
+
+        const normalized = latestOpenAssignments.map((assignment) => {
+          const roleName = isRecord(assignment.role)
+            ? getFirstString(assignment.role, ["name"])
+            : null;
+          const identifier =
+            assignment.assignment_identifier ||
+            buildAssignmentIdentifier(
+              assignment.id,
+              assignment.role_id,
+              assignment.transfer_order_no,
+              roleName,
+            );
+          const userName = userNameMap.get(Number(assignment.user_id)) || `User ${assignment.user_id}`;
+
+          return {
+            value: identifier,
+            label: `${identifier} | USER-${userName}`,
+          };
+        });
 
         setAssignmentOptions(normalized);
       }
@@ -504,16 +591,21 @@ export default function UserManagementScopePage() {
           header: "Assignment ID",
           width: "18%",
           filterType: "text",
-          body: (row) =>
-            row.assignment_id ||
-            row.assignment_identifier ||
-            row.assignment?.assignment_identifier ||
-            buildAssignmentIdentifier(
+          body: (row) => {
+            const assignmentIdentifier =
+              row.assignment_id ||
+              row.assignment_identifier ||
+              row.assignment?.assignment_identifier;
+            const roleName = row.assignment?.role?.name ?? null;
+            const generatedIdentifier = buildAssignmentIdentifier(
               row.assignment?.id,
               row.assignment?.role_id,
               row.assignment?.transfer_order_no,
-            ) ||
-            "-",
+              roleName,
+            );
+
+            return assignmentIdentifier || generatedIdentifier || "-";
+          },
         },
         {
           field: "scope_type",
@@ -643,7 +735,7 @@ export default function UserManagementScopePage() {
     <div className="p-4">
       <Toast ref={toastRef} />
         <div className="mb-4">
-                <h1 className="h2 mb-3">Roles Management</h1>
+                <h1 className="h2 mb-3">User Assignment Scope</h1>
                 <Toolbar
                   left={
                     <Button

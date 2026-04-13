@@ -50,17 +50,33 @@ export class UserRoleAssignmentService {
     });
   }
 
+  private getSafeRolePart(roleId?: number | null, roleName?: string | null): string {
+    if (roleName && roleName.trim().length > 0) {
+      return roleName.trim();
+    }
+
+    return roleId != null && Number.isFinite(roleId) ? String(roleId) : "NA";
+  }
+
   private buildAssignmentIdentifier(
     assignmentId: number,
-    roleId: number,
+    roleId?: number | null,
     transferOrderNo?: string | null,
+    roleName?: string | null,
   ): string {
+    const safeRolePart = this.getSafeRolePart(roleId, roleName);
     const safeTransferOrderNo =
       transferOrderNo && transferOrderNo.trim().length > 0
         ? transferOrderNo.trim()
         : "NA";
 
-    return `ASG-${assignmentId}-R${roleId}-TO-${safeTransferOrderNo}`;
+    return `ASG-${assignmentId}-${safeRolePart}-TO-${safeTransferOrderNo}`;
+  }
+
+  private normalizeDate(value?: string | Date | null) {
+    if (value === undefined || value === null) return undefined;
+    if (value instanceof Date) return value;
+    return new Date(value);
   }
 
   // CREATE
@@ -73,8 +89,8 @@ export class UserRoleAssignmentService {
           tenant_id: dto.tenantId,
           project_id: dto.projectId,
 
-          valid_from: dto.validFrom,
-          valid_until: dto.validUntil,
+          valid_from: this.normalizeDate(dto.validFrom),
+          valid_until: this.normalizeDate(dto.validUntil),
 
           transfer_order_no: dto.transferOrderNo,
           transfer_reason: dto.transferReason,
@@ -87,10 +103,16 @@ export class UserRoleAssignmentService {
         },
       });
 
+      const role = await tx.roles.findUnique({
+        where: { id: created.role_id },
+        select: { name: true },
+      });
+
       const assignmentIdentifier = this.buildAssignmentIdentifier(
         created.id,
         created.role_id,
         created.transfer_order_no,
+        role?.name,
       );
 
       const createdWithIdentifier = await tx.userRoleAssignment.update({
@@ -134,8 +156,8 @@ export class UserRoleAssignmentService {
           tenant_id: dto.tenantId,
           project_id: dto.projectId,
 
-          valid_from: dto.validFrom,
-          valid_until: dto.validUntil,
+          valid_from: this.normalizeDate(dto.validFrom),
+          valid_until: this.normalizeDate(dto.validUntil),
 
           transfer_order_no: dto.transferOrderNo,
           transfer_reason: dto.transferReason,
@@ -149,10 +171,16 @@ export class UserRoleAssignmentService {
         },
       });
 
+      const role = await tx.roles.findUnique({
+        where: { id: updated.role_id },
+        select: { name: true },
+      });
+
       const assignmentIdentifier = this.buildAssignmentIdentifier(
         updated.id,
         updated.role_id,
         updated.transfer_order_no,
+        role?.name,
       );
 
       const updatedWithIdentifier = await tx.userRoleAssignment.update({
@@ -194,13 +222,30 @@ export class UserRoleAssignmentService {
 
   // FIND ALL
   async findAll() {
-    return this.prisma.userRoleAssignment.findMany();
+    return this.prisma.userRoleAssignment.findMany({
+      include: {
+        role: {
+          select: {
+            id: true,
+            name: true,
+          },
+        },
+      },
+    });
   }
 
   // FIND ONE
   async findOne(id: number) {
     const assignment = await this.prisma.userRoleAssignment.findUnique({
       where: { id },
+      include: {
+        role: {
+          select: {
+            id: true,
+            name: true,
+          },
+        },
+      },
     });
 
     if (!assignment) {

@@ -10,17 +10,27 @@ import {
 export class UserManagementScopeService {
   constructor(private readonly prisma: PrismaService) {}
 
+  private getSafeRolePart(roleId?: number | null, roleName?: string | null): string {
+    if (roleName && roleName.trim().length > 0) {
+      return roleName.trim();
+    }
+
+    return roleId != null && Number.isFinite(roleId) ? String(roleId) : 'NA';
+  }
+
   private buildAssignmentIdentifier(
     assignmentId: number,
-    roleId: number,
+    roleId?: number | null,
     transferOrderNo?: string | null,
+    roleName?: string | null,
   ): string {
+    const safeRolePart = this.getSafeRolePart(roleId, roleName);
     const safeTransferOrderNo =
       transferOrderNo && transferOrderNo.trim().length > 0
         ? transferOrderNo.trim()
         : 'NA';
 
-    return `ASG-${assignmentId}-R${roleId}-TO-${safeTransferOrderNo}`;
+    return `ASG-${assignmentId}-${safeRolePart}-TO-${safeTransferOrderNo}`;
   }
 
   private async resolveAssignmentIdentifier(assignmentInput: string) {
@@ -42,6 +52,11 @@ export class UserManagementScopeService {
         role_id: true,
         transfer_order_no: true,
         assignment_identifier: true,
+        role: {
+          select: {
+            name: true,
+          },
+        },
       },
     });
 
@@ -59,6 +74,7 @@ export class UserManagementScopeService {
       assignment.id,
       assignment.role_id,
       assignment.transfer_order_no,
+      assignment.role?.name,
     );
 
     await this.prisma.userRoleAssignment.update({
@@ -132,6 +148,12 @@ export class UserManagementScopeService {
             assignment_identifier: true,
             role_id: true,
             transfer_order_no: true,
+            role: {
+              select: {
+                id: true,
+                name: true,
+              },
+            },
           },
         },
       },
@@ -148,6 +170,12 @@ export class UserManagementScopeService {
             assignment_identifier: true,
             role_id: true,
             transfer_order_no: true,
+            role: {
+              select: {
+                id: true,
+                name: true,
+              },
+            },
           },
         },
       },

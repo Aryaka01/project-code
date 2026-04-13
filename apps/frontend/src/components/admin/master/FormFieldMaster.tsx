@@ -19,9 +19,12 @@ import {
   useToggleFormField,
 } from '@/hooks/master/useFormFields';
 import { useFormCategoryRoots } from '@/hooks/master/useFormCategoryRoots';
+import { useTenants } from '@/hooks/common/useTenants';
+import { useTenantProjects } from '@/hooks/common/useTenantProjects';
 
 type FormField = {
   id: number;
+  uid?: string | null;
   formCheckId: string;
   name: string;
   nameInHindi?: string | null;
@@ -30,6 +33,10 @@ type FormField = {
   isActive: boolean;
   createdAt: string;
   updatedAt: string;
+  tenantId?: number | null;
+  projectId?: number | null;
+  tenant?: { id: number; name: string; tenant_ID?: string | null } | null;
+  project?: { id: number; name: string; project_ID?: string | null; code: string } | null;
 };
 
 const ui = {
@@ -98,6 +105,7 @@ const ui = {
 export const FormFieldMaster = () => {
   const { data: fields = [], isLoading } = useFormFields();
   const { data: roots = [] } = useFormCategoryRoots();
+  const { data: tenants = [] } = useTenants();
 
   const rootCategoryOptions = useMemo(
     () =>
@@ -118,19 +126,38 @@ export const FormFieldMaster = () => {
 
   const [showDialog, setShowDialog] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
+  const [selectedTenantId, setSelectedTenantId] = useState<number | null>(null);
   const [formData, setFormData] = useState({
     name: '',
     nameInHindi: '',
     categoryId: '',
     isActive: true,
+    tenantId: null as number | null,
+    projectId: null as number | null,
   });
 
+  const { data: tenantProjects = [] } = useTenantProjects(selectedTenantId);
+
+  const tenantOptions = useMemo(
+    () => tenants.map((t: any) => ({ label: t.name, value: t.id })),
+    [tenants],
+  );
+
+  const projectOptions = useMemo(
+    () => tenantProjects.map((p: any) => ({ label: `${p.code} — ${p.name}`, value: p.id })),
+    [tenantProjects],
+  );
+
   const handleEdit = useCallback((r: FormField) => {
+    const tId = r.tenantId ?? null;
+    setSelectedTenantId(tId);
     setFormData({
       name: r.name || '',
       nameInHindi: r.nameInHindi || '',
       categoryId: r.categoryId ? String(r.categoryId) : '',
       isActive: r.isActive,
+      tenantId: tId,
+      projectId: r.projectId ?? null,
     });
     setEditingId(r.id);
     setShowDialog(true);
@@ -172,6 +199,8 @@ export const FormFieldMaster = () => {
         nameInHindi: formData.nameInHindi?.trim() || undefined,
         categoryId: formData.categoryId ? Number(formData.categoryId) : undefined,
         isActive: formData.isActive,
+        tenantId: formData.tenantId ?? undefined,
+        projectId: formData.projectId ?? undefined,
       };
 
       if (!payload.name) {
@@ -190,7 +219,8 @@ export const FormFieldMaster = () => {
 
         setShowDialog(false);
         setEditingId(null);
-        setFormData({ name: '', nameInHindi: '', categoryId: '', isActive: true });
+        setSelectedTenantId(null);
+        setFormData({ name: '', nameInHindi: '', categoryId: '', isActive: true, tenantId: null, projectId: null });
       } catch (e: any) {
         const msg = e?.response?.data?.message || e?.message || 'Failed to save';
         toastRef.current?.show({ severity: 'error', summary: 'Error', detail: msg });
@@ -202,12 +232,40 @@ export const FormFieldMaster = () => {
   const tableConfig: ReusableDataTableConfig<FormField> = useMemo(
     () => ({
       columns: [
-        { field: 'id', header: 'ID', width: '6%', filterType: 'number' },
-        { field: 'formCheckId', header: 'Code', width: '16%', filterType: 'text' },
-        { field: 'name', header: 'Field Label', width: '28%', filterType: 'text' },
-        { field: 'nameInHindi', header: 'Field Label (Hindi)', width: '28%', filterType: 'text' },
-        { field: 'parentId', header: 'Parent ID', width: '10%', filterType: 'number' },
-        { field: 'categoryId', header: 'Category ID', width: '10%', filterType: 'number' },
+        { field: 'id', header: 'ID', width: '4%', filterType: 'number' },
+        {
+          field: 'tenant',
+          header: 'Tenant Name',
+          width: '12%',
+          filterType: 'text',
+          body: (row) => row.tenant ? <span>{row.tenant.name}</span> : <span className="text-muted">—</span>,
+        },
+        {
+          field: 'tenantId',
+          header: 'Tenant Code',
+          width: '8%',
+          filterType: 'text',
+          body: (row) => row.tenant?.tenant_ID ? <span>{row.tenant.tenant_ID}</span> : <span className="text-muted">—</span>,
+        },
+        {
+          field: 'project',
+          header: 'Project Name',
+          width: '12%',
+          filterType: 'text',
+          body: (row) => row.project ? <span>{row.project.name}</span> : <span className="text-muted">—</span>,
+        },
+        {
+          field: 'projectId',
+          header: 'Project Code',
+          width: '8%',
+          filterType: 'text',
+          body: (row) => row.project ? <span>{row.project.project_ID || row.project.code}</span> : <span className="text-muted">—</span>,
+        },
+        { field: 'formCheckId', header: 'Code', width: '12%', filterType: 'text' },
+        { field: 'name', header: 'Field Label', width: '16%', filterType: 'text' },
+        { field: 'nameInHindi', header: 'Field Label (Hindi)', width: '14%', filterType: 'text' },
+        { field: 'parentId', header: 'Parent ID', width: '6%', filterType: 'number' },
+        { field: 'categoryId', header: 'Category ID', width: '6%', filterType: 'number' },
         {
           field: 'isActive',
           header: 'Status',
@@ -288,7 +346,8 @@ export const FormFieldMaster = () => {
               severity="success"
               style={ui.addBtn}
               onClick={() => {
-                setFormData({ name: '', nameInHindi: '', categoryId: '', isActive: true });
+                setSelectedTenantId(null);
+                setFormData({ name: '', nameInHindi: '', categoryId: '', isActive: true, tenantId: null, projectId: null });
                 setEditingId(null);
                 setShowDialog(true);
               }}
@@ -359,6 +418,38 @@ export const FormFieldMaster = () => {
                       }
                       className="w-100"
                       placeholder="Enter field label in Hindi"
+                    />
+                  </div>
+
+                  <div>
+                    <label style={ui.label}>Tenant</label>
+                    <Dropdown
+                      value={formData.tenantId}
+                      options={tenantOptions}
+                      onChange={(e) => {
+                        setSelectedTenantId(e.value ?? null);
+                        setFormData((p) => ({ ...p, tenantId: e.value ?? null, projectId: null }));
+                      }}
+                      placeholder="Select Tenant"
+                      className="w-100"
+                      filter
+                      showClear
+                      appendTo="self"
+                    />
+                  </div>
+
+                  <div>
+                    <label style={ui.label}>Project</label>
+                    <Dropdown
+                      value={formData.projectId}
+                      options={projectOptions}
+                      onChange={(e) => setFormData((p) => ({ ...p, projectId: e.value ?? null }))}
+                      placeholder={formData.tenantId ? 'Select Project' : 'Select Tenant first'}
+                      className="w-100"
+                      filter
+                      showClear
+                      appendTo="self"
+                      disabled={!formData.tenantId}
                     />
                   </div>
 
