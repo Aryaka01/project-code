@@ -108,74 +108,80 @@ export class UserService {
         const salt = await bcrypt.genSalt(10);
         const password_hash = await bcrypt.hash(dto.password, salt);
 
-        const user = await tx.users.create({
-          data: {
-            email: dto.email,
-            password_hash,
-            salt,
-            password_algo: 'bcrypt',
-            user_type: dto.user_type,
+       const user = await tx.users.create({
+      data: {
+        email: dto.email,
+        password_hash,
+        salt,
+        user_type: dto.user_type,
+        role_id: dto.role_id,
+        tenant_id: dto.tenant_id,
+        project_id: dto.project_id,
+        department_id: dto.department_id
+          ? BigInt(dto.department_id)
+          : null,
+        sub_department_id: dto.sub_department_id
+          ? BigInt(dto.sub_department_id)
+          : null,
+        is_active: dto.is_active ?? true,
+        is_email_verified: dto.is_email_verified ?? 0,
+      },
+    });
 
-            role_id: dto.role_id ?? null,
-            tenant_id: dto.tenant_id ?? null,
-            project_id: dto.project_id ?? null,
+    // ================= INVESTOR =================
+    if (dto.user_type === 'INVESTOR') {
+      await tx.investor_profiles.create({
+        data: {
+          user_id: user.id,
+          uid: this.generateIuid(),
 
-            
-            department_id: dto.department_id
-              ? BigInt(dto.department_id)
-              : null,
-            sub_department_id: dto.sub_department_id
-              ? BigInt(dto.sub_department_id)
-              : null,
+          first_name: dto.first_name!,
+          last_name: dto.last_name ?? '',
 
-            is_active: dto.is_active ?? true,
-            is_email_verified: dto.is_email_verified ?? 0,
-          },
-        });
+          country_name: dto.country_name ?? 'India',
+          state_name: dto.state_name ?? 'NA',
+          city_name: dto.city_name ?? 'NA',
+          district_name: dto.district_name ?? 'NA',
+          pin_code: dto.pin_code ?? '000000',
+          address: dto.address ?? 'NA',
+          pan_card: dto.pan_card ?? null,
+          adhaar_number: dto.adhaar_number ?? null,
 
-        // ---------------- PROFILE CREATION ----------------
-
-        if (dto.user_type === 'INVESTOR') {
-          if (!dto.first_name) {
-            throw new BadRequestException('first_name required');
-          }
-
-          await tx.investor_profiles.create({
-            data: {
-              user_id: user.id,
-              uid: this.generateIuid(),
-              first_name: dto.first_name,
-              last_name: dto.last_name ?? '',
-
-              country_name: 'India',
-              state_name: 'NA',
-              city_name: 'NA',
-              district_name: 'NA',
-              pin_code: '000000',
-              address: 'NA',
-              mobile_number: BigInt('9999999999'),
-            },
-          });
-        }
-
-        else {
-          if (!dto.full_name) {
-            throw new BadRequestException('full_name required');
-          }
-
-          await tx.department_users.create({
-            data: {
-              user_id: user.id,
-              full_name: dto.full_name,
-              email: user.email,
-              dept_id: dto.dept_id ?? 1,
-              status: 1,
-            },
-          });
-        }
-
-        return user;
+          mobile_number: dto.mobile_number
+            ? BigInt(dto.mobile_number)
+            : BigInt('9999999999'),
+        },
       });
+    }
+
+    // ================= DEPARTMENT =================
+    else {
+      await tx.department_users.create({
+        data: {
+          user_id: user.id,
+
+          full_name: dto.full_name!,
+          hindi_full_name: dto.hindi_full_name ?? null,
+          email: user.email,
+
+          office_no: dto.office_no ?? null,
+          mobile: dto.mobile ?? null,
+
+          dept_id: dto.dept_id ?? 1,
+          district_id: dto.district_id ?? null,
+          tahsil_id: dto.tehsil_id ?? 0,
+          circle_id: dto.circle_id ?? null,
+          block_id: dto.block_id ?? 0,
+          office_id: dto.office_id ?? 0,
+          division_id: dto.division_id ?? 0,
+
+          status: 1,
+        },
+      });
+    }
+
+    return user;
+  });
     } catch (error) {
       this.handleError(error);
     }
@@ -250,40 +256,79 @@ export class UserService {
           password_hash = await bcrypt.hash(dto.password, salt);
         }
 
-        const updatedUser = await tx.users.update({
-          where: { id },
-          data: {
-            ...(dto.email !== undefined && { email: dto.email }),
-            ...(dto.user_type !== undefined && { user_type: dto.user_type }),
-            ...(dto.role_id !== undefined && { role_id: dto.role_id }),
-            ...(dto.tenant_id !== undefined && { tenant_id: dto.tenant_id }),
-            ...(dto.project_id !== undefined && { project_id: dto.project_id }),
+         const updatedUser = await tx.users.update({
+      where: { id },
+      data: {
+        ...(dto.email && { email: dto.email }),
+        ...(dto.user_type && { user_type: dto.user_type }),
+        ...(dto.role_id !== undefined && { role_id: dto.role_id }),
+        ...(dto.tenant_id !== undefined && { tenant_id: dto.tenant_id }),
+        ...(dto.project_id !== undefined && { project_id: dto.project_id }),
 
-            
-            ...(dto.department_id !== undefined && {
-              department_id: dto.department_id
-                ? BigInt(dto.department_id)
-                : null,
-            }),
-            ...(dto.sub_department_id !== undefined && {
-              sub_department_id: dto.sub_department_id
-                ? BigInt(dto.sub_department_id)
-                : null,
-            }),
+        ...(dto.department_id !== undefined && {
+          department_id: dto.department_id
+            ? BigInt(dto.department_id)
+            : null,
+        }),
+        ...(dto.sub_department_id !== undefined && {
+          sub_department_id: dto.sub_department_id
+            ? BigInt(dto.sub_department_id)
+            : null,
+        }),
 
-            ...(dto.is_active !== undefined && { is_active: dto.is_active }),
-            ...(dto.is_email_verified !== undefined && {
-              is_email_verified: dto.is_email_verified,
-            }),
+        ...(dto.is_active !== undefined && { is_active: dto.is_active }),
+        ...(dto.is_email_verified !== undefined && {
+          is_email_verified: dto.is_email_verified,
+        }),
 
-            password_hash,
-            salt,
-          },
-        });
+        password_hash,
+        salt,
+      },
+    });
 
-        // profile logic remains same (no change needed)
+    // ================= INVESTOR =================
+    if (existing.user_type === 'INVESTOR' && existing.investor_profile) {
+      await tx.investor_profiles.update({
+        where: { user_id: existing.id },
+        data: {
+          ...(dto.first_name && { first_name: dto.first_name }),
+          ...(dto.last_name && { last_name: dto.last_name }),
+          ...(dto.country_name && { country_name: dto.country_name }),
+          ...(dto.state_name && { state_name: dto.state_name }),
+          ...(dto.city_name && { city_name: dto.city_name }),
+          ...(dto.district_name && { district_name: dto.district_name }),
+          ...(dto.pin_code && { pin_code: dto.pin_code }),
+          ...(dto.address && { address: dto.address }),
+          ...(dto.pan_card && { pan_card: dto.pan_card }),
+          ...(dto.adhaar_number && { adhaar_number: dto.adhaar_number }),
+          ...(dto.mobile_number && {
+            mobile_number: BigInt(dto.mobile_number),
+          }),
+        },
+      });
+    }
 
-        return updatedUser;
+    // ================= DEPARTMENT =================
+    else {
+      await tx.department_users.update({
+        where: { user_id: existing.id },
+        data: {
+          ...(dto.full_name && { full_name: dto.full_name }),
+          ...(dto.hindi_full_name && { hindi_full_name: dto.hindi_full_name }),
+          ...(dto.office_no && { office_no: dto.office_no }),
+          ...(dto.mobile && { mobile: dto.mobile }),
+          ...(dto.dept_id && { dept_id: dto.dept_id }),
+          ...(dto.district_id && { district_id: dto.district_id }),
+          ...(dto.tehsil_id && { tahsil_id: dto.tehsil_id }),
+          ...(dto.circle_id && { circle_id: dto.circle_id }),
+          ...(dto.block_id && { block_id: dto.block_id }),
+          ...(dto.office_id && { office_id: dto.office_id }),
+          ...(dto.division_id && { division_id: dto.division_id }),
+        },
+      });
+    }
+
+    return updatedUser;
       });
     } catch (error) {
       this.handleError(error);

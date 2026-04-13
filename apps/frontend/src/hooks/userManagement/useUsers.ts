@@ -60,13 +60,31 @@ export interface User {
   investor_profile?: {
     first_name?: string;
     last_name?: string;
+    country_name?: string;
+    state_name?: string;
+    city_name?: string;
+    district_name?: string;
+    pin_code?: string;
+    address?: string;
+    mobile_number?: string;
+    pan_card?: string;
+    adhaar_number?: string;
   };
 
   department_user?: {
     full_name?: string;
+    hindi_full_name?: string;
+    office_no?: string;
+    mobile?: string;
+    dept_id?: number | null;
+    district_id?: number | null;
+    tehsil_id?: number | null;
+    circle_id?: string | null;
+    block_id?: number | null;
+    office_id?: number | null;
+    division_id?: number | null;
   };
 
-  
   name?: string;
 }
 
@@ -75,15 +93,13 @@ export interface User {
  */
  const getUserName = (user: User): string => {
   if (user.user_type === UserType.INVESTOR) {
-    return `${user.investor_profile?.first_name ?? ""} ${
+    const investorName = `${user.investor_profile?.first_name ?? ""} ${
       user.investor_profile?.last_name ?? ""
     }`.trim();
+    return investorName || user.name || user.full_name || "";
   }
 
- else {
-    return user.department_user?.full_name || "";
-  }
-
+  return user.department_user?.full_name || user.name || user.full_name || "";
 };
 
 /**

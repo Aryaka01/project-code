@@ -7,6 +7,7 @@ import { Toast } from "primereact/toast";
 import { Tag } from "primereact/tag";
 import { Toolbar } from "primereact/toolbar";
 import { InputText } from "primereact/inputtext";
+import { Dropdown } from "primereact/dropdown";
 
 import {
   useUsers,
@@ -22,6 +23,11 @@ import {
   useDepartments,
   useSubDepartments,
 } from "@/hooks/master/useMasterData";
+import { useCountries } from "@/hooks/master/useCountries";
+import { useStates } from "@/hooks/master/useStates";
+import { useDistricts } from "@/hooks/master/useDistricts";
+import { useTehsils } from "@/hooks/master/useTehsils";
+import { useBlocks } from "@/hooks/master/useBlocks";
 
 import { useDataTableManager } from "@/hooks/useDataTableManager";
 import apiClient from "@/lib/api-client";
@@ -64,7 +70,27 @@ interface UserFormData{
 
   first_name: string;
   last_name: string;
+  country_name: string;
+  state_name: string;
+  city_name: string;
+  district_name: string;
+  pin_code: string;
+  address: string;
+  mobile_number: string;
+  pan_card: string;
+  adhaar_number: string;
+
   full_name: string;
+  hindi_full_name: string;
+  office_no: string;
+  mobile: string;
+  dept_id: string;
+  district_id: string;
+  tehsil_id: string;
+  circle_id: string;
+  block_id: string;
+  office_id: string;
+  division_id: string;
 
   is_active: boolean;
   is_email_verified:number;
@@ -86,6 +112,37 @@ export default function UsersPage() {
   const { data: subDepartments = [] } = useSubDepartments() as {
     data: MasterData[];
   };
+
+  const { data: countries = [] } = useCountries();
+  const { data: states = [] } = useStates();
+  const { data: districts = [] } = useDistricts();
+  const { data: tehsils = [] } = useTehsils();
+
+  // Memoized options for dropdowns
+  const countryOptions = useMemo(
+    () => countries.map((country: any) => ({ label: country.name, value: country.name })),
+    [countries]
+  );
+
+  const stateOptions = useMemo(
+    () => states.map((state: any) => ({ label: state.name, value: state.name })),
+    [states]
+  );
+
+  const districtOptions = useMemo(
+    () => districts.map((district: any) => ({ label: district.name, value: district.id })),
+    [districts]
+  );
+
+  const districtNameOptions = useMemo(
+    () => districts.map((district: any) => ({ label: district.name, value: district.name })),
+    [districts]
+  );
+
+  const tehsilOptions = useMemo(
+    () => tehsils.map((tehsil: any) => ({ label: tehsil.name, value: tehsil.id })),
+    [tehsils]
+  );
 
   const createUser = useCreateUser();
   const updateUser = useUpdateUser();
@@ -111,11 +168,39 @@ export default function UsersPage() {
 
     first_name: "",
     last_name: "",
+    country_name: "",
+    state_name: "",
+    city_name: "",
+    district_name: "",
+    pin_code: "",
+    address: "",
+    mobile_number: "",
+    pan_card: "",
+    adhaar_number: "",
+
     full_name: "",
-  
+    hindi_full_name: "",
+    office_no: "",
+    mobile: "",
+    dept_id: "",
+    district_id: "",
+    tehsil_id: "",
+    circle_id: "",
+    block_id: "",
+    office_id: "",
+    division_id: "",
+
     is_active: true,
     is_email_verified: 0,
   });
+
+  const districtId = formData.district_id ? Number(formData.district_id) : undefined;
+  const { data: blocks = [] } = useBlocks({ districtId });
+
+  const blockOptions = useMemo(
+    () => blocks.map((block: any) => ({ label: block.name, value: block.id })),
+    [blocks]
+  );
 
   /* ---------- FETCH ---------- */
 
@@ -282,7 +367,27 @@ export default function UsersPage() {
 
       first_name: "",
       last_name: "",
+      country_name: "",
+      state_name: "",
+      city_name: "",
+      district_name: "",
+      pin_code: "",
+      address: "",
+      mobile_number: "",
+      pan_card: "",
+      adhaar_number: "",
+
       full_name: "",
+      hindi_full_name: "",
+      office_no: "",
+      mobile: "",
+      dept_id: "",
+      district_id: "",
+      tehsil_id: "",
+      circle_id: "",
+      block_id: "",
+      office_id: "",
+      division_id: "",
 
       is_active: true,
       is_email_verified: 0,
@@ -313,16 +418,35 @@ export default function UsersPage() {
         : null,
 
       sub_department_id: formData.sub_department_id
-        ? Number(formData.sub_department_id) 
+        ? Number(formData.sub_department_id)
         : null,
 
       ...(formData.user_type === UserType.INVESTOR && {
         first_name: formData.first_name,
         last_name: formData.last_name,
+        country_name: formData.country_name,
+        state_name: formData.state_name,
+        city_name: formData.city_name,
+        district_name: formData.district_name,
+        pin_code: formData.pin_code,
+        address: formData.address,
+        mobile_number: formData.mobile_number,
+        pan_card: formData.pan_card,
+        adhaar_number: formData.adhaar_number,
       }),
 
       ...(formData.user_type !== UserType.INVESTOR && {
         full_name: formData.full_name,
+        hindi_full_name: formData.hindi_full_name,
+        office_no: formData.office_no,
+        mobile: formData.mobile,
+        dept_id: formData.dept_id ? Number(formData.dept_id) : undefined,
+        district_id: formData.district_id ? Number(formData.district_id) : undefined,
+        tehsil_id: formData.tehsil_id ? Number(formData.tehsil_id) : undefined,
+        circle_id: formData.circle_id || undefined,
+        block_id: formData.block_id ? Number(formData.block_id) : undefined,
+        office_id: formData.office_id ? Number(formData.office_id) : undefined,
+        division_id: formData.division_id ? Number(formData.division_id) : undefined,
       }),
 
       is_active: formData.is_active,
@@ -378,8 +502,27 @@ export default function UsersPage() {
 
       first_name: user.investor_profile?.first_name ?? user.first_name ?? "",
       last_name: user.investor_profile?.last_name ?? user.last_name ?? "",
+      country_name: user.investor_profile?.country_name ?? "",
+      state_name: user.investor_profile?.state_name ?? "",
+      city_name: user.investor_profile?.city_name ?? "",
+      district_name: user.investor_profile?.district_name ?? "",
+      pin_code: user.investor_profile?.pin_code ?? "",
+      address: user.investor_profile?.address ?? "",
+      mobile_number: user.investor_profile?.mobile_number ?? "",
+      pan_card: user.investor_profile?.pan_card ?? "",
+      adhaar_number: user.investor_profile?.adhaar_number ?? "",
+
       full_name: user.department_user?.full_name ?? user.full_name ?? "",
-      
+      hindi_full_name: user.department_user?.hindi_full_name ?? "",
+      office_no: user.department_user?.office_no ?? "",
+      mobile: user.department_user?.mobile ?? "",
+      dept_id: user.department_user?.dept_id?.toString() ?? "",
+      district_id: user.department_user?.district_id?.toString() ?? "",
+      tehsil_id: user.department_user?.tehsil_id?.toString() ?? "",
+      circle_id: user.department_user?.circle_id ?? "",
+      block_id: user.department_user?.block_id?.toString() ?? "",
+      office_id: user.department_user?.office_id?.toString() ?? "",
+      division_id: user.department_user?.division_id?.toString() ?? "",
 
       is_active: user.is_active,
       is_email_verified: user.is_email_verified ?? 0,
@@ -645,6 +788,51 @@ export default function UsersPage() {
           />
         </div>
 
+        {/* HINDI NAME */}
+        <div className="col-md-6 mb-3">
+          <label className="form-label">Hindi Full Name</label>
+          <InputText
+            value={formData.hindi_full_name}
+            onChange={(e) =>
+              setFormData((prev) => ({
+                ...prev,
+                hindi_full_name: e.target.value,
+              }))
+            }
+            className="w-100"
+          />
+        </div>
+
+        {/* OFFICE NO */}
+        <div className="col-md-6 mb-3">
+          <label className="form-label">Office No</label>
+          <InputText
+            value={formData.office_no}
+            onChange={(e) =>
+              setFormData((prev) => ({
+                ...prev,
+                office_no: e.target.value,
+              }))
+            }
+            className="w-100"
+          />
+        </div>
+
+        {/* MOBILE */}
+        <div className="col-md-6 mb-3">
+          <label className="form-label">Mobile</label>
+          <InputText
+            value={formData.mobile}
+            onChange={(e) =>
+              setFormData((prev) => ({
+                ...prev,
+                mobile: e.target.value,
+              }))
+            }
+            className="w-100"
+          />
+        </div>
+
         {/* DEPARTMENT */}
         <div className="col-md-6 mb-3">
           <label className="form-label">Department *</label>
@@ -696,6 +884,102 @@ export default function UsersPage() {
               ))}
           </select>
         </div>
+
+        
+
+        {/* DISTRICT ID */}
+        <div className="col-md-6 mb-3">
+          <label className="form-label">District</label>
+          <Dropdown
+            value={formData.district_id ? Number(formData.district_id) : undefined}
+            onChange={(e) =>
+              setFormData((prev) => ({
+                ...prev,
+                district_id: e.value?.toString() ?? "",
+                block_id: "",
+              }))
+            }
+            options={districtOptions}
+            placeholder="Select District"
+            className="w-100"
+            showClear
+            filter
+          />
+        </div>
+
+        {/* TEHSIL ID */}
+        <div className="col-md-6 mb-3">
+          <label className="form-label">Tehsil</label>
+          <Dropdown
+            value={formData.tehsil_id ? Number(formData.tehsil_id) : undefined}
+            onChange={(e) => setFormData((prev) => ({ ...prev, tehsil_id: e.value?.toString() ?? "" }))}
+            options={tehsilOptions}
+            placeholder="Select Tehsil"
+            className="w-100"
+            showClear
+            filter
+          />
+        </div>
+
+        {/* CIRCLE ID */}
+        <div className="col-md-6 mb-3">
+          <label className="form-label">Circle ID</label>
+          <InputText
+            value={formData.circle_id}
+            onChange={(e) =>
+              setFormData((prev) => ({
+                ...prev,
+                circle_id: e.target.value,
+              }))
+            }
+            className="w-100"
+          />
+        </div>
+
+        {/* BLOCK ID */}
+        <div className="col-md-6 mb-3">
+          <label className="form-label">Block</label>
+          <Dropdown
+            value={formData.block_id ? Number(formData.block_id) : undefined}
+            onChange={(e) => setFormData((prev) => ({ ...prev, block_id: e.value?.toString() ?? "" }))}
+            options={blockOptions}
+            placeholder="Select Block"
+            className="w-100"
+            showClear
+            filter
+            disabled={!formData.district_id}
+          />
+        </div>
+
+        {/* OFFICE ID */}
+        <div className="col-md-6 mb-3">
+          <label className="form-label">Office ID</label>
+          <InputText
+            value={formData.office_id}
+            onChange={(e) =>
+              setFormData((prev) => ({
+                ...prev,
+                office_id: e.target.value,
+              }))
+            }
+            className="w-100"
+          />
+        </div>
+
+        {/* DIVISION ID */}
+        <div className="col-md-6 mb-3">
+          <label className="form-label">Division ID</label>
+          <InputText
+            value={formData.division_id}
+            onChange={(e) =>
+              setFormData((prev) => ({
+                ...prev,
+                division_id: e.target.value,
+              }))
+            }
+            className="w-100"
+          />
+        </div>
       </>
     )}
 
@@ -724,6 +1008,129 @@ export default function UsersPage() {
               setFormData((prev) => ({
                 ...prev,
                 last_name: e.target.value,
+              }))
+            }
+            className="w-100"
+          />
+        </div>
+
+        <div className="col-md-6 mb-3">
+          <label className="form-label">Country</label>
+          <Dropdown
+            value={formData.country_name}
+            onChange={(e) => setFormData((prev) => ({ ...prev, country_name: e.value }))}
+            options={countryOptions}
+            placeholder="Select Country"
+            className="w-100"
+            showClear
+            filter
+          />
+        </div>
+
+        <div className="col-md-6 mb-3">
+          <label className="form-label">State</label>
+          <Dropdown
+            value={formData.state_name}
+            onChange={(e) => setFormData((prev) => ({ ...prev, state_name: e.value }))}
+            options={stateOptions}
+            placeholder="Select State"
+            className="w-100"
+            showClear
+            filter
+          />
+        </div>
+
+        <div className="col-md-6 mb-3">
+          <label className="form-label">City</label>
+          <InputText
+            value={formData.city_name}
+            onChange={(e) =>
+              setFormData((prev) => ({
+                ...prev,
+                city_name: e.target.value,
+              }))
+            }
+            className="w-100"
+          />
+        </div>
+
+        <div className="col-md-6 mb-3">
+          <label className="form-label">District</label>
+          <Dropdown
+            value={formData.district_name}
+            onChange={(e) => setFormData((prev) => ({ ...prev, district_name: e.value }))}
+            options={districtNameOptions}
+            placeholder="Select District"
+            className="w-100"
+            showClear
+            filter
+          />
+        </div>
+
+        <div className="col-md-6 mb-3">
+          <label className="form-label">Pin Code</label>
+          <InputText
+            value={formData.pin_code}
+            onChange={(e) =>
+              setFormData((prev) => ({
+                ...prev,
+                pin_code: e.target.value,
+              }))
+            }
+            className="w-100"
+          />
+        </div>
+
+        <div className="col-md-6 mb-3">
+          <label className="form-label">PAN Card</label>
+          <InputText
+            value={formData.pan_card}
+            onChange={(e) =>
+              setFormData((prev) => ({
+                ...prev,
+                pan_card: e.target.value,
+              }))
+            }
+            className="w-100"
+          />
+        </div>
+
+        <div className="col-md-6 mb-3">
+          <label className="form-label">Aadhar Number</label>
+          <InputText
+            value={formData.adhaar_number}
+            onChange={(e) =>
+              setFormData((prev) => ({
+                ...prev,
+                adhaar_number: e.target.value,
+              }))
+            }
+            className="w-100"
+          />
+        </div>
+
+        <div className="col-md-6 mb-3">
+          <label className="form-label">Address</label>
+          <InputText
+            value={formData.address}
+            onChange={(e) =>
+              setFormData((prev) => ({
+                ...prev,
+                address: e.target.value,
+              }))
+            }
+            className="w-100"
+          />
+        </div>
+
+        <div className="col-md-6 mb-3">
+          <label className="form-label">Mobile Number</label>
+          <InputText
+            value={formData.mobile_number}
+            onChange={(e) =>
+              setFormData((prev) => ({
+                ...prev,
+                mobile_number: e.target.value,
               }))
             }
             className="w-100"
