@@ -73,18 +73,17 @@ export interface User {
 /**
  * Helper → derive name
  */
-const getUserName = (user: User): string => {
+ const getUserName = (user: User): string => {
   if (user.user_type === UserType.INVESTOR) {
     return `${user.investor_profile?.first_name ?? ""} ${
       user.investor_profile?.last_name ?? ""
     }`.trim();
   }
 
-  if (user.user_type === UserType.DEPARTMENT) {
+ else {
     return user.department_user?.full_name || "";
   }
 
-  return "";
 };
 
 /**

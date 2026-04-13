@@ -473,9 +473,15 @@ export default function PermissionOverridesPage() {
           resetForm();
           setShowDialog(false);
         }}
-        header={editing ? "Edit Override" : "Add Override"}
+        header= {
+          <div className="ey-dialog-title">
+        {editing ? "Edit Override" : "Add Override"}
+        </div>
+        }
         modal
-        style={{ width: "45vw" }}
+         className="ey-dialog"
+        style={{ width: "50vw" }}
+        breakpoints={{ "960px": "75vw", "640px": "90vw" }}
       >
         <form onSubmit={handleSubmit}>
           <div className="alert alert-info py-2 mb-3">

@@ -229,6 +229,30 @@ export default function UsersPage() {
             />
           ),
         },
+        {
+          field: "createdAt",
+          header: "Created Date",
+          width: "10%",
+          filterType: "date",
+          body: (r) =>
+            new Date(r.created_at).toLocaleDateString("en-US", {
+              year: "numeric",
+              month: "short",
+              day: "numeric",
+            }),
+        },
+        {
+          field: "updatedAt",
+          header: "Updated Date",
+          width: "10%",
+          filterType: "date",
+          body: (r) =>
+            new Date(r.updated_at).toLocaleDateString("en-US", {
+              year: "numeric",
+              month: "short",
+              day: "numeric",
+            }),
+        },
       ],
       dataKey: "id",
       paginator: true,
@@ -559,7 +583,7 @@ export default function UsersPage() {
 
     {/* ROLE */}
     <div className="col-md-6 mb-3">
-      <label className="form-label">Role *</label>
+      <label className="form-label">Role </label>
       <select
         className="form-select"
         value={formData.role_id}

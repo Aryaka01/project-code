@@ -10,6 +10,8 @@ import { InputText } from "primereact/inputtext";
 import { useDataTableManager } from "@/hooks/useDataTableManager";
 import apiClient from "@/lib/api-client";
 import { Tooltip } from "primereact/tooltip";
+
+import {useUsers, User, UserType} from "@/hooks/userManagement/useUsers";
 import {
   useUserRoleAssignments,
   useCreateUserRoleAssignment,
@@ -29,10 +31,10 @@ import {
 /* Supporting Interfaces                                              */
 /* ------------------------------------------------------------------ */
 
-interface User {
-  id: number;
-  name: string;
-}
+// interface User {
+//   id: number;
+//   name: string;
+// }
 
 interface Tenant {
   id: number;
@@ -44,6 +46,24 @@ interface TenantProject {
   name: string;
   tenant_id?: number;
 }
+
+const getUserDisplayName = (user: any): string => {
+if (!user) return "";
+
+if (user.user_type === UserType.INVESTOR) {
+const name = `${user.investor_profile?.first_name ?? ""} ${
+user.investor_profile?.last_name ?? ""
+}`.trim();
+
+return name;
+}
+
+ else{
+return user.department_user?.full_name || user.email;
+}
+
+
+};
 
 /* ------------------------------------------------------------------ */
 /* Component                                                          */
@@ -60,7 +80,8 @@ export default function UserRoleAssignmentsPage() {
   const { user } = useAuth();
   const { data: roles = [] } = useRoles();
 
-  const [users, setUsers] = useState<User[]>([]);
+  const {data : users = []} = useUsers();
+  
   const [tenants, setTenants] = useState<Tenant[]>([]);
   const [projects, setProjects] = useState<TenantProject[]>([]);
 
@@ -103,12 +124,11 @@ export default function UserRoleAssignmentsPage() {
 
   useEffect(() => {
     const loadMasters = async () => {
-      const [u, t, p] = await Promise.all([
-        apiClient.get("/users"),
+      const [t, p] = await Promise.all([
         apiClient.get("/tenants"),
         apiClient.get("/projects"),
       ]);
-      setUsers(u.data || []);
+      
       setTenants(t.data || []);
       setProjects(p.data || []);
     };
@@ -145,9 +165,13 @@ export default function UserRoleAssignmentsPage() {
     valid_until_str: string;
   };
   const enrichedData = useMemo<EnrichedUserRoleAssignment[]>(() => {
-    return assignments.map((a) => ({
+    return assignments.map((a) => {
+      const matchedUser = users.find(
+        (u) => u.id === Number(a.user_id)
+      );
+      return{
       ...a,
-      user_name: users.find((u) => u.id === Number(a.user_id))?.name || "",
+      user_name: getUserDisplayName(matchedUser),
       role_name: roles.find((r) => r.id === a.role_id)?.name || "",
       tenant_name: tenants.find((t) => t.id === a.tenant_id)?.name || "",
       project_name: projects.find((p) => p.id === a.project_id)?.name || "",
@@ -157,7 +181,8 @@ export default function UserRoleAssignmentsPage() {
       valid_until_str: a.valid_until
         ? new Date(a.valid_until).toLocaleDateString()
         : "—",
-    }));
+      };
+    });
   }, [assignments, users, roles, tenants, projects]);
 
   /* ------------------------------------------------------------------ */

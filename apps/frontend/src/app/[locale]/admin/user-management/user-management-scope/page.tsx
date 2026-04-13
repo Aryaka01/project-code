@@ -1,9 +1,11 @@
 "use client";
 
-import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { FormEvent, useCallback, useEffect,useRef, useMemo, useState } from "react";
 import { Tag } from "primereact/tag";
+import { Toast } from "primereact/toast";
 import { Dialog } from "primereact/dialog";
 import { Button } from "primereact/button";
+import { Toolbar } from "primereact/toolbar";
 import { useDataTableManager } from "@/hooks/useDataTableManager";
 import { ReusableDataTable } from "@/components/DataTable/ReusableDataTable";
 import { ReusableDataTableConfig, RowAction } from "@/components/DataTable/types";
@@ -134,6 +136,7 @@ const formatDate = (value?: string | null) => {
 };
 
 export default function UserManagementScopePage() {
+  const toastRef = useRef<Toast>(null);
   const { data: scopes = [], isLoading, isError, error } = useUserManagementScopes();
   const createScope = useCreateUserManagementScope();
   const updateScope = useUpdateUserManagementScope();
@@ -638,38 +641,37 @@ export default function UserManagementScopePage() {
 
   return (
     <div className="p-4">
-      {isError && (
-        <div className="alert alert-danger mb-3">
-          {extractErrorMessage(error, "Failed to load user management scopes")}
-        </div>
-      )}
-
-      <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 p-3 rounded border bg-light">
-        <button
-          type="button"
-          className="btn btn-dark d-inline-flex align-items-center gap-2"
-          onClick={(event) => {
-            event.preventDefault();
-            event.stopPropagation();
-            openCreateModal();
+      <Toast ref={toastRef} />
+        <div className="mb-4">
+                <h1 className="h2 mb-3">Roles Management</h1>
+                <Toolbar
+                  left={
+                    <Button
+                      label="Add Scope"
+                      icon="pi pi-plus"
+                      severity="success"
+                      onClick={(event) => {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        openCreateModal();
           }}
-        >
-          <i className="pi pi-plus" />
-          Add Scope
-        </button>
-        <button
-          type="button"
-          className="btn btn-outline-primary d-inline-flex align-items-center gap-2"
-          onClick={() => {
-            clearFilters();
-            handleGlobalFilterChange("");
-            handleFiltersChange({});
-          }}
-        >
-          <i className="pi pi-filter-slash" />
-          Clear Filters
-        </button>
-      </div>
+                    />
+                  }
+                  right={
+                    <Button
+                      label="Clear Filters"
+                      icon="pi pi-filter-slash"
+                      outlined
+                      onClick={() => {
+                        clearFilters();
+                        handleGlobalFilterChange("");
+                        handleFiltersChange({});
+                      }}
+                    />
+                  }
+                  className="mb-3"
+                />
+              </div>
 
       <ReusableDataTable
         data={sortedTableData}

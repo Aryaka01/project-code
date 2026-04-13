@@ -343,11 +343,17 @@ export default function PermissionsPage() {
           resetForm();
           setShowDialog(false);
         }}
-        header={editingPermission ? "Edit Permission" : "Add Permission"}
+        header={
+          <div className="ey-dialog-title">
+            {editingPermission ? "Edit Permission" : "Add Permission"}
+          </div>
+        }
         modal
+        className="ey-dialog"
         style={{ width: "50vw" }}
+        breakpoints={{ "960px": "75vw", "640px": "90vw" }}
       >
-        <form onSubmit={handleSubmit}>
+        <form onSubmit={handleSubmit} className="text-sm">
           <div className="row">
             <div className="col-md-6 mb-3">
               <label className="form-label">Module *</label>

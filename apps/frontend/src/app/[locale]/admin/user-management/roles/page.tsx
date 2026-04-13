@@ -666,7 +666,7 @@ export default function RolesPage() {
                   onChange={(e) =>
                     setFormData((prev) => ({
                       ...prev,
-                      is_active: e.target.checked, // ✅ true if checked, false if not
+                      is_active: e.target.checked, 
                     }))
                   }
                   style={{

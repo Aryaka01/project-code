@@ -158,7 +158,7 @@ export class UserService {
           });
         }
 
-        if (dto.user_type === 'DEPARTMENT') {
+        else {
           if (!dto.full_name) {
             throw new BadRequestException('full_name required');
           }
