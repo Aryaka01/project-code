@@ -1,5 +1,6 @@
 'use client';
 
+import { CheckCircle, XCircle, Hash } from "lucide-react";
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { Button } from 'primereact/button';
 import { Dialog } from 'primereact/dialog';
@@ -88,7 +89,14 @@ export const FormTypeMaster = () => {
           header: 'Abbreviation',
           width: '15%',
           filterType: 'text',
-          body: (row) => <span className="badge bg-info">{row.abbr || 'N/A'}</span>,
+          body: (row) => (
+            <div className="d-flex align-items-center gap-2">
+              <Hash size={14} style={{ color: '#0d6efd' }} />
+              <span style={{ color: '#0d6efd', fontFamily: 'monospace', fontWeight: 500 }}>
+                {row.abbr || 'N/A'}
+              </span>
+            </div>
+          ),
         },
         {
           field: 'isActive',
@@ -100,7 +108,19 @@ export const FormTypeMaster = () => {
             { label: 'Inactive', value: false },
           ],
           body: (row) => (
-            <Tag value={row.isActive ? 'Active' : 'Inactive'} severity={row.isActive ? 'success' : 'danger'} />
+            <div className="d-flex align-items-center gap-2">
+              {row.isActive ? (
+                <>
+                  <CheckCircle size={14} style={{ color: '#28a745' }} />
+                  <span style={{ color: '#28a745', fontWeight: 600 }}>Active</span>
+                </>
+              ) : (
+                <>
+                  <XCircle size={14} style={{ color: '#dc3545' }} />
+                  <span style={{ color: '#dc3545', fontWeight: 600 }}>Inactive</span>
+                </>
+              )}
+            </div>
           ),
         },
         {

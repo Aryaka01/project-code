@@ -27,7 +27,7 @@ import {
 
 // Initialize Gemini
 const genAI = new GoogleGenAI({
-  apiKey: process.env.GEMINI_API_KEY || "",
+  apiKey: process.env.NEXT_PUBLIC_GEMINI_API_KEY || "",
 });
 
 interface TestCase {
@@ -602,10 +602,10 @@ Each object must have:
               justifyContent: "center",
             }}
           >
-            <CheckCircle2 style={{ width: "20px", height: "20px", color: COLORS.mediumGray }} />
+            
           </div>
           <span style={{ fontWeight: 800, fontSize: "18px", color: COLORS.mediumGray }}>
-            AI Validator
+           
           </span>
         </div>
 
@@ -660,7 +660,7 @@ Each object must have:
             >
               <header style={{ marginBottom: "48px", textAlign: "center" }}>
                 <h1 style={{ fontSize: "40px", fontWeight: 800, color: COLORS.mediumGray, marginBottom: "16px" }}>
-                  Setup Validation
+                  Execute Test Cases
                 </h1>
                 <p style={{ color: COLORS.faintReadableGray, maxWidth: "640px", margin: "0 auto" }}>
                   Upload your project documents to begin the AI-powered validation process.
@@ -767,7 +767,7 @@ Each object must have:
                   }}
                 >
                   {isProcessing ? <Loader2 className="animate-spin" /> : <ArrowRight />}
-                  {isProcessing ? "Validating..." : "Start Validation"}
+                  {isProcessing ? "Validating..." : "Test"}
                 </button>
               </div>
             </motion.div>
@@ -794,7 +794,7 @@ Each object must have:
 
                   <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: "20px", marginBottom: "40px" }}>
                     {[
-                      { label: "Accuracy", value: `${metrics.accuracy.toFixed(1)}%`, color: COLORS.primary },
+                      
                       { label: "Passed", value: metrics.passed, color: COLORS.greenText },
                       { label: "Failed", value: metrics.failed, color: COLORS.redText },
                       { label: "Total Cases", value: metrics.total, color: COLORS.mediumGray },

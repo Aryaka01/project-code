@@ -1,13 +1,14 @@
 "use client";
 
+import { Tag } from "primereact/tag";
 import { useRef, useState, useMemo, useCallback } from "react";
 import { Button } from "primereact/button";
 import { Dialog } from "primereact/dialog";
 import { Toast } from "primereact/toast";
-import { Tag } from "primereact/tag";
 import { Toolbar } from "primereact/toolbar";
 import { InputText } from "primereact/inputtext";
 import { Dropdown } from "primereact/dropdown";
+import { Database } from "lucide-react";
 import { FileUpload, FileUploadSelectEvent } from "primereact/fileupload";
 import { DataTable } from "primereact/datatable";
 import { Column } from "primereact/column";
@@ -126,7 +127,14 @@ export const FieldMaster = () => {
           header: "Data Type",
           width: "15%",
           filterType: "text",
-          body: (row) => <Tag value={row.data_type} severity="warning" />,
+          body: (row) => (
+            <div className="d-flex align-items-center gap-2">
+              <Database size={14} style={{ color: '#ffc107' }} />
+              <span style={{ color: '#ffc107', fontWeight: 500 }}>
+                {row.data_type}
+              </span>
+            </div>
+          ),
         },
         {
           field: "is_active",
@@ -779,7 +787,14 @@ Age,AGE,number`}
               <Column
                 field="data_type"
                 header="Type"
-                body={(row) => <Tag value={row.data_type} severity="warning" />}
+                body={(row) => (
+                  <div className="d-flex align-items-center gap-2">
+                    <Database size={14} style={{ color: '#ffc107' }} />
+                    <span style={{ color: '#ffc107', fontWeight: 500 }}>
+                      {row.data_type}
+                    </span>
+                  </div>
+                )}
               />
             </DataTable>
           </div>

@@ -12,6 +12,7 @@ import { RadioButton } from 'primereact/radiobutton';
 import { Calendar } from 'primereact/calendar';
 import { Tooltip } from 'primereact/tooltip';
 import apiClient from '@/lib/api-client';
+import { evaluateFormulaSync, preloadMathjs } from '@/utils/formulaEngine';
 
 const BOOTSTRAP_SPANS: Record<number, string> = { 1: "col-md-1", 2: "col-md-2", 3: "col-md-3", 4: "col-md-4", 5: "col-md-5", 6: "col-md-6", 7: "col-md-7", 8: "col-md-8", 9: "col-md-9", 10: "col-md-10", 11: "col-md-11", 12: "col-md-12" };
 
@@ -570,6 +571,84 @@ export function FormRenderer({
         return out;
     }, [pages]);
 
+    // ── Formula Engine: scan all fields for component_props.formula ──────────
+    const formulaFields = useMemo(() => {
+        const map: Record<string, {
+            expression: string;
+            decimals: number;
+            prefix: string;
+            suffix: string;
+            onError: string;
+        }> = {};
+        allFields.forEach((f: any) => {
+            let cp = f?.component_props;
+            if (typeof cp === 'string') { try { cp = JSON.parse(cp); } catch { cp = {}; } }
+            const formula = cp?.formula;
+            if (formula?.enabled && String(formula?.expression ?? '').trim()) {
+                map[f.field_code] = {
+                    expression: String(formula.expression).trim(),
+                    decimals: formula.resultFormat?.decimals ?? 0,
+                    prefix: formula.resultFormat?.prefix ?? '',
+                    suffix: formula.resultFormat?.suffix ?? '',
+                    onError: formula.onError ?? 'showZero',
+                };
+            }
+        });
+        return map;
+    }, [allFields]);
+
+    // Stores formatted display values (with prefix/suffix) separately from raw values
+    // so that raw numeric values in `values` remain usable for chained formula calculations.
+    const [formulaDisplayValues, setFormulaDisplayValues] = useState<Record<string, string>>({});
+
+    // Pre-load mathjs on mount; track readiness so formula effect re-runs after load
+    const [mathjsReady, setMathjsReady] = useState(false);
+    useEffect(() => { preloadMathjs().then(() => setMathjsReady(true)); }, []);
+
+    // ── Formula Engine: auto-calculate whenever form values change ───────────
+    useEffect(() => {
+        if (!mathjsReady) return;                    // wait until mathjs is loaded
+        const codes = Object.keys(formulaFields);
+        if (codes.length === 0) return;
+
+        const rawUpdates: Record<string, string> = {};
+        const displayUpdates: Record<string, string> = {};
+        let hasRawChanges = false;
+        let hasDisplayChanges = false;
+
+        codes.forEach((fieldCode) => {
+            const { expression, decimals, prefix, suffix, onError } = formulaFields[fieldCode];
+            const result = evaluateFormulaSync(expression, values, { decimals, prefix, suffix });
+
+            let rawVal: string;
+            let displayVal: string;
+
+            if (result.error !== null) {
+                rawVal     = onError === 'showZero' ? Number(0).toFixed(decimals) : onError === 'showError' ? '#ERROR' : '';
+                displayVal = onError === 'showZero' ? `${prefix}${Number(0).toFixed(decimals)}${suffix}` : onError === 'showError' ? '#ERROR' : '';
+            } else if (result.value !== null) {
+                rawVal     = Number(result.value).toFixed(decimals);
+                displayVal = result.formatted;          // includes prefix + suffix
+            } else {
+                rawVal     = '';
+                displayVal = '';
+            }
+
+            if (String(values[fieldCode] ?? '') !== rawVal) {
+                rawUpdates[fieldCode] = rawVal;
+                hasRawChanges = true;
+            }
+            if ((formulaDisplayValues[fieldCode] ?? '') !== displayVal) {
+                displayUpdates[fieldCode] = displayVal;
+                hasDisplayChanges = true;
+            }
+        });
+
+        if (hasRawChanges) setValues((prev) => ({ ...prev, ...rawUpdates }));
+        if (hasDisplayChanges) setFormulaDisplayValues((prev) => ({ ...prev, ...displayUpdates }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [values, formulaFields, mathjsReady]);
+
     const fieldIdToCode = useMemo(() => {
         const map = new Map<number, string>();
         allFields.forEach((f: any) => {
@@ -970,6 +1049,8 @@ export function FormRenderer({
 
     const handleChange = (code: string, val: any) => {
         if (readOnly) return;
+        // Block direct editing of formula-computed fields
+        if (formulaFields[code]) return;
         setAddMoreGroupErrors({});
         setValues(p => {
             const next = { ...p, [code]: val };
@@ -1122,14 +1203,28 @@ export function FormRenderer({
         const hasErr = errors[field.field_code] && (touched.has(field.field_code) || touched.has('ALL_PAGE'));
         const css = `w-100 ${hasErr ? 'p-invalid' : ''}`;
         const ov = computedOverrides[field.field_code] || {};
-        const disabled = readOnly || ov.readonly === true || ov.editable === false || field.is_readonly === 'Y';
+        const isFormulaField = !!formulaFields[field.field_code];
+        const disabled = readOnly || isFormulaField || ov.readonly === true || ov.editable === false || field.is_readonly === 'Y';
         const placeholder = field.placeholder || '';
         const opts = Array.isArray(field.options) ? field.options : [];
         const inputType = String(field.input_type || 'text').toLowerCase().trim();
 
+        // Formula fields: render as a styled read-only display showing prefix+value+suffix
+        if (isFormulaField) {
+            const displayVal = formulaDisplayValues[field.field_code] ?? '';
+            return (
+                <div
+                    className={`form-control ${hasErr ? 'is-invalid' : ''}`}
+                    style={{ background: '#f8f9fa', color: '#495057', cursor: 'not-allowed', minHeight: '38px', display: 'flex', alignItems: 'center', fontWeight: 500 }}
+                >
+                    {displayVal !== '' ? displayVal : <span style={{ color: '#adb5bd' }}>Auto-calculated</span>}
+                </div>
+            );
+        }
+
         switch (inputType) {
             case 'textarea': return <InputTextarea className={css} value={val ?? ''} rows={3} onChange={(e) => handleChange(field.field_code, e.target.value)} disabled={disabled} placeholder={placeholder} />;
-            case 'number': return <InputNumber className={css} value={typeof val === 'number' ? val : null} onValueChange={(e) => handleChange(field.field_code, e.value)} disabled={disabled} useGrouping={false} placeholder={placeholder} />;
+            case 'number': return <InputNumber className={css} value={val !== null && val !== undefined && val !== '' ? parseFloat(String(val)) : null} onValueChange={(e) => handleChange(field.field_code, e.value)} disabled={disabled} useGrouping={false} placeholder={placeholder} />;
             case 'select':
                 if (field.option_config?.master_table_id) {
                     const pId = field.option_config?.parent_builder_field_id;

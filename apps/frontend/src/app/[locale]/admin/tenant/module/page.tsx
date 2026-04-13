@@ -4,10 +4,10 @@ import { useRef, useState, useMemo, useCallback, useEffect } from "react";
 import { Button } from "primereact/button";
 import { Dialog } from "primereact/dialog";
 import { Toast } from "primereact/toast";
-import { Tag } from "primereact/tag";
 import { Toolbar } from "primereact/toolbar";
 import { InputText } from "primereact/inputtext";
 import { AxiosError } from "axios";
+import { CheckCircle, Globe, Hash, XCircle } from "lucide-react";
 import "primereact/resources/themes/lara-light-blue/theme.css";
 import "primereact/resources/primereact.min.css";
 import "primeicons/primeicons.css";
@@ -653,6 +653,23 @@ export default function ModulePage() {
     ? languageLabelMap[selectedLanguage] || selectedLanguage
     : "";
 
+  const tableStyles = (
+    <style>{`
+      .table-value {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.35rem;
+        font-weight: 600;
+        transition: color 0.2s ease;
+        color: var(--value-color);
+      }
+
+      .table-value:hover {
+        color: var(--hover-color);
+      }
+    `}</style>
+  );
+
   const tableConfig: ReusableDataTableConfig<Module> = useMemo(
     () => ({
       columns: [
@@ -663,7 +680,16 @@ export default function ModulePage() {
           width: "10%",
           filterType: "text",
           body: (row) => (
-            <span className="badge bg-warning text-dark">{row.module_ID || "-"}</span>
+            <span
+              className="table-value"
+              style={{
+                "--value-color": "#0d6efd",
+                "--hover-color": "#084298",
+              } as React.CSSProperties}
+            >
+              <Hash size={14} />
+              <span>{row.module_ID || "-"}</span>
+            </span>
           ),
         },
         {
@@ -672,7 +698,16 @@ export default function ModulePage() {
           width: "14%",
           filterType: "text",
           body: (row) => (
-            <span className="badge bg-light text-dark border">{row.code}</span>
+            <span
+              className="table-value"
+              style={{
+                "--value-color": "#0d6efd",
+                "--hover-color": "#084298",
+              } as React.CSSProperties}
+            >
+              <Hash size={14} />
+              <span>{row.code}</span>
+            </span>
           ),
         },
         {
@@ -713,18 +748,33 @@ export default function ModulePage() {
           width: "12%",
           filterType: "select",
           filterOptions: portalOptions,
-          body: (row) => (
-            <Tag
-              value={row.portal}
-              severity={
-                row.portal === "ADMIN"
-                  ? "danger"
-                  : row.portal === "DEPARTMENT"
-                    ? "info"
-                    : "warning"
-              }
-            />
-          ),
+          body: (row) => {
+            const portalColor =
+              row.portal === "ADMIN"
+                ? "#dc3545"
+                : row.portal === "DEPARTMENT"
+                ? "#0d6efd"
+                : "#fd7e14";
+            const portalHover =
+              row.portal === "ADMIN"
+                ? "#a71d2c"
+                : row.portal === "DEPARTMENT"
+                ? "#084298"
+                : "#c66300";
+
+            return (
+              <span
+                className="table-value"
+                style={{
+                  "--value-color": portalColor,
+                  "--hover-color": portalHover,
+                } as React.CSSProperties}
+              >
+                <Globe size={14} />
+                <span>{row.portal}</span>
+              </span>
+            );
+          },
         },
         {
           field: "parent",
@@ -742,12 +792,21 @@ export default function ModulePage() {
             { label: "Active", value: true },
             { label: "Inactive", value: false },
           ],
-          body: (row) => (
-            <Tag
-              value={row.is_active ? "Active" : "Inactive"}
-              severity={row.is_active ? "success" : "danger"}
-            />
-          ),
+          body: (row) => {
+            const isActive = row.is_active;
+            return (
+              <span
+                className="table-value"
+                style={{
+                  "--value-color": isActive ? "#28a745" : "#dc3545",
+                  "--hover-color": isActive ? "#1f7a33" : "#a71d2c",
+                } as React.CSSProperties}
+              >
+                {isActive ? <CheckCircle size={14} /> : <XCircle size={14} />}
+                <span>{isActive ? "Active" : "Inactive"}</span>
+              </span>
+            );
+          },
         },
         {
           field: "updated_at",
@@ -847,6 +906,7 @@ export default function ModulePage() {
   return (
     <div className="p-4">
       <Toast ref={toastRef} />
+      {tableStyles}
       <div className="mb-4">
         <h1 className="h2 mb-3">Modules Management</h1>
         <Toolbar

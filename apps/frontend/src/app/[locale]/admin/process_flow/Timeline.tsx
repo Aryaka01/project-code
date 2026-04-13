@@ -15,16 +15,16 @@ const steps: Step[] = [
   { id: "02", title: "Text Parsing to LLM", position: "bottom", active: true },
   { id: "03", title: "Reading SRS", position: "top", active: true },
   { id: "04", title: "Preparing the Form JSON", position: "bottom", active: true },
-  { id: "05", title: "Preparing the DMS JSON", position: "top" },
-  { id: "06", title: "Preparing the Workflow JSON", position: "bottom" },
-  { id: "07", title: "Publishing the JSON", position: "top" },
+  { id: "05", title: "Preparing the DMS JSON", position: "top", active: true },
+  { id: "06", title: "Preparing the Workflow JSON", position: "bottom" , active: true},
+  { id: "07", title: "Publishing the JSON", position: "top", active: true },
 ];
 
 export default function Timeline() {
   return (
     <div className="timeline-wrapper">
 
-      <h2 className="timeline-title">Process Flow</h2>
+      {/* <h2 className="timeline-title">Process Flow</h2> */}
 
       <div className="timeline-scroll">
         <div className="timeline-container">

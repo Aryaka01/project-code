@@ -16,6 +16,7 @@ import { classNames } from "primereact/utils";
 import { CalculationConfig } from "@/components/admin/master/CalculationEditor";
 import { calculateFieldValue } from "@/hooks/useCalculations";
 import { useMasterTables } from "@/hooks/master/useSchemes";
+import { evaluateFormulaSync, preloadMathjs } from "@/utils/formulaEngine";
 
 // ----------------------------------------------------------------------
 // ✅ 1. THEME & GRID MAPPINGS (Supports Bootstrap + Tailwind)
@@ -1384,7 +1385,7 @@ export const useDynamicForm = (
     return fields;
   }, [formStructure]);
 
-  // Auto-calculate logic
+  // Auto-calculate logic (existing CalculationConfig system)
   useEffect(() => {
     const calculatedCodes = Object.keys(calculatedFields);
     if (calculatedCodes.length === 0) return;
@@ -1408,10 +1409,79 @@ export const useDynamicForm = (
     }
   }, [values, calculatedFields]);
 
+  // ── Formula Engine: extract fields with component_props.formula ──────────
+  const formulaFields = useMemo(() => {
+    const map: Record<string, {
+      expression: string;
+      decimals: number;
+      prefix: string;
+      suffix: string;
+      onError: string;
+      trigger: string;
+    }> = {};
+    if (!formStructure) return map;
+    formStructure.forEach((section) => {
+      section.fields.forEach((field) => {
+        const formula = field.component_props?.formula;
+        if (formula?.enabled && String(formula?.expression ?? '').trim()) {
+          map[field.field_code] = {
+            expression: String(formula.expression).trim(),
+            decimals: formula.resultFormat?.decimals ?? 0,
+            prefix: formula.resultFormat?.prefix ?? '',
+            suffix: formula.resultFormat?.suffix ?? '',
+            onError: formula.onError ?? 'showZero',
+            trigger: formula.trigger ?? 'onChange',
+          };
+        }
+      });
+    });
+    return map;
+  }, [formStructure]);
+
+  // Pre-load mathjs on mount so evaluateFormulaSync works synchronously
+  useEffect(() => { preloadMathjs(); }, []);
+
+  // ── Formula Engine: auto-calculate on every value change ─────────────────
+  useEffect(() => {
+    const formulaCodes = Object.keys(formulaFields);
+    if (formulaCodes.length === 0) return;
+
+    const updates: Record<string, string> = {};
+    let hasChanges = false;
+
+    formulaCodes.forEach((fieldCode) => {
+      const { expression, decimals, onError } = formulaFields[fieldCode];
+      const result = evaluateFormulaSync(expression, values, { decimals });
+
+      let newValue: string;
+      if (result.error !== null) {
+        newValue =
+          onError === 'showZero' ? Number(0).toFixed(decimals)
+          : onError === 'showError' ? '#ERROR'
+          : '';
+      } else {
+        newValue = result.value !== null ? Number(result.value).toFixed(decimals) : Number(0).toFixed(decimals);
+      }
+
+      if (String(values[fieldCode] ?? '') !== newValue) {
+        updates[fieldCode] = newValue;
+        hasChanges = true;
+      }
+    });
+
+    if (hasChanges) {
+      setValues((prev) => ({ ...prev, ...updates }));
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [values, formulaFields]);
+
   const handleChange = useCallback(
     (fieldCode: string, value: any) => {
       const calc = calculatedFields[fieldCode];
       if (calc?.enabled && calc.formula_type !== "lookup") return; // block edit of computed fields
+
+      // Block direct editing of formula-computed fields (auto-calculated by engine)
+      if (formulaFields[fieldCode]) return;
 
       setValues((prev) => ({ ...prev, [fieldCode]: value }));
       setTouched((prev) => ({ ...prev, [fieldCode]: true }));
@@ -1421,7 +1491,7 @@ export const useDynamicForm = (
         return newErrors;
       });
     },
-    [calculatedFields],
+    [calculatedFields, formulaFields],
   );
 
   const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;

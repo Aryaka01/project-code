@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import WorkflowDiagram from './WorkflowDiagram';
+import Timeline from '@/app/[locale]/admin/process_flow/Timeline';
 
 // ── Python microservice base URL ─────────────────────────────────────────────
 const PY_API = process.env.NEXT_PUBLIC_PY_API_URL || 'http://localhost:8001';
@@ -410,7 +411,7 @@ export function AiFormGenerate() {
             <i className="bi bi-cpu" />
           </div>
           <div>
-            <h1 style={s.title}>AI Generate Form &amp; Workflow</h1>
+            <h1 style={s.title}>AI-Driven Workflow & Form Creation</h1>
             <p style={s.sub}>Upload an SRS document → AI generates form JSON → Insert into FormBuilder tables</p>
           </div>
           <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -428,7 +429,7 @@ export function AiFormGenerate() {
 
       {/* Stepper */}
       <div style={{ ...s.panel, padding: '16px 24px' }}>
-        <Stepper step={step} />
+        <Timeline />
       </div>
 
       {/* ── STEP 1: Upload & Configure ── */}
@@ -438,7 +439,7 @@ export function AiFormGenerate() {
           <div style={s.panel}>
             <h2 style={{ ...s.title, fontSize: 16, marginBottom: 16 }}>
               <i className="bi bi-sliders" style={{ marginRight: 8, color: '#2563eb' }} />
-              Form Context
+              Select
             </h2>
             <div style={s.grid3}>
               <div>
@@ -469,7 +470,7 @@ export function AiFormGenerate() {
           <div style={s.panel}>
             <h2 style={{ ...s.title, fontSize: 16, marginBottom: 4 }}>
               <i className="bi bi-file-earmark-arrow-up" style={{ marginRight: 8, color: '#2563eb' }} />
-              Upload SRS Document
+              Upload BAP SRS Document
             </h2>
             <p style={{ ...s.sub, marginBottom: 16 }}>Supported formats: PDF, DOCX, DOC, TXT (max 10 MB)</p>
 
@@ -773,7 +774,7 @@ export function AiFormGenerate() {
               >
                 {inserting
                   ? <><i className="bi bi-hourglass-split" /> Inserting…</>
-                  : <><i className="bi bi-database-check" /> Approve &amp; Insert into DB</>}
+                  : <><i className="bi bi-database-check" /> Finalize &amp; Insert into DB</>}
               </button>
             </div>
           </div>

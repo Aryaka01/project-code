@@ -1,2 +1,0 @@
--- This migration was accidentally generated as a duplicate of the initial schema.
--- It is intentionally left as a no-op to preserve migration history order.

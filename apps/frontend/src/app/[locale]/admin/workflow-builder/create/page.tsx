@@ -143,8 +143,24 @@ export default function CreateWorkflowPage() {
               <i className="bi bi-building me-1"></i> Organizational Hierarchy
             </p>
 
-            {/* Department & Sub Department */}
+            {/* Project & Department */}
             <div className="row mb-3">
+              <div className="col-md-6">
+                <label className="form-label" style={{ fontSize: '12px', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.4px', color: '#555' }}>
+                  Project
+                </label>
+                <select
+                  className="form-select"
+                  value={formData.projectId}
+                  onChange={(e) => setFormData({...formData, projectId: e.target.value, departmentId: '', subDepartmentId: '', moduleId: ''})}
+                  style={{ borderRadius: '7px', fontSize: '13px' }}
+                >
+                  <option value="">Select Project (Optional)</option>
+                  {hierarchy.projects?.map((p: any) => (
+                    <option key={p.id} value={p.id}>{p.name}</option>
+                  ))}
+                </select>
+              </div>
               <div className="col-md-6">
                 <label className="form-label" style={{ fontSize: '12px', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.4px', color: '#555' }}>
                   Department <span className="text-danger">*</span>
@@ -153,7 +169,7 @@ export default function CreateWorkflowPage() {
                   className="form-select"
                   required
                   value={formData.departmentId}
-                  onChange={(e) => setFormData({...formData, departmentId: e.target.value, subDepartmentId: '', projectId: ''})}
+                  onChange={(e) => setFormData({...formData, departmentId: e.target.value, subDepartmentId: '', moduleId: ''})}
                   style={{ borderRadius: '7px', fontSize: '13px' }}
                 >
                   <option value="">Select Department</option>
@@ -162,6 +178,10 @@ export default function CreateWorkflowPage() {
                   ))}
                 </select>
               </div>
+            </div>
+
+            {/* Sub Department & Module */}
+            <div className="row mb-3">
               <div className="col-md-6">
                 <label className="form-label" style={{ fontSize: '12px', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.4px', color: '#555' }}>
                   Sub Department
@@ -175,26 +195,6 @@ export default function CreateWorkflowPage() {
                   <option value="">None</option>
                   {hierarchy.subDepartments?.filter((sd: any) => sd.department_id === Number(formData.departmentId)).map((d: any) => (
                     <option key={d.id} value={d.id}>{d.name_en}</option>
-                  ))}
-                </select>
-              </div>
-            </div>
-
-            {/* Project & Module */}
-            <div className="row mb-3">
-              <div className="col-md-6">
-                <label className="form-label" style={{ fontSize: '12px', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.4px', color: '#555' }}>
-                  Project
-                </label>
-                <select
-                  className="form-select"
-                  value={formData.projectId}
-                  onChange={(e) => setFormData({...formData, projectId: e.target.value})}
-                  style={{ borderRadius: '7px', fontSize: '13px' }}
-                >
-                  <option value="">None</option>
-                  {hierarchy.projects?.map((p: any) => (
-                    <option key={p.id} value={p.id}>{p.name}</option>
                   ))}
                 </select>
               </div>

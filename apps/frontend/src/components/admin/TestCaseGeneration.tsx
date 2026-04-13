@@ -97,7 +97,7 @@ const GLOBAL_CSS = `
   border: 0; border-radius: 0; background: transparent;
 }
 .tcgPage .title {
-  font-family: var(--sans); font-size: clamp(2.7rem,5vw,4rem);
+  font-family: var(--sans); font-size: clamp(2.7rem,5vw,2rem);
   font-weight: 800; line-height: 1.08; color: var(--text); letter-spacing: -0.04em;
 }
 .tcgPage .arrow { color: var(--yellow); display: inline-block; animation: pulse 2s ease-in-out infinite; }
@@ -1019,4 +1019,3 @@ if (container) {
     </StrictMode>
   );
 }
-

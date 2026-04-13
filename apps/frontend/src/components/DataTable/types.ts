@@ -109,7 +109,7 @@ export interface ReusableDataTableProps<T> {
  * Row action button configuration
  */
 export interface RowAction<T> {
-  icon: string;
+  icon?: string | ReactNode;
   label: string;
   severity?: 'success' | 'info' | 'secondary' | 'error' | 'warn' | 'contrast';
   onClick: (row: T) => void;

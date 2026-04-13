@@ -9,6 +9,8 @@ import { Toolbar } from "primereact/toolbar";
 import { InputText } from "primereact/inputtext";
 import { Calendar } from "primereact/calendar";
 
+import { CheckCircle, XCircle } from "lucide-react";
+
 import {
   useAnchorTypes,
   useCreateAnchorType,
@@ -95,10 +97,19 @@ export const AnchorTypesMaster = () => {
             { label: "Inactive", value: false },
           ],
           body: (row) => (
-            <Tag
-              value={row.isActive ? "Active" : "Inactive"}
-              severity={row.isActive ? "success" : "danger"}
-            />
+            <div className="d-flex align-items-center gap-2">
+              {row.isActive ? (
+                <>
+                  <CheckCircle size={14} style={{ color: '#28a745' }} />
+                  <span style={{ color: '#28a745', fontWeight: 600 }}>Active</span>
+                </>
+              ) : (
+                <>
+                  <XCircle size={14} style={{ color: '#dc3545' }} />
+                  <span style={{ color: '#dc3545', fontWeight: 600 }}>Inactive</span>
+                </>
+              )}
+            </div>
           ),
         },
         {

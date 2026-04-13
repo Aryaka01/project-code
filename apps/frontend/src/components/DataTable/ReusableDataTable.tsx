@@ -185,8 +185,8 @@ export const ReusableDataTable = <T extends { id: number | string }>({
         filters[String(column.field)] === true
           ? 'true'
           : filters[String(column.field)] === false
-          ? 'false'
-          : filters[String(column.field)] || ''
+            ? 'false'
+            : filters[String(column.field)] || ''
       }
       onChange={(e) => {
         if (e.target.value === '') {
@@ -286,113 +286,113 @@ export const ReusableDataTable = <T extends { id: number | string }>({
 
   return (
     <div style={{ width: '100%', overflowX: 'auto' }}>
-    <DataTable<T[]>
-      ref={dt}
-      value={filteredData}
-      paginator={config.paginator !== false}
-      rows={config.rows || 10}
-      rowsPerPageOptions={config.rowsPerPageOptions || [5, 10, 25, 50]}
-      tableStyle={{ minWidth: '50rem' }}
-      className={config.tableClassName}
-      loading={loading}
-      dataKey={String(config.dataKey)}
-      /** ❌ Do NOT set selectionMode on DataTable; that's for cell selection
-       * If you ever need cell selection:
-       *   selectionMode="cell"
-       *   cellSelection="single" | "multiple"
-       */
-      selection={selectedRows as any}
-      onSelectionChange={(e) => {
-        // Normalize to T[] for consumer (your props expect arrays)
-        const next = Array.isArray(e.value) ? e.value : e.value ? [e.value] : [];
-        onSelectionChange?.(next as T[]);
-      }}
-      emptyMessage={config.emptyMessage || 'No records found.'}
-      stripedRows={config.stripedRows !== false}
-      showGridlines={config.showGridlines !== false}
-      responsiveLayout="scroll"
-      scrollable={!!config.scrollable}
-      scrollHeight={config.scrollHeight}
-      filterDisplay={config.filterDisplay || 'row'}
-      header={
-        config.showHeader === false ? null : (
-          <div className="d-flex align-items-center gap-2">
-            <span className="p-input-icon-left">
-              <i className="pi pi-search" />
-              <InputText
-                type="search"
-                value={globalFilter}
-                onChange={(e) => handleGlobalFilterChangeLocal(e.target.value)}
-                placeholder="Global search..."
-                className="dt-global-search"
-              />
-            </span>
-          </div>
-        )
-      }
-    >
-      {config.selectable && (
-        /** ✅ Row selection is configured on Column via selectionMode (no generics) */
-        <Column
-          selectionMode={config.selectionMode || 'multiple'}
-          headerStyle={{ width: config.selectionColumnWidth || '2rem' }}
-          bodyStyle={{ width: config.selectionColumnWidth || '2rem' }}
-        />
-      )}
+      <DataTable<T[]>
+        ref={dt}
+        value={filteredData}
+        paginator={config.paginator !== false}
+        rows={config.rows || 10}
+        rowsPerPageOptions={config.rowsPerPageOptions || [5, 10, 25, 50]}
+        tableStyle={{ minWidth: '50rem' }}
+        className={config.tableClassName}
+        loading={loading}
+        dataKey={String(config.dataKey)}
+        /** ❌ Do NOT set selectionMode on DataTable; that's for cell selection
+         * If you ever need cell selection:
+         *   selectionMode="cell"
+         *   cellSelection="single" | "multiple"
+         */
+        selection={selectedRows as any}
+        onSelectionChange={(e) => {
+          // Normalize to T[] for consumer (your props expect arrays)
+          const next = Array.isArray(e.value) ? e.value : e.value ? [e.value] : [];
+          onSelectionChange?.(next as T[]);
+        }}
+        emptyMessage={config.emptyMessage || 'No records found.'}
+        stripedRows={config.stripedRows !== false}
+        showGridlines={config.showGridlines !== false}
+        responsiveLayout="scroll"
+        scrollable={!!config.scrollable}
+        scrollHeight={config.scrollHeight}
+        filterDisplay={config.filterDisplay || 'row'}
+        header={
+          config.showHeader === false ? null : (
+            <div className="d-flex align-items-center gap-2">
+              <span className="p-input-icon-left">
+                <i className="pi pi-search" />
+                <InputText
+                  type="search"
+                  value={globalFilter}
+                  onChange={(e) => handleGlobalFilterChangeLocal(e.target.value)}
+                  placeholder="Global search..."
+                  className="dt-global-search"
+                />
+              </span>
+            </div>
+          )
+        }
+      >
+        {config.selectable && (
+          /** ✅ Row selection is configured on Column via selectionMode (no generics) */
+          <Column
+            selectionMode={config.selectionMode || 'multiple'}
+            headerStyle={{ width: config.selectionColumnWidth || '2rem' }}
+            bodyStyle={{ width: config.selectionColumnWidth || '2rem' }}
+          />
+        )}
 
-      {config.columns.map((column) => {
-        let filterInput: React.ReactNode = null;
+        {config.columns.map((column) => {
+          let filterInput: React.ReactNode = null;
 
-        if (column.filterType !== 'none') {
-          if (column.filterElement) {
-            // If the project provides a function, call it with a simple options object.
-            // Otherwise, if they pass a ReactNode, use it directly.
-            filterInput =
-              typeof column.filterElement === 'function'
-                ? column.filterElement({
+          if (column.filterType !== 'none') {
+            if (column.filterElement) {
+              // If the project provides a function, call it with a simple options object.
+              // Otherwise, if they pass a ReactNode, use it directly.
+              filterInput =
+                typeof column.filterElement === 'function'
+                  ? column.filterElement({
                     value: filters[String(column.field)],
                     onChange: (val: any) => handleColumnFilterChange(String(column.field), val?.target?.value ?? val),
                   })
-                : (column.filterElement as any);
-          } else {
-            switch (column.filterType) {
-              case 'text':
-                filterInput = createTextFilterInput(column);
-                break;
-              case 'number':
-                filterInput = createNumberFilterInput(column);
-                break;
-              case 'date':
-                filterInput = createDateFilterInput(column);
-                break;
-              case 'select':
-                filterInput = createSelectFilterInput(column);
-                break;
-              default:
-                break;
+                  : (column.filterElement as any);
+            } else {
+              switch (column.filterType) {
+                case 'text':
+                  filterInput = createTextFilterInput(column);
+                  break;
+                case 'number':
+                  filterInput = createNumberFilterInput(column);
+                  break;
+                case 'date':
+                  filterInput = createDateFilterInput(column);
+                  break;
+                case 'select':
+                  filterInput = createSelectFilterInput(column);
+                  break;
+                default:
+                  break;
+              }
             }
           }
-        }
 
-        return (
-          <Column
-            key={String(column.field)}
-            field={String(column.field)}
-            header={column.header}
-            body={column.body}
-            style={{ width: column.width || '12%' }}
-            filter={column.filterType !== 'none'}
-            filterElement={filterInput ? <div style={{ padding: '0.5rem 0' }}>{filterInput}</div> : null}
-            showFilterMenu={false}
-            sortable={column.sortable !== false}
-          />
-        );
-      })}
+          return (
+            <Column
+              key={String(column.field)}
+              field={String(column.field)}
+              header={column.header}
+              body={column.body}
+              style={{ width: column.width || '12%' }}
+              filter={column.filterType !== 'none'}
+              filterElement={filterInput ? <div style={{ padding: '0.5rem 0' }}>{filterInput}</div> : null}
+              showFilterMenu={false}
+              sortable={column.sortable !== false}
+            />
+          );
+        })}
 
-      {rowActions.length > 0 && (
-        <Column body={(rowData: T) => renderRowActions(rowData)} header="Actions" style={{ width: '11%' }} />
-      )}
-    </DataTable>
+        {rowActions.length > 0 && (
+          <Column body={(rowData: T) => renderRowActions(rowData)} header="Actions" style={{ width: '11%' }} />
+        )}
+      </DataTable>
     </div>
   );
 };

@@ -6,6 +6,25 @@ const PROXY = process.env.NEXT_PUBLIC_FRS_BAP_PROXY_URL || 'http://localhost:301
 const MIME_PDF = 'application/pdf';
 const MIME_DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 
+const COLORS = {
+    primary: "#F6E600",
+    lightGray: "#E5E5EA",
+    secondLightGray: "#C7C7D1",
+    faintReadableGray: "#7A7A85",
+    mediumGray: "#3A3A45",
+    white: "#FFFFFF",
+    softYellow: "#FFFDE7",
+    softYellow2: "#FFF9C4",
+    redBg: "#FFF1F2",
+    redBorder: "#FECDD3",
+    redText: "#BE123C",
+    greenSoft: "#ECFDF5",
+    greenBorder: "#A7F3D0",
+    greenText: "#047857",
+    gradientStart: "#FFFFFF",
+    gradientEnd: "#FFF6BF",
+  };
+
 const UI = {
   bg: '#f3f4f6',
   surface: '#f9fafb',
@@ -403,103 +422,103 @@ export default function FrsToBapSrs() {
   };
 
   return (
-    <div style={S.page}>
-      <div style={S.shell}>
-        <span style={S.eyebrow}>AI QA AUTOMATION</span>
-        <h1 style={S.title}>FRS to BAP SRS Generator</h1>
-        <p style={S.subtitle}>
-          Upload an SRS document, let the pipeline process it in real time, then download your structured SRS output as PDF or DOCX.
-        </p>
+    <div className="container">
+      <div className="build-srs-wrap mt-5">
+        <div className="m-auto">
+          {/* <span className="badge mb-2">AI QA AUTOMATION</span> */}
+          <h1 style={{ fontSize: "40px",textAlign: "center" , fontWeight: 800, color: COLORS.mediumGray, marginBottom: "16px" }}>FRS to BAP SRS Generator</h1>
+          <p style={{ textAlign: "center" }}>Upload an SRS document, let the pipeline process it in real time, then download your structured SRS output as PDF or DOCX.</p>
 
-        <section style={S.panel}>
-          <div style={S.uploadWrap}>
-            <div style={S.uploadIconCircle}>
-              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7">
-                <path d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1M16 12l-4-4m0 0l-4 4m4-4v9" strokeLinecap="round" strokeLinejoin="round" />
-              </svg>
-            </div>
-            <h2 style={S.uploadHeading}>Upload SRS Document</h2>
-            <p style={S.uploadHint}>Drag & drop a PDF or DOCX, or click to browse</p>
-            <span style={S.uploadBadge}>PDF / DOCX</span>
+          <section className="upload-wrap p-5 my-5 rounded-4">
+            <div style={S.uploadWrap}>
+              <div className="icon-wrap iw-md d-flex justify-content-center align-items-center">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7">
+                  <path d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1M16 12l-4-4m0 0l-4 4m4-4v9" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              </div>
+              <h2 className="fs-4 mb-2">Upload SRS Document</h2>
+              <p className="mb-3">Drag & drop a PDF or DOCX, or click to browse</p>
+              <span className="bg-dark text-primary" style={S.uploadBadge}>PDF / DOCX</span>
 
-            <div
-              onClick={() => fileRef.current?.click()}
-              onDragOver={(e) => e.preventDefault()}
-              onDrop={(e) => {
-                e.preventDefault();
-                onFile(e.dataTransfer.files[0]);
-              }}
-              style={{
-                ...S.uploadDropArea,
-                borderColor: file ? UI.border : UI.borderSoft,
-                background: file ? UI.accentGlow : 'transparent',
-              }}
-            >
-              {file ? (
-                <>
-                  <div style={S.selectedFile}>{file.name}</div>
-                  <div style={S.selectedSub}>{(file.size / 1024).toFixed(1)} KB | Click to change</div>
-                </>
-              ) : (
-                <>
-                  <div style={S.selectedFile}>Drop file here or click to browse</div>
-                  <div style={S.selectedSub}>Only PDF and DOCX are supported</div>
-                </>
+              <div className="bg-white"
+                onClick={() => fileRef.current?.click()}
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  onFile(e.dataTransfer.files[0]);
+                }}
+                style={{
+                  ...S.uploadDropArea,
+                  borderColor: file ? UI.border : UI.borderSoft,
+                  background: file ? UI.accentGlow : 'transparent',
+                }}
+              >
+                {file ? (
+                  <>
+                    <div style={S.selectedFile}>{file.name}</div>
+                    <div style={S.selectedSub}>{(file.size / 1024).toFixed(1)} KB | Click to change</div>
+                  </>
+                ) : (
+                  <>
+                    <p>Drop file here or click to browse</p>
+                    <p><small>Only PDF and DOCX are supported</small></p>
+                  </>
+                )}
+              </div>
+
+              <input
+                ref={fileRef}
+                type="file"
+                accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                onChange={(e) => onFile(e.target.files?.[0])}
+                style={{ display: 'none' }}
+              />
+
+              <div style={S.actionRow}>
+                <button className="bg-primary" onClick={generateSrs} disabled={!file || isBusy} style={S.btnPrimary(!file || isBusy)}>
+                  {status === 'extracting' ? 'GENERATING...' : 'GENERATE SRS'}
+                </button>
+              </div>
+
+              {!!progress && (
+                <div style={{ marginTop: 20 }}>
+                  <div style={S.statusText}>{progress}</div>
+                  <div style={S.progressTrack}>
+                    <div
+                      style={{
+                        height: '100%',
+                        width: `${progressPct}%`,
+                        background: progressPct === 100 ? '#16A34A' : UI.accent,
+                        transition: 'width 0.4s ease',
+                      }}
+                    />
+                  </div>
+                </div>
+              )}
+
+              {status === 'error' && errorMsg && (
+                <div style={S.errorCard}>
+                  <div style={S.errorTitle}>Error</div>
+                  <div style={S.errorBody}>{errorMsg}</div>
+                </div>
               )}
             </div>
-
-            <input
-              ref={fileRef}
-              type="file"
-              accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-              onChange={(e) => onFile(e.target.files?.[0])}
-              style={{ display: 'none' }}
-            />
-
-            <div style={S.actionRow}>
-              <button onClick={generateSrs} disabled={!file || isBusy} style={S.btnPrimary(!file || isBusy)}>
-                {status === 'extracting' ? 'GENERATING...' : 'GENERATE SRS'}
-              </button>
-            </div>
-
-            {!!progress && (
-              <div style={{ marginTop: 20 }}>
-                <div style={S.statusText}>{progress}</div>
-                <div style={S.progressTrack}>
-                  <div
-                    style={{
-                      height: '100%',
-                      width: `${progressPct}%`,
-                      background: progressPct === 100 ? '#16A34A' : UI.accent,
-                      transition: 'width 0.4s ease',
-                    }}
-                  />
-                </div>
-              </div>
-            )}
-
-            {status === 'error' && errorMsg && (
-              <div style={S.errorCard}>
-                <div style={S.errorTitle}>Error</div>
-                <div style={S.errorBody}>{errorMsg}</div>
-              </div>
-            )}
-          </div>
-        </section>
-
-        {srsData && (
-          <section style={S.panel}>
-            <h3 style={S.downloadHeading}>Download SRS</h3>
-            <div style={S.downloadRow}>
-              <button onClick={downloadPdf} disabled={isBusy} style={S.btnPrimary(isBusy)}>
-                {status === 'downloading' ? 'WORKING...' : 'PDF'}
-              </button>
-              <button onClick={downloadDocx} disabled={isBusy} style={S.btnOutline(isBusy)}>
-                {status === 'downloading' ? 'WORKING...' : 'DOCX'}
-              </button>
-            </div>
           </section>
-        )}
+
+          {srsData && (
+            <section style={S.panel}>
+              <h3 style={S.downloadHeading}>Download SRS</h3>
+              <div style={S.downloadRow}>
+                <button onClick={downloadPdf} disabled={isBusy} style={S.btnPrimary(isBusy)}>
+                  {status === 'downloading' ? 'WORKING...' : 'PDF'}
+                </button>
+                <button onClick={downloadDocx} disabled={isBusy} style={S.btnOutline(isBusy)}>
+                  {status === 'downloading' ? 'WORKING...' : 'DOCX'}
+                </button>
+              </div>
+            </section>
+          )}
+        </div>
       </div>
     </div>
   );

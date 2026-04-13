@@ -1,5 +1,6 @@
 "use client";
 
+import { CheckCircle, XCircle, CircleDot } from "lucide-react";
 import { useRef, useState, useMemo, useCallback } from "react";
 import { Button } from "primereact/button";
 import { Dialog } from "primereact/dialog";
@@ -270,7 +271,11 @@ export const SchemeMaster = () => {
           header: "Version",
           width: "8%",
           filterType: "number",
-          body: (row) => <Tag value={`v${row.version}`} severity="secondary" />,
+          body: (row) => (
+            <span style={{ color: '#6c757d', fontFamily: 'monospace', fontWeight: 500 }}>
+              v{row.version}
+            </span>
+          ),
         },
         {
           field: "is_current_version",
@@ -282,10 +287,19 @@ export const SchemeMaster = () => {
             { label: "No", value: false },
           ],
           body: (row) => (
-            <Tag
-              value={row.is_current_version ? "Current" : "Old"}
-              severity={row.is_current_version ? "success" : "warning"}
-            />
+            <div className="d-flex align-items-center gap-2">
+              {row.is_current_version ? (
+                <>
+                  <CheckCircle size={14} style={{ color: '#28a745' }} />
+                  <span style={{ color: '#28a745', fontWeight: 600 }}>Current</span>
+                </>
+              ) : (
+                <>
+                  <CircleDot size={14} style={{ color: '#6c757d' }} />
+                  <span style={{ color: '#6c757d', fontWeight: 500 }}>Old</span>
+                </>
+              )}
+            </div>
           ),
         },
         {

@@ -10,7 +10,7 @@ import { InputTextarea } from 'primereact/inputtextarea';
 import { MultiSelect } from 'primereact/multiselect';
 import { Toast } from 'primereact/toast';
 import { Toolbar } from 'primereact/toolbar';
-import { Tag } from 'primereact/tag';
+import { CheckCircle, AlertCircle, Archive, CircleDot } from 'lucide-react';
 
 import {
   WorkflowConfig,
@@ -531,7 +531,11 @@ export const WorkflowConfigMaster = () => {
           header: 'Version',
           width: '10%',
           filterType: 'number',
-          body: (row) => <span className="badge bg-light text-dark border">v{row.configVersion}</span>,
+          body: (row) => (
+            <span style={{ color: '#6c757d', fontFamily: 'monospace', fontWeight: 500 }}>
+              v{row.configVersion}
+            </span>
+          ),
         },
         {
           field: 'status',
@@ -539,20 +543,21 @@ export const WorkflowConfigMaster = () => {
           width: '12%',
           filterType: 'select',
           filterOptions: statusOptions.map((x) => ({ label: x.label, value: x.value })),
-          body: (row) => (
-            <Tag
-              value={row.status}
-              severity={
-                row.status === 'PUBLISHED'
-                  ? 'success'
-                  : row.status === 'INACTIVE'
-                  ? 'warning'
-                  : row.status === 'ARCHIVED'
-                  ? 'secondary'
-                  : 'info'
-              }
-            />
-          ),
+          body: (row) => {
+            const statusConfig: Record<string, { color: string; icon: React.ReactNode }> = {
+              PUBLISHED: { color: '#28a745', icon: <CheckCircle size={14} /> },
+              INACTIVE: { color: '#ffc107', icon: <AlertCircle size={14} /> },
+              ARCHIVED: { color: '#6c757d', icon: <Archive size={14} /> },
+              DRAFT: { color: '#0d6efd', icon: <CircleDot size={14} /> },
+            };
+            const config = statusConfig[row.status] || statusConfig.DRAFT;
+            return (
+              <div className="d-flex align-items-center gap-2">
+                <span style={{ color: config.color }}>{config.icon}</span>
+                <span style={{ color: config.color, fontWeight: 500 }}>{row.status}</span>
+              </div>
+            );
+          },
         },
         {
           field: 'departmentName',
