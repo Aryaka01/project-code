@@ -288,6 +288,10 @@ export const DocumentCheckpointMaster = () => {
       code: checkpoint.code,
       isActive: checkpoint.isActive,
       filePath: checkpoint.filePath || '',
+
+      tenant_id: checkpoint.tenant_id ?? null,
+      tenant_project_id: checkpoint.tenant_project_id ?? null,
+
     });
     setEditingId(checkpoint.id);
     setShowDialog(true);

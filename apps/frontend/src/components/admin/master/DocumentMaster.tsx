@@ -74,6 +74,26 @@ interface TenantProject {
   tenant_id: number;
 }
 
+interface DocumentMasterForm {
+  checklistId: string;
+  stateId: number;
+  issuerId: number;
+  departmentId: number;
+  documentTypeId?: number | null;
+  checklistDocumentName: string;
+  checklistDocumentExtension: string;
+  checklistDocumentMaxSize: number;
+  prescribedDocumentPath?: string;
+  issuerById?: number;
+  services: number[];
+  documentCheckpoints: number[];
+  isMultiVersionAllowed: boolean;
+  isDocValidityRequired: boolean;
+  isDocReferenceNumberRequired: boolean;
+  isAutoInsertAllowed: boolean;
+  isDocActive: boolean;
+}
+
 const FILE_EXTENSIONS = [
   { label: 'PDF', value: 'PDF' },
   { label: 'JPEG', value: 'JPEG' },
