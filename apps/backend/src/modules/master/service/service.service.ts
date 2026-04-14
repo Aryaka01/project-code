@@ -72,13 +72,6 @@ export class ServiceService {
           },
         },
 
-        subDepartment: {
-          select: {
-            id: true,
-            name_en: true,
-          },
-        },
-
         act: {
           select: {
             id: true,
@@ -89,17 +82,19 @@ export class ServiceService {
 
     });
 
-    // Fetch department names from master_definition (department_id now stores master_definition.id)
-    const masterDefIds = [
+    // Fetch department names from master_data (department_id stores master_data.id — the selected department record)
+    const deptDataIds = [
       ...new Set(services.map((s) => s.department_id).filter((id): id is number => id != null)),
     ];
-    const masterDefs = masterDefIds.length > 0
-      ? await this.prisma.masterDefinition.findMany({
-          where: { id: { in: masterDefIds } },
-          select: { id: true, name: true },
+    const deptDataRecords = deptDataIds.length > 0
+      ? await this.prisma.masterData.findMany({
+          where: { id: { in: deptDataIds.map(BigInt) } },
+          select: { id: true, data: true },
         })
       : [];
-    const masterDefNameMap = new Map<number, string>(masterDefs.map((d) => [d.id, d.name]));
+    const deptNameMap = new Map<string, string>(
+      deptDataRecords.map((r) => [r.id.toString(), (r.data as any)?.name ?? '']),
+    );
 
     // Fetch tenant/project via raw SQL (stale Prisma client may not know these fields)
     const ids = services.map((s) => s.id);
@@ -149,11 +144,11 @@ export class ServiceService {
 
         service_end_date: s.service_end_date,
 
-        department_name: s.department_id ? (masterDefNameMap.get(s.department_id) ?? null) : null,
+        department_name: s.department_id ? (deptNameMap.get(String(s.department_id)) ?? null) : null,
 
         issuer_name: s.issuer?.name ?? null,
 
-        sub_department_name: s.subDepartment?.name_en ?? null,
+        sub_department_name: null,
 
         tenantId: tp?.tenantId ?? null,
         projectId: tp?.projectId ?? null,
@@ -177,8 +172,6 @@ export class ServiceService {
       include: {
 
         issuer: true,
-
-        subDepartment: true,
 
         act: true,
 
@@ -217,11 +210,23 @@ export class ServiceService {
 
   async create(dto: CreateServiceDto) {
 
+    // Auto-generate service_id as "{maxBase + 1}.0" if not supplied by frontend
+    let serviceId = dto.service_id || null;
+    if (!serviceId) {
+      const rows = await this.prisma.$queryRawUnsafe<{ max_base: number }[]>(
+        `SELECT MAX(CAST(SPLIT_PART(service_id, '.', 1) AS INTEGER)) AS max_base
+         FROM m_service
+         WHERE service_id ~ '^[0-9]+\\.?'`,
+      );
+      const maxBase = Number(rows[0]?.max_base ?? 0);
+      serviceId = `${(Number.isFinite(maxBase) ? maxBase : 0) + 1}.0`;
+    }
+
     const created = await this.prisma.service.create({
 
       data: {
 
-        // service_id: dto.service_id,
+        service_id: serviceId,
 
         department_id: dto.department_id,
 
@@ -237,34 +242,21 @@ export class ServiceService {
         comments: dto.comments,
 
 
-        // module name multilingual
-        service_name:
-          dto.module_name?.en
-          || dto.service_name
-          || null,
+        service_name: dto.service_name || null,
 
-        nameInHindi:
-          dto.module_name?.hi
-          || dto.nameInHindi
-          || null,
-
-        module_name_bn:
-          dto.module_name?.bn
-          || null,
-
+        nameInHindi: dto.nameInHindi || null,
 
         service_status:
           dto.service_status?.toUpperCase() as any,
 
-
         service_go_live_date:
-          dto.module_go_live_date
-            ? new Date(dto.module_go_live_date)
+          dto.service_go_live_date
+            ? new Date(dto.service_go_live_date)
             : null,
 
         service_end_date:
-          dto.module_valid_till
-            ? new Date(dto.module_valid_till)
+          dto.service_end_date
+            ? new Date(dto.service_end_date)
             : null,
 
 
@@ -324,33 +316,21 @@ export class ServiceService {
         comments: dto.comments,
 
 
-        service_name:
-          dto.module_name?.en
-          || dto.service_name
-          || undefined,
+        service_name: dto.service_name || undefined,
 
-        nameInHindi:
-          dto.module_name?.hi
-          || dto.nameInHindi
-          || undefined,
-
-        module_name_bn:
-          dto.module_name?.bn
-          || undefined,
-
+        nameInHindi: dto.nameInHindi || undefined,
 
         service_status:
           dto.service_status?.toUpperCase() as any,
 
-
         service_go_live_date:
-          dto.module_go_live_date
-            ? new Date(dto.module_go_live_date)
+          dto.service_go_live_date
+            ? new Date(dto.service_go_live_date)
             : undefined,
 
         service_end_date:
-          dto.module_valid_till
-            ? new Date(dto.module_valid_till)
+          dto.service_end_date
+            ? new Date(dto.service_end_date)
             : undefined,
 
 

@@ -492,7 +492,7 @@ model FormPageMaster {
   form_code     String?   @db.VarChar(250)
   created       DateTime?
   modified      DateTime?
-  uid           String?   @unique @db.VarChar(100)
+  uid           String?   @unique @default(uuid()) @db.VarChar(100)
   tenantId      Int?      @map("tenant_id")
   projectId     Int?      @map("project_id")
 
@@ -514,6 +514,7 @@ model FormPageCategoryMapping {
 
 model FormBuilderField {
   id          Int    @id @default(autoincrement())
+  uid         String? @unique @default(uuid()) @db.VarChar(100)
   service_id  String
   form_id     Int
   page_id     Int
@@ -566,9 +567,11 @@ model FormBuilderField {
 
 model FormFieldOptionConfig {
   id               Int              @id @default(autoincrement())
+  uid              String?          @unique @default(uuid()) @db.VarChar(100)
   builder_field_id Int              @unique
   source_type      OptionSourceType
 
+  // Stores master_definition.id when source_type = MASTER
   master_table_id         Int?
   static_options          Json?
   parent_builder_field_id Int?
@@ -579,8 +582,6 @@ model FormFieldOptionConfig {
 
   // ✅ Relations
   builderField FormBuilderField @relation("BuilderFieldOptionConfig", fields: [builder_field_id], references: [id], onDelete: Cascade)
-
-  masterTable master_tables? @relation(fields: [master_table_id], references: [id], onDelete: SetNull)
 
   // ✅ Cascading parent (points to builder field)
   parentBuilderField FormBuilderField? @relation("OptionParent", fields: [parent_builder_field_id], references: [id], onDelete: SetNull)
@@ -1219,7 +1220,6 @@ model master_tables {
   created_at             DateTime                @default(now()) @db.Timestamptz(6)
   updated_at             DateTime                @updatedAt @db.Timestamptz(6)
   created_by             String?                 @db.VarChar(100)
-  formFieldOptionConfigs FormFieldOptionConfig[]
 
   @@map("master_tables")
 }
@@ -1322,9 +1322,8 @@ model Service {
   // Department (now stores master_definition.id — FK removed, uses master_definition scope)
   department_id Int?
 
-  // Sub Department (NEW)
+  // Sub Department (stores master_data.id — FK removed, uses master_definition scope)
   sub_department_id Int?
-  subDepartment     SubDepartment? @relation(fields: [sub_department_id], references: [id])
 
   issuer_id Int?
   issuer    Issuer? @relation(fields: [issuer_id], references: [id], onDelete: SetNull)
@@ -1347,9 +1346,6 @@ model Service {
   service_name String?
 
   nameInHindi String? @map("name_in_hindi")
-
-  // additional language support
-  module_name_bn String?
 
   is_in_SWCS_act Boolean @default(false)
 
@@ -1416,8 +1412,6 @@ model SubDepartment {
   updatedAt DateTime @updatedAt
 
   department Department @relation(fields: [department_id], references: [id])
-
-  services Service[]
 
   workflowDefinitions WorkflowDefinition[] @relation("WfDefSubDept")
 

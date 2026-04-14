@@ -33,6 +33,7 @@ const INPUT_TYPES = [
   { label: 'Checkbox', value: 'checkbox' },
   { label: 'Text Area', value: 'textarea' },
   { label: 'Add More (Repeating Group)', value: 'addmore' },
+  { label: 'Button', value: 'button' },
 ];
 
 const GRID_OPTIONS = [

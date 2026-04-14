@@ -53,7 +53,7 @@ export const DynamicMasterData = () => {
     [parentRecords]
   );
 
-  const { data: dataPage, isLoading } = useMasterData(selectedDefId, { search, page, limit: 20 });
+  const { data: dataPage, isLoading } = useMasterData(selectedDefId, { search, page, limit: 50000 });
   const createMutation = useCreateMasterData();
   const updateMutation = useUpdateMasterData();
   const deleteMutation = useDeleteMasterData();

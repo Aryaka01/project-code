@@ -23,6 +23,7 @@ const INPUT_TYPES = [
   { label: 'Checkbox', value: 'checkbox' },
   { label: 'Text Area', value: 'textarea' },
   { label: 'Add More (Repeating Group)', value: 'addmore' },
+  { label: 'Button', value: 'button' },
 ];
 
 type Props = {
@@ -35,6 +36,8 @@ type Props = {
   categoryId: number;
   existingFormFieldIds: number[];
   onCreated: () => void;
+  tenantId?: number | null;
+  projectId?: number | null;
 };
 
 const ui = {
@@ -112,6 +115,8 @@ export function AddInputModal({
   categoryId,
   existingFormFieldIds,
   onCreated,
+  tenantId,
+  projectId,
 }: Props) {
   const editingLang = String(locale || 'en').toLowerCase().startsWith('hi') ? 'HI' : 'EN';
   const [loading, setLoading] = useState(false);
@@ -119,7 +124,7 @@ export function AddInputModal({
   const [customLabel, setCustomLabel] = useState('');
   const [inputType, setInputType] = useState('text');
 
-  const { data: allFields = [] } = useFormFields();
+  const { data: allFields = [] } = useFormFields({ tenantId, projectId });
   const appendTo = useMemo(() => (typeof window === 'undefined' ? undefined : document.body), []);
 
   useEffect(() => {

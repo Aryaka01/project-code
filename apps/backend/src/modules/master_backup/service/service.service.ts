@@ -35,13 +35,6 @@ export class ServiceService {
       where,
       orderBy: { id: 'asc' },
       include: {
-        department: {
-          select: {
-            id: true,
-            name: true,
-            issuerId: true,
-          },
-        },
         issuer: {
           select: {
             id: true,
@@ -51,10 +44,10 @@ export class ServiceService {
         },
       },
     });
-    
+
     return services.map((s) => ({
       ...s,
-      department_name: s.department?.name ?? null,
+      department_name: null,
       issuer_name: s.issuer?.name ?? null,
     }));
 
@@ -70,13 +63,6 @@ export class ServiceService {
     const service = await this.prisma.service.findUnique({
       where: { id },
       include: {
-        department: {
-          select: {
-            id: true,
-            name: true,
-            issuerId: true,
-          },
-        },
         issuer: {
           select: {
             id: true,
@@ -91,7 +77,7 @@ export class ServiceService {
 
     return {
       ...service,
-      department_name: service.department?.name ?? null,
+      department_name: null,
       issuer_name: service.issuer?.name ?? null,
     };
 
@@ -124,10 +110,7 @@ export class ServiceService {
         service_go_live_date: dto.service_go_live_date,
         service_end_date: dto.service_end_date,
 
-        // 🔥 FIXED (Important)
-        department: dto.department_id
-          ? { connect: { id: dto.department_id } }
-          : undefined,
+        department_id: dto.department_id ?? null,
         issuer: dto.issuer_id
           ? { connect: { id: dto.issuer_id } }
           : undefined,

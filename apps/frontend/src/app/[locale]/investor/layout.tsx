@@ -42,7 +42,9 @@ function InvestorLayoutContent({ children }: { children: React.ReactNode }) {
       const hasBootstrapModal = !!document.querySelector('.modal.show, .modal.d-block');
       if (!hasBootstrapModal) {
         // Remove Bootstrap modal backdrops
-        document.querySelectorAll('.modal-backdrop').forEach((el) => el.parentElement?.removeChild(el));
+        document.querySelectorAll('.modal-backdrop').forEach((el) => {
+          if (el.isConnected) el.remove();
+        });
         document.body.classList.remove('modal-open');
         if (document.body.style.overflow === 'hidden') document.body.style.overflow = '';
         if (document.body.style.paddingRight) document.body.style.paddingRight = '';
@@ -52,7 +54,7 @@ function InvestorLayoutContent({ children }: { children: React.ReactNode }) {
       document.querySelectorAll('.p-dialog-mask, .p-sidebar-mask, .p-component-overlay').forEach((el) => {
         const hasActiveDialog = el.querySelector('.p-dialog, .p-sidebar');
         if (!hasActiveDialog) {
-          el.parentElement?.removeChild(el);
+          if (el.isConnected) el.remove();
         }
       });
 

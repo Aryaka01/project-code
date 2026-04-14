@@ -95,22 +95,22 @@ export class SsoService {
 
     try {
       // Resolve service + department
-      const service = await this.prisma.service.findFirst({
-        where: { service_id },
-        include: { department: true },
-      });
+      const service = await this.prisma.service.findFirst({ where: { service_id } });
+      const dept = service?.department_id
+        ? await this.prisma.department.findUnique({ where: { id: service.department_id } })
+        : null;
 
-      if (!service?.department) {
+      if (!dept) {
         return { statusCode: 404, message: 'Department not found for service' };
       }
 
       // Prefer Department.baseUrl, fallback to service.service_url
-      const baseUrl = service.department?.baseUrl;
+      const baseUrl = dept.baseUrl;
       if (!baseUrl) {
         return { statusCode: 404, message: 'No base URL configured for department/service' };
       }
 
-      const secret = service.department.secretKey;
+      const secret = dept.secretKey;
       const secretHash = sha256Hex(secret);
       console.log('Resolved base URL:', baseUrl);
       console.log('Computed secret hash.', secretHash);
@@ -162,7 +162,7 @@ export class SsoService {
         caf_id,
         app_id,
         service_id,
-        dept_id: service.department.id,
+        dept_id: dept.id,
         proposal_type: 'New',
       });
 
@@ -208,17 +208,17 @@ export class SsoService {
   async pullStatus(dto: any, req: any) {
     const { dept_tag, app_id, service_id, in_principle_id } = dto;
 
-    const service = await this.prisma.service.findFirst({
-      where: { service_id },
-      include: { department: true },
-    });
-    if (!service?.department) {
+    const service = await this.prisma.service.findFirst({ where: { service_id } });
+    const dept = service?.department_id
+      ? await this.prisma.department.findUnique({ where: { id: service.department_id } })
+      : null;
+    if (!dept) {
       return { statusCode: 404, message: 'Service not found' };
     }
 
-    const url = `${service.department?.baseUrl}/status/pull`;
+    const url = `${dept.baseUrl}/status/pull`;
     const body = {
-      dept_id: service.department.id,
+      dept_id: dept.id,
       app_id,
       service_id,
       in_principle_id,
@@ -260,15 +260,15 @@ export class SsoService {
     const { dept_tag, payload } = dto;
     const { service_id } = payload || {};
 
-    const service = await this.prisma.service.findFirst({
-      where: { service_id },
-      include: { department: true },
-    });
-    if (!service?.department) {
+    const service = await this.prisma.service.findFirst({ where: { service_id } });
+    const dept = service?.department_id
+      ? await this.prisma.department.findUnique({ where: { id: service.department_id } })
+      : null;
+    if (!dept) {
       return { statusCode: 404, message: 'Service not found' };
     }
 
-    const url = `${service.department?.baseUrl}/status/update`;
+    const url = `${dept.baseUrl}/status/update`;
 
     await this.logAccess({
       sp_tag: dept_tag,

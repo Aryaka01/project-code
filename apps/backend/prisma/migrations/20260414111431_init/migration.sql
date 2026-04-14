@@ -970,7 +970,6 @@ CREATE TABLE "m_service" (
     "comments" TEXT,
     "service_name" TEXT,
     "name_in_hindi" TEXT,
-    "module_name_bn" TEXT,
     "is_in_SWCS_act" BOOLEAN NOT NULL DEFAULT false,
     "is_integrated_with_dms" BOOLEAN NOT NULL DEFAULT false,
     "service_status" "ServiceStatus" NOT NULL DEFAULT 'NOT_APPLICABLE',
@@ -3210,12 +3209,6 @@ ALTER TABLE "m_service" ADD CONSTRAINT "m_service_tenant_id_fkey" FOREIGN KEY ("
 
 -- AddForeignKey
 ALTER TABLE "m_service" ADD CONSTRAINT "m_service_project_id_fkey" FOREIGN KEY ("project_id") REFERENCES "tenant_projects"("id") ON DELETE SET NULL ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "m_service" ADD CONSTRAINT "m_service_department_id_fkey" FOREIGN KEY ("department_id") REFERENCES "m_departments"("id") ON DELETE CASCADE ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "m_service" ADD CONSTRAINT "m_service_sub_department_id_fkey" FOREIGN KEY ("sub_department_id") REFERENCES "m_sub_departments"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "m_service" ADD CONSTRAINT "m_service_issuer_id_fkey" FOREIGN KEY ("issuer_id") REFERENCES "m_issuers"("id") ON DELETE SET NULL ON UPDATE CASCADE;

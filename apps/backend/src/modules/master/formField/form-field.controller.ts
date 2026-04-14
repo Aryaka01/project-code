@@ -18,12 +18,16 @@ export class FormFieldController {
   findAll(
     @Query('isActive') isActive?: string,
     @Query('search') search?: string,
-    @Query('parentId') parentId?: string
+    @Query('parentId') parentId?: string,
+    @Query('tenantId') tenantId?: string,
+    @Query('projectId') projectId?: string,
   ) {
     const filters: any = {};
     if (isActive !== undefined) filters.isActive = isActive === 'true';
     if (search) filters.search = search;
     if (parentId !== undefined) filters.parentId = parseInt(parentId);
+    if (tenantId) filters.tenantId = parseInt(tenantId);
+    if (projectId) filters.projectId = parseInt(projectId);
     return this.service.findAll(filters);
   }
 

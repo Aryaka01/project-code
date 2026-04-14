@@ -330,9 +330,6 @@ export class KyaService {
             select: {
                 id: true,
                 service_name: true,
-                department: {
-                    select: { id: true, name: true },
-                },
             },
             orderBy: { service_name: 'asc' },
         });
@@ -363,9 +360,6 @@ export class KyaService {
                         id: true,
                         service_name: true,
                         service_level: true,
-                        department: {
-                            select: { id: true, name: true },
-                        },
                     },
                 },
             },
@@ -459,9 +453,6 @@ export class KyaService {
                 service_id: true,
                 service_name: true,
                 service_level: true,
-                department: {
-                    select: { id: true, name: true },
-                },
             },
         });
 
@@ -489,18 +480,12 @@ export class KyaService {
         // Step 5: Return ALL services in the desired format
         const result = services.map((service) => {
             const detail = service.service_id ? detailMap.get(service.service_id) : null;
-            // Generate KYA reference ID: KYA-DepartmentShortCode-service_id
-            const deptName = service.department?.name || 'GEN';
-            const deptCode = deptName
-                .split(' ')
-                .map(w => w[0]?.toUpperCase() || '')
-                .join('');
-
+            // Generate KYA reference ID: KYA-service_id
             return {
                 id: service.id,
-                kya_reference_id: `KYA-${deptCode}-${service.service_id || service.id}`,
+                kya_reference_id: `KYA-${service.service_id || service.id}`,
                 service_name: service.service_name || '',
-                department: service.department?.name || '',
+                department: '',
                 service_category: detail?.serviceCategory || 'Pre Establishment',
                 is_central_govt_service: service.service_level === 'Central' ? 'Y' : 'N',
                 timeline: detail?.timeline || null,
