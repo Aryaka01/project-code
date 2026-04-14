@@ -21,8 +21,8 @@ import {
   useDeleteService,
   useToggleService,
 } from '@/hooks/master/useServices';
-import { useDepartments } from '@/hooks/master/useDepartments';
 import { useIssuers } from '@/hooks/master/useIssuers';
+import { useMasterDefinitions } from '@/hooks/master/useMasterDefinitions';
 import { useRouter } from 'next/navigation';
 import { useServiceTypes } from '@/hooks/master/useServicetypes';
 import { useServiceIncidences } from '@/hooks/master/useServiceincidences';
@@ -119,7 +119,6 @@ interface ServiceFormData {
 export const ServiceMaster = () => {
   /** 🔥 Fetch API Data */
   const { data: services = [], isLoading } = useServices();
-  const { data: departments = [] } = useDepartments();
   const { data: issuers = [] } = useIssuers();
   const router = useRouter();
   const { data: servicetypes = [] } = useServiceTypes();
@@ -133,7 +132,9 @@ export const ServiceMaster = () => {
   const toastRef = useRef<Toast>(null);
   const [showDialog, setShowDialog] = useState(false);
   const [selectedTenantId, setSelectedTenantId] = useState<number | null>(null);
+  const [selectedProjectId, setSelectedProjectId] = useState<number | null>(null);
   const { data: tenantProjects = [] } = useTenantProjects(selectedTenantId);
+  const { data: masterDefinitions = [] } = useMasterDefinitions(selectedTenantId, selectedProjectId);
 
   const tenantOptions = useMemo(
     () => tenants.map((t: any) => ({ label: t.name, value: t.id })),
@@ -295,13 +296,7 @@ export const ServiceMaster = () => {
     }
   }, [servicetypes, editingId, serviceData.service_id]);
 
-  const filteredDepartments = useMemo(() => {
-    if (!serviceData.issuer_id) return departments;
-    return departments.filter((dept: any) => {
-      const issuerId = dept.issuerId ?? dept.issuer?.id ?? null;
-      return issuerId === serviceData.issuer_id;
-    });
-  }, [departments, serviceData.issuer_id]);
+  // masterDefinitions already filtered by selectedTenantId + selectedProjectId via useMasterDefinitions hook
 
   /** 🔥 Memoize incoming server data */
   const initialData = useMemo(() => services, [services]);
@@ -539,6 +534,7 @@ export const ServiceMaster = () => {
     const tId = service.tenantId ? Number(service.tenantId) : null;
     const pId = service.projectId ? Number(service.projectId) : null;
     setSelectedTenantId(tId);
+    setSelectedProjectId(pId);
     setformData((prev) => ({
       ...prev,
       service_id: service.service_id || '',
@@ -647,6 +643,7 @@ export const ServiceMaster = () => {
     const nextBase = getNextServiceIdBase();
 
     setSelectedTenantId(null);
+    setSelectedProjectId(null);
     setformData({
       service_id: `${nextBase}.0`,   // simple default
 
@@ -778,7 +775,8 @@ export const ServiceMaster = () => {
                 options={tenantOptions}
                 onChange={(e) => {
                   setSelectedTenantId(e.value ?? null);
-                  setformData((p) => ({ ...p, tenantId: e.value ?? null, projectId: null }));
+                  setSelectedProjectId(null);
+                  setformData((p) => ({ ...p, tenantId: e.value ?? null, projectId: null, department_id: 0 }));
                 }}
                 placeholder="Select Tenant"
                 className="w-100"
@@ -793,7 +791,10 @@ export const ServiceMaster = () => {
               <Dropdown
                 value={serviceData.projectId}
                 options={projectOptions}
-                onChange={(e) => setformData((p) => ({ ...p, projectId: e.value ?? null }))}
+                onChange={(e) => {
+                  setSelectedProjectId(e.value ?? null);
+                  setformData((p) => ({ ...p, projectId: e.value ?? null, department_id: 0 }));
+                }}
                 placeholder={serviceData.tenantId ? 'Select Project' : 'Select Tenant first'}
                 className="w-100"
                 filter
@@ -814,7 +815,6 @@ export const ServiceMaster = () => {
                   setformData({
                     ...serviceData,
                     issuer_id: issuerId,
-                    department_id: 0,
                   });
                 }}
                 required
@@ -836,12 +836,14 @@ export const ServiceMaster = () => {
                 value={serviceData.department_id ?? ''}
                 onChange={handleInputChange}
                 required
-                disabled={!serviceData.issuer_id}
+                disabled={!serviceData.tenantId || !serviceData.projectId}
               >
                 <option value="">
-                  {serviceData.issuer_id ? 'Select Department' : 'Select Issuer Type first'}
+                  {serviceData.tenantId && serviceData.projectId
+                    ? 'Select Department'
+                    : 'Select Tenant & Project first'}
                 </option>
-                {filteredDepartments?.map((d: any) => (
+                {masterDefinitions?.map((d: any) => (
                   <option key={d.id} value={d.id}>
                     {d.name}
                   </option>

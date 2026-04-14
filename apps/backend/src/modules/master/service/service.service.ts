@@ -65,13 +65,6 @@ export class ServiceService {
 
       include: {
 
-        department: {
-          select: {
-            id: true,
-            name: true,
-          },
-        },
-
         issuer: {
           select: {
             id: true,
@@ -95,6 +88,18 @@ export class ServiceService {
       },
 
     });
+
+    // Fetch department names from master_definition (department_id now stores master_definition.id)
+    const masterDefIds = [
+      ...new Set(services.map((s) => s.department_id).filter((id): id is number => id != null)),
+    ];
+    const masterDefs = masterDefIds.length > 0
+      ? await this.prisma.masterDefinition.findMany({
+          where: { id: { in: masterDefIds } },
+          select: { id: true, name: true },
+        })
+      : [];
+    const masterDefNameMap = new Map<number, string>(masterDefs.map((d) => [d.id, d.name]));
 
     // Fetch tenant/project via raw SQL (stale Prisma client may not know these fields)
     const ids = services.map((s) => s.id);
@@ -144,7 +149,7 @@ export class ServiceService {
 
         service_end_date: s.service_end_date,
 
-        department_name: s.department?.name ?? null,
+        department_name: s.department_id ? (masterDefNameMap.get(s.department_id) ?? null) : null,
 
         issuer_name: s.issuer?.name ?? null,
 
@@ -170,8 +175,6 @@ export class ServiceService {
       where: { id },
 
       include: {
-
-        department: true,
 
         issuer: true,
 

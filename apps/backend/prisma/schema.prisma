@@ -350,7 +350,6 @@ model Department {
   tenant            Tenant?            @relation(fields: [tenant_id], references: [id])
   investorDocuments InvestorDocument[]
 
-  services         Service[]
   kyiIcCalculators KyiIcCalculator[]
   actMappings      ActPolicyNotificationDepartment[]
   workflowConfigs  ApplicationWorkflowConfiguration[]
@@ -1320,9 +1319,8 @@ model Service {
   tenant    Tenant?        @relation(fields: [tenantId], references: [id])
   project   TenantProject? @relation(fields: [projectId], references: [id])
 
-  // Department
+  // Department (now stores master_definition.id — FK removed, uses master_definition scope)
   department_id Int?
-  department    Department? @relation(fields: [department_id], references: [id], onDelete: Cascade)
 
   // Sub Department (NEW)
   sub_department_id Int?
