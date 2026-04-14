@@ -1075,6 +1075,8 @@ async def migrate(data: dict = Body(...)):
     mappings = data.get("mappings", [])
     migrated_val = data.get("migrated_val", 1)
     flag_column = data.get("flag_column", "")
+    ssms = data.get("ssms", "").strip()
+    pg = data.get("pg", "").strip()
     conflict_column = data.get("conflict_column", "id")
 
     if not ssms_url or not pg_url:
@@ -1099,6 +1101,8 @@ async def migrate(data: dict = Body(...)):
         success = run_migration(
             ssms_url,
             pg_url,
+            ssms,
+            pg,
             mappings,
             migrated_val,
             flag_column
