@@ -24,6 +24,7 @@ import { UnifiedApplicationModule } from './modules/investor/unifiedApplication/
 import { WorkflowRuntimeModule } from './modules/workflow-runtime/workflow-runtime.module';
 import { InvestorServicesModule } from './modules/investor/services/investor-services.module';
 import { FbDashboardModule } from './modules/fb-dashboard/fb-dashboard.module';
+import {UserManagementModule} from './modules/user-management/user-management.module';
 
 // root-alias candidates
 import { DocumentTypeModule } from './modules/master_backup/documentType/document-type.module';
@@ -55,8 +56,8 @@ import { WorkflowBuilderModule } from './modules/workflow-builder/workflow-build
     AdminModule,
     RbacModule,
     TenantModule,
-
     MasterModule,
+    UserManagementModule,
 
     // ensures controllers/providers are instantiated
     DocumentTypeModule,

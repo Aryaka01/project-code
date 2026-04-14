@@ -8,7 +8,7 @@ import { Resource } from '../../common/resource.decorator';
 type RolesCreateData = Parameters<PrismaClient['roles']['create']>[0] extends { data: infer D } ? D : never;
 type RolesUpdateData = Parameters<PrismaClient['roles']['update']>[0] extends { data: infer D } ? D : never;
 
-@Controller('roles')
+@Controller('rbac')
 @Resource('MASTER_ROLES')
 export class RolesController {
   constructor(private readonly rolesService: RolesService) {}

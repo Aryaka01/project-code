@@ -14,6 +14,7 @@ export class MasterDefinitionService {
     const where: any = {};
     if (isActive !== undefined) where.is_active = isActive;
     if (filters?.tenantId) where.tenant_id = filters.tenantId;
+    if (filters?.projectId) where.project_id = filters.projectId;
     if (search) {
       where.OR = [
         { name: { contains: search, mode: 'insensitive' } },

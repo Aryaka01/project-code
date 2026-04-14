@@ -12,6 +12,7 @@ export interface User {
   hindiFullName?: string;
   officeNo?: string;
   mobile?: string;
+  isJurisdictionSpecific?: boolean | number;
   deptId?: number | null;
   districtId?: number | null;
   tahsilId?: number;
