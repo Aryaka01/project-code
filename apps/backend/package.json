@@ -20,8 +20,8 @@
     "test:cov": "jest --coverage",
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate dev",
-    "prisma:seed": "ts-node prisma/seed.ts",
-    "seed": "ts-node prisma/seed.ts",
+    "prisma:seed": "node ./node_modules/ts-node/dist/bin.js ./prisma/seed.ts",
+    "seed": "node ./node_modules/ts-node/dist/bin.js ./prisma/seed.ts",
     "seed:roles": "ts-node prisma/seeds/roles.seed.ts",
     "seed:permissions": "ts-node prisma/seeds/permission.seed.ts",
     "seed:categories": "ts-node prisma/seeds/category.seed.ts",
@@ -110,6 +110,6 @@
     "testEnvironment": "node"
   },
   "prisma": {
-    "seed": "ts-node ./prisma/seed.ts"
+    "seed": "node ./node_modules/ts-node/dist/bin.js ./prisma/seed.ts"
   }
 }

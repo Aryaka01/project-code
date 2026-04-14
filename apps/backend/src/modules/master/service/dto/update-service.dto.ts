@@ -166,4 +166,12 @@ export class UpdateServiceDto {
   @IsNumber()
   issuerbyId?: number;
 
+  @IsOptional()
+  @IsNumber()
+  tenantId?: number;
+
+  @IsOptional()
+  @IsNumber()
+  projectId?: number;
+
 }

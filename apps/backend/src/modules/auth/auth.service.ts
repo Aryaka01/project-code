@@ -8,7 +8,7 @@ import * as bcrypt from 'bcrypt';
 import { PrismaService } from '../database/prisma.service';
 import { LoginDto } from './dto/login.dto';
 import { RegisterDto } from './dto/register.dto';
-import { ResponseHelper } from 'src/common/response.helper';
+import { ResponseHelper } from '../../common/response.helper';
 import { MailService } from '../mail/mail.service';
 import { v4 as uuidv4 } from 'uuid';
 

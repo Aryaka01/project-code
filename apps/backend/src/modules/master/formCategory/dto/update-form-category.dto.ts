@@ -21,4 +21,12 @@ export class UpdateFormCategoryDto {
   @IsOptional()
   @IsBoolean()
   isActive?: boolean;
+
+  @IsOptional()
+  @IsNumber()
+  tenantId?: number;
+
+  @IsOptional()
+  @IsNumber()
+  projectId?: number;
 }

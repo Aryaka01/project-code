@@ -45,9 +45,7 @@ export class ProjectService {
       });
       
       // Ensure we always return an array
-      const result = Array.isArray(projects) ? projects : [];
-      console.log(`[ProjectService] Query for tenant_id=${filters?.tenant_id}: Found ${result.length} projects`);
-      return result;
+      return Array.isArray(projects) ? projects : [];
     } catch (error) {
       console.error(`[ProjectService] Error querying projects:`, error);
       return [];

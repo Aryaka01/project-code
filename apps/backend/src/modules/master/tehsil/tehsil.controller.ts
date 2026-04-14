@@ -8,6 +8,7 @@ import {
   Delete,
   ParseIntPipe,
   UseGuards,
+  Query,
 } from '@nestjs/common';
 import { TehsilService } from './tehsil.service';
 import { CreateTehsilDto, UpdateTehsilDto } from './dto';
@@ -23,8 +24,17 @@ export class TehsilController {
   constructor(private readonly tehsilService: TehsilService) {}
 
   @Get()
-  findAll() {
-    return this.tehsilService.findAll();
+  findAll(
+    @Query('districtId') districtId?: string,
+    @Query('isActive') isActive?: string,
+    @Query('search') search?: string,
+  ) {
+    return this.tehsilService.findAll({
+      districtId: districtId ? parseInt(districtId, 10) : undefined,
+      isActive:
+        isActive !== undefined ? String(isActive).toLowerCase() === 'true' : undefined,
+      search: search?.trim() || undefined,
+    });
   }
 
   @Public()

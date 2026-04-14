@@ -8,7 +8,7 @@ function generateIuid(): string {
   return String(n);
 }
 
-/**
+/*
  * Local string union to avoid relying on Prisma enum typings in seeds.
  * Matches enum user_type in schema.prisma: INVESTOR | DEPARTMENT
  */
