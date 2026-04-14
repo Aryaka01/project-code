@@ -17,20 +17,20 @@ import { evaluateFormulaSync, preloadMathjs } from '@/utils/formulaEngine';
 const BOOTSTRAP_SPANS: Record<number, string> = { 1: "col-md-1", 2: "col-md-2", 3: "col-md-3", 4: "col-md-4", 5: "col-md-5", 6: "col-md-6", 7: "col-md-7", 8: "col-md-8", 9: "col-md-9", 10: "col-md-10", 11: "col-md-11", 12: "col-md-12" };
 
 const ACTION_BUTTON_STYLES: Record<string, { bg: string; border: string }> = {
-    APPROVE:               { bg: '#16a34a', border: '#15803d' },
-    SUBMIT:                { bg: '#2563eb', border: '#1d4ed8' },
-    SUBMIT_REPORT:         { bg: '#2563eb', border: '#1d4ed8' },
-    SUBMIT_TO_NODAL:       { bg: '#2563eb', border: '#1d4ed8' },
-    FORWARD:               { bg: '#2563eb', border: '#1d4ed8' },
-    FORWARD_TO_APPROVER:   { bg: '#2563eb', border: '#1d4ed8' },
+    APPROVE: { bg: '#16a34a', border: '#15803d' },
+    SUBMIT: { bg: '#2563eb', border: '#1d4ed8' },
+    SUBMIT_REPORT: { bg: '#2563eb', border: '#1d4ed8' },
+    SUBMIT_TO_NODAL: { bg: '#2563eb', border: '#1d4ed8' },
+    FORWARD: { bg: '#2563eb', border: '#1d4ed8' },
+    FORWARD_TO_APPROVER: { bg: '#2563eb', border: '#1d4ed8' },
     FORWARD_TO_DEPARTMENT: { bg: '#2563eb', border: '#1d4ed8' },
-    REJECT:                { bg: '#dc2626', border: '#b91c1c' },
-    REVERT_TO_APPLICANT:   { bg: '#ea580c', border: '#c2410c' },
-    REVERT_TO_INVESTOR:    { bg: '#ea580c', border: '#c2410c' },
-    REVERT_TO_NODAL:       { bg: '#ea580c', border: '#c2410c' },
-    QUERY:                 { bg: '#d97706', border: '#b45309' },
-    SAVE_DRAFT:            { bg: '#64748b', border: '#475569' },
-    HOLD:                  { bg: '#64748b', border: '#475569' },
+    REJECT: { bg: '#dc2626', border: '#b91c1c' },
+    REVERT_TO_APPLICANT: { bg: '#ea580c', border: '#c2410c' },
+    REVERT_TO_INVESTOR: { bg: '#ea580c', border: '#c2410c' },
+    REVERT_TO_NODAL: { bg: '#ea580c', border: '#c2410c' },
+    QUERY: { bg: '#d97706', border: '#b45309' },
+    SAVE_DRAFT: { bg: '#64748b', border: '#475569' },
+    HOLD: { bg: '#64748b', border: '#475569' },
 };
 
 type Props = {
@@ -624,13 +624,13 @@ export function FormRenderer({
             let displayVal: string;
 
             if (result.error !== null) {
-                rawVal     = onError === 'showZero' ? Number(0).toFixed(decimals) : onError === 'showError' ? '#ERROR' : '';
+                rawVal = onError === 'showZero' ? Number(0).toFixed(decimals) : onError === 'showError' ? '#ERROR' : '';
                 displayVal = onError === 'showZero' ? `${prefix}${Number(0).toFixed(decimals)}${suffix}` : onError === 'showError' ? '#ERROR' : '';
             } else if (result.value !== null) {
-                rawVal     = Number(result.value).toFixed(decimals);
+                rawVal = Number(result.value).toFixed(decimals);
                 displayVal = result.formatted;          // includes prefix + suffix
             } else {
-                rawVal     = '';
+                rawVal = '';
                 displayVal = '';
             }
 
@@ -646,7 +646,7 @@ export function FormRenderer({
 
         if (hasRawChanges) setValues((prev) => ({ ...prev, ...rawUpdates }));
         if (hasDisplayChanges) setFormulaDisplayValues((prev) => ({ ...prev, ...displayUpdates }));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [values, formulaFields, mathjsReady]);
 
     const fieldIdToCode = useMemo(() => {
@@ -1031,6 +1031,74 @@ export function FormRenderer({
         if (required && isEmptyValue(value)) return `${field.label || 'This field'} is required`;
 
         const rules = (typeof field.validation_rule === 'string' ? safeParseJSON(field.validation_rule) : field.validation_rule) || {};
+        //  ADD: min / max support (from DB columns OR validation_rule JSON)
+        const min =
+            typeof field.min_length === 'number'
+                ? field.min_length
+                : (typeof rules.min_length === 'number' ? rules.min_length : undefined);
+
+        const max =
+            typeof field.max_length === 'number'
+                ? field.max_length
+                : (typeof rules.max_length === 'number' ? rules.max_length : undefined);
+
+        //  ADD: number field validation
+        if (
+            String(field.input_type || '').toLowerCase() === 'number' &&
+            value !== null &&
+            value !== undefined &&
+            value !== ''
+        ) {
+            const num = Number(value);
+            if (!Number.isFinite(num)) {
+                return `${field.label || 'This field'} must be a valid number`;
+            }
+            if (typeof min === 'number' && num < min) {
+                return `${field.label || 'This field'} must be greater than or equal to ${min}`;
+            }
+            if (typeof max === 'number' && num > max) {
+                return `${field.label || 'This field'} must be less than or equal to ${max}`;
+            }
+        }
+
+        // ADD: min / max validation for TEXT inputs (length-based)
+        if (
+            ['text', 'textarea', 'email', 'tel'].includes(
+                String(field.input_type || '').toLowerCase()
+            ) &&
+            typeof value === 'string' &&
+            value !== ''
+        ) {
+            const length = value.length;
+
+            if (typeof min === 'number' && length < min) {
+                return `${field.label || 'This field'} must be at least ${min} characters`;
+            }
+
+            if (typeof max === 'number' && length > max) {
+                return `${field.label || 'This field'} must be at most ${max} characters`;
+            }
+        }
+        const inputType = String(field.input_type || '').toLowerCase();
+
+        if (
+            ['text', 'textarea', 'email', 'tel'].includes(inputType) &&
+            typeof value === 'string' &&
+            value.trim() !== ''
+        ) {
+            const pattern = rules.regex || rules.pattern;
+            if (pattern) {
+                try {
+                    const regExp = new RegExp(pattern);
+                    if (!regExp.test(value)) {
+                        return `${field.label || 'This field'} format is invalid`;
+                    }
+                } catch (e) {
+                    // Invalid regex should not break the form
+                    console.error('Invalid regex pattern:', pattern);
+                }
+            }
+        }
 
         if (value instanceof File || (value && typeof value === 'object' && value.name)) {
             const accept = rules.accept;
@@ -1223,8 +1291,8 @@ export function FormRenderer({
         }
 
         switch (inputType) {
-            case 'textarea': return <InputTextarea className={css} value={val ?? ''} rows={3} onChange={(e) => handleChange(field.field_code, e.target.value)} disabled={disabled} placeholder={placeholder} />;
-            case 'number': return <InputNumber className={css} value={val !== null && val !== undefined && val !== '' ? parseFloat(String(val)) : null} onValueChange={(e) => handleChange(field.field_code, e.value)} disabled={disabled} useGrouping={false} placeholder={placeholder} />;
+            case 'textarea': return <InputTextarea className={css} value={val ?? ''} rows={3} onChange={(e) => { const next = e.target.value; if (typeof field.max_length === 'number' && next.length > field.max_length) { return; } handleChange(field.field_code, next); }} disabled={disabled} placeholder={placeholder} />;
+            case 'number': return <InputNumber className={css} value={val !== null && val !== undefined && val !== '' ? parseFloat(String(val)) : null} onValueChange={(e) => handleChange(field.field_code, e.value)} disabled={disabled} useGrouping={false} placeholder={placeholder} min={typeof field.min_length === 'number' ? field.min_length : undefined} max={typeof field.max_length === 'number' ? field.max_length : undefined} />;
             case 'select':
                 if (field.option_config?.master_table_id) {
                     const pId = field.option_config?.parent_builder_field_id;
@@ -1311,7 +1379,7 @@ export function FormRenderer({
                     </button>
                 );
             }
-            default: return <InputText className={css} value={val ?? ''} onChange={(e) => handleChange(field.field_code, e.target.value)} disabled={disabled} placeholder={placeholder} />;
+            default: return <InputText className={css} value={val ?? ''} onChange={(e) => { const next = e.target.value; if (typeof field.max_length === 'number' && next.length > field.max_length) { return; } handleChange(field.field_code, next); }} disabled={disabled} placeholder={placeholder} />;
         }
     };
 
