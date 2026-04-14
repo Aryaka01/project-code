@@ -263,7 +263,9 @@ export default function AiDataMigrationCreateScript() {
         body: JSON.stringify({
           mappings: rows,
           migrated_val: Number(flagValue),
-          flag_column: flagColumn
+          flag_column: flagColumn,
+          ssms: ssms,
+          pg: pg
         })
       });
 
