@@ -38,7 +38,6 @@
   margin-bottom: 22px;
 }
 
-/* textareas */
 .migration-page textarea {
   width: 100%;
   min-height: 320px;
@@ -170,16 +169,18 @@
   }
 }
 
-/* tables */
 .migration-page table,
 .migration-page .migration-table {
-  width: 100%;
+  width: max-content;
+  min-width: 100%;
   border-collapse: separate;
   border-spacing: 0;
   margin-top: 18px;
-  overflow: hidden;
-  border-radius: 16px;
+
   background: #fff;
+  border-radius: 16px;
+  overflow: hidden;
+
   box-shadow: 0 10px 24px rgba(0, 0, 0, 0.05);
 }
 
@@ -211,7 +212,6 @@
   min-width: 140px;
   height: 38px;
   border: 1px solid #d7d7d7;
-  border-radius: 8px;
   padding: 0 10px;
   font-size: 13px;
   background: #fff;
@@ -287,9 +287,12 @@
   color: var(--migration-primary);
 }
 
-/* preview section */
 .migration-page .preview-box {
   margin-top: 24px;
+  width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  border-radius: 14px;
 }
 
 .migration-page .preview-box h3 {
@@ -350,4 +353,20 @@
     overflow-x: auto;
     white-space: nowrap;
   }
+}
+
+.migration-page table th,
+.migration-page table td {
+  white-space: nowrap;
+}
+
+.migration-page .preview-box::-webkit-scrollbar,
+.migration-page .migration-table-wrap::-webkit-scrollbar {
+  height: 10px;
+}
+
+.migration-page .preview-box::-webkit-scrollbar-thumb,
+.migration-page .migration-table-wrap::-webkit-scrollbar-thumb {
+  background: var(--migration-primary);
+  border-radius: 20px;
 }
