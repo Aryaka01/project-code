@@ -18,12 +18,26 @@ interface StepConfigPanelProps {
   onClose: () => void;
   nodeData: any;
   roles: any[];
+  formTypes?: any[];
   onSave: (updatedData: any) => void;
   onDelete: () => void;
 }
 
-export default function StepConfigPanel({ open, onClose, nodeData, roles, onSave, onDelete }: StepConfigPanelProps) {
-  const [formData, setFormData] = useState<any>({});
+export default function StepConfigPanel({ open, onClose, nodeData, roles, formTypes = [], onSave, onDelete }: StepConfigPanelProps) {
+  const [formData, setFormData] = useState<any>({
+    label: '',
+    description: '',
+    nodeType: 'STANDARD',
+    assigneeType: 'ROLE',
+    roleId: '',
+    formTypeId: '',
+    slaHours: 0,
+    slaBreachAction: 'NONE',
+    slaBreachPercentage: '',
+    canVerifyDocument: false,
+    canRevertToApplicant: false,
+    actions: [],
+  });
 
   useEffect(() => {
     if (nodeData) {
@@ -33,6 +47,7 @@ export default function StepConfigPanel({ open, onClose, nodeData, roles, onSave
         nodeType: nodeData.nodeType || 'STANDARD',
         assigneeType: nodeData.assigneeType || 'ROLE',
         roleId: nodeData.roleId ? String(nodeData.roleId) : '',
+        formTypeId: nodeData.formTypeId ? String(nodeData.formTypeId) : '',
         slaHours: nodeData.slaHours || 0,
         slaBreachAction: nodeData.slaBreachAction || 'NONE',
         slaBreachPercentage: nodeData.slaBreachPercentage || '',
@@ -74,6 +89,7 @@ export default function StepConfigPanel({ open, onClose, nodeData, roles, onSave
     onSave({
       ...formData,
       roleId: formData.roleId ? Number(formData.roleId) : null,
+      formTypeId: formData.formTypeId ? Number(formData.formTypeId) : null,
       roleName,
       slaHours: Number(formData.slaHours),
       slaBreachPercentage: formData.slaBreachPercentage ? Number(formData.slaBreachPercentage) : null,
@@ -195,17 +211,31 @@ export default function StepConfigPanel({ open, onClose, nodeData, roles, onSave
           </div>
 
           {/* Assigned Role */}
-          <div className="mb-3">
-            <label style={labelStyle}>Assigned Role</label>
-            <select
-              className="form-select"
-              value={formData.roleId}
-              onChange={(e) => handleChange('roleId', e.target.value)}
-              style={{ borderRadius: 7, fontSize: 13 }}
-            >
-              <option value="">No Role</option>
-              {roles.map((r) => <option key={r.id} value={String(r.id)}>{r.name}</option>)}
-            </select>
+          <div className="row mb-3">
+            <div className="col-6">
+              <label style={labelStyle}>Assigned Role</label>
+              <select
+                className="form-select"
+                value={formData.roleId}
+                onChange={(e) => handleChange('roleId', e.target.value)}
+                style={{ borderRadius: 7, fontSize: 13 }}
+              >
+                <option value="">No Role</option>
+                {roles.map((r) => <option key={r.id} value={String(r.id)}>{r.name}</option>)}
+              </select>
+            </div>
+            <div className="col-6">
+              <label style={labelStyle}>Attached Form (Phase 3)</label>
+              <select
+                className="form-select"
+                value={formData.formTypeId}
+                onChange={(e) => handleChange('formTypeId', e.target.value)}
+                style={{ borderRadius: 7, fontSize: 13 }}
+              >
+                <option value="">Configured Form (Default)</option>
+                {formTypes.map((ft) => <option key={ft.id} value={String(ft.id)}>{ft.name} ({ft.abbr})</option>)}
+              </select>
+            </div>
           </div>
 
           {formData.nodeType === 'START' ? (

@@ -31,6 +31,7 @@ export default function WorkflowCanvas({ definition }: { definition: any }) {
   const [saving, setSaving] = useState(false);
   const [publishErrors, setPublishErrors] = useState<string[]>([]);
   const [roles, setRoles] = useState<any[]>([]);
+  const [formTypes, setFormTypes] = useState<any[]>([]);
   const reactFlowWrapper = useRef(null);
 
   // Step Config Panel state
@@ -41,9 +42,15 @@ export default function WorkflowCanvas({ definition }: { definition: any }) {
   const [selectedEdge, setSelectedEdge] = useState<Edge | null>(null);
   const [conditionOpen, setConditionOpen] = useState(false);
 
-  // Fetch roles on mount
+  // Fetch roles and form types on mount
   useEffect(() => {
-    apiClient.get('/workflow-builder/roles').then(res => setRoles(res.data || [])).catch(() => {});
+    Promise.all([
+      apiClient.get('/workflow-builder/roles'),
+      apiClient.get('/workflow-builder/form-types')
+    ]).then(([resRoles, resForms]) => {
+      setRoles(resRoles.data || []);
+      setFormTypes(resForms.data || []);
+    }).catch(() => {});
   }, []);
 
   // Initialize from DB
@@ -183,6 +190,27 @@ export default function WorkflowCanvas({ definition }: { definition: any }) {
     setNodes((nds) => nds.concat(newNode));
   };
 
+  const onAddEndNode = () => {
+    const newNode: Node = {
+      id: `node-end-${Date.now()}`,
+      type: 'processNode',
+      position: { x: 250, y: nodes.length * 150 + 50 },
+      data: {
+        stepOrder: nodes.length + 1,
+        label: 'End',
+        nodeType: 'END',
+        assigneeType: 'ROLE',
+        roleName: '',
+        slaHours: 0,
+        slaBreachAction: 'NONE',
+        canVerifyDocument: false,
+        canRevertToApplicant: false,
+        actions: [],
+      },
+    };
+    setNodes((nds) => nds.concat(newNode));
+  };
+
   const handleSave = async () => {
     setSaving(true);
     try {
@@ -246,6 +274,13 @@ export default function WorkflowCanvas({ definition }: { definition: any }) {
             onClick={onAddNode}
           >
             <i className="bi bi-plus-circle"></i> Add Step
+          </button>
+          <button
+            className="btn btn-sm btn-outline-danger d-flex align-items-center gap-1"
+            style={{ borderRadius: 6, fontSize: 12, fontWeight: 600 }}
+            onClick={onAddEndNode}
+          >
+            <i className="bi bi-stop-circle"></i> Add END
           </button>
           <button
             className="btn btn-sm btn-dark d-flex align-items-center gap-1"
@@ -347,6 +382,7 @@ export default function WorkflowCanvas({ definition }: { definition: any }) {
         onClose={() => setConfigOpen(false)}
         nodeData={selectedNode?.data}
         roles={roles}
+        formTypes={formTypes}
         onSave={handleNodeConfigSave}
         onDelete={handleNodeDelete}
       />

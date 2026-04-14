@@ -15,6 +15,7 @@ export default function CreateWorkflowPage() {
     description: '',
     departmentId: '',
     subDepartmentId: '',
+    serviceId: '',
     projectId: '',
     moduleId: ''
   });
@@ -42,6 +43,7 @@ export default function CreateWorkflowPage() {
         description: formData.description,
         departmentId: Number(formData.departmentId),
         subDepartmentId: formData.subDepartmentId ? Number(formData.subDepartmentId) : undefined,
+        serviceId: formData.serviceId || undefined,
         projectId: formData.projectId ? Number(formData.projectId) : undefined,
         moduleId: formData.moduleId ? Number(formData.moduleId) : undefined,
       };
@@ -180,7 +182,7 @@ export default function CreateWorkflowPage() {
               </div>
             </div>
 
-            {/* Sub Department & Module */}
+            {/* Sub Department & Service */}
             <div className="row mb-3">
               <div className="col-md-6">
                 <label className="form-label" style={{ fontSize: '12px', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.4px', color: '#555' }}>
@@ -198,6 +200,29 @@ export default function CreateWorkflowPage() {
                   ))}
                 </select>
               </div>
+              <div className="col-md-6">
+                <label className="form-label" style={{ fontSize: '12px', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.4px', color: '#555' }}>
+                  Service <span className="text-danger">*</span>
+                </label>
+                <select
+                  className="form-select"
+                  required
+                  value={formData.serviceId}
+                  onChange={(e) => setFormData({...formData, serviceId: e.target.value})}
+                  style={{ borderRadius: '7px', fontSize: '13px' }}
+                >
+                  <option value="">Select Service</option>
+                  {hierarchy.services?.filter((s: any) => 
+                    formData.departmentId ? s.department_id === Number(formData.departmentId) : true
+                  ).map((s: any) => (
+                    <option key={s.id} value={s.service_id}>{s.service_name} ({s.service_id})</option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            {/* Module */}
+            <div className="row mb-3">
               <div className="col-md-6">
                 <label className="form-label" style={{ fontSize: '12px', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.4px', color: '#555' }}>
                   Module

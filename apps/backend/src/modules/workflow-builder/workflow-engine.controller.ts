@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Body, Param, Query, UseGuards, Request } from '@nestjs/common';
+import { Controller, Get, Post, Body, Param, Query, UseGuards, Request, BadRequestException } from '@nestjs/common';
 import { WorkflowBuilderEngineService } from './workflow-builder-engine.service';
 import { JwtGuard } from '../auth/guards/jwt.guard';
 import { SkipResourceCheck } from '../../common/skip-resource-check.decorator';
@@ -10,10 +10,14 @@ import { StartWorkflowDto, ExecuteActionDto } from './dto/workflow-engine.dto';
 export class WorkflowEngineController {
   constructor(private readonly engineService: WorkflowBuilderEngineService) {}
 
+  private resolveTenantId(req: any): number {
+    return Number(req.user?.tenant_id) || 1;
+  }
+
   // ─── START A WORKFLOW ──────────────────────────────────
   @Post('start')
   async startWorkflow(@Request() req, @Body() dto: StartWorkflowDto) {
-    const tenantId = req.user?.tenant_id;
+    const tenantId = this.resolveTenantId(req);
     return this.engineService.startInstance({
       tenantId,
       departmentId: dto.departmentId,
@@ -106,4 +110,43 @@ export class WorkflowEngineController {
       moduleId ? Number(moduleId) : undefined,
     );
   }
+
+  // ---------------------------------------------------------
+  // FORM BINDING & SUBMISSION (PHASE 3)
+  // ---------------------------------------------------------
+
+  @Get('form/applicant/:workflowDefId')
+  async getApplicantForm(@Param('workflowDefId') workflowDefId: string) {
+    return this.engineService.getApplicantForm(Number(workflowDefId));
+  }
+
+  @Get('form/step/:forwardLevelId')
+  async getProcessingForm(@Param('forwardLevelId') forwardLevelId: string) {
+    return this.engineService.getProcessingForm(BigInt(forwardLevelId));
+  }
+
+  @Get('form/:serviceId/:formTypeId')
+  async getFormStructure(
+    @Param('serviceId') serviceId: string,
+    @Param('formTypeId') formTypeId: string,
+  ) {
+    return this.engineService.getFormStructure(serviceId, Number(formTypeId));
+  }
+
+  @Post('form/submit')
+  async submitFormData(@Request() req, @Body() dto: any) {
+    if (!dto.applicationId || !dto.serviceId || !dto.departmentId) {
+      throw new BadRequestException('applicationId, serviceId, departmentId are required');
+    }
+    const userId = req.user?.id;
+    return this.engineService.saveSubmissionData({
+      applicationId: BigInt(dto.applicationId),
+      serviceId: dto.serviceId,
+      departmentId: Number(dto.departmentId),
+      userId: BigInt(userId),
+      formData: dto.formData,
+      formTypeId: dto.formTypeId ? Number(dto.formTypeId) : undefined,
+    });
+  }
 }
+

@@ -33,16 +33,18 @@ export class FbDashboardService {
     // ── 1. Officer's dept + district from department_users ────────────────────
     const deptUser = await this.prisma.department_users.findFirst({
       where: { user_id: options.userId },
-      select: { dept_id: true, district_id: true },
+      select: { dept_id: true, district_id: true, role_id: true },
     });
     const actorDeptId     = Number(deptUser?.dept_id    || 0) || null;
     const actorDistrictId = Number(deptUser?.district_id || 0) || null;
     const actorUserId     = Number(options.userId);
+    const actorRoleIdSpecific = Number(deptUser?.role_id) || Number(options.userRoleId);
+
     // ── 2. Determine forward-table filter based on tab ────────────────────────
     const tabFilter = TAB_FORWARD_FILTER[tab] ?? TAB_FORWARD_FILTER['pending'];
 
     const forwardWhere: any = {
-      nextRoleId: options.userRoleId,
+      nextRoleId: { in: [options.userRoleId, actorRoleIdSpecific] },
       appSubId:   { not: null },
     };
     if (tabFilter.approvStatus)  forwardWhere.approvStatus  = tabFilter.approvStatus;
@@ -62,17 +64,48 @@ export class FbDashboardService {
       orderBy:  [{ createdOn: 'desc' }, { apprLvlId: 'desc' }],
     });
 
+    // ── 2a. Determine V2 filter based on tab ──────────────────────────────────
+    let v2Status: 'ACTIVE' | 'COMPLETED' | 'CANCELLED' | 'ARCHIVED' | undefined;
+    if (tab === 'pending') v2Status = 'ACTIVE';
+    else if (tab === 'forwarded') v2Status = 'COMPLETED';
+
+    let v2Rows: any[] = [];
+    if (v2Status || tab === 'history') {
+        const v2Where: any = {
+            currentRoleId: { in: [Number(options.userRoleId), actorRoleIdSpecific] },
+        };
+        if (v2Status) v2Where.status = v2Status;
+        
+        console.log(`[FB-DASHBOARD] Fetching V2 rows with where:`, v2Where);
+        v2Rows = await this.prisma.tWorkflowForwardLevel.findMany({
+            where: v2Where,
+            select: {
+                applicationId: true,
+                startedAt: true,
+                status: true,
+            },
+            orderBy: { startedAt: 'desc' },
+        });
+        console.log(`[FB-DASHBOARD] V2 rows found:`, v2Rows.length, v2Rows);
+    }
+
     // ── 3. Match rows to this officer (by userId OR dept+district) ────────────
-    const matched = forwardRows.filter((row) =>
+    const matchedV1 = forwardRows.filter((row) =>
       this.matchAssignment(row, { actorUserId, actorDeptId, actorDistrictId, actorRoleId: options.userRoleId }),
     );
-    const submissionIds = [
-      ...new Set(
-        matched
-          .map((r) => Number(r.appSubId))
-          .filter((n) => Number.isFinite(n) && n > 0),
-      ),
-    ];
+
+    const submissionIdsSet = new Set<number>();
+    matchedV1.forEach(r => {
+        const id = Number(r.appSubId);
+        if (Number.isFinite(id) && id > 0) submissionIdsSet.add(id);
+    });
+    v2Rows.forEach(r => {
+        const id = Number(r.applicationId);
+        if (Number.isFinite(id) && id > 0) submissionIdsSet.add(id);
+    });
+
+    const submissionIds = Array.from(submissionIdsSet);
+    console.log(`[FB-DASHBOARD] Submission IDs to lookup:`, submissionIds);
 
     if (!submissionIds.length) {
       return { items: [], total: 0, page, limit, counts: { pending: 0, total: 0 } };
@@ -94,6 +127,8 @@ export class FbDashboardService {
         applicationUpdatedDateTime: true,
       },
     });
+    
+    console.log(`[FB-DASHBOARD] Submissions loaded:`, submissions.length);
 
     const subMap = new Map(submissions.map((s) => [Number(s.submissionId), s]));
 
@@ -114,27 +149,55 @@ export class FbDashboardService {
     const deptMap    = new Map<number, string>(departments.map((d) => [d.id, d.name || `Dept ${d.id}`] as [number, string]));
 
     // ── 7. Build result rows ──────────────────────────────────────────────────
-    let rows = matched
-      .map((fwd) => {
-        const sub = subMap.get(Number(fwd.appSubId));
-        if (!sub) return null;
-        return {
-          id:           Number(sub.submissionId),
-          submissionId: Number(sub.submissionId),
-          serviceId:    sub.serviceId,
-          serviceName:  serviceMap.get(sub.serviceId) || sub.serviceId,
-          unitName:     sub.unitName || `Application #${sub.submissionId}`,
-          investorName: this.extractApplicantName(sub.fieldValue),
-          department:   deptMap.get(Number(sub.deptId || 0)) || 'N/A',
-          receivedDate: fwd.createdOn || sub.applicationUpdatedDateTime,
-          status:       String(sub.applicationStatus || 'P').trim().toUpperCase(),
-          statusLabel:  this.friendlyStatus(sub.applicationStatus),
-          actionUrl:    `/department/workflow/${sub.submissionId}`,
-          dueAt:        null as Date | null,
-          slaBreached:  false,
-        };
-      })
-      .filter((r): r is NonNullable<typeof r> => r !== null);
+    const combinedMap = new Map<number, any>();
+
+    // V1 entries
+    matchedV1.forEach((fwd) => {
+        const subId = Number(fwd.appSubId);
+        const sub = subMap.get(subId);
+        if (!sub) return;
+        combinedMap.set(subId, {
+            id:           subId,
+            submissionId: subId,
+            serviceId:    sub.serviceId,
+            serviceName:  serviceMap.get(sub.serviceId) || sub.serviceId,
+            unitName:     sub.unitName || `Application #${sub.submissionId}`,
+            investorName: this.extractApplicantName(sub.fieldValue),
+            department:   deptMap.get(Number(sub.deptId || 0)) || 'N/A',
+            receivedDate: fwd.createdOn || sub.applicationUpdatedDateTime,
+            status:       String(sub.applicationStatus || 'P').trim().toUpperCase(),
+            statusLabel:  this.friendlyStatus(sub.applicationStatus),
+            actionUrl:    `/department/workflow/${sub.submissionId}`,
+            dueAt:        null,
+            slaBreached:  false,
+        });
+    });
+
+    // V2 entries (override V1 if both exist)
+    v2Rows.forEach((v2) => {
+        const subId = Number(v2.applicationId);
+        const sub = subMap.get(subId);
+        if (!sub) return;
+        combinedMap.set(subId, {
+            id:           subId,
+            submissionId: subId,
+            serviceId:    sub.serviceId,
+            serviceName:  serviceMap.get(sub.serviceId) || sub.serviceId,
+            unitName:     sub.unitName || `Application #${sub.submissionId}`,
+            investorName: this.extractApplicantName(sub.fieldValue),
+            department:   deptMap.get(Number(sub.deptId || 0)) || 'N/A',
+            receivedDate: v2.startedAt || sub.applicationUpdatedDateTime,
+            status:       String(sub.applicationStatus || 'P').trim().toUpperCase(),
+            statusLabel:  this.friendlyStatus(sub.applicationStatus),
+            actionUrl:    `/department/workflow-v2/${sub.submissionId}`,
+            dueAt:        null,
+            slaBreached:  false,
+        });
+    });
+
+    let rows = Array.from(combinedMap.values());
+    // Sort combined rows by date descending
+    rows.sort((a, b) => new Date(b.receivedDate).getTime() - new Date(a.receivedDate).getTime());
 
     const total = rows.length;
     const items = rows.slice(skip, skip + limit);

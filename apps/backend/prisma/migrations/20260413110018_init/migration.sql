@@ -294,6 +294,7 @@ CREATE TABLE "m_fb_form_types" (
 -- CreateTable
 CREATE TABLE "m_fb_form_categories" (
     "id" SERIAL NOT NULL,
+    "uid" VARCHAR(100),
     "category_name" TEXT NOT NULL,
     "name_in_hindi" TEXT,
     "name" TEXT,
@@ -302,6 +303,8 @@ CREATE TABLE "m_fb_form_categories" (
     "is_active" BOOLEAN NOT NULL DEFAULT true,
     "created" TIMESTAMP(3),
     "modified" TIMESTAMP(3),
+    "tenant_id" INTEGER,
+    "project_id" INTEGER,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
@@ -311,6 +314,7 @@ CREATE TABLE "m_fb_form_categories" (
 -- CreateTable
 CREATE TABLE "m_fb_form_field" (
     "id" SERIAL NOT NULL,
+    "uid" VARCHAR(100),
     "formchk_id" TEXT NOT NULL,
     "parent_id" INTEGER NOT NULL DEFAULT 0,
     "category_id" INTEGER,
@@ -319,6 +323,8 @@ CREATE TABLE "m_fb_form_field" (
     "is_editable" TEXT NOT NULL DEFAULT 'Y',
     "created_date" TIMESTAMP(3),
     "is_formvar_active" BOOLEAN NOT NULL DEFAULT true,
+    "tenant_id" INTEGER,
+    "project_id" INTEGER,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
@@ -353,6 +359,9 @@ CREATE TABLE "m_fb_page_master" (
     "form_code" VARCHAR(250),
     "created" TIMESTAMP(3),
     "modified" TIMESTAMP(3),
+    "uid" VARCHAR(100),
+    "tenant_id" INTEGER,
+    "project_id" INTEGER,
 
     CONSTRAINT "m_fb_page_master_pkey" PRIMARY KEY ("id")
 );
@@ -917,7 +926,10 @@ CREATE TABLE "m_issuerby" (
 -- CreateTable
 CREATE TABLE "m_service" (
     "id" SERIAL NOT NULL,
+    "uid" VARCHAR(100),
     "service_id" TEXT,
+    "tenant_id" INTEGER,
+    "project_id" INTEGER,
     "department_id" INTEGER,
     "sub_department_id" INTEGER,
     "issuer_id" INTEGER,
@@ -2400,10 +2412,22 @@ CREATE UNIQUE INDEX "m_departments_uniqueTag_key" ON "m_departments"("uniqueTag"
 CREATE UNIQUE INDEX "m_fb_form_types_abbr_key" ON "m_fb_form_types"("abbr");
 
 -- CreateIndex
+CREATE UNIQUE INDEX "m_fb_form_categories_uid_key" ON "m_fb_form_categories"("uid");
+
+-- CreateIndex
 CREATE UNIQUE INDEX "m_fb_form_categories_category_code_key" ON "m_fb_form_categories"("category_code");
 
 -- CreateIndex
 CREATE INDEX "m_fb_form_categories_parent_id_idx" ON "m_fb_form_categories"("parent_id");
+
+-- CreateIndex
+CREATE INDEX "m_fb_form_categories_tenant_id_idx" ON "m_fb_form_categories"("tenant_id");
+
+-- CreateIndex
+CREATE INDEX "m_fb_form_categories_project_id_idx" ON "m_fb_form_categories"("project_id");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "m_fb_form_field_uid_key" ON "m_fb_form_field"("uid");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "m_fb_form_field_formchk_id_key" ON "m_fb_form_field"("formchk_id");
@@ -2412,10 +2436,19 @@ CREATE UNIQUE INDEX "m_fb_form_field_formchk_id_key" ON "m_fb_form_field"("formc
 CREATE INDEX "m_fb_form_field_parent_id_idx" ON "m_fb_form_field"("parent_id");
 
 -- CreateIndex
+CREATE INDEX "m_fb_form_field_tenant_id_idx" ON "m_fb_form_field"("tenant_id");
+
+-- CreateIndex
+CREATE INDEX "m_fb_form_field_project_id_idx" ON "m_fb_form_field"("project_id");
+
+-- CreateIndex
 CREATE INDEX "m_fb_form_mapping_department_id_idx" ON "m_fb_form_mapping"("department_id");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "uniq_formmapping_dept_service_formtype" ON "m_fb_form_mapping"("department_id", "service_id", "form_type_id");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "m_fb_page_master_uid_key" ON "m_fb_page_master"("uid");
 
 -- CreateIndex
 CREATE INDEX "m_fb_page_master_form_id_idx" ON "m_fb_page_master"("form_id");
@@ -2557,6 +2590,9 @@ CREATE UNIQUE INDEX "m_workflow_assignment_strategy_code_key" ON "m_workflow_ass
 
 -- CreateIndex
 CREATE UNIQUE INDEX "m_workflow_action_master_code_key" ON "m_workflow_action_master"("code");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "m_service_uid_key" ON "m_service"("uid");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "m_service_service_id_key" ON "m_service"("service_id");
@@ -2967,7 +3003,19 @@ ALTER TABLE "m_departments" ADD CONSTRAINT "m_departments_issuerId_fkey" FOREIGN
 ALTER TABLE "m_departments" ADD CONSTRAINT "m_departments_tenant_id_fkey" FOREIGN KEY ("tenant_id") REFERENCES "tenants"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
+ALTER TABLE "m_fb_form_categories" ADD CONSTRAINT "m_fb_form_categories_tenant_id_fkey" FOREIGN KEY ("tenant_id") REFERENCES "tenants"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "m_fb_form_categories" ADD CONSTRAINT "m_fb_form_categories_project_id_fkey" FOREIGN KEY ("project_id") REFERENCES "tenant_projects"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
 ALTER TABLE "m_fb_form_field" ADD CONSTRAINT "m_fb_form_field_category_id_fkey" FOREIGN KEY ("category_id") REFERENCES "m_fb_form_categories"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "m_fb_form_field" ADD CONSTRAINT "m_fb_form_field_tenant_id_fkey" FOREIGN KEY ("tenant_id") REFERENCES "tenants"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "m_fb_form_field" ADD CONSTRAINT "m_fb_form_field_project_id_fkey" FOREIGN KEY ("project_id") REFERENCES "tenant_projects"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "m_fb_form_mapping" ADD CONSTRAINT "m_fb_form_mapping_service_id_fkey" FOREIGN KEY ("service_id") REFERENCES "m_service"("service_id") ON DELETE RESTRICT ON UPDATE CASCADE;
@@ -3082,6 +3130,12 @@ ALTER TABLE "m_scheme_definitions" ADD CONSTRAINT "m_scheme_definitions_service_
 
 -- AddForeignKey
 ALTER TABLE "master_tables" ADD CONSTRAINT "master_tables_parent_master_id_fkey" FOREIGN KEY ("parent_master_id") REFERENCES "master_tables"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "m_service" ADD CONSTRAINT "m_service_tenant_id_fkey" FOREIGN KEY ("tenant_id") REFERENCES "tenants"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "m_service" ADD CONSTRAINT "m_service_project_id_fkey" FOREIGN KEY ("project_id") REFERENCES "tenant_projects"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "m_service" ADD CONSTRAINT "m_service_department_id_fkey" FOREIGN KEY ("department_id") REFERENCES "m_departments"("id") ON DELETE CASCADE ON UPDATE CASCADE;

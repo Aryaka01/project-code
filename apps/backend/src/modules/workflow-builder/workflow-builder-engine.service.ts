@@ -25,10 +25,9 @@ export class WorkflowBuilderEngineService {
   }) {
     const { tenantId, departmentId, serviceId, applicationId, actorUserId } = params;
 
-    // Find the PUBLISHED definition for this service
+    // Find the PUBLISHED definition for this service (tenant-agnostic lookup)
     const definition = await this.prisma.workflowDefinition.findFirst({
       where: {
-        tenantId,
         departmentId,
         serviceId,
         status: 'PUBLISHED',
@@ -606,5 +605,183 @@ export class WorkflowBuilderEngineService {
     ]);
 
     return { active, completed, orphaned, waitingJoin, total };
+  }
+
+  // ---------------------------------------------------------
+  // FORM BINDING & SUBMISSION (PHASE 3)
+  // ---------------------------------------------------------
+
+  /**
+   * Get the full form structure (pages, categories, fields) for a service and form type.
+   */
+  async getFormStructure(serviceId: string, formTypeId: number) {
+    const mapping = await this.prisma.formMapping.findFirst({
+      where: { service_id: serviceId, form_type_id: formTypeId },
+      include: {
+        service: { select: { service_name: true } },
+      },
+    });
+
+    if (!mapping) {
+      throw new NotFoundException(`No form mapping found for service ${serviceId} and form type ${formTypeId}`);
+    }
+
+    const pages = await this.prisma.formPageMaster.findMany({
+      where: { service_id: serviceId, form_id: formTypeId, is_active: 'Y' },
+      orderBy: { preference: 'asc' },
+    });
+
+    const pageCategoryMappings = await this.prisma.formPageCategoryMapping.findMany({
+      where: { page_id: { in: pages.map((p) => p.id) }, is_active: 'Y' },
+      orderBy: { preference: 'asc' },
+    });
+
+    const categories = await this.prisma.formCategory.findMany({
+      where: { id: { in: pageCategoryMappings.map((m) => m.category_id) } },
+    });
+
+    const builderFields = await this.prisma.formBuilderField.findMany({
+      where: {
+        service_id: serviceId,
+        form_id: formTypeId,
+        is_active: 'Y',
+      },
+      include: {
+        formField: { select: { name: true, formCheckId: true } },
+        optionConfig: {
+          include: {
+            masterTable: { select: { table_name: true } },
+          },
+        },
+      },
+      orderBy: { preference: 'asc' },
+    });
+
+    return {
+      serviceId,
+      serviceName: mapping.service?.service_name,
+      formTypeId,
+      pages: pages.map((page) => {
+        const pageMappings = pageCategoryMappings.filter((m) => m.page_id === page.id);
+        return {
+          id: page.id,
+          pageName: page.page_name,
+          preference: page.preference,
+          categories: pageMappings.map((m) => {
+            const cat = categories.find((c) => c.id === m.category_id);
+            const fields = builderFields.filter(
+              (f) => f.page_id === page.id && f.category_id === m.category_id
+            );
+            return {
+              categoryId: m.category_id,
+              categoryName: cat?.categoryName || cat?.nameAlt || `Category ${m.category_id}`,
+              preference: m.preference,
+              fields: fields.map((f) => ({
+                id: f.id,
+                field_code: f.formField?.formCheckId,
+                builderFieldId: f.id,
+                label: f.custom_label || f.formField?.name,
+                input_type: f.input_type || 'TEXT',
+                is_required: f.is_required === 'Y' ? 'Y' : 'N',
+                is_readonly: f.is_readonly === 'Y' ? 'Y' : 'N',
+                gridSpan: f.gridSpan,
+                placeholder: f.placeholder,
+                help_text: f.help_text,
+                option_config: f.optionConfig,
+                options: f.optionConfig?.static_options || null,
+                validation_rule: f.validation_rule,
+                component_props: f.component_props,
+              })),
+            };
+          }),
+        };
+      }),
+    };
+  }
+
+  /**
+   * Helper to get the applicant form (FormType ID 1) for a workflow definition
+   */
+  async getApplicantForm(workflowDefId: number) {
+    const wfDef = await this.prisma.workflowDefinition.findUnique({
+      where: { id: workflowDefId },
+      select: { serviceId: true },
+    });
+
+    if (!wfDef || !wfDef.serviceId) {
+      throw new NotFoundException('Workflow definition does not have an associated service');
+    }
+
+    return this.getFormStructure(wfDef.serviceId, 1);
+  }
+
+  /**
+   * Helper to get the processing form for a specific workflow instance step
+   */
+  async getProcessingForm(forwardLevelId: bigint) {
+    const instance = await this.prisma.tWorkflowForwardLevel.findUnique({
+      where: { id: forwardLevelId },
+      include: {
+        workflowDef: { select: { serviceId: true } },
+        process: { select: { formTypeId: true } },
+      },
+    });
+
+    if (!instance) throw new NotFoundException('Instance not found');
+    if (!instance.workflowDef.serviceId) throw new Error('Workflow has no service mapped');
+
+    // 1. Try to use the form override on the specific workflow process node
+    if (instance.process.formTypeId) {
+      return this.getFormStructure(instance.workflowDef.serviceId, instance.process.formTypeId);
+    }
+
+    // 2. Default to 'Processing Form' (ID 2)
+    return this.getFormStructure(instance.workflowDef.serviceId, 2);
+  }
+
+  /**
+   * Save submission data to the ApplicationSubmission table.
+   */
+  async saveSubmissionData(params: {
+    applicationId: bigint;
+    serviceId: string;
+    departmentId: number;
+    userId: bigint;
+    formData: any;
+    formTypeId?: number;
+  }) {
+    const appIdNum = Number(params.applicationId);
+
+    const existing = await this.prisma.applicationSubmission.findFirst({
+      where: { applicationId: appIdNum, serviceId: params.serviceId },
+    });
+
+    if (existing) {
+      const currentData = (existing.fieldValue as Record<string, any>) || {};
+      const mergedData = { ...currentData, ...params.formData };
+
+      return this.prisma.applicationSubmission.update({
+        where: { submissionId: existing.submissionId },
+        data: {
+          fieldValue: mergedData,
+          formId: params.formTypeId || existing.formId,
+        },
+      });
+    }
+
+    return this.prisma.applicationSubmission.create({
+      data: {
+        applicationId: appIdNum,
+        parentSubId: 0,
+        serviceId: params.serviceId,
+        deptId: params.departmentId,
+        userId: params.userId,
+        formId: params.formTypeId,
+        fieldValue: params.formData,
+        landrigionId: 0,
+        ipAddress: '127.0.0.1',
+        userAgent: 'WorkflowEngineV2',
+      },
+    });
   }
 }

@@ -53,7 +53,21 @@ export class WorkflowBuilderService {
       select: { id: true, name: true, code: true, department_id: true, tenant_project_id: true },
     });
 
-    return { departments, subDepartments, projects, modules };
+    // 5. Fetch services
+    const services = await this.prisma.service.findMany({
+      where: { isActive: true },
+      select: { id: true, service_id: true, service_name: true, department_id: true },
+    });
+
+    return { departments, subDepartments, projects, modules, services };
+  }
+
+  async getFormTypes() {
+    return this.prisma.formType.findMany({
+      where: { isActive: true },
+      select: { id: true, name: true, abbr: true },
+      orderBy: { id: 'asc' },
+    });
   }
 
   async getRoles(tenantId: number) {
@@ -83,6 +97,7 @@ export class WorkflowBuilderService {
         subDepartmentId: dto.subDepartmentId,
         projectId: dto.projectId,
         moduleId: dto.moduleId,
+        serviceId: dto.serviceId || null,
         code: dto.code,
         name: dto.name,
         description: dto.description,
