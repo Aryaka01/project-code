@@ -13,19 +13,15 @@ import { InputNumber } from 'primereact/inputnumber';
 import { MultiSelect } from 'primereact/multiselect';
 import { FileUpload } from 'primereact/fileupload';
 import { Checkbox } from 'primereact/checkbox';
-import {
-  useDocumentMasters,
-  useCreateDocumentMaster,
-  useUpdateDocumentMaster,
-  useDeleteDocumentMaster,
-  useToggleDocumentMaster,
-} from '@/hooks/master/useDocumentMasters';
+import { useDocumentMasters, useCreateDocumentMaster, useUpdateDocumentMaster, useDeleteDocumentMaster, useToggleDocumentMaster } from '@/hooks/master/useDocumentMasters';
 import { useStates } from '@/hooks/master/useStates';
 import { useIssuers } from '@/hooks/master/useIssuers';
 import { useDepartments } from '@/hooks/master/useDepartments';
 import { useDocumentTypes } from '@/hooks/master/useDocumentTypes';
 import { useDocumentCheckpoints } from '@/hooks/master/useDocumentCheckpoints';
 import { useServices } from '@/hooks/master/useServices';
+import { useTenants } from '@/hooks/common/useTenants';
+import { useTenantProjects } from '@/hooks/common/useTenantProjects';
 import { useDataTableManager } from '@/hooks/useDataTableManager';
 import { ReusableDataTable } from '@/components/DataTable/ReusableDataTable';
 import { ReusableDataTableConfig, RowAction } from '@/components/DataTable/types';
@@ -35,6 +31,7 @@ import apiClient from '@/lib/api-client';
 
 interface DocumentMaster {
   id: number;
+  uid?: string;
   checklistId: string;
   stateId: number;
   issuerId: number;
@@ -53,6 +50,8 @@ interface DocumentMaster {
   isAutoInsertAllowed?: boolean;
   issuerById?: number | null;
   isDocActive: boolean;
+  tenant_id?: number | null;
+  tenant_project_id?: number | null;
   createdAt: string;
   updatedAt: string;
   state?: any;
@@ -61,24 +60,18 @@ interface DocumentMaster {
   documentType?: any;
 }
 
-interface DocumentMasterForm {
-  checklistId: string;
-  stateId: number;
-  issuerId: number;
-  departmentId: number;
-  documentTypeId?: number | null;
-  checklistDocumentName: string;
-  checklistDocumentExtension: string;
-  checklistDocumentMaxSize: number;
-  prescribedDocumentPath?: string;
-  issuerById?: number;
-  services: number[];
-  documentCheckpoints: number[];
-  isMultiVersionAllowed: boolean;
-  isDocValidityRequired: boolean;
-  isDocReferenceNumberRequired: boolean;
-  isAutoInsertAllowed: boolean;
-  isDocActive: boolean;
+interface Tenant {
+  id: number;
+  name: string;
+  is_active: boolean;
+}
+
+interface TenantProject {
+  id: number;
+  name: string;
+  code: string;
+  is_active: boolean;
+  tenant_id: number;
 }
 
 const FILE_EXTENSIONS = [
@@ -100,6 +93,9 @@ export const DocumentMasterComponent = () => {
   const { data: documentTypes = [], isLoading: isLoadingDocTypes } = useDocumentTypes();
   const { data: documentCheckpoints = [], isLoading: isLoadingCheckpoints } = useDocumentCheckpoints();
   const { data: services = [], isLoading: isLoadingServices } = useServices();
+  const { data: tenants = [], isLoading: tenantsLoading } = useTenants({ isActive: true });
+  const [selectedTenantId, setSelectedTenantId] = useState<number | null>(null);
+  const { data: tenantProjects = [], isLoading: projectsLoading } = useTenantProjects(selectedTenantId);
 
   const createMutation = useCreateDocumentMaster();
   const updateMutation = useUpdateDocumentMaster();
@@ -111,7 +107,7 @@ export const DocumentMasterComponent = () => {
   const [editingId, setEditingId] = useState<number | null>(null);
   const [exporting, setExporting] = useState(false);
   const [uploadingDocument, setUploadingDocument] = useState(false);
-  const [formData, setFormData] = useState<DocumentMasterForm>({
+  const [formData, setFormData] = useState<DocumentMasterForm & { tenant_id: number | null; tenant_project_id: number | null }>({
     checklistId: '',
     stateId: 0,
     issuerId: 0,
@@ -129,6 +125,8 @@ export const DocumentMasterComponent = () => {
     isDocReferenceNumberRequired: false,
     isAutoInsertAllowed: false,
     isDocActive: true,
+    tenant_id: null,
+    tenant_project_id: null,
   });
 
   const {
@@ -196,6 +194,15 @@ export const DocumentMasterComponent = () => {
     []
   );
 
+  const tenantOptions = useMemo(
+    () => tenants.map((t: Tenant) => ({ label: t.name, value: t.id })),
+    [tenants]
+  );
+
+  const tenantProjectOptions = useMemo(
+    () => tenantProjects.map((tp: TenantProject) => ({ label: tp.name, value: tp.id })),
+    [tenantProjects]
+  );
 
   const servicesOptions = useMemo(
     () =>
@@ -370,9 +377,12 @@ export const DocumentMasterComponent = () => {
       isDocReferenceNumberRequired: false,
       isAutoInsertAllowed: false,
       isDocActive: true,
+      tenant_id: null,
+      tenant_project_id: null,
     });
 
     setEditingId(null);
+    setSelectedTenantId(null);
 
   }, []);
 
@@ -484,6 +494,15 @@ export const DocumentMasterComponent = () => {
         return;
       }
 
+      if (!formData.tenant_id) {
+        toastRef.current?.show({
+          severity: 'error',
+          summary: 'Validation Error',
+          detail: 'Tenant is required',
+        });
+        return;
+      }
+
       try {
         // Convert MB to bytes for storage
         const maxSizeInBytes = formData.checklistDocumentMaxSize * 1048576;
@@ -505,9 +524,12 @@ export const DocumentMasterComponent = () => {
           isDocReferenceNumberRequired: formData.isDocReferenceNumberRequired,
           isAutoInsertAllowed: formData.isAutoInsertAllowed,
           isDocActive: formData.isDocActive,
+          tenant_id: formData.tenant_id || null,
+          tenant_project_id: formData.tenant_project_id || null,
         };
 
         console.log('📦 Final Payload to Backend:', submitData);
+        console.log('🔍 Tenant ID:', formData.tenant_id, ' | Tenant Project ID:', formData.tenant_project_id);
 
         if (editingId) {
           await updateMutation.mutateAsync({ id: editingId, data: submitData });
@@ -560,6 +582,8 @@ export const DocumentMasterComponent = () => {
       isDocReferenceNumberRequired: doc.isDocReferenceNumberRequired || false,
       isAutoInsertAllowed: doc.isAutoInsertAllowed || false,
       isDocActive: doc.isDocActive,
+      tenant_id: doc.tenant_id || null,
+      tenant_project_id: doc.tenant_project_id || null,
     });
 
     setEditingId(doc.id);
@@ -728,6 +752,53 @@ export const DocumentMasterComponent = () => {
       >
         <form onSubmit={handleSubmit}>
           {/* Row 1 */}
+          <div className="row">
+            <div className="col-md-6 mb-3">
+              <label htmlFor="tenant" className="form-label">
+                Tenant *
+              </label>
+              <Dropdown
+                id="tenant"
+                name="tenant"
+                value={formData.tenant_id}
+                onChange={(e) => {
+                  setFormData((prev) => ({
+                    ...prev,
+                    tenant_id: e.value,
+                    tenant_project_id: null,
+                  }));
+                  setSelectedTenantId(e.value);
+                }}
+                options={tenantOptions}
+                placeholder="Select Tenant"
+                disabled={tenantsLoading}
+                virtualScrollerOptions={{ itemSize: 38 }}
+                className="w-100"
+                showClear
+                filter
+              />
+            </div>
+            <div className="col-md-6 mb-3">
+              <label htmlFor="tenantProject" className="form-label">
+                Tenant Project
+              </label>
+              <Dropdown
+                id="tenantProject"
+                name="tenantProject"
+                value={formData.tenant_project_id}
+                onChange={(e) => setFormData((prev) => ({ ...prev, tenant_project_id: e.value }))}
+                options={tenantProjectOptions}
+                placeholder="Select Tenant Project (Optional)"
+                disabled={projectsLoading || !formData.tenant_id}
+                virtualScrollerOptions={{ itemSize: 38 }}
+                className="w-100"
+                showClear
+                filter
+              />
+            </div>
+          </div>
+
+          {/* Row 2 */}
           <div className="row">
             <div className="col-md-6 mb-3">
               <label htmlFor="stateId" className="form-label">

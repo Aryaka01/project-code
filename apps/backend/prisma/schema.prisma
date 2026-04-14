@@ -356,6 +356,7 @@ model Department {
 
   // ADD THIS LINE
   subDepartments SubDepartment[]
+  services       Service[]       @relation("ServiceToDepartment")
 
   workflowDefinitions WorkflowDefinition[] @relation("WfDefDepartment")
 
@@ -378,17 +379,24 @@ model Issuer {
 }
 
 model DocumentType {
-  id               Int      @id @default(autoincrement())
-  name             String
-  abbreviation     String
-  isDocActive      Boolean  @default(true)
-  isFormatRequired Boolean?
-  createdAt        DateTime @default(now())
-  updatedAt        DateTime @updatedAt
+  id                Int      @id @default(autoincrement())
+  uid               String?  @unique @default(uuid()) @db.VarChar(100)
+  name              String
+  abbreviation      String
+  isDocActive       Boolean  @default(true)
+  isFormatRequired  Boolean?
+  tenant_id         Int?
+  tenant_project_id Int?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
 
   documentMasters   DocumentMaster[]
   investorDocuments InvestorDocument[]
+  tenant            Tenant?            @relation(fields: [tenant_id], references: [id], onDelete: SetNull)
+  tenantProject     TenantProject?     @relation(fields: [tenant_project_id], references: [id], onDelete: SetNull)
 
+  @@index([tenant_id])
+  @@index([tenant_project_id])
   @@map("m_documenttypes")
 }
 
@@ -420,7 +428,7 @@ model FormCategory {
   projectId    Int?      @map("project_id")
 
   // Relations
-  fields  FormField[]    // <-- link to form fields
+  fields  FormField[] // <-- link to form fields
   tenant  Tenant?        @relation(fields: [tenantId], references: [id])
   project TenantProject? @relation(fields: [projectId], references: [id])
 
@@ -660,29 +668,40 @@ model FormRule {
 }
 
 model DocumentCheckpoint {
-  id        Int       @id @default(autoincrement())
-  name      String
-  code      String    @unique
-  isActive  Boolean   @default(true)
-  created   DateTime?
-  modified  DateTime?
-  filePath  String?
-  createdAt DateTime  @default(now())
-  updatedAt DateTime  @updatedAt
+  id                Int       @id @default(autoincrement())
+  uid               String?   @unique @default(uuid()) @db.VarChar(100)
+  name              String
+  code              String    @unique
+  isActive          Boolean   @default(true)
+  created           DateTime?
+  modified          DateTime?
+  filePath          String?
+  tenant_id         Int?
+  tenant_project_id Int?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
 
+  tenant        Tenant?        @relation(fields: [tenant_id], references: [id], onDelete: SetNull)
+  tenantProject TenantProject? @relation(fields: [tenant_project_id], references: [id], onDelete: SetNull)
+
+  @@index([tenant_id])
+  @@index([tenant_project_id])
   @@map("m_document_checkpoints")
 }
 
 model DocumentMaster {
-  id          Int    @id @default(autoincrement())
-  checklistId String @unique
+  id          Int     @id @default(autoincrement())
+  uid         String? @unique @default(uuid()) @db.VarChar(100)
+  checklistId String  @unique
 
   // Foreign keys
-  stateId        Int
-  issuerId       Int
-  departmentId   Int
-  documentTypeId Int?
-  issuerById     Int?
+  stateId           Int
+  issuerId          Int
+  departmentId      Int
+  documentTypeId    Int?
+  issuerById        Int?
+  tenant_id         Int?
+  tenant_project_id Int?
 
   // Document info
   checklistDocumentName      String
@@ -711,6 +730,8 @@ model DocumentMaster {
   department        Department         @relation(fields: [departmentId], references: [id], onDelete: Cascade)
   documentType      DocumentType?      @relation(fields: [documentTypeId], references: [id], onDelete: SetNull)
   investorDocuments InvestorDocument[]
+  tenant            Tenant?            @relation(fields: [tenant_id], references: [id], onDelete: SetNull)
+  tenantProject     TenantProject?     @relation(fields: [tenant_project_id], references: [id], onDelete: SetNull)
 
   @@index([stateId])
   @@index([issuerId])
@@ -718,6 +739,8 @@ model DocumentMaster {
   @@index([documentTypeId])
   @@index([createdAt])
   @@index([isDocActive])
+  @@index([tenant_id])
+  @@index([tenant_project_id])
   @@map("m_document_master")
 }
 
@@ -890,6 +913,9 @@ model Tenant {
   formCategories      FormCategory[]
   formFields          FormField[]
   services            Service[]
+  documentTypes       DocumentType[]
+  documentCheckpoints DocumentCheckpoint[]
+  documentMasters     DocumentMaster[]
 
   @@map("tenants")
 }
@@ -922,6 +948,9 @@ model TenantProject {
   services            Service[]
   users               users[]
   roles               roles[]
+  documentTypes       DocumentType[]
+  documentCheckpoints DocumentCheckpoint[]
+  documentMasters     DocumentMaster[]
 
   @@unique([tenant_id, code])
   @@map("tenant_projects")
@@ -1055,8 +1084,8 @@ model UserAssignmentScope {
   project String? @db.VarChar(255)
 
   // NEW: Status & Timestamps
-  is_active  Boolean  @default(true)
-  created_on DateTime @default(now())
+  is_active  Boolean   @default(true)
+  created_on DateTime  @default(now())
   updated_on DateTime?
 
   // Relations
@@ -1314,13 +1343,14 @@ model Service {
 
   service_id String? @unique
 
-  tenantId  Int?          @map("tenant_id")
-  projectId Int?          @map("project_id")
+  tenantId  Int?           @map("tenant_id")
+  projectId Int?           @map("project_id")
   tenant    Tenant?        @relation(fields: [tenantId], references: [id])
   project   TenantProject? @relation(fields: [projectId], references: [id])
 
-  // Department (now stores master_definition.id — FK removed, uses master_definition scope)
+  // Department
   department_id Int?
+  department    Department? @relation("ServiceToDepartment", fields: [department_id], references: [id], onDelete: SetNull)
 
   // Sub Department (NEW)
   sub_department_id Int?

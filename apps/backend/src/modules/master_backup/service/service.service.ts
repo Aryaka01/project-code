@@ -6,7 +6,7 @@ import { ServiceStatus } from '@prisma/client';
 
 @Injectable()
 export class ServiceService {
-  constructor(private prisma: PrismaService) {}
+  constructor(private prisma: PrismaService) { }
 
   // ========================= FIND ALL =========================
   async findAll(filters?: { isActive?: boolean; search?: string; departmentIds?: number[]; swcsServiceIds?: number[] }) {
@@ -51,7 +51,7 @@ export class ServiceService {
         },
       },
     });
-    
+
     return services.map((s) => ({
       ...s,
       department_name: s.department?.name ?? null,
@@ -123,14 +123,8 @@ export class ServiceService {
         ipaddress: dto.ipaddress,
         service_go_live_date: dto.service_go_live_date,
         service_end_date: dto.service_end_date,
-
-        // 🔥 FIXED (Important)
-        department: dto.department_id
-          ? { connect: { id: dto.department_id } }
-          : undefined,
-        issuer: dto.issuer_id
-          ? { connect: { id: dto.issuer_id } }
-          : undefined,
+        department_id: dto.department_id ?? undefined,
+        issuer_id: dto.issuer_id ?? undefined,
       },
     });
   }
@@ -314,16 +308,16 @@ export class ServiceService {
 
     const documentTypes = allTypeIds.length
       ? await this.prisma.documentType.findMany({
-          where: { id: { in: allTypeIds } },
-          select: { id: true, name: true },
-        })
+        where: { id: { in: allTypeIds } },
+        select: { id: true, name: true },
+      })
       : [];
 
     const checkpoints = checkpointIds.length
       ? await this.prisma.documentCheckpoint.findMany({
-          where: { id: { in: checkpointIds } },
-          select: { id: true, name: true },
-        })
+        where: { id: { in: checkpointIds } },
+        select: { id: true, name: true },
+      })
       : [];
 
     const checkpointMap = new Map(checkpoints.map((cp) => [cp.id, cp]));
@@ -360,9 +354,9 @@ export class ServiceService {
             allowedFormats: this.toFormatArray(doc.checklistDocumentExtension),
             prescribedFormat: doc.prescribedDocumentPath
               ? {
-                  fileName: String(doc.prescribedDocumentPath).split('/').pop() || '',
-                  filePath: doc.prescribedDocumentPath,
-                }
+                fileName: String(doc.prescribedDocumentPath).split('/').pop() || '',
+                filePath: doc.prescribedDocumentPath,
+              }
               : null,
             checkpoints: cpIds
               .map((id: any) => {

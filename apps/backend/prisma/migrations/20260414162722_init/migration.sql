@@ -276,10 +276,13 @@ CREATE TABLE "m_issuers" (
 -- CreateTable
 CREATE TABLE "m_documenttypes" (
     "id" SERIAL NOT NULL,
+    "uid" VARCHAR(100),
     "name" TEXT NOT NULL,
     "abbreviation" TEXT NOT NULL,
     "isDocActive" BOOLEAN NOT NULL DEFAULT true,
     "isFormatRequired" BOOLEAN,
+    "tenant_id" INTEGER,
+    "tenant_project_id" INTEGER,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
@@ -491,12 +494,15 @@ CREATE TABLE "m_fb_form_rules" (
 -- CreateTable
 CREATE TABLE "m_document_checkpoints" (
     "id" SERIAL NOT NULL,
+    "uid" VARCHAR(100),
     "name" TEXT NOT NULL,
     "code" TEXT NOT NULL,
     "isActive" BOOLEAN NOT NULL DEFAULT true,
     "created" TIMESTAMP(3),
     "modified" TIMESTAMP(3),
     "filePath" TEXT,
+    "tenant_id" INTEGER,
+    "tenant_project_id" INTEGER,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
@@ -506,12 +512,15 @@ CREATE TABLE "m_document_checkpoints" (
 -- CreateTable
 CREATE TABLE "m_document_master" (
     "id" SERIAL NOT NULL,
+    "uid" VARCHAR(100),
     "checklistId" TEXT NOT NULL,
     "stateId" INTEGER NOT NULL,
     "issuerId" INTEGER NOT NULL,
     "departmentId" INTEGER NOT NULL,
     "documentTypeId" INTEGER,
     "issuerById" INTEGER,
+    "tenant_id" INTEGER,
+    "tenant_project_id" INTEGER,
     "checklistDocumentName" TEXT NOT NULL,
     "checklistDocumentExtension" TEXT NOT NULL,
     "checklistDocumentMaxSize" INTEGER NOT NULL,
@@ -2435,6 +2444,15 @@ CREATE INDEX "idx_user_logs_created_at" ON "user_logs"("created_at");
 CREATE UNIQUE INDEX "m_departments_uniqueTag_key" ON "m_departments"("uniqueTag");
 
 -- CreateIndex
+CREATE UNIQUE INDEX "m_documenttypes_uid_key" ON "m_documenttypes"("uid");
+
+-- CreateIndex
+CREATE INDEX "m_documenttypes_tenant_id_idx" ON "m_documenttypes"("tenant_id");
+
+-- CreateIndex
+CREATE INDEX "m_documenttypes_tenant_project_id_idx" ON "m_documenttypes"("tenant_project_id");
+
+-- CreateIndex
 CREATE UNIQUE INDEX "m_fb_form_types_abbr_key" ON "m_fb_form_types"("abbr");
 
 -- CreateIndex
@@ -2510,7 +2528,19 @@ CREATE UNIQUE INDEX "uniq_addmore_column" ON "m_fb_addmore_columns"("group_id", 
 CREATE INDEX "m_fb_form_rules_service_id_form_id_idx" ON "m_fb_form_rules"("service_id", "form_id");
 
 -- CreateIndex
+CREATE UNIQUE INDEX "m_document_checkpoints_uid_key" ON "m_document_checkpoints"("uid");
+
+-- CreateIndex
 CREATE UNIQUE INDEX "m_document_checkpoints_code_key" ON "m_document_checkpoints"("code");
+
+-- CreateIndex
+CREATE INDEX "m_document_checkpoints_tenant_id_idx" ON "m_document_checkpoints"("tenant_id");
+
+-- CreateIndex
+CREATE INDEX "m_document_checkpoints_tenant_project_id_idx" ON "m_document_checkpoints"("tenant_project_id");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "m_document_master_uid_key" ON "m_document_master"("uid");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "m_document_master_checklistId_key" ON "m_document_master"("checklistId");
@@ -2532,6 +2562,12 @@ CREATE INDEX "m_document_master_createdAt_idx" ON "m_document_master"("createdAt
 
 -- CreateIndex
 CREATE INDEX "m_document_master_isDocActive_idx" ON "m_document_master"("isDocActive");
+
+-- CreateIndex
+CREATE INDEX "m_document_master_tenant_id_idx" ON "m_document_master"("tenant_id");
+
+-- CreateIndex
+CREATE INDEX "m_document_master_tenant_project_id_idx" ON "m_document_master"("tenant_project_id");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "investor_profiles_uid_key" ON "investor_profiles"("uid");
@@ -3074,6 +3110,12 @@ ALTER TABLE "m_departments" ADD CONSTRAINT "m_departments_issuerId_fkey" FOREIGN
 ALTER TABLE "m_departments" ADD CONSTRAINT "m_departments_tenant_id_fkey" FOREIGN KEY ("tenant_id") REFERENCES "tenants"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
+ALTER TABLE "m_documenttypes" ADD CONSTRAINT "m_documenttypes_tenant_id_fkey" FOREIGN KEY ("tenant_id") REFERENCES "tenants"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "m_documenttypes" ADD CONSTRAINT "m_documenttypes_tenant_project_id_fkey" FOREIGN KEY ("tenant_project_id") REFERENCES "tenant_projects"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
 ALTER TABLE "m_fb_form_categories" ADD CONSTRAINT "m_fb_form_categories_tenant_id_fkey" FOREIGN KEY ("tenant_id") REFERENCES "tenants"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
@@ -3113,6 +3155,12 @@ ALTER TABLE "m_fb_addmore_columns" ADD CONSTRAINT "m_fb_addmore_columns_group_id
 ALTER TABLE "m_fb_addmore_columns" ADD CONSTRAINT "m_fb_addmore_columns_builder_field_id_fkey" FOREIGN KEY ("builder_field_id") REFERENCES "m_fb_form_builder_fields"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
+ALTER TABLE "m_document_checkpoints" ADD CONSTRAINT "m_document_checkpoints_tenant_id_fkey" FOREIGN KEY ("tenant_id") REFERENCES "tenants"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "m_document_checkpoints" ADD CONSTRAINT "m_document_checkpoints_tenant_project_id_fkey" FOREIGN KEY ("tenant_project_id") REFERENCES "tenant_projects"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
 ALTER TABLE "m_document_master" ADD CONSTRAINT "m_document_master_stateId_fkey" FOREIGN KEY ("stateId") REFERENCES "m_states"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
@@ -3123,6 +3171,12 @@ ALTER TABLE "m_document_master" ADD CONSTRAINT "m_document_master_departmentId_f
 
 -- AddForeignKey
 ALTER TABLE "m_document_master" ADD CONSTRAINT "m_document_master_documentTypeId_fkey" FOREIGN KEY ("documentTypeId") REFERENCES "m_documenttypes"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "m_document_master" ADD CONSTRAINT "m_document_master_tenant_id_fkey" FOREIGN KEY ("tenant_id") REFERENCES "tenants"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "m_document_master" ADD CONSTRAINT "m_document_master_tenant_project_id_fkey" FOREIGN KEY ("tenant_project_id") REFERENCES "tenant_projects"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "investor_profiles" ADD CONSTRAINT "investor_profiles_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
@@ -3212,7 +3266,7 @@ ALTER TABLE "m_service" ADD CONSTRAINT "m_service_tenant_id_fkey" FOREIGN KEY ("
 ALTER TABLE "m_service" ADD CONSTRAINT "m_service_project_id_fkey" FOREIGN KEY ("project_id") REFERENCES "tenant_projects"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "m_service" ADD CONSTRAINT "m_service_department_id_fkey" FOREIGN KEY ("department_id") REFERENCES "m_departments"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "m_service" ADD CONSTRAINT "m_service_department_id_fkey" FOREIGN KEY ("department_id") REFERENCES "m_departments"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "m_service" ADD CONSTRAINT "m_service_sub_department_id_fkey" FOREIGN KEY ("sub_department_id") REFERENCES "m_sub_departments"("id") ON DELETE SET NULL ON UPDATE CASCADE;

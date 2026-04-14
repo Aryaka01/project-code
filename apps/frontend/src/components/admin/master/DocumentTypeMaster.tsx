@@ -8,6 +8,7 @@ import { Toast } from 'primereact/toast';
 import { Tag } from 'primereact/tag';
 import { Toolbar } from 'primereact/toolbar';
 import { InputText } from 'primereact/inputtext';
+import { Dropdown } from 'primereact/dropdown';
 import { Checkbox } from 'primereact/checkbox';
 import 'primereact/resources/themes/lara-light-blue/theme.css';
 import 'primereact/resources/primereact.min.css';
@@ -19,6 +20,8 @@ import {
   useDeleteDocumentType,
   useToggleDocumentType,
 } from '@/hooks/master/useDocumentTypes';
+import { useTenants } from '@/hooks/common/useTenants';
+import { useTenantProjects } from '@/hooks/common/useTenantProjects';
 import { useDataTableManager } from '@/hooks/useDataTableManager';
 import { ReusableDataTable } from '@/components/DataTable/ReusableDataTable';
 import { ReusableDataTableConfig, RowAction } from '@/components/DataTable/types';
@@ -27,16 +30,36 @@ import { documentTypeExportConfig } from '@/lib/export-configs';
 
 interface DocumentType {
   id: number;
+  uid?: string;
   name: string;
   abbreviation: string;
   isDocActive: boolean;
   isFormatRequired?: boolean;
+  tenant_id?: number | null;
+  tenant_project_id?: number | null;
   createdAt: string;
   updatedAt: string;
 }
 
+interface Tenant {
+  id: number;
+  name: string;
+  is_active: boolean;
+}
+
+interface TenantProject {
+  id: number;
+  name: string;
+  code: string;
+  is_active: boolean;
+  tenant_id: number;
+}
+
 export const DocumentTypeMaster = () => {
   const { data: documentTypes = [], isLoading } = useDocumentTypes();
+  const { data: tenants = [], isLoading: tenantsLoading } = useTenants({ isActive: true });
+  const [selectedTenantId, setSelectedTenantId] = useState<number | null>(null);
+  const { data: tenantProjects = [], isLoading: projectsLoading } = useTenantProjects(selectedTenantId);
   const createMutation = useCreateDocumentType();
   const updateMutation = useUpdateDocumentType();
   const deleteMutation = useDeleteDocumentType();
@@ -51,6 +74,8 @@ export const DocumentTypeMaster = () => {
     abbreviation: '',
     isDocActive: true,
     isFormatRequired: false,
+    tenant_id: null as number | null,
+    tenant_project_id: null as number | null,
   });
 
   const {
@@ -69,6 +94,16 @@ export const DocumentTypeMaster = () => {
   const { handleExportCSV, handleExportExcel, handleExportPDF } = useExportHandler(
     documentTypeExportConfig,
     toastRef as React.RefObject<Toast>
+  );
+
+  const tenantOptions = useMemo(
+    () => tenants.map((t: Tenant) => ({ label: t.name, value: t.id })),
+    [tenants]
+  );
+
+  const tenantProjectOptions = useMemo(
+    () => tenantProjects.map((tp: TenantProject) => ({ label: tp.name, value: tp.id })),
+    [tenantProjects]
   );
 
   // Memoized table config
@@ -209,12 +244,44 @@ export const DocumentTypeMaster = () => {
     async (e: React.FormEvent) => {
       e.preventDefault();
       try {
+        if (!formData.tenant_id) {
+          toastRef.current?.show({
+            severity: 'error',
+            summary: 'Validation Error',
+            detail: 'Tenant is required',
+          });
+          return;
+        }
+
+        if (!formData.name) {
+          toastRef.current?.show({
+            severity: 'error',
+            summary: 'Validation Error',
+            detail: 'Document Type Name is required',
+          });
+          return;
+        }
+
+        if (!formData.abbreviation) {
+          toastRef.current?.show({
+            severity: 'error',
+            summary: 'Validation Error',
+            detail: 'Abbreviation is required',
+          });
+          return;
+        }
+
         const submitData = {
           name: formData.name,
           abbreviation: formData.abbreviation,
           isDocActive: formData.isDocActive,
-          isFormatRequired: formData.isFormatRequired || null,
+          isFormatRequired: formData.isFormatRequired || false,
+          tenant_id: formData.tenant_id,
+          tenant_project_id: formData.tenant_project_id || null,
         };
+
+        console.log('📤 Submitting Document Type Data:', submitData);
+        console.log('🔍 Tenant ID:', formData.tenant_id, ' | Tenant Project ID:', formData.tenant_project_id);
 
         if (editingId) {
           await updateMutation.mutateAsync({ id: editingId, data: submitData });
@@ -250,6 +317,8 @@ export const DocumentTypeMaster = () => {
       abbreviation: documentType.abbreviation,
       isDocActive: documentType.isDocActive,
       isFormatRequired: documentType.isFormatRequired || false,
+      tenant_id: documentType.tenant_id || null,
+      tenant_project_id: documentType.tenant_project_id || null,
     });
     setEditingId(documentType.id);
     setShowDialog(true);
@@ -303,8 +372,11 @@ export const DocumentTypeMaster = () => {
       abbreviation: '',
       isDocActive: true,
       isFormatRequired: false,
+      tenant_id: null,
+      tenant_project_id: null,
     });
     setEditingId(null);
+    setSelectedTenantId(null);
   }, []);
 
   // Wrapper functions for export with loading state
@@ -413,6 +485,52 @@ export const DocumentTypeMaster = () => {
         breakpoints={{ '960px': '75vw', '640px': '90vw' }}
       >
         <form onSubmit={handleSubmit}>
+          <div className="mb-3">
+            <label htmlFor="tenant" className="form-label">
+              Tenant *
+            </label>
+            <Dropdown
+              id="tenant"
+              name="tenant"
+              value={formData.tenant_id}
+              onChange={(e) => {
+                setFormData((prev) => ({
+                  ...prev,
+                  tenant_id: e.value,
+                  tenant_project_id: null,
+                }));
+                setSelectedTenantId(e.value);
+              }}
+              options={tenantOptions}
+              placeholder="Select Tenant"
+              disabled={tenantsLoading}
+              virtualScrollerOptions={{ itemSize: 38 }}
+              className="w-100"
+              showClear
+              filter
+              required
+            />
+          </div>
+
+          <div className="mb-3">
+            <label htmlFor="tenantProject" className="form-label">
+              Tenant Project
+            </label>
+            <Dropdown
+              id="tenantProject"
+              name="tenantProject"
+              value={formData.tenant_project_id}
+              onChange={(e) => setFormData((prev) => ({ ...prev, tenant_project_id: e.value }))}
+              options={tenantProjectOptions}
+              placeholder="Select Tenant Project (Optional)"
+              disabled={projectsLoading || !formData.tenant_id}
+              virtualScrollerOptions={{ itemSize: 38 }}
+              className="w-100"
+              showClear
+              filter
+            />
+          </div>
+
           <div className="mb-3">
             <label htmlFor="name" className="form-label">
               Document Type Name *
