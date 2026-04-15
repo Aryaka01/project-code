@@ -28,7 +28,7 @@ import { extname, join } from 'path';
 @Controller('master/service')
 export class ServiceController {
 
-  constructor(private readonly serviceService: ServiceService) {}
+  constructor(private readonly serviceService: ServiceService) { }
 
 
 
@@ -125,6 +125,16 @@ export class ServiceController {
 
 
   // ================= DMS =================
+
+  @Get('dms/by-service-id')
+  async getDmsByServiceId(@Query('serviceId') serviceId: string) {
+    return this.serviceService.getDmsByServiceId(serviceId);
+  }
+
+  @Put('dms/by-service-id')
+  async saveDmsByServiceId(@Query('serviceId') serviceId: string, @Body() data: any) {
+    return this.serviceService.saveDmsByServiceId(serviceId, data);
+  }
 
   @Get(':id/dms')
   async getDms(@Param('id') id: string) {

@@ -88,9 +88,9 @@ export class ServiceService {
     ];
     const deptDataRecords = deptDataIds.length > 0
       ? await this.prisma.masterData.findMany({
-          where: { id: { in: deptDataIds.map(BigInt) } },
-          select: { id: true, data: true },
-        })
+        where: { id: { in: deptDataIds.map(BigInt) } },
+        select: { id: true, data: true },
+      })
       : [];
     const deptNameMap = new Map<string, string>(
       deptDataRecords.map((r) => [r.id.toString(), (r.data as any)?.name ?? '']),
@@ -437,6 +437,379 @@ export class ServiceService {
       },
 
     });
+
+  }
+
+
+  // ================= DMS BY SERVICE_ID =================
+
+  async getDmsByServiceId(serviceId: string) {
+
+    if (!serviceId) return null;
+
+    const service = await this.prisma.service.findFirst({
+
+      where: { service_id: serviceId },
+
+      select: {
+
+        id: true,
+
+        service_id: true,
+
+        service_name: true,
+
+        service_status: true,
+
+        dms: true,
+
+        document_checklist_mapping: true,
+
+        document_type_mapping: true,
+
+        document_checkpoint_mapping: true,
+
+      },
+
+    });
+
+    if (!service) return null;
+
+    if (service.dms) {
+
+      return {
+
+        serviceId: service.service_id,
+
+        serviceStatus: service.service_status,
+
+        serviceName: service.service_name,
+
+        dms: service.dms,
+
+      };
+
+    }
+
+    const migrated = await this.buildDmsFromLegacy(service);
+
+    if (migrated) {
+
+      await this.prisma.service.update({
+
+        where: { id: service.id },
+
+        data: { dms: migrated },
+
+      });
+
+    }
+
+    return {
+
+      serviceId: service.service_id,
+
+      serviceStatus: service.service_status,
+
+      serviceName: service.service_name,
+
+      dms: migrated,
+
+    };
+
+  }
+
+  async saveDmsByServiceId(serviceId: string, dms: any) {
+
+    if (!serviceId) return null;
+
+    await this.prisma.service.updateMany({
+
+      where: { service_id: serviceId },
+
+      data: {
+
+        dms,
+
+        updatedAt: new Date(),
+
+      },
+
+    });
+
+    return this.getDmsByServiceId(serviceId);
+
+  }
+
+  private normalizeMapping(value: any) {
+
+    if (!value) return [];
+
+    if (Array.isArray(value)) return value;
+
+    if (typeof value === 'string') {
+
+      try {
+
+        const parsed = JSON.parse(value);
+
+        return Array.isArray(parsed) ? parsed : [];
+
+      } catch {
+
+        return [];
+
+      }
+
+    }
+
+    return [];
+
+  }
+
+  private toFormatArray(value?: string | null) {
+
+    if (!value) return [];
+
+    return String(value)
+
+      .split(/[,\s]+/)
+
+      .map((item) => item.trim().replace('.', '').toLowerCase())
+
+      .filter(Boolean);
+
+  }
+
+  private async buildDmsFromLegacy(service: {
+
+    id: number;
+
+    service_id: string | null;
+
+    service_name: string | null;
+
+    service_status: any;
+
+    document_checklist_mapping: any;
+
+    document_type_mapping: any;
+
+    document_checkpoint_mapping: any;
+
+  }) {
+
+    const checklistMapping = this.normalizeMapping(service.document_checklist_mapping);
+
+    const typeMapping = this.normalizeMapping(service.document_type_mapping);
+
+    const checkpointMapping = this.normalizeMapping(service.document_checkpoint_mapping);
+
+    if (!checklistMapping.length && !typeMapping.length && !checkpointMapping.length) {
+
+      return null;
+
+    }
+
+    const checklistIds = checklistMapping
+
+      .map((item: any) => Number(item.doc_id))
+
+      .filter((id: number) => Number.isFinite(id));
+
+    const typeIds = typeMapping
+
+      .map((item: any) => Number(item.doc_id))
+
+      .filter((id: number) => Number.isFinite(id));
+
+    const checkpointIds = checkpointMapping
+
+      .flatMap((item: any) => (Array.isArray(item.checkpoint_ids) ? item.checkpoint_ids : []))
+
+      .map((id: any) => Number(id))
+
+      .filter((id: number) => Number.isFinite(id));
+
+    const documents = await this.prisma.documentMaster.findMany({
+
+      where: { id: { in: checklistIds } },
+
+      select: {
+
+        id: true,
+
+        documentTypeId: true,
+
+        checklistDocumentName: true,
+
+        checklistDocumentExtension: true,
+
+        checklistDocumentMaxSize: true,
+
+        prescribedDocumentPath: true,
+
+      },
+
+    });
+
+    const typeIdsFromDocs = documents
+
+      .map((doc) => doc.documentTypeId)
+
+      .filter((id): id is number => typeof id === 'number');
+
+    const allTypeIds = Array.from(new Set([...typeIds, ...typeIdsFromDocs]));
+
+    const documentTypes =
+
+      allTypeIds.length
+
+        ? await this.prisma.documentType.findMany({
+
+          where: { id: { in: allTypeIds } },
+
+          select: { id: true, name: true },
+
+        })
+
+        : [];
+
+    const checkpoints =
+
+      checkpointIds.length
+
+        ? await this.prisma.documentCheckpoint.findMany({
+
+          where: { id: { in: checkpointIds } },
+
+          select: { id: true, name: true },
+
+        })
+
+        : [];
+
+    const checkpointMap = new Map(checkpoints.map((cp) => [cp.id, cp]));
+
+    const checklistMap = new Map(
+
+      checklistMapping.map((item: any) => [Number(item.doc_id), item])
+
+    );
+
+    const checkpointMappingMap = new Map(
+
+      checkpointMapping.map((item: any) => [Number(item.doc_id), item])
+
+    );
+
+    const typeMap = new Map(documentTypes.map((dt) => [dt.id, dt]));
+
+    const byType = new Map<number, any[]>();
+
+    documents.forEach((doc) => {
+
+      const typeId = doc.documentTypeId ?? 0;
+
+      if (!byType.has(typeId)) byType.set(typeId, []);
+
+      byType.get(typeId)?.push(doc);
+
+    });
+
+    const dmsDocumentTypes = Array.from(new Set([...allTypeIds, ...byType.keys()])).map(
+
+      (typeId) => {
+
+        const type = typeMap.get(typeId) || { id: typeId, name: 'Other' };
+
+        const docs = byType.get(typeId) || [];
+
+        const checklists = docs.map((doc) => {
+
+          const mapping = checklistMap.get(doc.id);
+
+          const checkpointInfo = checkpointMappingMap.get(doc.id);
+
+          const cpIds = Array.isArray(checkpointInfo?.checkpoint_ids)
+
+            ? checkpointInfo.checkpoint_ids
+
+            : [];
+
+          return {
+
+            id: doc.id,
+
+            name: doc.checklistDocumentName,
+
+            isRequired: String(mapping?.is_required || '').toUpperCase() === 'Y',
+
+            maxSizeMb: doc.checklistDocumentMaxSize ?? null,
+
+            allowedFormats: this.toFormatArray(doc.checklistDocumentExtension),
+
+            prescribedFormat: doc.prescribedDocumentPath
+
+              ? {
+
+                fileName: String(doc.prescribedDocumentPath).split('/').pop() || '',
+
+                filePath: doc.prescribedDocumentPath,
+
+              }
+
+              : null,
+
+            checkpoints: cpIds
+
+              .map((id: any) => {
+
+                const cp = checkpointMap.get(Number(id));
+
+                return cp ? { id: cp.id, name: cp.name } : null;
+
+              })
+
+              .filter(Boolean),
+
+            meta: {
+
+              serviceStatus: service.service_status,
+
+              comment: mapping?.doc_comment || '',
+
+              extraFields: {},
+
+            },
+
+          };
+
+        });
+
+        return {
+
+          id: type.id,
+
+          name: type.name,
+
+          checklists,
+
+        };
+
+      }
+
+    );
+
+    return {
+
+      serviceId: service.id,
+
+      serviceStatus: service.service_status,
+
+      documentTypes: dmsDocumentTypes,
+
+    };
 
   }
 
