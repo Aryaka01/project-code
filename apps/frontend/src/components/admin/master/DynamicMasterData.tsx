@@ -26,20 +26,6 @@ import { useDataTableManager } from '@/hooks/useDataTableManager';
 import { ReusableDataTable } from '@/components/DataTable/ReusableDataTable';
 import { ReusableDataTableConfig, RowAction } from '@/components/DataTable/types';
 
-type MasterFormData = Record<string, string | number | boolean | Date | null | undefined>;
-
-function toInputTextValue(value: MasterFormData[string]) {
-  return value === null || value === undefined ? '' : String(value);
-}
-
-function getErrorMessage(error: unknown, fallback: string) {
-  if (error && typeof error === 'object' && 'response' in error) {
-    const response = (error as { response?: { data?: { message?: string } } }).response;
-    return response?.data?.message || fallback;
-  }
-  return fallback;
-}
-
 export const DynamicMasterData = () => {
   const toastRef = useRef<Toast>(null);
   const [selectedDefId, setSelectedDefId] = useState<number>(0);
