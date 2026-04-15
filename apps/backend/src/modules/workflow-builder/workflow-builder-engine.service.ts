@@ -648,11 +648,7 @@ export class WorkflowBuilderEngineService {
       },
       include: {
         formField: { select: { name: true, formCheckId: true } },
-        optionConfig: {
-          include: {
-            masterTable: { select: { table_name: true } },
-          },
-        },
+        optionConfig: true,
       },
       orderBy: { preference: 'asc' },
     });
