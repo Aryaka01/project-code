@@ -350,13 +350,13 @@ model Department {
   tenant            Tenant?            @relation(fields: [tenant_id], references: [id])
   investorDocuments InvestorDocument[]
 
-  services         Service[]
   kyiIcCalculators KyiIcCalculator[]
   actMappings      ActPolicyNotificationDepartment[]
   workflowConfigs  ApplicationWorkflowConfiguration[]
 
   // ADD THIS LINE
   subDepartments SubDepartment[]
+  services       Service[]       @relation("ServiceToDepartment")
 
   workflowDefinitions WorkflowDefinition[] @relation("WfDefDepartment")
 
@@ -379,17 +379,24 @@ model Issuer {
 }
 
 model DocumentType {
-  id               Int      @id @default(autoincrement())
-  name             String
-  abbreviation     String
-  isDocActive      Boolean  @default(true)
-  isFormatRequired Boolean?
-  createdAt        DateTime @default(now())
-  updatedAt        DateTime @updatedAt
+  id                Int      @id @default(autoincrement())
+  uid               String?  @unique @default(uuid()) @db.VarChar(100)
+  name              String
+  abbreviation      String
+  isDocActive       Boolean  @default(true)
+  isFormatRequired  Boolean?
+  tenant_id         Int?
+  tenant_project_id Int?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
 
   documentMasters   DocumentMaster[]
   investorDocuments InvestorDocument[]
+  tenant            Tenant?            @relation(fields: [tenant_id], references: [id], onDelete: SetNull)
+  tenantProject     TenantProject?     @relation(fields: [tenant_project_id], references: [id], onDelete: SetNull)
 
+  @@index([tenant_id])
+  @@index([tenant_project_id])
   @@map("m_documenttypes")
 }
 
@@ -421,7 +428,7 @@ model FormCategory {
   projectId    Int?      @map("project_id")
 
   // Relations
-  fields  FormField[]    // <-- link to form fields
+  fields  FormField[] // <-- link to form fields
   tenant  Tenant?        @relation(fields: [tenantId], references: [id])
   project TenantProject? @relation(fields: [projectId], references: [id])
 
@@ -493,7 +500,7 @@ model FormPageMaster {
   form_code     String?   @db.VarChar(250)
   created       DateTime?
   modified      DateTime?
-  uid           String?   @unique @db.VarChar(100)
+  uid           String?   @unique @default(uuid()) @db.VarChar(100)
   tenantId      Int?      @map("tenant_id")
   projectId     Int?      @map("project_id")
 
@@ -515,6 +522,7 @@ model FormPageCategoryMapping {
 
 model FormBuilderField {
   id          Int    @id @default(autoincrement())
+  uid         String? @unique @default(uuid()) @db.VarChar(100)
   service_id  String
   form_id     Int
   page_id     Int
@@ -561,15 +569,19 @@ model FormBuilderField {
   addMoreGroups      FormAddMoreGroup[]  @relation("TriggerBuilderField")
   formAddMoreColumns FormAddMoreColumn[]
 
+  fieldPermissions WorkflowFieldPermission[]
+
   @@index([service_id, form_id, page_id, category_id])
   @@map("m_fb_form_builder_fields")
 }
 
 model FormFieldOptionConfig {
   id               Int              @id @default(autoincrement())
+  uid              String?          @unique @default(uuid()) @db.VarChar(100)
   builder_field_id Int              @unique
   source_type      OptionSourceType
 
+  // Stores master_definition.id when source_type = MASTER
   master_table_id         Int?
   static_options          Json?
   parent_builder_field_id Int?
@@ -580,8 +592,6 @@ model FormFieldOptionConfig {
 
   // ✅ Relations
   builderField FormBuilderField @relation("BuilderFieldOptionConfig", fields: [builder_field_id], references: [id], onDelete: Cascade)
-
-  masterTable master_tables? @relation(fields: [master_table_id], references: [id], onDelete: SetNull)
 
   // ✅ Cascading parent (points to builder field)
   parentBuilderField FormBuilderField? @relation("OptionParent", fields: [parent_builder_field_id], references: [id], onDelete: SetNull)
@@ -661,29 +671,40 @@ model FormRule {
 }
 
 model DocumentCheckpoint {
-  id        Int       @id @default(autoincrement())
-  name      String
-  code      String    @unique
-  isActive  Boolean   @default(true)
-  created   DateTime?
-  modified  DateTime?
-  filePath  String?
-  createdAt DateTime  @default(now())
-  updatedAt DateTime  @updatedAt
+  id                Int       @id @default(autoincrement())
+  uid               String?   @unique @default(uuid()) @db.VarChar(100)
+  name              String
+  code              String    @unique
+  isActive          Boolean   @default(true)
+  created           DateTime?
+  modified          DateTime?
+  filePath          String?
+  tenant_id         Int?
+  tenant_project_id Int?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
 
+  tenant        Tenant?        @relation(fields: [tenant_id], references: [id], onDelete: SetNull)
+  tenantProject TenantProject? @relation(fields: [tenant_project_id], references: [id], onDelete: SetNull)
+
+  @@index([tenant_id])
+  @@index([tenant_project_id])
   @@map("m_document_checkpoints")
 }
 
 model DocumentMaster {
-  id          Int    @id @default(autoincrement())
-  checklistId String @unique
+  id          Int     @id @default(autoincrement())
+  uid         String? @unique @default(uuid()) @db.VarChar(100)
+  checklistId String  @unique
 
   // Foreign keys
-  stateId        Int
-  issuerId       Int
-  departmentId   Int
-  documentTypeId Int?
-  issuerById     Int?
+  stateId           Int
+  issuerId          Int
+  departmentId      Int
+  documentTypeId    Int?
+  issuerById        Int?
+  tenant_id         Int?
+  tenant_project_id Int?
 
   // Document info
   checklistDocumentName      String
@@ -712,6 +733,8 @@ model DocumentMaster {
   department        Department         @relation(fields: [departmentId], references: [id], onDelete: Cascade)
   documentType      DocumentType?      @relation(fields: [documentTypeId], references: [id], onDelete: SetNull)
   investorDocuments InvestorDocument[]
+  tenant            Tenant?            @relation(fields: [tenant_id], references: [id], onDelete: SetNull)
+  tenantProject     TenantProject?     @relation(fields: [tenant_project_id], references: [id], onDelete: SetNull)
 
   @@index([stateId])
   @@index([issuerId])
@@ -719,6 +742,8 @@ model DocumentMaster {
   @@index([documentTypeId])
   @@index([createdAt])
   @@index([isDocActive])
+  @@index([tenant_id])
+  @@index([tenant_project_id])
   @@map("m_document_master")
 }
 
@@ -824,6 +849,8 @@ model roles {
   rolePermissions   RolePermission[]
   assignments       UserRoleAssignment[]
   workflowProcesses WorkflowProcess[]    @relation("WfProcessRole")
+  forwardLevels     TWorkflowForwardLevel[] @relation("WfForwardLevelRole")
+  fieldPermissions  WorkflowFieldPermission[]
 
   // Existing relations
   roleResources RoleResource[] @relation("RoleToRoleResource")
@@ -891,6 +918,9 @@ model Tenant {
   formCategories      FormCategory[]
   formFields          FormField[]
   services            Service[]
+  documentTypes       DocumentType[]
+  documentCheckpoints DocumentCheckpoint[]
+  documentMasters     DocumentMaster[]
 
   @@map("tenants")
 }
@@ -923,6 +953,9 @@ model TenantProject {
   services            Service[]
   users               users[]
   roles               roles[]
+  documentTypes       DocumentType[]
+  documentCheckpoints DocumentCheckpoint[]
+  documentMasters     DocumentMaster[]
 
   @@unique([tenant_id, code])
   @@map("tenant_projects")
@@ -1056,8 +1089,8 @@ model UserAssignmentScope {
   project String? @db.VarChar(255)
 
   // NEW: Status & Timestamps
-  is_active  Boolean  @default(true)
-  created_on DateTime @default(now())
+  is_active  Boolean   @default(true)
+  created_on DateTime  @default(now())
   updated_on DateTime?
 
   // Relations
@@ -1220,7 +1253,6 @@ model master_tables {
   created_at             DateTime                @default(now()) @db.Timestamptz(6)
   updated_at             DateTime                @updatedAt @db.Timestamptz(6)
   created_by             String?                 @db.VarChar(100)
-  formFieldOptionConfigs FormFieldOptionConfig[]
 
   @@map("master_tables")
 }
@@ -1315,18 +1347,17 @@ model Service {
 
   service_id String? @unique
 
-  tenantId  Int?          @map("tenant_id")
-  projectId Int?          @map("project_id")
+  tenantId  Int?           @map("tenant_id")
+  projectId Int?           @map("project_id")
   tenant    Tenant?        @relation(fields: [tenantId], references: [id])
   project   TenantProject? @relation(fields: [projectId], references: [id])
 
   // Department
   department_id Int?
-  department    Department? @relation(fields: [department_id], references: [id], onDelete: Cascade)
+  department    Department? @relation("ServiceToDepartment", fields: [department_id], references: [id], onDelete: SetNull)
 
-  // Sub Department (NEW)
+  // Sub Department (stores master_data.id — FK removed, uses master_definition scope)
   sub_department_id Int?
-  subDepartment     SubDepartment? @relation(fields: [sub_department_id], references: [id])
 
   issuer_id Int?
   issuer    Issuer? @relation(fields: [issuer_id], references: [id], onDelete: SetNull)
@@ -1349,9 +1380,6 @@ model Service {
   service_name String?
 
   nameInHindi String? @map("name_in_hindi")
-
-  // additional language support
-  module_name_bn String?
 
   is_in_SWCS_act Boolean @default(false)
 
@@ -1418,8 +1446,6 @@ model SubDepartment {
   updatedAt DateTime @updatedAt
 
   department Department @relation(fields: [department_id], references: [id])
-
-  services Service[]
 
   workflowDefinitions WorkflowDefinition[] @relation("WfDefSubDept")
 
@@ -3227,7 +3253,7 @@ model WorkflowDefinition {
 
   processes WorkflowProcess[]
   forkJoins WorkflowForkJoin[]
-  instances WorkflowInstanceV2[]
+  forwardLevels TWorkflowForwardLevel[]
 
   @@unique([tenantId, departmentId, code, version])
   @@index([tenantId, status])
@@ -3280,6 +3306,8 @@ model WorkflowProcess {
   actions             WorkflowProcessAction[]
   outgoingTransitions WorkflowTransition[]    @relation("TransitionSource")
   incomingTransitions WorkflowTransition[]    @relation("TransitionTarget")
+  forwardLevels       TWorkflowForwardLevel[]
+  fieldPermissions    WorkflowFieldPermission[]
 
   // Fork/Join relations
   forkJoinsAsFork WorkflowForkJoin[]       @relation("ForkProcess")
@@ -3395,18 +3423,19 @@ model WorkflowForkJoinBranch {
   @@map("wf_fork_join_branches")
 }
 
-// ─── 7. WORKFLOW INSTANCE (runtime — per application) ──────
-model WorkflowInstanceV2 {
-  id            BigInt @id @default(autoincrement())
-  uid           String @unique @default(uuid()) @db.VarChar(36)
-  workflowDefId Int    @map("workflow_def_id")
-  tenantId      Int    @map("tenant_id")
-  departmentId  Int    @map("department_id")
-  applicationId BigInt @map("application_id")
+// ─── 7. WORKFLOW RUNTIME (t_workflow_forward_level) ──────
+model TWorkflowForwardLevel {
+  id             BigInt @id @default(autoincrement())
+  uid            String @unique @default(uuid()) @db.VarChar(36)
+  workflowDefId  Int    @map("workflow_def_id")
+  tenantId       Int    @map("tenant_id")
+  departmentId   Int    @map("department_id")
+  applicationId  BigInt @map("application_id")
 
-  // For sequential: single currentProcessId
-  // For parallel (fork): multiple active processes tracked in activeProcessIds
   currentProcessId Int  @map("current_process_id")
+  forwardLevel     Int  @map("forward_level") @default(1)
+  currentRoleId    Int? @map("current_role_id")
+
   activeProcessIds Json @default("[]") @map("active_process_ids") @db.JsonB // [3, 5] during fork
 
   status       String  @default("ACTIVE") @db.VarChar(20) // ACTIVE, COMPLETED, CANCELLED, WAITING_JOIN, ORPHANED
@@ -3416,38 +3445,61 @@ model WorkflowInstanceV2 {
   completedAt DateTime? @map("completed_at")
   dueAt       DateTime? @map("due_at")
 
-  workflowDef WorkflowDefinition @relation(fields: [workflowDefId], references: [id])
-  auditLogs   WorkflowAuditV2[]
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  workflowDef WorkflowDefinition     @relation(fields: [workflowDefId], references: [id])
+  auditLogs   TWorkflowAudit[]
+  process     WorkflowProcess        @relation(fields: [currentProcessId], references: [id], onDelete: Cascade)
+  role        roles?                 @relation("WfForwardLevelRole", fields: [currentRoleId], references: [id])
 
   @@index([applicationId])
   @@index([tenantId, status])
   @@index([tenantId, departmentId])
-  @@map("wf_instances")
+  @@map("t_workflow_forward_level")
 }
 
-// ─── 8. WORKFLOW AUDIT (runtime — action history) ──────────
-model WorkflowAuditV2 {
-  id            BigInt  @id @default(autoincrement())
-  uid           String  @unique @default(uuid()) @db.VarChar(36)
-  instanceId    BigInt  @map("instance_id")
-  fromProcessId Int?    @map("from_process_id")
-  toProcessId   Int?    @map("to_process_id")
-  actionCode    String  @map("action_code") @db.VarChar(30)
-  actorUserId   BigInt  @map("actor_user_id")
-  actorRoleId   Int?    @map("actor_role_id")
-  remarks       String? @db.Text
-  payload       Json?   @db.JsonB
-  ipAddress     String? @map("ip_address") @db.VarChar(45)
-  userAgent     String? @map("user_agent") @db.VarChar(512)
+// ─── 8. WORKFLOW AUDIT (runtime action history) ──────────
+model TWorkflowAudit {
+  id               BigInt @id @default(autoincrement())
+  uid              String @unique @default(uuid()) @db.VarChar(36)
+  forwardLevelId   BigInt @map("forward_level_id")
+  fromProcessId    Int?   @map("from_process_id")
+  toProcessId      Int?   @map("to_process_id")
+  actionCode       String @map("action_code") @db.VarChar(30)
+  actorUserId      BigInt @map("actor_user_id")
+  actorRoleId      Int?   @map("actor_role_id")
+  remarks          String? @db.Text
+  payload          Json?  @db.JsonB
+  ipAddress        String? @map("ip_address") @db.VarChar(45)
+  userAgent        String? @map("user_agent") @db.VarChar(512)
 
-  // Condition evaluation result (for audit trail on conditional transitions)
+  // Condition evaluation result
   conditionMatched String? @map("condition_matched") @db.VarChar(200)
 
   createdAt DateTime @default(now()) @map("created_at")
 
-  instance WorkflowInstanceV2 @relation(fields: [instanceId], references: [id], onDelete: Cascade)
+  forwardLevel TWorkflowForwardLevel @relation(fields: [forwardLevelId], references: [id], onDelete: Cascade)
 
-  @@index([instanceId])
+  @@index([forwardLevelId])
   @@index([actorUserId])
-  @@map("wf_audit")
+  @@map("t_workflow_forward_audit")
+}
+
+model WorkflowFieldPermission {
+  id                Int      @id @default(autoincrement())
+  workflowProcessId Int      @map("workflow_process_id")
+  fieldId           Int      @map("field_id")
+  roleId            Int?     @map("role_id")
+  permission        String   @default("EDITABLE") @db.VarChar(20) // EDITABLE, READ_ONLY, HIDDEN
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  process WorkflowProcess  @relation(fields: [workflowProcessId], references: [id], onDelete: Cascade)
+  field   FormBuilderField @relation(fields: [fieldId], references: [id], onDelete: Cascade)
+  role    roles?           @relation(fields: [roleId], references: [id])
+
+  @@unique([workflowProcessId, fieldId, roleId])
+  @@map("wf_field_permissions")
 }

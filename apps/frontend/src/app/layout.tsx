@@ -12,7 +12,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en">
+    <html lang="en" data-scroll-behavior="smooth">
       <head>
         {/* Global scripts that must load before hydration */}
         <Script src="/js/tweenMax.min.js" strategy="lazyOnload" />

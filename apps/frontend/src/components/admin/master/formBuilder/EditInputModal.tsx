@@ -33,6 +33,7 @@ const INPUT_TYPES = [
   { label: 'Checkbox', value: 'checkbox' },
   { label: 'Text Area', value: 'textarea' },
   { label: 'Add More (Repeating Group)', value: 'addmore' },
+  { label: 'Button', value: 'button' },
 ];
 
 const GRID_OPTIONS = [
@@ -106,11 +107,11 @@ const parseRuleValueForSave = (operator: string, rawValue: string) => {
 const resolveFieldCode = (obj: any): string => {
   return String(
     obj?.field_code ??
-      obj?.fieldCode ??
-      obj?.formchk_id ??
-      obj?.form_check_id ??
-      obj?.formCheckId ??
-      '',
+    obj?.fieldCode ??
+    obj?.formchk_id ??
+    obj?.form_check_id ??
+    obj?.formCheckId ??
+    '',
   ).trim();
 };
 
@@ -326,8 +327,8 @@ export function EditInputModal({
       setRequiredAnyOfFields(
         Array.isArray(extractedRequiredAnyOf.fields)
           ? extractedRequiredAnyOf.fields.map((v: any) =>
-              reconcileCodeWithOptions(String(v), fieldCodeOptions),
-            )
+            reconcileCodeWithOptions(String(v), fieldCodeOptions),
+          )
           : [],
       );
       setRequiredAnyOfWhenField(
@@ -385,11 +386,11 @@ export function EditInputModal({
           rawMappings.map((m: any) => ({
             targetField: String(
               m?.targetField ??
-                m?.target_field ??
-                m?.targetFieldCode ??
-                m?.target_field_code ??
-                m?.field ??
-                '',
+              m?.target_field ??
+              m?.targetFieldCode ??
+              m?.target_field_code ??
+              m?.field ??
+              '',
             ),
             responsePath: String(m?.responsePath ?? m?.response_path ?? ''),
             valueKey: String(m?.valueKey ?? m?.value_key ?? ''),
@@ -399,12 +400,12 @@ export function EditInputModal({
         setTextApiMappings(
           legacyValueKey
             ? [
-                {
-                  targetField: String(currentFieldCode || ''),
-                  responsePath: legacyResponsePath,
-                  valueKey: legacyValueKey,
-                },
-              ]
+              {
+                targetField: String(currentFieldCode || ''),
+                responsePath: legacyResponsePath,
+                valueKey: legacyValueKey,
+              },
+            ]
             : [],
         );
       }
@@ -576,6 +577,20 @@ export function EditInputModal({
           mappings: cleanedMappings,
         };
       }
+      const validationRule: any = {
+        regex: regex || undefined,
+        ...extraAdvancedRules,
+        ...generatedAdvancedRules,
+        accept: fileMimeTypes.join(","),
+      };
+
+      if (typeof minLength === "number") {
+        validationRule.min_length = minLength;
+      }
+
+      if (typeof maxLength === "number") {
+        validationRule.max_length = maxLength;
+      }
 
       const payload = {
         ...(formFieldId ? { formFieldId } : {}),
@@ -586,18 +601,16 @@ export function EditInputModal({
         inputType,
         gridSpan,
         preference,
-        isRequired: isRequired ? 'Y' : 'N',
-        isReadonly: isReadonly ? 'Y' : 'N',
-        validationRule: {
-          min_length: minLength,
-          max_length: maxLength,
-          regex: regex,
-          ...extraAdvancedRules,
-          ...generatedAdvancedRules,
-          accept: fileMimeTypes.join(','),
-        },
+        isRequired: isRequired ? "Y" : "N",
+        isReadonly: isReadonly ? "Y" : "N",
+
+        minLength: typeof minLength === "number" ? minLength : null,
+        maxLength: typeof maxLength === "number" ? maxLength : null,
+        pattern: regex,
+        validationRule,
         componentProps: generatedComponentProps,
       };
+
 
       await apiClient.patch(`/master/form-builder/fields/${row.id}`, payload);
       onSaved();
@@ -1247,11 +1260,10 @@ export function EditInputModal({
                     </div>
 
                     <div
-                      className={`p-2 rounded d-flex align-items-center gap-2 ${
-                        formulaLiveResult.error
-                          ? 'bg-danger bg-opacity-10 border border-danger border-opacity-25'
-                          : 'bg-success bg-opacity-10 border border-success border-opacity-25'
-                      }`}
+                      className={`p-2 rounded d-flex align-items-center gap-2 ${formulaLiveResult.error
+                        ? 'bg-danger bg-opacity-10 border border-danger border-opacity-25'
+                        : 'bg-success bg-opacity-10 border border-success border-opacity-25'
+                        }`}
                     >
                       {formulaLiveResult.error ? (
                         <>
@@ -1406,20 +1418,20 @@ export function EditInputModal({
                 value={
                   enableFormula && formulaExpression.trim()
                     ? JSON.stringify(
-                        {
-                          enabled: true,
-                          expression: formulaExpression.trim(),
-                          trigger: formulaTrigger,
-                          resultFormat: {
-                            decimals: formulaDecimals,
-                            prefix: formulaPrefix,
-                            suffix: formulaSuffix,
-                          },
-                          onError: formulaOnError,
+                      {
+                        enabled: true,
+                        expression: formulaExpression.trim(),
+                        trigger: formulaTrigger,
+                        resultFormat: {
+                          decimals: formulaDecimals,
+                          prefix: formulaPrefix,
+                          suffix: formulaSuffix,
                         },
-                        null,
-                        2,
-                      )
+                        onError: formulaOnError,
+                      },
+                      null,
+                      2,
+                    )
                     : ''
                 }
                 rows={6}

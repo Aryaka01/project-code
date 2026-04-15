@@ -312,7 +312,7 @@ export default function UserManagementScopePage() {
 
             return {
               id,
-              user_id: getFirstNumber(item, ["user_id", "userId"]),
+              user_id: getFirstNumber(item, ["user_id", "userId"]) ?? undefined,
               role_id: getFirstNumber(item, ["role_id", "roleId"]),
               transfer_order_no: getFirstString(item, [
                 "transfer_order_no",

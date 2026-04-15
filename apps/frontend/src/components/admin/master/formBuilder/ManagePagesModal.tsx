@@ -17,6 +17,8 @@ type Props = {
   serviceId: string;
   formTypeId: number;
   formName: string;
+  tenantId?: number | null;
+  projectId?: number | null;
   tenantName?: string | null;
   tenantCode?: string | null;
   projectName?: string | null;
@@ -80,26 +82,32 @@ const ui = {
   } as const,
 };
 
-export function ManagePagesModal({ open, onClose, serviceId, formTypeId, formName, tenantName: tenantNameProp, tenantCode: tenantCodeProp, projectName: projectNameProp, projectCode: projectCodeProp }: Props) {
+export function ManagePagesModal({ open, onClose, serviceId, formTypeId, formName, tenantId: tenantIdProp, projectId: projectIdProp, tenantName: tenantNameProp, tenantCode: tenantCodeProp, projectName: projectNameProp, projectCode: projectCodeProp }: Props) {
   const toast = useRef<Toast>(null);
 
   const [pages, setPages] = useState<FbPage[]>([]);
   const [loading, setLoading] = useState(false);
 
-  // Fallback: fetch tenant/project from service API if props are empty
+  // Fallback: fetch tenant/project from service API if IDs are not passed as props
+  const [fetchedTenantId, setFetchedTenantId] = useState<number | null>(null);
+  const [fetchedProjectId, setFetchedProjectId] = useState<number | null>(null);
   const [fetchedTenant, setFetchedTenant] = useState<{ name: string | null; code: string | null } | null>(null);
   const [fetchedProject, setFetchedProject] = useState<{ name: string | null; code: string | null } | null>(null);
 
   useEffect(() => {
     if (!open || !serviceId) return;
-    if (tenantNameProp || projectNameProp) return; // props already have data
+    if (tenantIdProp && projectIdProp) return; // IDs already provided via props
     apiClient.get('/master/service').then((res) => {
       const svc = (res.data ?? []).find((s: any) => String(s.service_id) === String(serviceId));
+      if (svc?.tenantId) setFetchedTenantId(Number(svc.tenantId));
+      if (svc?.projectId) setFetchedProjectId(Number(svc.projectId));
       if (svc?.tenant) setFetchedTenant({ name: svc.tenant.name ?? null, code: svc.tenant.tenant_ID ?? null });
       if (svc?.project) setFetchedProject({ name: svc.project.name ?? null, code: svc.project.project_ID ?? svc.project.code ?? null });
     }).catch(() => {});
-  }, [open, serviceId, tenantNameProp, projectNameProp]);
+  }, [open, serviceId, tenantIdProp, projectIdProp]);
 
+  const resolvedTenantId = tenantIdProp ?? fetchedTenantId ?? null;
+  const resolvedProjectId = projectIdProp ?? fetchedProjectId ?? null;
   const displayTenantName = tenantNameProp ?? fetchedTenant?.name ?? null;
   const displayTenantCode = tenantCodeProp ?? fetchedTenant?.code ?? null;
   const displayProjectName = projectNameProp ?? fetchedProject?.name ?? null;
@@ -112,7 +120,7 @@ export function ManagePagesModal({ open, onClose, serviceId, formTypeId, formNam
   const [pageCategories, setPageCategories] = useState<FbPageCategory[]>([]);
   const [savingCats, setSavingCats] = useState(false);
 
-  const { data: categories } = useFormCategories();
+  const { data: categories } = useFormCategories({ tenantId: resolvedTenantId, projectId: resolvedProjectId });
 
   const categoryOptions = useMemo(() => {
     return (categories ?? []).map((c: any) => ({

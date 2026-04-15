@@ -12,7 +12,7 @@ import { useLocale } from 'next-intl';
 import apiClient from '@/lib/api-client';
 import { ReusableDataTable } from '@/components/DataTable/ReusableDataTable';
 import { DataTableColumnConfig } from '@/components/DataTable/types';
-import { useDepartments } from '@/hooks/master/useDepartments';
+import { useMasterDataByCode } from '@/hooks/master/useMasterDataByCode';
 import { useFormBuilderServices } from '@/hooks/master/useFormBuilderServices';
 import { ManagePagesModal } from './formBuilder/ManagePagesModal';
 import { AddFormTypeModal } from './formBuilder/AddFormTypeModal';
@@ -24,7 +24,7 @@ export function FormBuilderMaster() {
   const toast = useRef<Toast>(null);
   const prefetchedBuilderRoutes = useRef<Set<string>>(new Set());
 
-  const { data: departments } = useDepartments();
+  const { data: departments = [], isLoading: isDeptLoading } = useMasterDataByCode('DEPARTMENT');
   const [departmentId, setDepartmentId] = useState<number | undefined>(undefined);
   const { data: rows = [], isLoading, refetch } = useFormBuilderServices(departmentId);
 
@@ -33,6 +33,8 @@ export function FormBuilderMaster() {
     serviceId: string;
     formTypeId: number;
     formName: string;
+    tenantId?: number | null;
+    projectId?: number | null;
     tenantName?: string | null;
     tenantCode?: string | null;
     projectName?: string | null;
@@ -47,7 +49,7 @@ export function FormBuilderMaster() {
   } | null>(null);
 
   const deptOptions = useMemo(
-    () => (departments ?? []).map((d: any) => ({ label: d.name, value: d.id })),
+    () => departments.map((d) => ({ label: d.name, value: d.id })),
     [departments],
   );
 
@@ -90,11 +92,12 @@ export function FormBuilderMaster() {
         value={departmentId}
         options={deptOptions}
         onChange={(e) => setDepartmentId(e.value)}
-        placeholder="Filter by Department"
+        placeholder={isDeptLoading ? 'Loading departments...' : 'Filter by Department'}
         style={{ width: '240px' }}
         filter
         filterBy="label"
         showClear
+        disabled={isDeptLoading}
       />
       <span className="text-muted small">
         {rows.length} service{rows.length !== 1 ? 's' : ''} {departmentId ? 'in selected department' : 'total'}
@@ -179,7 +182,7 @@ export function FormBuilderMaster() {
                         severity="info"
                         style={{ height: '28px', fontSize: '11px', whiteSpace: 'nowrap' }}
                         onClick={() => {
-                          setActiveService({ serviceId: row.serviceId, formTypeId: f.formTypeId, formName: f.formName, tenantName: row.tenantName, tenantCode: row.tenantCode, projectName: row.projectName, projectCode: row.projectCode });
+                          setActiveService({ serviceId: row.serviceId, formTypeId: f.formTypeId, formName: f.formName, tenantId: row.tenantId, projectId: row.projectId, tenantName: row.tenantName, tenantCode: row.tenantCode, projectName: row.projectName, projectCode: row.projectCode });
                           setModalOpen(true);
                         }}
                       />
@@ -244,6 +247,8 @@ export function FormBuilderMaster() {
           serviceId={activeService.serviceId}
           formTypeId={activeService.formTypeId}
           formName={activeService.formName}
+          tenantId={activeService.tenantId}
+          projectId={activeService.projectId}
           tenantName={activeService.tenantName}
           tenantCode={activeService.tenantCode}
           projectName={activeService.projectName}

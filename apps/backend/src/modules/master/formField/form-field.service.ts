@@ -144,10 +144,12 @@ export class FormFieldService {
     });
   }
 
-  async findAll(filters?: { isActive?: boolean; search?: string; parentId?: number }) {
+  async findAll(filters?: { isActive?: boolean; search?: string; parentId?: number; tenantId?: number; projectId?: number }) {
     const where: any = {};
     if (filters?.isActive !== undefined) where.isActive = filters.isActive;
     if (filters?.parentId !== undefined) where.parentId = filters.parentId;
+    if (filters?.tenantId) where.tenantId = filters.tenantId;
+    if (filters?.projectId) where.projectId = filters.projectId;
     if (filters?.search) {
       where.OR = [
         { name: { contains: filters.search, mode: 'insensitive' } },

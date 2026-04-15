@@ -1,4 +1,5 @@
-import { IsString, IsBoolean, IsOptional, IsDateString } from 'class-validator';
+import { IsString, IsBoolean, IsOptional, IsDateString, IsNumber } from 'class-validator';
+import { Type } from 'class-transformer';
 
 export class CreateDocumentCheckpointDto {
   @IsString()
@@ -22,4 +23,14 @@ export class CreateDocumentCheckpointDto {
   @IsString()
   @IsOptional()
   filePath?: string;
+
+  @Type(() => Number)
+  @IsNumber()
+  @IsOptional()
+  tenant_id?: number | null;
+
+  @Type(() => Number)
+  @IsNumber()
+  @IsOptional()
+  tenant_project_id?: number | null;
 }

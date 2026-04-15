@@ -140,7 +140,7 @@ export const DynamicMasterData = () => {
     const set = (v: any) => setFormData(p => ({ ...p, [field.key]: v }));
     switch (field.type) {
       case 'number':
-        return <InputNumber value={val} onValueChange={(e) => set(e.value)} className="w-100" />;
+        return <InputNumber value={val != null && val !== '' ? Number(val) : null} onValueChange={(e) => set(e.value)} className="w-100" />;
       case 'date':
         return <Calendar value={val ? new Date(val) : null} onChange={(e) => set(e.value)} className="w-100" dateFormat="dd/mm/yy" />;
       case 'boolean':

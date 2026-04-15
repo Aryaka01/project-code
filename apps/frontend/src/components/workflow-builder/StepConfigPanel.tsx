@@ -18,12 +18,26 @@ interface StepConfigPanelProps {
   onClose: () => void;
   nodeData: any;
   roles: any[];
+  formTypes?: any[];
   onSave: (updatedData: any) => void;
   onDelete: () => void;
 }
 
-export default function StepConfigPanel({ open, onClose, nodeData, roles, onSave, onDelete }: StepConfigPanelProps) {
-  const [formData, setFormData] = useState<any>({});
+export default function StepConfigPanel({ open, onClose, nodeData, roles, formTypes = [], onSave, onDelete }: StepConfigPanelProps) {
+  const [formData, setFormData] = useState<any>({
+    label: '',
+    description: '',
+    nodeType: 'STANDARD',
+    assigneeType: 'ROLE',
+    roleId: '',
+    formTypeId: '',
+    slaHours: 0,
+    slaBreachAction: 'NONE',
+    slaBreachPercentage: '',
+    canVerifyDocument: false,
+    canRevertToApplicant: false,
+    actions: [],
+  });
 
   useEffect(() => {
     if (nodeData) {
@@ -33,6 +47,7 @@ export default function StepConfigPanel({ open, onClose, nodeData, roles, onSave
         nodeType: nodeData.nodeType || 'STANDARD',
         assigneeType: nodeData.assigneeType || 'ROLE',
         roleId: nodeData.roleId ? String(nodeData.roleId) : '',
+        formTypeId: nodeData.formTypeId ? String(nodeData.formTypeId) : '',
         slaHours: nodeData.slaHours || 0,
         slaBreachAction: nodeData.slaBreachAction || 'NONE',
         slaBreachPercentage: nodeData.slaBreachPercentage || '',
@@ -74,6 +89,7 @@ export default function StepConfigPanel({ open, onClose, nodeData, roles, onSave
     onSave({
       ...formData,
       roleId: formData.roleId ? Number(formData.roleId) : null,
+      formTypeId: formData.formTypeId ? Number(formData.formTypeId) : null,
       roleName,
       slaHours: Number(formData.slaHours),
       slaBreachPercentage: formData.slaBreachPercentage ? Number(formData.slaBreachPercentage) : null,
@@ -195,170 +211,201 @@ export default function StepConfigPanel({ open, onClose, nodeData, roles, onSave
           </div>
 
           {/* Assigned Role */}
-          <div className="mb-3">
-            <label style={labelStyle}>Assigned Role</label>
-            <select
-              className="form-select"
-              value={formData.roleId}
-              onChange={(e) => handleChange('roleId', e.target.value)}
-              style={{ borderRadius: 7, fontSize: 13 }}
-            >
-              <option value="">No Role</option>
-              {roles.map((r) => <option key={r.id} value={String(r.id)}>{r.name}</option>)}
-            </select>
-          </div>
-
-          <hr style={{ borderColor: '#e9ecef' }} />
-
-          {/* SLA */}
           <div className="row mb-3">
             <div className="col-6">
-              <label style={labelStyle}>SLA Duration (Hours)</label>
-              <input
-                type="number"
-                className="form-control"
-                min={0}
-                value={formData.slaHours}
-                onChange={(e) => handleChange('slaHours', e.target.value)}
-                style={{ borderRadius: 7, fontSize: 13 }}
-              />
-            </div>
-            <div className="col-6">
-              <label style={labelStyle}>Breach Action</label>
+              <label style={labelStyle}>Assigned Role</label>
               <select
                 className="form-select"
-                value={formData.slaBreachAction}
-                onChange={(e) => handleChange('slaBreachAction', e.target.value)}
+                value={formData.roleId}
+                onChange={(e) => handleChange('roleId', e.target.value)}
                 style={{ borderRadius: 7, fontSize: 13 }}
               >
-                {SLA_BREACH_ACTIONS.map((t) => <option key={t} value={t}>{t}</option>)}
+                <option value="">No Role</option>
+                {roles.map((r) => <option key={r.id} value={String(r.id)}>{r.name}</option>)}
+              </select>
+            </div>
+            <div className="col-6">
+              <label style={labelStyle}>Attached Form (Phase 3)</label>
+              <select
+                className="form-select"
+                value={formData.formTypeId}
+                onChange={(e) => handleChange('formTypeId', e.target.value)}
+                style={{ borderRadius: 7, fontSize: 13 }}
+              >
+                <option value="">Configured Form (Default)</option>
+                {formTypes.map((ft) => <option key={ft.id} value={String(ft.id)}>{ft.name} ({ft.abbr})</option>)}
               </select>
             </div>
           </div>
 
-          <div className="row mb-3">
-            <div className="col-12">
-              <label style={labelStyle}>SLA Breach Threshold (%)</label>
-              <input
-                type="number"
-                className="form-control"
-                min={0}
-                max={100}
-                value={formData.slaBreachPercentage || ''}
-                onChange={(e) => handleChange('slaBreachPercentage', e.target.value)}
-                placeholder="e.g. 80"
-                style={{ borderRadius: 7, fontSize: 13 }}
-              />
+          {formData.nodeType === 'START' ? (
+            <div className="mb-3 p-3" style={{ background: '#f0f7ff', border: '1px solid #b6d4fe', borderRadius: 8 }}>
+              <div className="d-flex align-items-center gap-2 mb-1">
+                <i className="bi bi-info-circle-fill" style={{ color: '#0d6efd', fontSize: 14 }}></i>
+                <span style={{ fontSize: 12, fontWeight: 700, color: '#0a58ca', textTransform: 'uppercase', letterSpacing: '0.4px' }}>
+                  Starting Process
+                </span>
+              </div>
+              <p style={{ fontSize: 12, color: '#555', margin: 0, lineHeight: 1.5 }}>
+                This is the entry point of the workflow. SLA, breach rules, capabilities, and permitted actions
+                are not applicable here as this process handles initial form submission.
+              </p>
             </div>
-          </div>
+          ) : (
+            <>
+              <hr style={{ borderColor: '#e9ecef' }} />
 
-          <hr style={{ borderColor: '#e9ecef' }} />
-
-          {/* Capabilities */}
-          <p style={{ fontSize: 11, fontWeight: 700, color: '#888', textTransform: 'uppercase', letterSpacing: '0.6px', marginBottom: 10 }}>
-            Process Capabilities
-          </p>
-          <div className="d-flex justify-content-between align-items-center mb-2">
-            <label style={{ fontSize: 13, color: '#333' }}>Enable Document Verification</label>
-            <div className="form-check form-switch">
-              <input
-                className="form-check-input"
-                type="checkbox"
-                checked={formData.canVerifyDocument}
-                onChange={(e) => handleChange('canVerifyDocument', e.target.checked)}
-              />
-            </div>
-          </div>
-          <div className="d-flex justify-content-between align-items-center mb-3">
-            <label style={{ fontSize: 13, color: '#333' }}>Allow Revert to Applicant</label>
-            <div className="form-check form-switch">
-              <input
-                className="form-check-input"
-                type="checkbox"
-                checked={formData.canRevertToApplicant}
-                onChange={(e) => handleChange('canRevertToApplicant', e.target.checked)}
-              />
-            </div>
-          </div>
-
-          <hr style={{ borderColor: '#e9ecef' }} />
-
-          {/* Actions */}
-          <div className="d-flex justify-content-between align-items-center mb-3">
-            <p style={{ fontSize: 11, fontWeight: 700, color: '#888', textTransform: 'uppercase', letterSpacing: '0.6px', margin: 0 }}>
-              Permitted Actions
-            </p>
-            <button
-              className="btn btn-sm btn-outline-dark d-flex align-items-center gap-1"
-              style={{ borderRadius: 6, fontSize: 11 }}
-              onClick={addAction}
-            >
-              <i className="bi bi-plus"></i> Add
-            </button>
-          </div>
-
-          {formData.actions?.map((act: any, i: number) => (
-            <div
-              key={i}
-              style={{
-                border: '1px solid #e9ecef',
-                borderRadius: 8,
-                padding: 12,
-                marginBottom: 10,
-                background: '#fafbfc',
-              }}
-            >
-              <div className="d-flex gap-2 mb-2">
-                <div style={{ flex: 1 }}>
-                  <label style={{ ...labelStyle, fontSize: 10 }}>Action Type</label>
-                  <select
-                    className="form-select form-select-sm"
-                    value={act.actionCode}
-                    onChange={(e) => {
-                      const match = DEFAULT_ACTIONS.find(a => a.actionCode === e.target.value);
-                      updateAction(i, 'actionCode', e.target.value);
-                      if (match) updateAction(i, 'actionLabel', match.actionLabel);
-                    }}
-                    style={{ borderRadius: 6, fontSize: 12 }}
-                  >
-                    <option value="">Select</option>
-                    {DEFAULT_ACTIONS.map(a => <option key={a.actionCode} value={a.actionCode}>{a.actionCode}</option>)}
-                  </select>
-                </div>
-                <div style={{ flex: 1 }}>
-                  <label style={{ ...labelStyle, fontSize: 10 }}>Display Label</label>
+              {/* SLA */}
+              <div className="row mb-3">
+                <div className="col-6">
+                  <label style={labelStyle}>SLA Duration (Hours)</label>
                   <input
-                    className="form-control form-control-sm"
-                    value={act.actionLabel}
-                    onChange={(e) => updateAction(i, 'actionLabel', e.target.value)}
-                    placeholder="Button label"
-                    style={{ borderRadius: 6, fontSize: 12 }}
+                    type="number"
+                    className="form-control"
+                    min={0}
+                    value={formData.slaHours}
+                    onChange={(e) => handleChange('slaHours', e.target.value)}
+                    style={{ borderRadius: 7, fontSize: 13 }}
                   />
                 </div>
+                <div className="col-6">
+                  <label style={labelStyle}>Breach Action</label>
+                  <select
+                    className="form-select"
+                    value={formData.slaBreachAction}
+                    onChange={(e) => handleChange('slaBreachAction', e.target.value)}
+                    style={{ borderRadius: 7, fontSize: 13 }}
+                  >
+                    {SLA_BREACH_ACTIONS.map((t) => <option key={t} value={t}>{t}</option>)}
+                  </select>
+                </div>
+              </div>
+
+              <div className="row mb-3">
+                <div className="col-12">
+                  <label style={labelStyle}>SLA Breach Threshold (%)</label>
+                  <input
+                    type="number"
+                    className="form-control"
+                    min={0}
+                    max={100}
+                    value={formData.slaBreachPercentage || ''}
+                    onChange={(e) => handleChange('slaBreachPercentage', e.target.value)}
+                    placeholder="e.g. 80"
+                    style={{ borderRadius: 7, fontSize: 13 }}
+                  />
+                </div>
+              </div>
+
+              <hr style={{ borderColor: '#e9ecef' }} />
+
+              {/* Capabilities */}
+              <p style={{ fontSize: 11, fontWeight: 700, color: '#888', textTransform: 'uppercase', letterSpacing: '0.6px', marginBottom: 10 }}>
+                Process Capabilities
+              </p>
+              <div className="d-flex justify-content-between align-items-center mb-2">
+                <label style={{ fontSize: 13, color: '#333' }}>Enable Document Verification</label>
+                <div className="form-check form-switch">
+                  <input
+                    className="form-check-input"
+                    type="checkbox"
+                    checked={formData.canVerifyDocument}
+                    onChange={(e) => handleChange('canVerifyDocument', e.target.checked)}
+                  />
+                </div>
+              </div>
+              <div className="d-flex justify-content-between align-items-center mb-3">
+                <label style={{ fontSize: 13, color: '#333' }}>Allow Revert to Applicant</label>
+                <div className="form-check form-switch">
+                  <input
+                    className="form-check-input"
+                    type="checkbox"
+                    checked={formData.canRevertToApplicant}
+                    onChange={(e) => handleChange('canRevertToApplicant', e.target.checked)}
+                  />
+                </div>
+              </div>
+
+              <hr style={{ borderColor: '#e9ecef' }} />
+
+              {/* Actions */}
+              <div className="d-flex justify-content-between align-items-center mb-3">
+                <p style={{ fontSize: 11, fontWeight: 700, color: '#888', textTransform: 'uppercase', letterSpacing: '0.6px', margin: 0 }}>
+                  Permitted Actions
+                </p>
                 <button
-                  className="btn btn-sm btn-outline-danger align-self-end"
-                  style={{ borderRadius: 6 }}
-                  onClick={() => removeAction(i)}
+                  className="btn btn-sm btn-outline-dark d-flex align-items-center gap-1"
+                  style={{ borderRadius: 6, fontSize: 11 }}
+                  onClick={addAction}
                 >
-                  <i className="bi bi-trash"></i>
+                  <i className="bi bi-plus"></i> Add
                 </button>
               </div>
-              <div className="d-flex gap-3" style={{ fontSize: 11 }}>
-                <label className="d-flex align-items-center gap-1" style={{ cursor: 'pointer' }}>
-                  <input type="checkbox" checked={act.requiresComment} onChange={(e) => updateAction(i, 'requiresComment', e.target.checked)} />
-                  Requires Comment
-                </label>
-                <label className="d-flex align-items-center gap-1" style={{ cursor: 'pointer' }}>
-                  <input type="checkbox" checked={act.requiresDocument} onChange={(e) => updateAction(i, 'requiresDocument', e.target.checked)} />
-                  Requires Document
-                </label>
-                <label className="d-flex align-items-center gap-1" style={{ cursor: 'pointer' }}>
-                  <input type="checkbox" checked={act.requiresReason} onChange={(e) => updateAction(i, 'requiresReason', e.target.checked)} />
-                  Requires Reason
-                </label>
-              </div>
-            </div>
-          ))}
+
+              {formData.actions?.map((act: any, i: number) => (
+                <div
+                  key={i}
+                  style={{
+                    border: '1px solid #e9ecef',
+                    borderRadius: 8,
+                    padding: 12,
+                    marginBottom: 10,
+                    background: '#fafbfc',
+                  }}
+                >
+                  <div className="d-flex gap-2 mb-2">
+                    <div style={{ flex: 1 }}>
+                      <label style={{ ...labelStyle, fontSize: 10 }}>Action Type</label>
+                      <select
+                        className="form-select form-select-sm"
+                        value={act.actionCode}
+                        onChange={(e) => {
+                          const match = DEFAULT_ACTIONS.find(a => a.actionCode === e.target.value);
+                          updateAction(i, 'actionCode', e.target.value);
+                          if (match) updateAction(i, 'actionLabel', match.actionLabel);
+                        }}
+                        style={{ borderRadius: 6, fontSize: 12 }}
+                      >
+                        <option value="">Select</option>
+                        {DEFAULT_ACTIONS.map(a => <option key={a.actionCode} value={a.actionCode}>{a.actionCode}</option>)}
+                      </select>
+                    </div>
+                    <div style={{ flex: 1 }}>
+                      <label style={{ ...labelStyle, fontSize: 10 }}>Display Label</label>
+                      <input
+                        className="form-control form-control-sm"
+                        value={act.actionLabel}
+                        onChange={(e) => updateAction(i, 'actionLabel', e.target.value)}
+                        placeholder="Button label"
+                        style={{ borderRadius: 6, fontSize: 12 }}
+                      />
+                    </div>
+                    <button
+                      className="btn btn-sm btn-outline-danger align-self-end"
+                      style={{ borderRadius: 6 }}
+                      onClick={() => removeAction(i)}
+                    >
+                      <i className="bi bi-trash"></i>
+                    </button>
+                  </div>
+                  <div className="d-flex gap-3" style={{ fontSize: 11 }}>
+                    <label className="d-flex align-items-center gap-1" style={{ cursor: 'pointer' }}>
+                      <input type="checkbox" checked={act.requiresComment} onChange={(e) => updateAction(i, 'requiresComment', e.target.checked)} />
+                      Requires Comment
+                    </label>
+                    <label className="d-flex align-items-center gap-1" style={{ cursor: 'pointer' }}>
+                      <input type="checkbox" checked={act.requiresDocument} onChange={(e) => updateAction(i, 'requiresDocument', e.target.checked)} />
+                      Requires Document
+                    </label>
+                    <label className="d-flex align-items-center gap-1" style={{ cursor: 'pointer' }}>
+                      <input type="checkbox" checked={act.requiresReason} onChange={(e) => updateAction(i, 'requiresReason', e.target.checked)} />
+                      Requires Reason
+                    </label>
+                  </div>
+                </div>
+              ))}
+            </>
+          )}
         </div>
 
         {/* Footer */}

@@ -10,6 +10,10 @@ const nextConfig: NextConfig = {
   outputFileTracingRoot: path.resolve(__dirname),
 
   // We keep Apache as the reverse proxy for /api → Nest (no Next rewrites needed)
+
+  turbopack: {
+    root: path.resolve(__dirname, '../../'),
+  },
 };
 
 const withNextIntl = createNextIntlPlugin();

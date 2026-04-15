@@ -39,11 +39,17 @@ function InvestorLayoutContent({ children }: { children: React.ReactNode }) {
 
     // Defensive cleanup for orphan overlays that can block investor pages
     if (typeof document === 'undefined') return;
+    const hideOverlay = (el: Element) => {
+      if (!(el instanceof HTMLElement)) return;
+      el.style.display = 'none';
+      el.style.pointerEvents = 'none';
+    };
+
     const cleanupOrphanBackdrops = () => {
       const hasBootstrapModal = !!document.querySelector('.modal.show, .modal.d-block');
       if (!hasBootstrapModal) {
-        // Remove Bootstrap modal backdrops
-        document.querySelectorAll('.modal-backdrop').forEach((el) => el.parentElement?.removeChild(el));
+        // Hide orphan backdrops instead of removing React/portal-owned nodes.
+        document.querySelectorAll('.modal-backdrop').forEach(hideOverlay);
         document.body.classList.remove('modal-open');
         if (document.body.style.overflow === 'hidden') document.body.style.overflow = '';
         if (document.body.style.paddingRight) document.body.style.paddingRight = '';
@@ -53,7 +59,7 @@ function InvestorLayoutContent({ children }: { children: React.ReactNode }) {
       document.querySelectorAll('.p-dialog-mask, .p-sidebar-mask, .p-component-overlay').forEach((el) => {
         const hasActiveDialog = el.querySelector('.p-dialog, .p-sidebar');
         if (!hasActiveDialog) {
-          el.parentElement?.removeChild(el);
+          hideOverlay(el);
         }
       });
 

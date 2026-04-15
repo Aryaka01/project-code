@@ -53,6 +53,9 @@ Thumbs.db
 *.tsbuildinfo
 .vercel
 
+# Claude Code
+.claude/
+
 # Uploads
 uploads/
 uploads/documents/
@@ -63,3 +66,5 @@ todo.md
 apps/backend/prisma/manual-sql/20260308_add_service_name_in_hindi.sql
 
 python_testCaseGeneration_Service/.venv
+
+DB dump 15_04_2026.sql

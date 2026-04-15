@@ -77,6 +77,7 @@ const ServicesResources = () => {
                     width={400}
                     height={300}
                     className="card-img-top"
+                    style={{ height: 'auto' }}
                   />
                 </div>
                 <div className="card-body p-0 pt-3">

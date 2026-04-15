@@ -3,36 +3,12 @@ import {
   IsOptional,
   IsBoolean,
   IsEnum,
-  IsDateString,
   IsNumber,
   IsArray,
-  IsObject,
-  ValidateNested,
+  IsDateString,
 } from 'class-validator';
 
-import { Type } from 'class-transformer';
-
 import { ServiceStatusLocal } from './create-service.dto';
-
-
-// module_name object coming from frontend
-
-class ModuleNameDto {
-
-  @IsOptional()
-  @IsString()
-  en?: string;
-
-  @IsOptional()
-  @IsString()
-  hi?: string;
-
-  @IsOptional()
-  @IsString()
-  bn?: string;
-
-}
-
 
 export class UpdateServiceDto {
 
@@ -72,17 +48,12 @@ export class UpdateServiceDto {
   @IsArray()
   document_checkpoint_mapping?: any[];
 
-
   @IsOptional()
   dms?: any;
-
 
   @IsOptional()
   @IsString()
   comments?: string;
-
-
-  // OLD frontend fields (still coming from UI)
 
   @IsOptional()
   @IsString()
@@ -92,27 +63,17 @@ export class UpdateServiceDto {
   @IsString()
   nameInHindi?: string;
 
-
   @IsOptional()
   @IsString()
   sub_department?: string;
-
 
   @IsOptional()
   @IsString()
   act_name?: string;
 
-
-  @IsOptional()
-  @ValidateNested()
-  @Type(() => ModuleNameDto)
-  module_name?: ModuleNameDto;
-
-
   @IsOptional()
   @IsString()
   srs_module_id?: string;
-
 
   @IsOptional()
   @IsBoolean()
@@ -138,9 +99,6 @@ export class UpdateServiceDto {
   @IsString()
   ipaddress?: string;
 
-
-  // frontend still sends these
-
   @IsOptional()
   @IsDateString()
   service_go_live_date?: string;
@@ -148,23 +106,6 @@ export class UpdateServiceDto {
   @IsOptional()
   @IsDateString()
   service_end_date?: string;
-
-
-  // new business fields (frontend already sends)
-
-  @IsOptional()
-  @IsDateString()
-  module_go_live_date?: string;
-
-
-  @IsOptional()
-  @IsDateString()
-  module_valid_till?: string;
-
-
-  @IsOptional()
-  @IsNumber()
-  issuerbyId?: number;
 
   @IsOptional()
   @IsNumber()

@@ -6,7 +6,7 @@ import { ServiceStatus } from '@prisma/client';
 
 @Injectable()
 export class ServiceService {
-  constructor(private prisma: PrismaService) {}
+  constructor(private prisma: PrismaService) { }
 
   // ========================= FIND ALL =========================
   async findAll(filters?: { isActive?: boolean; search?: string; departmentIds?: number[]; swcsServiceIds?: number[] }) {
@@ -35,13 +35,6 @@ export class ServiceService {
       where,
       orderBy: { id: 'asc' },
       include: {
-        department: {
-          select: {
-            id: true,
-            name: true,
-            issuerId: true,
-          },
-        },
         issuer: {
           select: {
             id: true,
@@ -51,10 +44,10 @@ export class ServiceService {
         },
       },
     });
-    
+
     return services.map((s) => ({
       ...s,
-      department_name: s.department?.name ?? null,
+      department_name: null,
       issuer_name: s.issuer?.name ?? null,
     }));
 
@@ -70,13 +63,6 @@ export class ServiceService {
     const service = await this.prisma.service.findUnique({
       where: { id },
       include: {
-        department: {
-          select: {
-            id: true,
-            name: true,
-            issuerId: true,
-          },
-        },
         issuer: {
           select: {
             id: true,
@@ -91,7 +77,7 @@ export class ServiceService {
 
     return {
       ...service,
-      department_name: service.department?.name ?? null,
+      department_name: null,
       issuer_name: service.issuer?.name ?? null,
     };
 
@@ -314,16 +300,16 @@ export class ServiceService {
 
     const documentTypes = allTypeIds.length
       ? await this.prisma.documentType.findMany({
-          where: { id: { in: allTypeIds } },
-          select: { id: true, name: true },
-        })
+        where: { id: { in: allTypeIds } },
+        select: { id: true, name: true },
+      })
       : [];
 
     const checkpoints = checkpointIds.length
       ? await this.prisma.documentCheckpoint.findMany({
-          where: { id: { in: checkpointIds } },
-          select: { id: true, name: true },
-        })
+        where: { id: { in: checkpointIds } },
+        select: { id: true, name: true },
+      })
       : [];
 
     const checkpointMap = new Map(checkpoints.map((cp) => [cp.id, cp]));
@@ -360,9 +346,9 @@ export class ServiceService {
             allowedFormats: this.toFormatArray(doc.checklistDocumentExtension),
             prescribedFormat: doc.prescribedDocumentPath
               ? {
-                  fileName: String(doc.prescribedDocumentPath).split('/').pop() || '',
-                  filePath: doc.prescribedDocumentPath,
-                }
+                fileName: String(doc.prescribedDocumentPath).split('/').pop() || '',
+                filePath: doc.prescribedDocumentPath,
+              }
               : null,
             checkpoints: cpIds
               .map((id: any) => {

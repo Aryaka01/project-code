@@ -137,10 +137,13 @@ export type RoleDashboardData = {
 export type OfficerApplicationView = {
   submissionId: number;
   status: string;
+  statusLabel?: string;
   formData: Record<string, unknown>;
+  fieldSchema?: any[];
   unitName?: string | null;
   companyName?: string | null;
   serviceId: string;
+  serviceName?: string;
   departmentId?: number | null;
   formTypeId?: number | null;
   ubuId?: string | null;

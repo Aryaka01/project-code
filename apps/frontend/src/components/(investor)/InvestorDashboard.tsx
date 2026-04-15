@@ -65,7 +65,11 @@ export const InvestorDashboard = () => {
   useEffect(() => {
     // One-time defensive cleanup. Continuous cleanup is handled at layout level.
     if (typeof document === 'undefined') return;
-    document.querySelectorAll('.modal-backdrop').forEach((el) => el.remove());
+    document.querySelectorAll('.modal-backdrop').forEach((el) => {
+      if (!(el instanceof HTMLElement)) return;
+      el.style.display = 'none';
+      el.style.pointerEvents = 'none';
+    });
     document.body.classList.remove('modal-open');
     if (document.body.style.overflow === 'hidden') document.body.style.overflow = '';
     if (document.body.style.paddingRight) document.body.style.paddingRight = '';
