@@ -26,12 +26,29 @@ interface CreateTehsilDto {
 
 interface UpdateTehsilDto extends Partial<CreateTehsilDto> {}
 
-// Fetch all tehsils
-export const useTehsils = () => {
+export const useTehsils = (filters?: {
+  districtId?: number;
+  isActive?: boolean;
+  search?: string;
+}) => {
   return useQuery<Tehsil[]>({
-    queryKey: ['tehsils'],
+    queryKey: ['tehsils', filters],
     queryFn: async () => {
-      const response = await apiClient.get('/tehsils');
+      const params = new URLSearchParams();
+
+      if (filters?.districtId) {
+        params.append('districtId', String(filters.districtId));
+      }
+
+      if (filters?.isActive !== undefined) {
+        params.append('isActive', String(filters.isActive));
+      }
+
+      if (filters?.search) {
+        params.append('search', filters.search);
+      }
+
+      const response = await apiClient.get(`/tehsils?${params.toString()}`);
       return response.data;
     },
   });

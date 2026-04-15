@@ -1,7 +1,8 @@
 {
   "compilerOptions": {
-    "module": "nodenext",
-    "moduleResolution": "nodenext",
+    "ignoreDeprecations": "5.0",
+   "module": "Node16",
+"moduleResolution": "node16",
     "target": "ES2020",
     "resolvePackageJsonExports": true,
     "esModuleInterop": true,
@@ -13,7 +14,7 @@
     "allowSyntheticDefaultImports": true,
     "sourceMap": true,
     "outDir": "./dist",
-    "baseUrl": "./",
+    // "baseUrl": "./",
     "incremental": true,
     "skipLibCheck": true,
     "strictNullChecks": true,

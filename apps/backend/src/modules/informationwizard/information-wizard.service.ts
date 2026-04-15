@@ -32,11 +32,7 @@ export class InformationWizardService {
     return this.prisma.informationWizard.findMany({
       where,
       include: {
-        service: {
-          include: {
-            department: true,
-          },
-        },
+        service: true,
       },
       orderBy: { id: 'desc' },
     });
@@ -46,11 +42,7 @@ export class InformationWizardService {
     return this.prisma.informationWizard.findUnique({
       where: { id },
       include: {
-        service: {
-          include: {
-            department: true,
-          },
-        },
+        service: true,
       },
     });
   }
@@ -59,7 +51,6 @@ export class InformationWizardService {
     const services = await this.prisma.service.findMany({
       where: { isActive: true, department_id: { not: null } },
       include: {
-        department: true,
         serviceDetail: true,
         informationWizard: true,
       },
@@ -131,9 +122,7 @@ export class InformationWizardService {
           service_level: service.service_level ?? null,
           service_status: service.service_status ?? null,
           service_category: service.serviceDetail?.serviceCategory ?? null,
-          department: service.department
-            ? { id: service.department.id, name: service.department.name }
-            : null,
+          department: null,
         },
       };
     });

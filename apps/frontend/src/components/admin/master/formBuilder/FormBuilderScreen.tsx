@@ -43,6 +43,8 @@ export function FormBuilderScreen({ serviceId, formTypeId }: Props) {
     serviceName: string;
     formTypeId: number;
     formTypeName: string;
+    tenantId?: number | null;
+    projectId?: number | null;
   } | null>(null);
 
   const [pages, setPages] = useState<FbPage[]>([]);
@@ -453,7 +455,8 @@ export function FormBuilderScreen({ serviceId, formTypeId }: Props) {
         <AddInputModal open={addOpen} onClose={() => setAddOpen(false)}
           locale={locale} serviceId={serviceId} formTypeId={formTypeId}
           pageId={selectedPageId} categoryId={selectedCategoryId}
-          existingFormFieldIds={existingFormFieldIds} onCreated={() => refetch()} />
+          existingFormFieldIds={existingFormFieldIds} onCreated={() => refetch()}
+          tenantId={builderMeta?.tenantId} projectId={builderMeta?.projectId} />
       )}
 
       <EditInputModal open={editOpen} row={editRow} locale={locale}
@@ -463,7 +466,8 @@ export function FormBuilderScreen({ serviceId, formTypeId }: Props) {
         onSaved={async () => { toast.current?.show({ severity: 'success', summary: 'Saved' }); await refetch(); }} />
 
       <FieldOptionsModal open={optionsOpen} onClose={() => setOptionsOpen(false)}
-        builderFieldId={optionsFieldId} parentCandidates={parentCandidates} />
+        builderFieldId={optionsFieldId} parentCandidates={parentCandidates}
+        tenantId={builderMeta?.tenantId} projectId={builderMeta?.projectId} />
 
       {selectedPageId && selectedCategoryId && (
         <AddMoreModal open={addMoreOpen} onClose={() => setAddMoreOpen(false)}

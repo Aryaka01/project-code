@@ -1,4 +1,5 @@
-import { IsString, IsBoolean, IsOptional } from 'class-validator';
+import { IsString, IsBoolean, IsOptional, IsNumber } from 'class-validator';
+import { Type } from 'class-transformer';
 
 export class CreateDocumentTypeDto {
   @IsString()
@@ -14,4 +15,14 @@ export class CreateDocumentTypeDto {
   @IsBoolean()
   @IsOptional()
   isFormatRequired?: boolean;
+
+  @Type(() => Number)
+  @IsNumber()
+  @IsOptional()
+  tenant_id?: number | null;
+
+  @Type(() => Number)
+  @IsNumber()
+  @IsOptional()
+  tenant_project_id?: number | null;
 }

@@ -8,7 +8,7 @@ import { InputText } from 'primereact/inputtext';
 import { Toast } from 'primereact/toast';
 import { Divider } from 'primereact/divider';
 
-import { useMasterTablesDropdown } from '@/hooks/master/useMasterTables';
+import { useMasterDefinitionsDropdown } from '@/hooks/master/useMasterDefinitionsDropdown';
 import { useFormFieldOptions, useSaveFormFieldOptions } from '@/hooks/master/useFormFieldOptions';
 
 type ParentCandidate = { id: number; field_code: string; label: string; input_type: string };
@@ -18,6 +18,8 @@ type Props = {
   onClose: () => void;
   builderFieldId: number | null;
   parentCandidates?: ParentCandidate[];
+  tenantId?: number | null;
+  projectId?: number | null;
 };
 
 type StaticOpt = { label: string; value: string; disabled?: boolean; order?: number };
@@ -103,12 +105,12 @@ const ui = {
   } as const,
 };
 
-export function FieldOptionsModal({ open, onClose, builderFieldId, parentCandidates }: Props) {
+export function FieldOptionsModal({ open, onClose, builderFieldId, parentCandidates, tenantId, projectId }: Props) {
   const toast = useRef<Toast>(null);
 
   const { data: existing } = useFormFieldOptions(builderFieldId ?? undefined);
   const save = useSaveFormFieldOptions();
-  const { data: masters } = useMasterTablesDropdown();
+  const { data: definitions = [] } = useMasterDefinitionsDropdown({ tenantId, projectId });
 
   const appendTo = typeof window !== 'undefined' ? document.body : undefined;
 
@@ -123,11 +125,11 @@ export function FieldOptionsModal({ open, onClose, builderFieldId, parentCandida
 
   const masterOptions = useMemo(
     () =>
-      (masters ?? []).map((m: any) => ({
-        label: `${m.master_name} (${m.master_code})`,
-        value: m.id,
+      definitions.map((d) => ({
+        label: `${d.name} (${d.code})`,
+        value: d.id,
       })),
-    [masters],
+    [definitions],
   );
 
   const [sourceType, setSourceType] = useState<'STATIC' | 'MASTER'>('STATIC');
@@ -241,7 +243,7 @@ export function FieldOptionsModal({ open, onClose, builderFieldId, parentCandida
             </span>
             <span style={ui.badge}>
               <i className="pi pi-list" style={{ fontSize: 11 }} />
-              {sourceType === 'STATIC' ? `${staticOptions.length} Item(s)` : `Masters: ${masterOptions.length}`}
+              {sourceType === 'STATIC' ? `${staticOptions.length} Item(s)` : `Definitions: ${masterOptions.length}`}
             </span>
           </div>
         </div>
@@ -291,7 +293,7 @@ export function FieldOptionsModal({ open, onClose, builderFieldId, parentCandida
                   appendTo={appendTo}
                   panelStyle={{ width: 'min(520px, 92vw)' }}
                 />
-                <div style={ui.helper}>This table will provide the dropdown options at runtime.</div>
+                <div style={ui.helper}>Options at runtime will come from master_data records for this definition.</div>
               </div>
             )}
           </div>

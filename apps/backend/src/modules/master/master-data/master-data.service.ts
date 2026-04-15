@@ -5,6 +5,58 @@ import { PrismaService } from '../../database/prisma.service';
 export class MasterDataService {
   constructor(private prisma: PrismaService) {}
 
+  private parseCsvLine(line: string): string[] {
+    const cells: string[] = [];
+    let current = '';
+    let inQuotes = false;
+
+    for (let i = 0; i < line.length; i += 1) {
+      const ch = line[i];
+      const next = line[i + 1];
+      if (ch === '"' && inQuotes && next === '"') {
+        current += '"';
+        i += 1;
+        continue;
+      }
+      if (ch === '"') {
+        inQuotes = !inQuotes;
+        continue;
+      }
+      if (ch === ',' && !inQuotes) {
+        cells.push(current.trim());
+        current = '';
+        continue;
+      }
+      current += ch;
+    }
+
+    cells.push(current.trim());
+    return cells;
+  }
+
+  private normalizeLookupKey(value: any) {
+    return String(value ?? '').trim().toLowerCase();
+  }
+
+  private async syncParentReference(childId: bigint, parentId?: bigint | null) {
+    await this.prisma.masterDataReference.deleteMany({
+      where: {
+        from_data_id: childId,
+        column_key: 'parent_id',
+      },
+    });
+
+    if (!parentId) return;
+
+    await this.prisma.masterDataReference.create({
+      data: {
+        from_data_id: childId,
+        to_data_id: parentId,
+        column_key: 'parent_id',
+      },
+    });
+  }
+
   /**
    * Helper: Transform database response to frontend format
    * Extracts name, abbr from data JSON and returns proper format
@@ -247,6 +299,12 @@ export class MasterDataService {
       },
     });
 
+    const parentIdRaw = dataJson?.parent_id;
+    const parentId = parentIdRaw ? BigInt(String(parentIdRaw)) : null;
+    if (parentId) {
+      await this.syncParentReference(created.id, parentId);
+    }
+
     return this.formatMasterData(created);
   }
 
@@ -296,6 +354,11 @@ export class MasterDataService {
       },
     });
 
+    if (json_definition !== undefined && 'parent_id' in (json_definition ?? {})) {
+      const parentIdRaw = json_definition?.parent_id;
+      await this.syncParentReference(id, parentIdRaw ? BigInt(String(parentIdRaw)) : null);
+    }
+
     return this.formatMasterData(updated);
   }
 
@@ -304,22 +367,48 @@ export class MasterDataService {
    * Expected CSV columns: name, abbr (optional), then any extra fields
    */
   async importFromCsv(masterId: number, csvText: string, userId?: bigint) {
-    const lines = csvText.replace(/\r/g, '').split('\n').filter((l) => l.trim());
+    const lines = csvText
+      .replace(/\r/g, '')
+      .split('\n')
+      .map((l) => l.trim())
+      .filter((l) => l && !l.startsWith('#'));
     if (lines.length < 2) throw new Error('CSV must have a header row and at least one data row');
 
     const masterDef = await this.prisma.masterDefinition.findUnique({
       where: { id: masterId },
-      select: { code: true },
+      select: { code: true, parent_master_code: true },
     });
     if (!masterDef) throw new Error('Master definition not found');
 
+    let parentLookup: Map<string, bigint> | null = null;
+    if (masterDef.parent_master_code) {
+      const parentDef = await this.prisma.masterDefinition.findFirst({
+        where: { code: masterDef.parent_master_code },
+        select: { id: true },
+      });
+      const parentRows = parentDef
+        ? await this.prisma.masterData.findMany({
+          where: { master_id: parentDef.id, is_active: true },
+          select: { id: true, data: true },
+        })
+        : [];
+      parentLookup = new Map<string, bigint>();
+      parentRows.forEach((record) => {
+        parentLookup!.set(record.id.toString(), record.id);
+        const name = this.normalizeLookupKey((record.data as any)?.name);
+        if (name) parentLookup!.set(name, record.id);
+        const abbr = this.normalizeLookupKey((record.data as any)?.abbr);
+        if (abbr) parentLookup!.set(abbr, record.id);
+      });
+    }
+
     // Parse header
-    const headers = lines[0].split(',').map((h) => h.trim().toLowerCase().replace(/"/g, ''));
+    const headers = this.parseCsvLine(lines[0]).map((h) => h.trim().toLowerCase().replace(/"/g, ''));
 
     const results = { created: 0, skipped: 0, errors: [] as string[] };
 
     for (let i = 1; i < lines.length; i++) {
-      const values = lines[i].split(',').map((v) => v.trim().replace(/"/g, ''));
+      const values = this.parseCsvLine(lines[i]).map((v) => v.trim());
       const row: Record<string, string> = {};
       headers.forEach((h, idx) => { row[h] = values[idx] || ''; });
 
@@ -335,12 +424,31 @@ export class MasterDataService {
 
         const dataJson: any = { name };
         if (row['abbr']) dataJson.abbr = row['abbr'];
+
+        let parentId: bigint | null = null;
+        if (parentLookup) {
+          const parentRaw = row['parent_id'] || row['parent_name'] || row['parent'];
+          if (!parentRaw) {
+            results.errors.push(`Row ${i + 1}: parent_id or parent_name is required for ${masterDef.code}`);
+            continue;
+          }
+          parentId = parentLookup.get(this.normalizeLookupKey(parentRaw)) ?? null;
+          if (!parentId) {
+            results.errors.push(`Row ${i + 1}: parent "${parentRaw}" not found`);
+            continue;
+          }
+          dataJson.parent_id = parentId.toString();
+        }
+
         // Extra fields beyond name/abbr
         headers.forEach((h) => {
-          if (h !== 'name' && h !== 'abbr' && row[h]) dataJson[h] = row[h];
+          if (!row[h]) return;
+          if (['name', 'abbr', 'parent', 'parent_name'].includes(h)) return;
+          if (h === 'parent_id' && parentLookup) return;
+          dataJson[h] = row[h];
         });
 
-        await this.prisma.masterData.create({
+        const created = await this.prisma.masterData.create({
           data: {
             master_id: masterId,
             code: masterDef.code,
@@ -350,6 +458,11 @@ export class MasterDataService {
             ...(userId && { created_by: userId, updated_by: userId }),
           },
         });
+
+        if (parentId) {
+          await this.syncParentReference(created.id, parentId);
+        }
+
         results.created++;
       } catch (e: any) {
         results.errors.push(`Row ${i + 1}: ${e.message}`);

@@ -3,13 +3,9 @@ import {
   IsOptional,
   IsBoolean,
   IsEnum,
-  IsDateString,
   IsNumber,
-  IsObject,
-  ValidateNested,
+  IsDateString,
 } from 'class-validator';
-
-import { Type } from 'class-transformer';
 
 export enum ServiceStatusLocal {
 
@@ -22,37 +18,12 @@ export enum ServiceStatusLocal {
   ONBOARDED = 'ONBOARDED',
 
 }
-export enum FormType {
-
-  APPLICANT = 'Applicant',
-
-  DEPARTMENT = 'Department',
-
-}
-
-// module_name object from frontend
-
-class ModuleNameDto {
-
-  @IsOptional()
-  @IsString()
-  en?: string;
-
-  @IsOptional()
-  @IsString()
-  hi?: string;
-
-  @IsOptional()
-  @IsString()
-  bn?: string;
-
-}
 
 export class CreateServiceDto {
 
-  // @IsOptional()
-  // @IsString()
-  // service_id?: string;
+  @IsOptional()
+  @IsString()
+  service_id?: string;
 
   @IsOptional()
   @IsNumber()
@@ -68,8 +39,6 @@ export class CreateServiceDto {
   @IsOptional()
   @IsString()
   comments?: string;
-
-  // OLD frontend fields
 
   @IsOptional()
   @IsString()
@@ -88,15 +57,6 @@ export class CreateServiceDto {
   act_name?: string;
 
   @IsOptional()
-  @ValidateNested()
-  @Type(() => ModuleNameDto)
-  module_name?: ModuleNameDto;
-
-  @IsOptional()
-  @IsEnum(FormType)
-  form_type?: FormType;
-
-  @IsOptional()
   @IsString()
   srs_module_id?: string;
 
@@ -111,14 +71,6 @@ export class CreateServiceDto {
   @IsOptional()
   @IsDateString()
   service_end_date?: string;
-
-  @IsOptional()
-  @IsDateString()
-  module_go_live_date?: string;
-
-  @IsOptional()
-  @IsDateString()
-  module_valid_till?: string;
 
   @IsOptional()
   @IsBoolean()

@@ -1,5 +1,26 @@
 import { PrismaClient } from '@prisma/client';
 
+const buildAssignmentIdentifier = (
+  assignmentId: number,
+  roleId?: number | null,
+  transferOrderNo?: string | null,
+  roleName?: string | null,
+) => {
+  const safeRolePart =
+    roleName && roleName.trim().length > 0
+      ? roleName.trim()
+      : roleId != null && Number.isFinite(roleId)
+      ? String(roleId)
+      : 'NA';
+
+  const safeTransferOrderNo =
+    transferOrderNo && transferOrderNo.trim().length > 0
+      ? transferOrderNo.trim()
+      : 'NA';
+
+  return `ASG-${assignmentId}-${safeRolePart}-TO-${safeTransferOrderNo}`;
+};
+
 export async function seedUserRoleAssignment(prisma: PrismaClient) {
   console.log('🌱 Seeding UserRoleAssignment table...');
 
@@ -61,9 +82,29 @@ export async function seedUserRoleAssignment(prisma: PrismaClient) {
 
   for (const assignment of assignments) {
     try {
-      await prisma.userRoleAssignment.create({
+      const created = await prisma.userRoleAssignment.create({
         data: assignment,
+        include: {
+          role: {
+            select: {
+              name: true,
+            },
+          },
+        },
       });
+
+      const assignmentIdentifier = buildAssignmentIdentifier(
+        created.id,
+        created.role_id,
+        created.transfer_order_no,
+        created.role?.name,
+      );
+
+      await prisma.userRoleAssignment.update({
+        where: { id: created.id },
+        data: { assignment_identifier: assignmentIdentifier },
+      });
+
       console.log(`  ✓ Assignment created: user ${assignment.user_id} - role ${assignment.role_id} - tenant ${assignment.tenant_id}`);
     } catch (error) {
       console.error(`  ✗ Error seeding assignment:`, error);
