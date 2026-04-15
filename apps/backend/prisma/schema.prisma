@@ -550,6 +550,8 @@ model FormBuilderField {
   addMoreGroups      FormAddMoreGroup[]  @relation("TriggerBuilderField")
   formAddMoreColumns FormAddMoreColumn[]
 
+  fieldPermissions WorkflowFieldPermission[]
+
   @@index([service_id, form_id, page_id, category_id])
   @@map("m_fb_form_builder_fields")
 }
@@ -805,6 +807,7 @@ model roles {
   assignments       UserRoleAssignment[]
   workflowProcesses WorkflowProcess[]    @relation("WfProcessRole")
   forwardLevels     TWorkflowForwardLevel[] @relation("WfForwardLevelRole")
+  fieldPermissions  WorkflowFieldPermission[]
 
   // Existing relations
   roleResources RoleResource[] @relation("RoleToRoleResource")
@@ -3231,6 +3234,7 @@ model WorkflowProcess {
   outgoingTransitions WorkflowTransition[]    @relation("TransitionSource")
   incomingTransitions WorkflowTransition[]    @relation("TransitionTarget")
   forwardLevels       TWorkflowForwardLevel[]
+  fieldPermissions    WorkflowFieldPermission[]
 
   // Fork/Join relations
   forkJoinsAsFork WorkflowForkJoin[]       @relation("ForkProcess")
@@ -3373,7 +3377,7 @@ model TWorkflowForwardLevel {
 
   workflowDef WorkflowDefinition     @relation(fields: [workflowDefId], references: [id])
   auditLogs   TWorkflowAudit[]
-  process     WorkflowProcess        @relation(fields: [currentProcessId], references: [id])
+  process     WorkflowProcess        @relation(fields: [currentProcessId], references: [id], onDelete: Cascade)
   role        roles?                 @relation("WfForwardLevelRole", fields: [currentRoleId], references: [id])
 
   @@index([applicationId])
@@ -3407,4 +3411,22 @@ model TWorkflowAudit {
   @@index([forwardLevelId])
   @@index([actorUserId])
   @@map("t_workflow_forward_audit")
+}
+
+model WorkflowFieldPermission {
+  id                Int      @id @default(autoincrement())
+  workflowProcessId Int      @map("workflow_process_id")
+  fieldId           Int      @map("field_id")
+  roleId            Int?     @map("role_id")
+  permission        String   @default("EDITABLE") @db.VarChar(20) // EDITABLE, READ_ONLY, HIDDEN
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  process WorkflowProcess  @relation(fields: [workflowProcessId], references: [id], onDelete: Cascade)
+  field   FormBuilderField @relation(fields: [fieldId], references: [id], onDelete: Cascade)
+  role    roles?           @relation(fields: [roleId], references: [id])
+
+  @@unique([workflowProcessId, fieldId, roleId])
+  @@map("wf_field_permissions")
 }

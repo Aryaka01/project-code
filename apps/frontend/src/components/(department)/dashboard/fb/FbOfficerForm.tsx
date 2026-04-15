@@ -239,25 +239,36 @@ export default function FbOfficerForm({
     const action = getActionCode(label);
     if (!action) return;
 
-    // Extract comment + file from the form
-    let comment            = '';
+    // Extract all dynamic field data from the form
+    const dynamicData: Record<string, any> = {};
+    let comment = '';
     let supportiveDocument = '';
 
     if (formRef.current) {
       const fd = new FormData(formRef.current);
       for (const [key, val] of fd.entries()) {
         if (typeof val === 'string' && val.trim()) {
-          if (key.toLowerCase().includes('comment') || key.toLowerCase().includes('remark')) {
-            comment = val.trim();
-          } else if (!comment) {
+          dynamicData[key] = val.trim();
+          
+          // Legacy support: extract first textarea/comment-like field as general comment
+          if (!comment && (key.toLowerCase().includes('comment') || key.toLowerCase().includes('remark'))) {
             comment = val.trim();
           }
+        } else if (val instanceof File && val.size > 0) {
+          // Files are handled separately below
+        } else {
+          dynamicData[key] = val;
         }
       }
     }
 
+    // Fallback comment if no specific comment field found
+    if (!comment && Object.values(dynamicData).length > 0) {
+      comment = Object.values(dynamicData)[0] as string;
+    }
+
     if (!comment) {
-      setError('Comment is required before taking action.');
+      setError('At least one field or comment is required.');
       return;
     }
 
@@ -282,6 +293,7 @@ export default function FbOfficerForm({
         action,
         comment,
         supportiveDocument: supportiveDocument || undefined,
+        applicationData: dynamicData,
       });
       setDoneAction(action);
       setTimeout(() => router.back(), 1500);

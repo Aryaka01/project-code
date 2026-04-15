@@ -118,7 +118,15 @@ export class WorkflowBuilderService {
         department: true,
         service: true,
         module: true,
-        processes: { select: { id: true } }, // just to count
+        processes: { 
+          select: { 
+            id: true, 
+            name: true, 
+            formTypeId: true,
+            roleId: true,
+            role: { select: { name: true } }
+          } 
+        },
       },
       orderBy: { updatedAt: 'desc' }
     });
