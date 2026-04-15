@@ -223,6 +223,22 @@
   border-color: var(--migration-primary);
 }
 
+
+/* inline to module css */
+.table-box-dropdown {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0px;
+  padding-left: 6px;
+}
+
+.table-UI {
+  display: table;
+}
+
+/* inline to module css */
+
 /* sample value narrow box */
 .migration-page .input-box {
   min-width: 150px;

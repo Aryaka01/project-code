@@ -361,7 +361,9 @@ export default function AiDataMigrationCreateScript() {
       <div className="status">{status}</div>
 
       {rows.length > 0 && (
-        <table style={{ display: "table" }}>
+        <table className="table-UI"
+        // style={{ display: "table" }}
+        >
           <thead>
             <tr>
               <th>{sourceHeader}</th>
@@ -381,14 +383,14 @@ export default function AiDataMigrationCreateScript() {
     return (
       <tr key={i}>
         <td>
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              gap: "0px",
-              paddingLeft: "6px"
-            }}
+          <div className="table-box-dropdown"
+            // style={{
+            //   display: "flex",
+            //   alignItems: "center",
+            //   justifyContent: "center",
+            //   gap: "0px",
+            //   paddingLeft: "6px"
+            // }}
           >
             <select
               value={row.source}
@@ -429,14 +431,14 @@ export default function AiDataMigrationCreateScript() {
         </td>
 
         <td>
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              gap: "0px",
-              paddingLeft: "6px"
-            }}
+          <div className="table-box-dropdown"
+            // style={{
+            //   display: "flex",
+            //   alignItems: "center",
+            //   justifyContent: "center",
+            //   gap: "0px",
+            //   paddingLeft: "6px"
+            // }}
           >
             <select
               value={row.target}
