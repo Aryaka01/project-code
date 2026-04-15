@@ -12,6 +12,8 @@ Endpoints:
 """
 import os
 import json
+import io
+import pandas as pd
 from typing import Any
 
 from fastapi import FastAPI, HTTPException, UploadFile, File, Form
@@ -1026,6 +1028,104 @@ def get_workflow(service_id: str, department_id: int = 0):
         raise HTTPException(status_code=500, detail=str(e))
 
 # Data-Migration
+
+def extract_excel_headers(file_bytes: bytes, filename: str):
+    """
+    Read first sheet / csv and return headers only
+    """
+    try:
+        if filename.lower().endswith(".csv"):
+            df = pd.read_csv(io.BytesIO(file_bytes), nrows=1)
+        else:
+            df = pd.read_excel(
+                io.BytesIO(file_bytes),
+                nrows=1
+            )
+
+        return list(df.columns)
+
+    except Exception:
+        return []
+
+@app.post("/analyze-excel-csv")
+async def analyze_excel_csv(
+    files: list[UploadFile] = File(...),
+    pg_script: str = Form(...)
+):
+    """
+    Excel/CSV headers + PostgreSQL create script
+    -> AI Mapping
+    """
+
+    if not files:
+        raise HTTPException(
+            status_code=400,
+            detail="No files uploaded"
+        )
+
+    if not pg_script.strip():
+        raise HTTPException(
+            status_code=400,
+            detail="PG script required"
+        )
+
+    try:
+        all_headers = []
+
+        for file in files:
+            content = await file.read()
+
+            headers = extract_excel_headers(
+                content,
+                file.filename
+            )
+
+            all_headers.extend(headers)
+
+        # remove duplicates while preserving order
+        all_headers = list(
+            dict.fromkeys(all_headers)
+        )
+
+        if not all_headers:
+            raise HTTPException(
+                status_code=400,
+                detail="No columns detected in uploaded files"
+            )
+
+        source_schema = ", ".join(
+            all_headers
+        )
+
+        result = get_ai_mapping(
+            source_schema,
+            pg_script
+        )
+
+        return {
+            "mappings": result.get(
+                "mapping",
+                []
+            ),
+            "accuracy": result.get(
+                "accuracy",
+                0
+            ),
+            "source_columns": all_headers,
+            "target_columns": result.get(
+                "target_columns",
+                []
+            )
+        }
+
+    except HTTPException:
+        raise
+
+    except Exception as e:
+        raise HTTPException(
+            status_code=500,
+            detail=str(e)
+        )
 
 @app.post("/analyze")
 async def analyze(data: dict = Body(...)):

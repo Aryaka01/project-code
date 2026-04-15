@@ -473,5 +473,20 @@
     "source": "PASSWORDCHANGED",
     "target": "PASSWORDCHANGED",
     "confidence": 100.0
+  },
+  {
+    "source": "CorrMobileCountryCode",
+    "target": "corr_mobile_code",
+    "confidence": 40.0
+  },
+  {
+    "source": "EXISTING_EMP_TOTAL",
+    "target": "existing_employee_count",
+    "confidence": 33.33
+  },
+  {
+    "source": "GSTNo",
+    "target": "gst_number",
+    "confidence": 50.0
   }
 ]

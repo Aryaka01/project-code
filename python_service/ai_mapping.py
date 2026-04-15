@@ -197,10 +197,46 @@ def extract_columns(sql):
 
     return clean
 
+def parse_source_columns(text):
+    """
+    Supports:
+    1. SQL CREATE TABLE script
+    2. Comma separated headers
+    3. Line separated headers
+    """
+
+    text = text.strip()
+
+    if "(" in text and ")" in text:
+        cols = extract_columns(text)
+
+        if cols:
+            return cols
+
+    # CSV headers
+    if "," in text:
+        cols = [
+            x.strip()
+            for x in text.split(",")
+            if x.strip()
+        ]
+
+        if cols:
+            return cols
+
+    # line separated
+    cols = [
+        x.strip()
+        for x in text.splitlines()
+        if x.strip()
+    ]
+
+    return cols
+
 def get_ai_mapping(ssms_script: str, pg_script: str):
 
     try:
-        source_columns = extract_columns(ssms_script)
+        source_columns = parse_source_columns(ssms_script)
         target_columns = extract_columns(pg_script)
 
         learned = get_learned_mapping()

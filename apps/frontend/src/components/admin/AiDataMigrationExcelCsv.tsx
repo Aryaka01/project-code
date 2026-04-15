@@ -9,18 +9,45 @@ type PreviewItem = {
   rows: any[];
 };
 
+type MappingRow = {
+  source: string;
+  target: string;
+  logic: string;
+};
+
+type TypeMap = Record<string, string>;
+
 export default function AiDataMigrationCreateScript() {
   const [files, setFiles] = useState<File[]>([]);
-  const [previewData, setPreviewData] = useState<PreviewItem[]>([]);
+  const [previewData, setPreviewData] =
+    useState<PreviewItem[]>([]);
 
-  const [singleFile, setSingleFile] =
-    useState<File | null>(null);
-
-  const [singlePreview, setSinglePreview] =
-    useState<PreviewItem | null>(null);
+  const [pgScript, setPgScript] =
+    useState("");
 
   const [status, setStatus] =
     useState("");
+
+  const [rows, setRows] =
+    useState<MappingRow[]>([]);
+
+  const [sourceColumns, setSourceColumns] =
+    useState<string[]>([]);
+
+  const [targetColumns, setTargetColumns] =
+    useState<string[]>([]);
+
+  const [sourceTypes, setSourceTypes] =
+    useState<TypeMap>({});
+
+  const [targetTypes, setTargetTypes] =
+    useState<TypeMap>({});
+
+  const [sourceHeader, setSourceHeader] =
+    useState("Source");
+
+  const [targetHeader, setTargetHeader] =
+    useState("Target");
 
   const [flagColumn, setFlagColumn] =
     useState("");
@@ -28,55 +55,260 @@ export default function AiDataMigrationCreateScript() {
   const [flagValue, setFlagValue] =
     useState(1);
 
-  const [dark] =
-    useState(false);
+  const BASE_URL =
+    "http://localhost:8001";
 
   const isValidFile = (
     file: File
+  ) =>
+    file.name.endsWith(".csv") ||
+    file.name.endsWith(".xlsx");
+
+  const canAnalyze =
+    files.length > 0 &&
+    pgScript.trim() !== "";
+
+  const canMigrate =
+    rows.length > 0;
+
+  const normalize = (
+    str: string
+  ) =>
+    (str || "")
+      .trim()
+      .toLowerCase();
+
+  const cleanType = (
+    type: string
   ) => {
-    return (
-      file.name.endsWith(".csv") ||
-      file.name.endsWith(".xlsx")
+    if (!type) return "";
+
+    let t =
+      type.toLowerCase();
+
+    t = t.replace(/,/g, "");
+    t = t.replace(
+      /default\s+[^ ]+/g,
+      ""
     );
+    t = t.replace(
+      /not null/g,
+      ""
+    );
+    t = t.replace(
+      /\bnull\b/g,
+      ""
+    );
+    t = t.trim();
+
+    if (
+      t.startsWith(
+        "character varying"
+      )
+    )
+      return "character";
+
+    if (
+      t.startsWith(
+        "varchar"
+      )
+    )
+      return "varchar";
+
+    if (
+      t.startsWith(
+        "int"
+      )
+    )
+      return "integer";
+
+    if (
+      t.startsWith(
+        "bigint"
+      )
+    )
+      return "bigint";
+
+    if (
+      t.startsWith(
+        "text"
+      )
+    )
+      return "text";
+
+    if (
+      t.startsWith(
+        "timestamp"
+      )
+    )
+      return "timestamp";
+
+    return t
+      .replace(
+        /\(.*?\)/g,
+        ""
+      )
+      .trim();
   };
 
+  const extractColumnTypes =
+    (
+      sql: string
+    ): TypeMap => {
+      const map: TypeMap =
+        {};
+
+      const match =
+        sql.match(
+          /\(([\s\S]*)\)/
+        );
+
+      if (!match)
+        return map;
+
+      const lines =
+        match[1].split(",");
+
+      lines.forEach(
+        (line) => {
+          const row =
+            line.trim();
+
+          if (!row)
+            return;
+
+          if (
+            row
+              .toUpperCase()
+              .includes(
+                "CONSTRAINT"
+              )
+          )
+            return;
+
+          const parts =
+            row.split(
+              /\s+/
+            );
+
+          if (
+            parts.length <
+            2
+          )
+            return;
+
+          const col =
+            parts[0].replace(
+              /"|,/g,
+              ""
+            );
+
+          const type =
+            parts
+              .slice(1)
+              .join(" ");
+
+          map[
+            normalize(
+              col
+            )
+          ] =
+            cleanType(
+              type
+            );
+        }
+      );
+
+      return map;
+    };
+
+  const getSampleValue =
+    (
+      type: string
+    ) => {
+      const t =
+        type.toLowerCase();
+
+      if (
+        t.includes(
+          "bigint"
+        )
+      )
+        return "1001";
+
+      if (
+        t.includes(
+          "int"
+        )
+      )
+        return "1";
+
+      if (
+        t.includes(
+          "char"
+        ) ||
+        t.includes(
+          "text"
+        ) ||
+        t.includes(
+          "varchar"
+        )
+      )
+        return "abcd";
+
+      if (
+        t.includes(
+          "date"
+        ) ||
+        t.includes(
+          "time"
+        )
+      )
+        return "2026-04-13";
+
+      return "val";
+    };
+
+  const usedTargets =
+    rows
+      .map(
+        (r) =>
+          r.target
+      )
+      .filter(
+        (x) =>
+          x &&
+          x !==
+            "N/A"
+      );
+
   const handleFiles = (
-  selected: File[]
-) => {
-  const valid =
-    selected.filter(
-      isValidFile
-    );
-
-  if (
-    valid.length !==
-    selected.length
-  ) {
-    alert(
-      "Only Excel/CSV files allowed"
-    );
-  }
-
-  setFiles((prev) => [
-    ...prev,
-    ...valid
-  ]);
-
-  valid.forEach(previewFile);
-};
-
-  const handleSingleFile = (
-    file: File
+    selected: File[]
   ) => {
-    if (!isValidFile(file)) {
+    const valid =
+      selected.filter(
+        isValidFile
+      );
+
+    if (
+      valid.length !==
+      selected.length
+    ) {
       alert(
         "Only Excel/CSV files allowed"
       );
-      return;
     }
 
-    setSingleFile(file);
-    previewSingleFile(file);
+    setFiles(
+      (prev) => [
+        ...prev,
+        ...valid
+      ]
+    );
+
+    valid.forEach(
+      previewFile
+    );
   };
 
   const removeFile = (
@@ -89,17 +321,26 @@ export default function AiDataMigrationCreateScript() {
     const removed =
       updated[index];
 
-    updated.splice(index, 1);
+    updated.splice(
+      index,
+      1
+    );
 
     setFiles(updated);
 
-    setPreviewData((prev) =>
-      prev.filter(
-        (item) =>
-          item.fileName !==
-          removed.name
-      )
+    setPreviewData(
+      (prev) =>
+        prev.filter(
+          (
+            item
+          ) =>
+            item.fileName !==
+            removed.name
+        )
     );
+
+    setRows([]);
+    setSourceColumns([]);
   };
 
   const previewFile = (
@@ -113,13 +354,16 @@ export default function AiDataMigrationCreateScript() {
         ".csv"
       );
 
-    reader.onload = (e) => {
+    reader.onload = (
+      e
+    ) => {
       let workbook;
 
       if (isCSV) {
         workbook =
           XLSX.read(
-            e.target?.result,
+            e.target
+              ?.result,
             {
               type:
                 "string"
@@ -185,121 +429,251 @@ export default function AiDataMigrationCreateScript() {
       );
   };
 
-  const previewSingleFile =
-    (
-      file: File
-    ) => {
-      const reader =
-        new FileReader();
-
-      const isCSV =
-        file.name.endsWith(
-          ".csv"
+  const analyze =
+    async () => {
+      try {
+        setStatus(
+          "⏳ Analyzing..."
         );
 
-      reader.onload = (
-        e
-      ) => {
-        let workbook;
+        const formData =
+          new FormData();
 
-        if (isCSV) {
-          workbook =
-            XLSX.read(
-              e.target
-                ?.result,
-              {
-                type:
-                  "string"
-              }
-            );
-        } else {
-          const data =
-            new Uint8Array(
-              e.target
-                ?.result as ArrayBuffer
-            );
+        files.forEach(
+          (file) =>
+            formData.append(
+              "files",
+              file
+            )
+        );
 
-          workbook =
-            XLSX.read(
-              data,
-              {
-                type:
-                  "array"
-              }
-            );
-        }
+        formData.append(
+          "pg_script",
+          pgScript
+        );
 
-        const sheet =
-          workbook.Sheets[
-            workbook
-              .SheetNames[0]
-          ];
-
-        const json =
-          XLSX.utils.sheet_to_json(
-            sheet,
+        const res =
+          await fetch(
+            `${BASE_URL}/analyze-excel-csv`,
             {
-              header: 1
+              method:
+                "POST",
+              body:
+                formData
             }
           );
 
-        if (!json.length)
-          return;
+        const data =
+          await res.json();
 
-        setSinglePreview(
-          {
-            fileName:
-              file.name,
-            rows:
-              json.slice(
-                0,
-                6
+        if (
+          !res.ok
+        ) {
+          throw new Error(
+            data.detail ||
+              "Analyze failed"
+          );
+        }
+
+        const mappings =
+          data.mappings ||
+          data.mapping ||
+          [];
+
+        const srcCols =
+          data.source_columns ||
+          [];
+
+        const tgtCols =
+          data.target_columns ||
+          [];
+
+        const cleanedMappings =
+          mappings.filter(
+            (
+              m: MappingRow
+            ) =>
+              m.source &&
+              m.source !==
+                "N/A"
+          );
+
+        const mapped =
+          new Set(
+            cleanedMappings.map(
+              (
+                m: MappingRow
+              ) =>
+                normalize(
+                  m.source
+                )
+            )
+          );
+
+        const extraRows: MappingRow[] =
+          [];
+
+        srcCols.forEach(
+          (
+            col: string
+          ) => {
+            if (
+              !mapped.has(
+                normalize(
+                  col
+                )
               )
+            ) {
+              extraRows.push(
+                {
+                  source:
+                    col,
+                  target:
+                    "",
+                  logic:
+                    ""
+                }
+              );
+            }
           }
         );
-      };
 
-      if (isCSV)
-        reader.readAsText(
-          file
+        setSourceColumns(
+          srcCols
         );
-      else
-        reader.readAsArrayBuffer(
-          file
+
+        setTargetColumns(
+          tgtCols
         );
+
+        setRows([
+          ...cleanedMappings,
+          ...extraRows
+        ]);
+
+        const excelTypes: TypeMap =
+          {};
+
+        previewData.forEach(
+          (
+            item
+          ) => {
+            const headers =
+              item
+                .rows[0] ||
+              [];
+
+            const firstRow =
+              item
+                .rows[1] ||
+              [];
+
+            headers.forEach(
+              (
+                h: any,
+                i: number
+              ) => {
+                const val =
+                  firstRow[
+                    i
+                  ];
+
+                excelTypes[
+                  normalize(
+                    h
+                  )
+                ] =
+                  typeof val ===
+                  "number"
+                    ? "integer"
+                    : "varchar";
+              }
+            );
+          }
+        );
+
+        setSourceTypes(
+          excelTypes
+        );
+
+        setTargetTypes(
+          extractColumnTypes(
+            pgScript
+          )
+        );
+
+        setSourceHeader(
+          "Source (Excel)"
+        );
+
+        setTargetHeader(
+          "Target"
+        );
+
+        setStatus(
+          `✅ Accuracy: ${
+            data.accuracy ||
+            0
+          }%`
+        );
+      } catch (
+        err: any
+      ) {
+        setStatus(
+          `❌ ${err.message}`
+        );
+      }
     };
+
+  const updateRow = (
+    index: number,
+    field: keyof MappingRow,
+    value: string
+  ) => {
+    const updated = [
+      ...rows
+    ];
+
+    updated[index][
+      field
+    ] = value;
+
+    if (
+      field ===
+      "target"
+    ) {
+      updated[
+        index
+      ].logic =
+        value &&
+        value !==
+          "N/A"
+          ? "Mapped by user"
+          : "";
+    }
+
+    setRows(
+      updated
+    );
+  };
 
   const migrate =
     async () => {
-      if (!flagColumn) {
-        setStatus(
-          "⚠️ Enter column name"
-        );
-        return;
-      }
-
       setStatus(
         "⏳ Migrating..."
       );
     };
 
   return (
-    <div
-      className={`migration-page ${
-        dark
-          ? "dark"
-          : ""
-      }`}
-    >
+    <div className="migration-page">
       <main>
 
         <div className="upload-wrapper">
 
-          {/* LEFT BOX */}
           <div className="upload-box">
 
             <label className="upload-title">
-              Upload an Excel/CSV file
+              Upload Excel/CSV Files
             </label>
 
             <label className="custom-file-upload">
@@ -337,122 +711,83 @@ export default function AiDataMigrationCreateScript() {
               </p>
             )}
 
-            <div>
-              {files.map(
-                (
-                  file,
-                  i
-                ) => (
-                  <div
-                    key={
-                      i
+            {files.map(
+              (
+                file,
+                i
+              ) => (
+                <div
+                  key={i}
+                  className="file-item"
+                >
+                  <span>
+                    {
+                      file.name
                     }
-                    className="file-item"
-                  >
-                    <span>
-                      {
-                        file.name
-                      }
-                    </span>
+                  </span>
 
-                    <button
-                      onClick={() =>
-                        removeFile(
-                          i
-                        )
-                      }
-                    >
-                      X
-                    </button>
-                  </div>
-                )
-              )}
-            </div>
+                  <button
+                    onClick={() =>
+                      removeFile(
+                        i
+                      )
+                    }
+                  >
+                    X
+                  </button>
+                </div>
+              )
+            )}
 
           </div>
 
-          {/* RIGHT BOX */}
           <div className="upload-box">
 
             <label className="upload-title">
-              Upload Reference File
+              Paste PGAdmin Create Script
             </label>
 
-            <label className="custom-file-upload">
-              <span className="choose-btn">
-                Choose File
-              </span>
-
-              <span className="file-text">
-                {singleFile
-                  ? singleFile.name
-                  : "No file chosen"}
-              </span>
-
-              <input
-                type="file"
-                accept=".csv,.xlsx"
-                onChange={(e) => {
-                  const file =
-                    e.target
-                      .files?.[0];
-
-                  if (
-                    file
-                  ) {
-                    handleSingleFile(
-                      file
-                    );
-                  }
-                }}
-              />
-            </label>
-
-            {singleFile && (
-              <p className="uploaded-label">
-                Uploaded File :-
-              </p>
-            )}
-
-            {singleFile && (
-              <div className="file-item">
-                <span>
-                  {
-                    singleFile.name
-                  }
-                </span>
-
-                <button
-                  onClick={() => {
-                    setSingleFile(
-                      null
-                    );
-                    setSinglePreview(
-                      null
-                    );
-                  }}
-                >
-                  X
-                </button>
-              </div>
-            )}
+            <textarea
+              className="script-box"
+              value={
+                pgScript
+              }
+              onChange={(e) =>
+                setPgScript(
+                  e.target
+                    .value
+                )
+              }
+            />
 
           </div>
 
         </div>
 
         <div className="buttons">
-          <button>
+
+          <button
+            disabled={
+              !canAnalyze
+            }
+            onClick={
+              analyze
+            }
+          >
             Analyze
           </button>
 
           <button
+            disabled={
+              !canMigrate
+            }
             onClick={
               migrate
             }
           >
             Migrate
           </button>
+
         </div>
 
         <div className="flag-box migration">
@@ -502,29 +837,20 @@ export default function AiDataMigrationCreateScript() {
           {status}
         </div>
 
-        {/* LEFT PREVIEWS */}
         {previewData.map(
           (
             item,
             index
           ) => (
             <div
-              key={
-                index
-              }
+              key={index}
               className="preview-box"
             >
               <h3>
                 📊{" "}
                 {
                   item.fileName
-                }{" "}
-                (
-                Top{" "}
-                {item.rows
-                  .length -
-                  1}{" "}
-                Rows)
+                }
               </h3>
 
               <table>
@@ -535,14 +861,8 @@ export default function AiDataMigrationCreateScript() {
                         col: any,
                         i: number
                       ) => (
-                        <th
-                          key={
-                            i
-                          }
-                        >
-                          {
-                            col
-                          }
+                        <th key={i}>
+                          {col}
                         </th>
                       )
                     )}
@@ -559,37 +879,17 @@ export default function AiDataMigrationCreateScript() {
                         row,
                         i
                       ) => (
-                        <tr
-                          key={
-                            i
-                          }
-                        >
+                        <tr key={i}>
                           {item.rows[0].map(
                             (
                               _: any,
                               j: number
                             ) => (
-                              <td
-                                key={
-                                  j
-                                }
-                              >
+                              <td key={j}>
                                 {row[
                                   j
-                                ] ===
-                                  undefined ||
-                                row[
-                                  j
-                                ] ===
-                                  null ||
-                                row[
-                                  j
-                                ] ===
-                                  ""
-                                  ? "NA"
-                                  : row[
-                                      j
-                                    ]}
+                                ] ??
+                                  "NA"}
                               </td>
                             )
                           )}
@@ -602,97 +902,196 @@ export default function AiDataMigrationCreateScript() {
           )
         )}
 
-        {/* RIGHT PREVIEW */}
-        {singlePreview && (
-          <div className="preview-box">
+        {rows.length >
+          0 && (
+          <table className="table-UI">
 
-            <h3>
-              📊{" "}
-              {
-                singlePreview.fileName
-              }{" "}
-              (
-              Top{" "}
-              {singlePreview
-                .rows
-                .length -
-                1}{" "}
-              Rows)
-            </h3>
+            <thead>
+              <tr>
+                <th>
+                  {
+                    sourceHeader
+                  }
+                </th>
+                <th>
+                  {
+                    targetHeader
+                  }
+                </th>
+                <th>
+                  Logic
+                </th>
+              </tr>
+            </thead>
 
-            <table>
-              <thead>
-                <tr>
-                  {singlePreview.rows[0]?.map(
-                    (
-                      col: any,
-                      i: number
-                    ) => (
-                      <th
-                        key={
-                          i
-                        }
-                      >
-                        {
-                          col
-                        }
-                      </th>
-                    )
-                  )}
-                </tr>
-              </thead>
+            <tbody>
+              {rows.map(
+                (
+                  row,
+                  i
+                ) => {
+                  const srcType =
+                    sourceTypes[
+                      normalize(
+                        row.source
+                      )
+                    ] ||
+                    "";
 
-              <tbody>
-                {singlePreview.rows
-                  .slice(
-                    1
-                  )
-                  .map(
-                    (
-                      row,
-                      i
-                    ) => (
-                      <tr
-                        key={
-                          i
-                        }
-                      >
-                        {singlePreview.rows[0].map(
-                          (
-                            _: any,
-                            j: number
-                          ) => (
-                            <td
-                              key={
-                                j
-                              }
-                            >
-                              {row[
-                                j
-                              ] ===
-                                undefined ||
-                              row[
-                                j
-                              ] ===
-                                null ||
-                              row[
-                                j
-                              ] ===
-                                ""
-                                ? "NA"
-                                : row[
-                                    j
-                                  ]}
-                            </td>
-                          )
-                        )}
-                      </tr>
-                    )
-                  )}
-              </tbody>
-            </table>
+                  const tgtType =
+                    targetTypes[
+                      normalize(
+                        row.target
+                      )
+                    ] ||
+                    "";
 
-          </div>
+                  return (
+                    <tr
+                      key={i}
+                    >
+                      <td>
+                        <div className="table-box-dropdown">
+                          <select
+                            value={
+                              row.source
+                            }
+                            onChange={(e) =>
+                              updateRow(
+                                i,
+                                "source",
+                                e
+                                  .target
+                                  .value
+                              )
+                            }
+                          >
+                            <option value="N/A">
+                              N/A
+                            </option>
+
+                            {sourceColumns.map(
+                              (
+                                col
+                              ) => (
+                                <option
+                                  key={
+                                    col
+                                  }
+                                  value={
+                                    col
+                                  }
+                                >
+                                  {
+                                    col
+                                  }
+                                </option>
+                              )
+                            )}
+                          </select>
+
+                          <input
+                            className="input-box"
+                            readOnly
+                            value={
+                              srcType
+                                ? `${srcType} (eg. ${getSampleValue(
+                                    srcType
+                                  )})`
+                                : ""
+                            }
+                          />
+                        </div>
+                      </td>
+
+                      <td>
+                        <div className="table-box-dropdown">
+                          <select
+                            value={
+                              row.target
+                            }
+                            onChange={(e) =>
+                              updateRow(
+                                i,
+                                "target",
+                                e
+                                  .target
+                                  .value
+                              )
+                            }
+                          >
+                            <option value="">
+                              -- Select --
+                            </option>
+
+                            <option value="N/A">
+                              N/A
+                            </option>
+
+                            {targetColumns.map(
+                              (
+                                col
+                              ) => (
+                                <option
+                                  key={
+                                    col
+                                  }
+                                  value={
+                                    col
+                                  }
+                                  disabled={
+                                    usedTargets.includes(
+                                      col
+                                    ) &&
+                                    row.target !==
+                                      col
+                                  }
+                                >
+                                  {
+                                    col
+                                  }
+                                </option>
+                              )
+                            )}
+                          </select>
+
+                          <input
+                            className="input-box"
+                            readOnly
+                            value={
+                              tgtType
+                                ? `${tgtType} (eg. ${getSampleValue(
+                                    tgtType
+                                  )})`
+                                : ""
+                            }
+                          />
+                        </div>
+                      </td>
+
+                      <td>
+                        <input
+                          value={
+                            row.logic
+                          }
+                          onChange={(e) =>
+                            updateRow(
+                              i,
+                              "logic",
+                              e
+                                .target
+                                .value
+                            )
+                          }
+                        />
+                      </td>
+                    </tr>
+                  );
+                }
+              )}
+            </tbody>
+
+          </table>
         )}
 
       </main>

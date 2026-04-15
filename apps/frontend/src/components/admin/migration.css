@@ -98,10 +98,11 @@
 }
 
 .migration-page button:disabled {
-  opacity: 0.55;
+  opacity: 0.45;
   cursor: not-allowed;
   transform: none;
   box-shadow: none;
+  filter: grayscale(20%);
 }
 
 .migration-page .flag-box {
@@ -237,16 +238,13 @@
   display: table;
 }
 
-/* inline to module css */
-
-/* sample value narrow box */
 .migration-page .input-box {
   min-width: 150px;
 }
 
-/* upload area for Excel/CSV page */
 .migration-page .upload-box {
-  max-width: 560px;
+  width: 560px;
+  min-height: 320px;
   margin: 0 auto 22px;
   border-radius: 16px;
   overflow: hidden;
@@ -407,14 +405,6 @@
   margin-bottom: 8px;
 }
 
-.migration-page .choose-status {
-  text-align: center;
-  color: #111;
-  font-weight: 600;
-  margin-top: 8px;
-  margin-bottom: 6px;
-}
-
 .migration-page .custom-file-upload {
   display: flex;
   align-items: center;
@@ -447,4 +437,30 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.migration-page .script-box {
+  width: 100%;
+  height: 235px;
+  resize: none;
+  border: none;
+  outline: none;
+  border-radius: 12px;
+  padding: 14px;
+  background: #fff;
+  color: #111;
+  font-family: Consolas, monospace;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.migration-page .script-box:focus {
+  box-shadow: 0 0 0 3px rgba(255, 230, 0, 0.25);
+}
+
+.migration-page .mapping-title {
+  margin-top: 28px;
+  margin-bottom: 10px;
+  font-size: 18px;
+  font-weight: 700;
 }
