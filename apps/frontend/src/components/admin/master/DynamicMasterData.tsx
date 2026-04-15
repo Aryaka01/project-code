@@ -28,6 +28,10 @@ import { ReusableDataTableConfig, RowAction } from '@/components/DataTable/types
 
 type MasterFormData = Record<string, string | number | boolean | Date | null | undefined>;
 
+function toInputTextValue(value: MasterFormData[string]) {
+  return value === null || value === undefined ? '' : String(value);
+}
+
 function getErrorMessage(error: unknown, fallback: string) {
   if (error && typeof error === 'object' && 'response' in error) {
     const response = (error as { response?: { data?: { message?: string } } }).response;
@@ -154,9 +158,9 @@ export const DynamicMasterData = () => {
     const set = (v: string | number | boolean | Date | null | undefined) => setFormData(p => ({ ...p, [field.key]: v }));
     switch (field.type) {
       case 'number':
-        return <InputNumber value={val} onValueChange={(e) => set(e.value)} className="w-100" />;
+        return <InputNumber value={val != null && val !== '' ? Number(val) : null} onValueChange={(e) => set(e.value)} className="w-100" />;
       case 'date':
-        return <Calendar value={val ? new Date(val) : null} onChange={(e) => set(e.value)} className="w-100" dateFormat="dd/mm/yy" />;
+        return <Calendar value={val ? new Date(String(val)) : null} onChange={(e) => set(e.value instanceof Date ? e.value : null)} className="w-100" dateFormat="dd/mm/yy" />;
       case 'boolean':
         return (
           <div className="d-flex align-items-center gap-2 pt-1">
@@ -168,7 +172,7 @@ export const DynamicMasterData = () => {
         const opts = (field.options || []).map((o) => ({ label: o.label, value: o.value }));
         return <Dropdown value={val} options={opts} onChange={(e) => set(e.value)} className="w-100" placeholder="Select..." />;
       default:
-        return <InputText value={val || ''} onChange={(e) => set(e.target.value)} className="w-100" />;
+        return <InputText value={toInputTextValue(val)} onChange={(e) => set(e.target.value)} className="w-100" />;
     }
   };
 
@@ -473,7 +477,7 @@ export const DynamicMasterData = () => {
             <div className="col-8">
               <label className="form-label fw-semibold">Name <span className="text-danger">*</span></label>
               <InputText
-                value={formData.name || ''}
+                value={toInputTextValue(formData.name)}
                 onChange={(e) => {
                   const val = e.target.value.replace(/\b\w/g, (c) => c.toUpperCase());
                   setFormData(p => ({ ...p, name: val }));
@@ -482,7 +486,7 @@ export const DynamicMasterData = () => {
             </div>
             <div className="col-4">
               <label className="form-label fw-semibold">Abbr.</label>
-              <InputText value={formData.abbr || ''} onChange={(e) => setFormData(p => ({ ...p, abbr: e.target.value }))}
+              <InputText value={toInputTextValue(formData.abbr)} onChange={(e) => setFormData(p => ({ ...p, abbr: e.target.value }))}
                 placeholder="Short form" className="w-100" />
             </div>
 

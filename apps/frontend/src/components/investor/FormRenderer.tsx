@@ -13,6 +13,7 @@ import { Calendar } from 'primereact/calendar';
 import { Tooltip } from 'primereact/tooltip';
 import apiClient from '@/lib/api-client';
 import { evaluateFormulaSync, preloadMathjs } from '@/utils/formulaEngine';
+import { useServicePlugin } from '@/service-plugins/_loader';
 
 const BOOTSTRAP_SPANS: Record<number, string> = { 1: "col-md-1", 2: "col-md-2", 3: "col-md-3", 4: "col-md-4", 5: "col-md-5", 6: "col-md-6", 7: "col-md-7", 8: "col-md-8", 9: "col-md-9", 10: "col-md-10", 11: "col-md-11", 12: "col-md-12" };
 
@@ -551,6 +552,9 @@ export function FormRenderer({
     const autoFetchResponseCacheRef = React.useRef<Record<string, any>>({});
     const autoFetchPendingBySignatureRef = React.useRef<Record<string, Promise<any>>>({});
 
+    // ── Service-specific plugin (optional override per service) ──────────────
+    const servicePlugin = useServicePlugin(serviceId);
+
     const pages = config?.pages ?? [];
     const rules = Array.isArray(config?.rules) ? config.rules : [];
     const activePage = pages[activePageIndex];
@@ -1050,14 +1054,22 @@ export function FormRenderer({
             value !== ''
         ) {
             const num = Number(value);
+    
             if (!Number.isFinite(num)) {
                 return `${field.label || 'This field'} must be a valid number`;
             }
-            if (typeof min === 'number' && num < min) {
-                return `${field.label || 'This field'} must be greater than or equal to ${min}`;
+
+            const digits = String(Math.abs(num))
+                .replace('.', '')   // remove decimal
+                .replace('-', '')   // remove minus
+                .length;
+
+            if (typeof min === 'number' && digits < min) {
+                return `${field.label || 'This field'} must contain at least ${min} digits`;
             }
-            if (typeof max === 'number' && num > max) {
-                return `${field.label || 'This field'} must be less than or equal to ${max}`;
+
+            if (typeof max === 'number' && digits > max) {
+                return `${field.label || 'This field'} must contain at most ${max} digits`;
             }
         }
 
@@ -1115,7 +1127,7 @@ export function FormRenderer({
         return '';
     }, []);
 
-    const handleChange = (code: string, val: any) => {
+    const handleChange = async (code: string, val: any) => {
         if (readOnly) return;
         // Block direct editing of formula-computed fields
         if (formulaFields[code]) return;
@@ -1144,8 +1156,21 @@ export function FormRenderer({
             return next;
         });
         setTouched(p => new Set(p).add(code));
+
+        // ── Plugin: onFieldChange ─────────────────────────────────────────────
+        if (servicePlugin?.onFieldChange) {
+            const currentValues = { ...values, [code]: val };
+            const overrides = await servicePlugin.onFieldChange(code, val, currentValues);
+            if (overrides && typeof overrides === 'object' && Object.keys(overrides).length > 0) {
+                setValues(p => ({ ...p, ...overrides }));
+            }
+        }
+
+        // ── Built-in + plugin field validation ───────────────────────────────
         const fieldMeta = allFields.find((f: any) => String(f?.field_code || '') === String(code || ''));
-        const err = validateField(fieldMeta || { is_required: 'N', label: '' }, val, computedOverrides[String(code || '')]);
+        const builtInErr = validateField(fieldMeta || { is_required: 'N', label: '' }, val, computedOverrides[String(code || '')]);
+        const pluginErr = servicePlugin?.validateField?.(code, val, { ...values, [code]: val }) ?? null;
+        const err = builtInErr || pluginErr || null;
         setErrors((prev) => { const copy = { ...prev }; if (err) copy[code] = err; else delete copy[code]; return copy; });
     };
 
@@ -1242,10 +1267,36 @@ export function FormRenderer({
             });
         });
 
+        // ── Plugin: per-field validation ─────────────────────────────────────
+        if (servicePlugin?.validateField) {
+            currentFields.forEach((field: any) => {
+                if (field.input_type === 'addmore' || field.input_type === 'button') return;
+                const ov = computedOverrides[field.field_code];
+                if (ov?.visible === false) return;
+                const val = values[field.field_code];
+                const pluginErr = servicePlugin.validateField!(field.field_code, val, values);
+                if (pluginErr) {
+                    newErrors[field.field_code] = pluginErr;
+                    valid = false;
+                    newTouched.add(field.field_code);
+                }
+            });
+        }
+
         setTouched(newTouched);
         setErrors(newErrors);
 
         if (!valid) return;
+
+        // ── Plugin: onBeforeSubmit ────────────────────────────────────────────
+        if (servicePlugin?.onBeforeSubmit) {
+            const blockMsg = await servicePlugin.onBeforeSubmit(values, addMoreValues, isLastPage);
+            if (blockMsg) {
+                alert(blockMsg);
+                return;
+            }
+        }
+
         if (isLastPage) {
             if (onSubmit) await onSubmit(values, addMoreValues);
             return;
@@ -1272,7 +1323,8 @@ export function FormRenderer({
         const css = `w-100 ${hasErr ? 'p-invalid' : ''}`;
         const ov = computedOverrides[field.field_code] || {};
         const isFormulaField = !!formulaFields[field.field_code];
-        const disabled = readOnly || isFormulaField || ov.readonly === true || ov.editable === false || field.is_readonly === 'Y';
+        const pluginReadonly = servicePlugin?.isFieldReadonly?.(field.field_code, values) === true;
+        const disabled = readOnly || isFormulaField || pluginReadonly || ov.readonly === true || ov.editable === false || field.is_readonly === 'Y';
         const placeholder = field.placeholder || '';
         const opts = Array.isArray(field.options) ? field.options : [];
         const inputType = String(field.input_type || 'text').toLowerCase().trim();
@@ -1290,9 +1342,25 @@ export function FormRenderer({
             );
         }
 
+        // Plugin-readonly fields: render as a styled read-only display so that
+        // externally-set values (from onFieldChange) are always shown correctly.
+        // PrimeReact InputNumber with disabled={true} does not reliably update its
+        // internal display when the value prop changes from outside.
+        if (pluginReadonly) {
+            const displayVal = val !== null && val !== undefined && val !== '' ? String(val) : '';
+            return (
+                <div
+                    className={`form-control ${hasErr ? 'is-invalid' : ''}`}
+                    style={{ background: '#f8f9fa', color: '#495057', cursor: 'not-allowed', minHeight: '38px', display: 'flex', alignItems: 'center', fontWeight: 500 }}
+                >
+                    {displayVal !== '' ? displayVal : <span style={{ color: '#adb5bd' }}>Auto-calculated</span>}
+                </div>
+            );
+        }
+
         switch (inputType) {
             case 'textarea': return <InputTextarea className={css} value={val ?? ''} rows={3} onChange={(e) => { const next = e.target.value; if (typeof field.max_length === 'number' && next.length > field.max_length) { return; } handleChange(field.field_code, next); }} disabled={disabled} placeholder={placeholder} />;
-            case 'number': return <InputNumber className={css} value={val !== null && val !== undefined && val !== '' ? parseFloat(String(val)) : null} onValueChange={(e) => handleChange(field.field_code, e.value)} disabled={disabled} useGrouping={false} placeholder={placeholder} min={typeof field.min_length === 'number' ? field.min_length : undefined} max={typeof field.max_length === 'number' ? field.max_length : undefined} />;
+            case 'number': return <InputNumber className={css} value={val !== null && val !== undefined && val !== '' ? parseFloat(String(val)) : null} onValueChange={(e) => handleChange(field.field_code, e.value)} disabled={disabled} useGrouping={false} placeholder={placeholder} />;
             case 'select':
                 if (field.option_config?.master_table_id) {
                     const pId = field.option_config?.parent_builder_field_id;
@@ -1704,7 +1772,9 @@ export function FormRenderer({
         if ((field?.id && hiddenAddMoreChildFieldIds.ids.has(Number(field.id))) || (field?.field_code && hiddenAddMoreChildFieldIds.codes.has(String(field.field_code)))) {
             return null;
         }
-        const visible = computedOverrides[field.field_code]?.visible ?? true;
+        const builtInVisible = computedOverrides[field.field_code]?.visible ?? true;
+        const pluginVisible = servicePlugin?.isFieldVisible?.(field.field_code, values);
+        const visible = builtInVisible && (pluginVisible !== false);
         if (!visible) return null;
         if (field.input_type === 'addmore') {
             const groups = field.add_more_groups ?? [];
@@ -2066,6 +2136,16 @@ export function FormRenderer({
                                     </div>
                                 </div>
                             ))}
+
+                            {/* ── Plugin: ExtraSection ───────────────────── */}
+                            {servicePlugin?.ExtraSection && (
+                                <servicePlugin.ExtraSection
+                                    values={values}
+                                    addMoreValues={addMoreValues}
+                                    onChange={handleChange}
+                                    pageIndex={activePageIndex}
+                                />
+                            )}
                         </div>
                     </div>
                 </div>
