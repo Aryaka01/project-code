@@ -87,6 +87,20 @@ export class WorkflowBuilderEngineService {
       },
     });
 
+    // Also create a t_forward_application entry so the officer inbox can find this application
+    const now = new Date();
+    await this.prisma.forwardApplication.create({
+      data: {
+        appSubId:        Number(applicationId),
+        nextRoleId:      targetProcess.roleId || null,
+        forwardedDeptId: departmentId,
+        actionStatus:    'P',
+        approvStatus:    'P',
+        createdOn:       now,
+        userAgent:       'WorkflowEngineV2',
+      },
+    });
+
     this.logger.log(`Forward level ${instance.id} created for application ${applicationId} at step "${targetProcess.name}"`);
     return {
       id: instance.id.toString(),
@@ -219,6 +233,39 @@ export class WorkflowBuilderEngineService {
         userAgent,
       },
     });
+
+    // Sync t_forward_application: mark current row as actioned
+    const now = new Date();
+    await this.prisma.forwardApplication.updateMany({
+      where: {
+        appSubId: Number(instance.applicationId),
+        nextRoleId: actorRoleId || null,
+        approvStatus: 'P',
+      },
+      data: {
+        verifierUserId:      Number(actorUserId),
+        actionStatus:        actionCode,
+        verifierUserComment: remarks || null,
+        approvStatus:        'V',
+        updatedDateTime:     now,
+        commentDate:         now,
+      },
+    });
+
+    // If not END, create a new forward row for the next step's role
+    if (targetProcess.nodeType !== 'END') {
+      await this.prisma.forwardApplication.create({
+        data: {
+          appSubId:        Number(instance.applicationId),
+          nextRoleId:      targetProcess.roleId || null,
+          forwardedDeptId: instance.departmentId,
+          actionStatus:    actionCode,
+          approvStatus:    'P',
+          createdOn:       now,
+          userAgent:       userAgent || 'WorkflowEngineV2',
+        },
+      });
+    }
 
     this.logger.log(`Instance ${forwardLevelId}: ${actionCode} from "${currentProcess.name}" → "${targetProcess.name}"`);
 
