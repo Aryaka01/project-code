@@ -267,6 +267,29 @@ export class WorkflowBuilderEngineService {
       });
     }
 
+    // Sync t_application_submission status so investor dashboard reflects the correct state
+    const V2_TO_SUB_STATUS: Record<string, string> = {
+      FORWARD: 'F',
+      APPROVE: 'A',
+      REJECT: 'R',
+      REVERT: 'H',
+      RBI: 'H',
+    };
+    // If target is START node (reject/revert back to applicant), mark as 'H' (reverted)
+    const subStatus = targetProcess.nodeType === 'START'
+      ? 'H'
+      : targetProcess.nodeType === 'END'
+        ? (V2_TO_SUB_STATUS[actionCode.toUpperCase()] || 'A')
+        : (V2_TO_SUB_STATUS[actionCode.toUpperCase()] || 'F');
+
+    await this.prisma.applicationSubmission.update({
+      where: { submissionId: Number(instance.applicationId) },
+      data: {
+        applicationStatus: subStatus,
+        applicationUpdatedDateTime: now,
+      },
+    });
+
     this.logger.log(`Instance ${forwardLevelId}: ${actionCode} from "${currentProcess.name}" → "${targetProcess.name}"`);
 
     return {
