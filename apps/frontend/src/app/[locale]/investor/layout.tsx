@@ -10,6 +10,7 @@ import { SidebarProvider, useSidebar } from '@/context/SidebarContext';
 import { useAuth } from '@/hooks/useAuth';
 import { useRouter } from '@/navigation';
 import { useLoading } from '@/contexts/LoadingContext';
+import { backgroundImage } from 'html2canvas/dist/types/css/property-descriptors/background-image';
 
 function InvestorLayoutContent({ children }: { children: React.ReactNode }) {
   const { collapsed } = useSidebar();
@@ -130,9 +131,11 @@ function InvestorLayoutContent({ children }: { children: React.ReactNode }) {
       >
         <Header />
 
-        <main style={{ flex: 1, padding: 24, overflow: 'auto' }}>
+        <main className="inner-main-wrap" style={{ flex: 1, padding: 24, overflow: 'auto' }}>
           {children}
         </main>
+
+        <img src="/img/img-bottom.png" alt="Dotted Background" className="w-full h-auto pt-5" />
 
         <Footer />
       </div>

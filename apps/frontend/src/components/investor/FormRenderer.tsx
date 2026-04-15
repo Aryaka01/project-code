@@ -1905,114 +1905,11 @@ export function FormRenderer({
     return (
         <div className="p-fluid investor-runtime-form">
             <style jsx global>{`
-                .investor-runtime-form .form-label {
-                    color: #5f6b7a !important;
-                    font-weight: 600 !important;
-                    font-size: 14px !important;
-                    margin-bottom: 8px !important;
-                }
-                .investor-runtime-form .p-inputtext,
-                .investor-runtime-form .p-inputtextarea,
-                .investor-runtime-form .p-inputnumber-input,
-                .investor-runtime-form .p-calendar .p-inputtext,
-                .investor-runtime-form input.form-control {
-                    border: 1px solid #d9dee7 !important;
-                    border-radius: 10px !important;
-                    background: #ffffff !important;
-                    box-shadow: none !important;
-                    min-height: 42px;
-                }
-                .investor-runtime-form .p-inputtextarea {
-                    min-height: 92px;
-                }
-                .investor-runtime-form .p-inputtext,
-                .investor-runtime-form .p-inputnumber-input {
-                    padding: 10px 12px !important;
-                    font-size: 14px !important;
-                    color: #111827 !important;
-                }
-                .investor-runtime-form .field-input-with-upload .field-input-holder .p-inputtext,
-                .investor-runtime-form .field-input-with-upload .field-input-holder .p-inputtextarea,
-                .investor-runtime-form .field-input-with-upload .field-input-holder .p-inputnumber-input,
-                .investor-runtime-form .field-input-with-upload .field-input-holder input.form-control,
-                .investor-runtime-form .field-input-with-upload .field-input-holder .p-dropdown,
-                .investor-runtime-form .field-input-with-upload .field-input-holder .p-multiselect {
-                    border-top-right-radius: 0 !important;
-                    border-bottom-right-radius: 0 !important;
-                }
-                .investor-runtime-form .upload-affix-group .upload-affix-btn {
-                    width: 42px;
-                    min-width: 42px;
-                    height: 42px;
-                    border-left: 0 !important;
-                    border-top-right-radius: 10px;
-                    border-bottom-right-radius: 10px;
-                    border-top-left-radius: 0;
-                    border-bottom-left-radius: 0;
-                    margin-left: -1px;
-                }
-                .investor-runtime-form .p-inputtext:hover,
-                .investor-runtime-form .p-inputtextarea:hover,
-                .investor-runtime-form .p-inputnumber-input:hover {
-                    border-color: #c9d2df !important;
-                }
-                .investor-runtime-form .p-inputtext:enabled:focus,
-                .investor-runtime-form .p-inputtextarea:enabled:focus,
-                .investor-runtime-form .p-inputnumber-input:enabled:focus {
-                    border-color: #f87171 !important;
-                    box-shadow: 0 0 0 3px rgba(248, 113, 113, 0.15) !important;
-                }
-                .investor-runtime-form .p-invalid,
-                .investor-runtime-form .p-invalid .p-inputtext,
-                .investor-runtime-form .p-inputtext.p-invalid {
-                    border-color: #ef4444 !important;
-                }
-                @media (max-width: 767.98px) {
-                    .investor-runtime-form .investor-addmore-table {
-                        min-width: 100% !important;
-                    }
-                    .investor-runtime-form .investor-addmore-table thead {
-                        display: none;
-                    }
-                    .investor-runtime-form .investor-addmore-table tbody,
-                    .investor-runtime-form .investor-addmore-table tr,
-                    .investor-runtime-form .investor-addmore-table td {
-                        display: block;
-                        width: 100%;
-                    }
-                    .investor-runtime-form .investor-addmore-table tr {
-                        border-bottom: 1px solid #e5e7eb;
-                        padding: 8px;
-                        background: #fff;
-                    }
-                    .investor-runtime-form .investor-addmore-table tr:last-child {
-                        border-bottom: 0;
-                    }
-                    .investor-runtime-form .investor-addmore-table td {
-                        border: 0 !important;
-                        padding: 6px 4px !important;
-                        text-align: left !important;
-                    }
-                    .investor-runtime-form .investor-addmore-table td::before {
-                        content: attr(data-label);
-                        display: block;
-                        font-size: 12px;
-                        font-weight: 600;
-                        color: #64748b;
-                        margin-bottom: 6px;
-                        line-height: 1.2;
-                    }
-                    .investor-runtime-form .investor-addmore-table td[data-label="Action"] {
-                        padding-top: 2px !important;
-                    }
-                    .investor-runtime-form .investor-addmore-table td[data-label="Action"]::before {
-                        margin-bottom: 2px;
-                    }
-                }
+                
             `}</style>
             <div className="row g-4">
-                <div className="col-12 col-lg-3">
-                    <div className="rounded-xl p-4" style={{ background: '#FFEFEF' }}>
+                <div className="col-12">
+                    <div className="rounded-xl p-4 border shadow-sm bg-white">
                         <div className="mb-3 d-flex justify-content-end">
                             <div className="d-flex flex-column align-items-end gap-2 w-100">
                                 <span className="text-xs fw-semibold text-secondary">
@@ -2023,7 +1920,7 @@ export function FormRenderer({
                                         style={{
                                             width: `${completionPercent}%`,
                                             height: '100%',
-                                            background: '#ef4444',
+                                            background: '#2E7D32',
                                             transition: 'width 0.2s ease',
                                         }}
                                     />
@@ -2037,59 +1934,58 @@ export function FormRenderer({
                         {pages.length === 0 ? (
                             <div className="p-3 text-muted bg-white rounded-3 border">No pages configured.</div>
                         ) : (
-                            <div>
+                            <div className="d-flex justify-content-between process-wrap">
                                 {pages.map((p: any, idx: number) => {
                                     const isCurrent = idx === activePageIndex;
                                     return (
                                         <div key={`page-nav-wrap:${p.id ?? idx}`} className="d-flex">
-                                            <div className="d-flex flex-column align-items-center me-3" style={{ width: 36 }}>
+                                            <div className="flex-shrink-0">
+                                                <div className="d-flex align-items-center justify-content-center">
+                                                    <button
+                                                        key={`page-nav:${p.id ?? idx}`}
+                                                        type="button"
+                                                        onClick={() => setActivePageIndex(idx)}
+                                                        className="rounded-pill fw-semibold text-sm shrink-0"
+                                                        style={{
+                                                            width: 36,
+                                                            height: 36,
+                                                            background: isCurrent ? '#2E7D32' : '#FFFFFF',
+                                                            color: isCurrent ? '#fff' : '#BBC3C8',
+                                                            cursor: 'pointer',
+                                                            borderColor: isCurrent ? '#2E7D32' : '#BBC3C8',
+                                                            borderWidth: 2,
+                                                            borderStyle: 'solid',
+                                                        }}
+                                                    >
+                                                        {idx + 1}
+                                                    </button>
+                                                </div>
                                                 <button
-                                                    key={`page-nav:${p.id ?? idx}`}
                                                     type="button"
                                                     onClick={() => setActivePageIndex(idx)}
-                                                    className="border-0 rounded-pill fw-semibold text-sm"
-                                                    style={{
-                                                        width: 36,
-                                                        height: 36,
-                                                        background: isCurrent ? '#ef4444' : '#e5e7eb',
-                                                        color: isCurrent ? '#fff' : '#6b7280',
-                                                        cursor: 'pointer',
-                                                    }}
+                                                    className="flex-grow-1 text-center border-0 bg-transparent p-0"
+                                                    style={{ cursor: 'pointer' }}
                                                 >
-                                                    {idx + 1}
-                                                </button>
-                                                {idx < pages.length - 1 && (
                                                     <div
-                                                        style={{
-                                                            width: 2,
-                                                            height: 26,
-                                                            marginTop: 8,
-                                                            marginBottom: 8,
-                                                            background: '#d3b3b3',
-                                                            borderRadius: 999,
-                                                        }}
-                                                    />
-                                                )}
-                                            </div>
-                                            <button
-                                                type="button"
-                                                onClick={() => setActivePageIndex(idx)}
-                                                className="flex-grow-1 text-start border-0 bg-transparent p-0"
-                                                style={{ cursor: 'pointer' }}
-                                            >
-                                                <div
-                                                    className="rounded-3 px-3 py-2 mb-2"
-                                                    style={{
-                                                        background: isCurrent ? 'rgba(239, 68, 68, 0.08)' : 'transparent',
-                                                        border: isCurrent ? '1px solid rgba(239, 68, 68, 0.2)' : '1px solid transparent',
-                                                    }}
-                                                >
-                                                    <div className="fw-semibold" style={{ color: isCurrent ? '#b91c1c' : '#374151', lineHeight: 1.25 }}>
-                                                        {p.name || `Page ${idx + 1}`}
+                                                        className="rounded-3 px-3 py-2 mb-2"
+                                                    >
+                                                        <div className="fw-semibold" style={{ color: isCurrent ? '#2E7D32' : '#BBC3C8', lineHeight: 1.25 }}>
+                                                            {p.name || `Page ${idx + 1}`}
+                                                        </div>
+                                                        <small style={{ color: isCurrent ? '#2E7D32' : '#BBC3C8' }}>Step {idx + 1}</small>
                                                     </div>
-                                                    <small className="text-muted">Step {idx + 1}</small>
-                                                </div>
-                                            </button>
+                                                </button>
+                                            </div>
+                                            <div className="flex-shrink-0"
+                                                style={{
+                                                    width: '100%',
+                                                    height: 2,
+                                                    marginTop: 16,
+                                                    marginBottom: 8,
+                                                    background: '#d3b3b3',
+                                                    borderRadius: 999,
+                                                }}
+                                            />
                                         </div>
                                     );
                                 })}
@@ -2098,7 +1994,7 @@ export function FormRenderer({
                     </div>
                 </div>
 
-                <div className="col-12 col-lg-9">
+                <div className="col-12">
                     <div className="border rounded-xl bg-white overflow-hidden" style={{ borderColor: '#e5e7eb' }}>
                         <div className="px-4 py-3 border-bottom d-flex justify-content-between align-items-start flex-wrap gap-2" style={{ borderColor: '#e5e7eb' }}>
                             <div>
@@ -2151,14 +2047,14 @@ export function FormRenderer({
                 </div>
             </div>
 
-            <div className="d-flex justify-content-between align-items-center mt-4 pt-4 border-top" style={{ borderColor: '#e5e7eb' }}>
+            <div className="d-flex justify-content-between align-items-center mt-4 pt-4" style={{ borderColor: '#e5e7eb' }}>
                 <div>
                     {activePageIndex > 0 ? (
                         <button
                             type="button"
                             onClick={() => setActivePageIndex(p => p - 1)}
                             disabled={isSubmitting}
-                            className="px-4 py-2 border-0 rounded-lg fw-medium text-sm"
+                            className="px-4 py-2 border-0 rounded fw-medium text-sm"
                             style={{ background: '#f3f4f6', color: '#374151', opacity: isSubmitting ? 0.6 : 1 }}
                         >
                             Previous
@@ -2168,7 +2064,7 @@ export function FormRenderer({
                             type="button"
                             onClick={onCancel}
                             disabled={isSubmitting}
-                            className="px-4 py-2 border-0 rounded-lg fw-medium text-sm"
+                            className="px-4 py-2 border-0 rounded fw-medium text-sm"
                             style={{ background: '#f3f4f6', color: '#374151', opacity: isSubmitting ? 0.6 : 1 }}
                         >
                             Cancel
@@ -2181,9 +2077,9 @@ export function FormRenderer({
                         type="button"
                         onClick={onNext}
                         disabled={isSubmitting}
-                        className="px-4 py-2 border-0 rounded-lg fw-medium text-sm d-flex align-items-center gap-2"
+                        className="px-4 py-2 border-0 rounded fw-medium text-sm d-flex align-items-center gap-2"
                         style={{
-                            background: isLastPage && !readOnly ? '#16a34a' : '#ef4444',
+                            background: isLastPage && !readOnly ? '#16a34a' : '#7A1E1C',
                             color: '#fff',
                             opacity: isSubmitting ? 0.7 : 1,
                         }}

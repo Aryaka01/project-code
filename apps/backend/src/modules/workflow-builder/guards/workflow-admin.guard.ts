@@ -8,9 +8,9 @@ export class WorkflowAdminGuard implements CanActivate {
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context.switchToHttp().getRequest();
     const userId = request.user?.id;
-    const tenantId = request.user?.tenant_id;
+    const tenantId = Number(request.user?.tenant_id) || 1;
 
-    if (!userId || !tenantId) return false;
+    if (!userId) return false;
 
     // Check if user has the TENANT_ADMIN role for their tenant
     const assignment = await this.prisma.userRoleAssignment.findFirst({

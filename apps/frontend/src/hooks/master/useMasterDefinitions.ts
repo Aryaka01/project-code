@@ -28,7 +28,7 @@ export const useMasterDefinitions = (
       const response = await apiClient.get(`/master/definitions?${params.toString()}`);
       return Array.isArray(response.data) ? response.data : [];
     },
-    enabled: !!tenantId && !!projectId,
+    enabled: !!tenantId,
     staleTime: 5 * 60 * 1000,
   });
 };

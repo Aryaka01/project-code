@@ -26,7 +26,7 @@ export function useCreateCategory() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (payload: any) => (await apiClient.post(base, payload)).data,
-    onSuccess: () => qc.invalidateQueries({ queryKey: key }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['form-categories'] }),
   });
 }
 
@@ -35,7 +35,7 @@ export function useUpdateCategory() {
   return useMutation({
     mutationFn: async ({ id, data }: { id: number; data: any }) =>
       (await apiClient.put(`${base}/${id}`, data)).data,
-    onSuccess: () => qc.invalidateQueries({ queryKey: key }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['form-categories'] }),
   });
 }
 
@@ -43,7 +43,7 @@ export function useDeleteCategory() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (id: number) => (await apiClient.delete(`${base}/${id}`)).data,
-    onSuccess: () => qc.invalidateQueries({ queryKey: key }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['form-categories'] }),
   });
 }
 
@@ -51,6 +51,6 @@ export function useToggleCategory() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (id: number) => (await apiClient.put(`${base}/${id}/toggle`)).data,
-    onSuccess: () => qc.invalidateQueries({ queryKey: key }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['form-categories'] }),
   });
 }

@@ -569,6 +569,8 @@ model FormBuilderField {
   addMoreGroups      FormAddMoreGroup[]  @relation("TriggerBuilderField")
   formAddMoreColumns FormAddMoreColumn[]
 
+  fieldPermissions WorkflowFieldPermission[]
+
   @@index([service_id, form_id, page_id, category_id])
   @@map("m_fb_form_builder_fields")
 }
@@ -847,6 +849,8 @@ model roles {
   rolePermissions   RolePermission[]
   assignments       UserRoleAssignment[]
   workflowProcesses WorkflowProcess[]    @relation("WfProcessRole")
+  forwardLevels     TWorkflowForwardLevel[] @relation("WfForwardLevelRole")
+  fieldPermissions  WorkflowFieldPermission[]
 
   // Existing relations
   roleResources RoleResource[] @relation("RoleToRoleResource")
@@ -3249,7 +3253,7 @@ model WorkflowDefinition {
 
   processes WorkflowProcess[]
   forkJoins WorkflowForkJoin[]
-  instances WorkflowInstanceV2[]
+  forwardLevels TWorkflowForwardLevel[]
 
   @@unique([tenantId, departmentId, code, version])
   @@index([tenantId, status])
@@ -3302,6 +3306,8 @@ model WorkflowProcess {
   actions             WorkflowProcessAction[]
   outgoingTransitions WorkflowTransition[]    @relation("TransitionSource")
   incomingTransitions WorkflowTransition[]    @relation("TransitionTarget")
+  forwardLevels       TWorkflowForwardLevel[]
+  fieldPermissions    WorkflowFieldPermission[]
 
   // Fork/Join relations
   forkJoinsAsFork WorkflowForkJoin[]       @relation("ForkProcess")
@@ -3417,18 +3423,19 @@ model WorkflowForkJoinBranch {
   @@map("wf_fork_join_branches")
 }
 
-// ─── 7. WORKFLOW INSTANCE (runtime — per application) ──────
-model WorkflowInstanceV2 {
-  id            BigInt @id @default(autoincrement())
-  uid           String @unique @default(uuid()) @db.VarChar(36)
-  workflowDefId Int    @map("workflow_def_id")
-  tenantId      Int    @map("tenant_id")
-  departmentId  Int    @map("department_id")
-  applicationId BigInt @map("application_id")
+// ─── 7. WORKFLOW RUNTIME (t_workflow_forward_level) ──────
+model TWorkflowForwardLevel {
+  id             BigInt @id @default(autoincrement())
+  uid            String @unique @default(uuid()) @db.VarChar(36)
+  workflowDefId  Int    @map("workflow_def_id")
+  tenantId       Int    @map("tenant_id")
+  departmentId   Int    @map("department_id")
+  applicationId  BigInt @map("application_id")
 
-  // For sequential: single currentProcessId
-  // For parallel (fork): multiple active processes tracked in activeProcessIds
   currentProcessId Int  @map("current_process_id")
+  forwardLevel     Int  @map("forward_level") @default(1)
+  currentRoleId    Int? @map("current_role_id")
+
   activeProcessIds Json @default("[]") @map("active_process_ids") @db.JsonB // [3, 5] during fork
 
   status       String  @default("ACTIVE") @db.VarChar(20) // ACTIVE, COMPLETED, CANCELLED, WAITING_JOIN, ORPHANED
@@ -3438,38 +3445,61 @@ model WorkflowInstanceV2 {
   completedAt DateTime? @map("completed_at")
   dueAt       DateTime? @map("due_at")
 
-  workflowDef WorkflowDefinition @relation(fields: [workflowDefId], references: [id])
-  auditLogs   WorkflowAuditV2[]
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  workflowDef WorkflowDefinition     @relation(fields: [workflowDefId], references: [id])
+  auditLogs   TWorkflowAudit[]
+  process     WorkflowProcess        @relation(fields: [currentProcessId], references: [id], onDelete: Cascade)
+  role        roles?                 @relation("WfForwardLevelRole", fields: [currentRoleId], references: [id])
 
   @@index([applicationId])
   @@index([tenantId, status])
   @@index([tenantId, departmentId])
-  @@map("wf_instances")
+  @@map("t_workflow_forward_level")
 }
 
-// ─── 8. WORKFLOW AUDIT (runtime — action history) ──────────
-model WorkflowAuditV2 {
-  id            BigInt  @id @default(autoincrement())
-  uid           String  @unique @default(uuid()) @db.VarChar(36)
-  instanceId    BigInt  @map("instance_id")
-  fromProcessId Int?    @map("from_process_id")
-  toProcessId   Int?    @map("to_process_id")
-  actionCode    String  @map("action_code") @db.VarChar(30)
-  actorUserId   BigInt  @map("actor_user_id")
-  actorRoleId   Int?    @map("actor_role_id")
-  remarks       String? @db.Text
-  payload       Json?   @db.JsonB
-  ipAddress     String? @map("ip_address") @db.VarChar(45)
-  userAgent     String? @map("user_agent") @db.VarChar(512)
+// ─── 8. WORKFLOW AUDIT (runtime action history) ──────────
+model TWorkflowAudit {
+  id               BigInt @id @default(autoincrement())
+  uid              String @unique @default(uuid()) @db.VarChar(36)
+  forwardLevelId   BigInt @map("forward_level_id")
+  fromProcessId    Int?   @map("from_process_id")
+  toProcessId      Int?   @map("to_process_id")
+  actionCode       String @map("action_code") @db.VarChar(30)
+  actorUserId      BigInt @map("actor_user_id")
+  actorRoleId      Int?   @map("actor_role_id")
+  remarks          String? @db.Text
+  payload          Json?  @db.JsonB
+  ipAddress        String? @map("ip_address") @db.VarChar(45)
+  userAgent        String? @map("user_agent") @db.VarChar(512)
 
-  // Condition evaluation result (for audit trail on conditional transitions)
+  // Condition evaluation result
   conditionMatched String? @map("condition_matched") @db.VarChar(200)
 
   createdAt DateTime @default(now()) @map("created_at")
 
-  instance WorkflowInstanceV2 @relation(fields: [instanceId], references: [id], onDelete: Cascade)
+  forwardLevel TWorkflowForwardLevel @relation(fields: [forwardLevelId], references: [id], onDelete: Cascade)
 
-  @@index([instanceId])
+  @@index([forwardLevelId])
   @@index([actorUserId])
-  @@map("wf_audit")
+  @@map("t_workflow_forward_audit")
+}
+
+model WorkflowFieldPermission {
+  id                Int      @id @default(autoincrement())
+  workflowProcessId Int      @map("workflow_process_id")
+  fieldId           Int      @map("field_id")
+  roleId            Int?     @map("role_id")
+  permission        String   @default("EDITABLE") @db.VarChar(20) // EDITABLE, READ_ONLY, HIDDEN
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  process WorkflowProcess  @relation(fields: [workflowProcessId], references: [id], onDelete: Cascade)
+  field   FormBuilderField @relation(fields: [fieldId], references: [id], onDelete: Cascade)
+  role    roles?           @relation(fields: [roleId], references: [id])
+
+  @@unique([workflowProcessId, fieldId, roleId])
+  @@map("wf_field_permissions")
 }

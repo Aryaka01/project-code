@@ -137,7 +137,7 @@ function CategorySection({
   doneAction,
 }: {
   cat:        OfficerFormData['categories'][number];
-  onAction:   (label: string) => void;
+  onAction:   (label: string, fieldCode?: string) => void;
   submitting: string;
   doneAction: string | null;
 }) {
@@ -197,7 +197,7 @@ function CategorySection({
               key={f.fieldCode}
               type="button"
               disabled={!!submitting || !!doneAction}
-              onClick={() => onAction(f.label)}
+              onClick={() => onAction(f.label, f.fieldCode)}
               style={btnStyle(f.label, !!submitting || !!doneAction)}
             >
               {submitting === getActionCode(f.label) ? '…' : f.label}
@@ -235,29 +235,42 @@ export default function FbOfficerForm({
   const [doneAction, setDoneAction] = useState<string | null>(null);
   const [error, setError]           = useState<string | null>(null);
 
-  const handleAction = async (label: string) => {
-    const action = getActionCode(label);
+  const handleAction = async (label: string, fieldCode?: string) => {
+    // V2 workflow: fieldCode IS the actionCode (e.g. FORWARD, REJECT)
+    // V1 legacy: fall back to label-based mapping
+    const action = fieldCode || getActionCode(label);
     if (!action) return;
 
-    // Extract comment + file from the form
-    let comment            = '';
+    // Extract all dynamic field data from the form
+    const dynamicData: Record<string, any> = {};
+    let comment = '';
     let supportiveDocument = '';
 
     if (formRef.current) {
       const fd = new FormData(formRef.current);
       for (const [key, val] of fd.entries()) {
         if (typeof val === 'string' && val.trim()) {
-          if (key.toLowerCase().includes('comment') || key.toLowerCase().includes('remark')) {
-            comment = val.trim();
-          } else if (!comment) {
+          dynamicData[key] = val.trim();
+          
+          // Legacy support: extract first textarea/comment-like field as general comment
+          if (!comment && (key.toLowerCase().includes('comment') || key.toLowerCase().includes('remark'))) {
             comment = val.trim();
           }
+        } else if (val instanceof File && val.size > 0) {
+          // Files are handled separately below
+        } else {
+          dynamicData[key] = val;
         }
       }
     }
 
+    // Fallback comment if no specific comment field found
+    if (!comment && Object.values(dynamicData).length > 0) {
+      comment = Object.values(dynamicData)[0] as string;
+    }
+
     if (!comment) {
-      setError('Comment is required before taking action.');
+      setError('At least one field or comment is required.');
       return;
     }
 
@@ -282,6 +295,7 @@ export default function FbOfficerForm({
         action,
         comment,
         supportiveDocument: supportiveDocument || undefined,
+        applicationData: dynamicData,
       });
       setDoneAction(action);
       setTimeout(() => router.back(), 1500);

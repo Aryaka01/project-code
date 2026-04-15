@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException, Logger } from '@nestjs/common';
 import { PrismaService } from '../../database/prisma.service';
 import { YnFlag, OptionSourceType } from '@prisma/client';
 import {
@@ -7,6 +7,7 @@ import {
   SaveProgressDto,
 } from './dto/submit-application.dto';
 import { CommonDocumentService } from '../../common/document/document.service';
+import { WorkflowBuilderEngineService } from '../../workflow-builder/workflow-builder-engine.service';
 
 // Configuration Constants
 const CAF_SERVICE_ID = '591.0';
@@ -14,9 +15,12 @@ const APP_STATUS_APPROVED = 'A';
 
 @Injectable()
 export class InvestorServicesService {
+  private readonly logger = new Logger(InvestorServicesService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly commonDocumentService: CommonDocumentService,
+    private readonly workflowEngine: WorkflowBuilderEngineService,
   ) { }
 
   private normalizeLocale(locale?: string): 'en' | 'hi' {
@@ -1114,7 +1118,7 @@ export class InvestorServicesService {
 
     const user = await this.prisma.users.findUnique({
       where: { id: Number(userId) as any },
-      select: { role_id: true },
+      select: { role_id: true, tenant_id: true },
     });
 
     const processingLevel = String(submission.processingLevel || 'District');
@@ -1261,42 +1265,64 @@ export class InvestorServicesService {
       });
     }
 
-    await this.prisma.forwardApplication.create({
-      data: {
-        nextRoleId,
-        nextUserId,
-        verifierUserId: verifierUserId ? Number(verifierUserId) : null,
-        appSubId: dto.submissionId,
-        forwardedDeptId,
-        forwardedDistId: resolvedForwardedDistId || 0,
-        formId: dto.formTypeId || submission.formId || null,
-        postInfo: 'Application submitted by investor',
-        actionTaken: null,
-        actionStatus: 'P',
-        verifierUserComment: null,
-        supportiveDocument: null,
-        createdOn: now,
-        updatedDateTime: null,
-        userAgent: userAgent || '',
-        commentDate: null,
-        inspectionDate: null,
-        inspectionStartDate: null,
-        inspectionEndDate: null,
-        reasonForDelay: null,
-        supportDocument: null,
-        inspectionReport: null,
-        educationAakhyaDocument: null,
-        ipAddress: ipAddress || '',
-        approvStatus: 'P',
-        scrutinyCommitteeMeetingDate: null,
-        claimReceipt: null,
-        lineDeptCafApprovalStatus: null,
-        geoReport: null,
-        megaIncentiveClaimedAmount: null,
-        rowRejectionCode: null,
-        evaluationMatrixDocument: null,
-      },
-    });
+    // ── V2 Workflow Engine Trigger ─────────────────────────────────────────────
+    // Replace legacy forwardApplication insert with V2 engine startInstance.
+    // If no V2 workflow is published for this service, fall back to legacy.
+    let v2Started = false;
+    try {
+      await this.workflowEngine.startInstance({
+        tenantId: (user as any)?.tenant_id || 1,
+        departmentId: Number(service.department_id || 0),
+        serviceId: dto.serviceId,
+        applicationId: BigInt(dto.submissionId),
+        actorUserId: BigInt(userId),
+      });
+      v2Started = true;
+      this.logger.log(`V2 workflow started for submission ${dto.submissionId}, service ${dto.serviceId}`);
+    } catch (err: any) {
+      // If no published V2 workflow exists, fall back to legacy forwardApplication
+      this.logger.warn(`V2 workflow not available for service ${dto.serviceId}: ${err.message}. Falling back to legacy.`);
+    }
+
+    if (!v2Started) {
+      // Legacy fallback: create forwardApplication row
+      await this.prisma.forwardApplication.create({
+        data: {
+          nextRoleId,
+          nextUserId,
+          verifierUserId: verifierUserId ? Number(verifierUserId) : null,
+          appSubId: dto.submissionId,
+          forwardedDeptId,
+          forwardedDistId: resolvedForwardedDistId || 0,
+          formId: dto.formTypeId || submission.formId || null,
+          postInfo: 'Application submitted by investor',
+          actionTaken: null,
+          actionStatus: 'P',
+          verifierUserComment: null,
+          supportiveDocument: null,
+          createdOn: now,
+          updatedDateTime: null,
+          userAgent: userAgent || '',
+          commentDate: null,
+          inspectionDate: null,
+          inspectionStartDate: null,
+          inspectionEndDate: null,
+          reasonForDelay: null,
+          supportDocument: null,
+          inspectionReport: null,
+          educationAakhyaDocument: null,
+          ipAddress: ipAddress || '',
+          approvStatus: 'P',
+          scrutinyCommitteeMeetingDate: null,
+          claimReceipt: null,
+          lineDeptCafApprovalStatus: null,
+          geoReport: null,
+          megaIncentiveClaimedAmount: null,
+          rowRejectionCode: null,
+          evaluationMatrixDocument: null,
+        },
+      });
+    }
 
     await this.createBuilderHistory({
       sno: spApp?.sno ?? null,
