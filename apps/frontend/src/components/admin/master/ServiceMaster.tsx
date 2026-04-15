@@ -861,15 +861,15 @@ export const ServiceMaster = () => {
                 value={serviceData.department_id ?? ''}
                 onChange={handleInputChange}
                 required
-                disabled={!serviceData.tenantId || !serviceData.projectId || isDeptLoading}
+                disabled={!serviceData.tenantId || isDeptLoading}
               >
                 <option value="">
-                  {!serviceData.tenantId || !serviceData.projectId
-                    ? 'Select Tenant & Project first'
+                  {!serviceData.tenantId
+                    ? 'Select Tenant first'
                     : isMasterDefsLoading || isDeptLoading
                     ? 'Loading...'
                     : masterDefinitions.length === 0
-                    ? 'No masters configured for this project'
+                    ? 'No masters configured for this tenant/project'
                     : deptDataOptions.length === 0
                     ? `No data in "${deptDefinition?.name || 'definition'}"`
                     : 'Select Department'}
@@ -896,13 +896,15 @@ export const ServiceMaster = () => {
                 className="form-select"
                 value={serviceData.sub_department ?? ''}
                 onChange={handleInputChange}
-                disabled={!serviceData.tenantId || !serviceData.projectId || isSubDeptLoading}
+                disabled={!serviceData.tenantId || isSubDeptLoading}
               >
                 <option value="">
-                  {!serviceData.tenantId || !serviceData.projectId
-                    ? 'Select Tenant & Project first'
-                    : isSubDeptLoading
+                  {!serviceData.tenantId
+                    ? 'Select Tenant first'
+                    : isMasterDefsLoading || isSubDeptLoading
                     ? 'Loading...'
+                    : masterDefinitions.length === 0
+                    ? 'No masters configured for this tenant/project'
                     : subDeptDataOptions.length === 0
                     ? 'No sub-department data'
                     : 'Select Sub Department'}

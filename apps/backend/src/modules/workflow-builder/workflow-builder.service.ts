@@ -9,28 +9,48 @@ export class WorkflowBuilderService {
   constructor(private readonly prisma: PrismaService) {}
 
   async getHierarchy(tenantId: number) {
-    // 1. Fetch departments for this tenant (or platform-level where tenant_id is null)
-    const departments = await this.prisma.department.findMany({
-      where: {
-        isActive: true,
-        OR: [
-          { tenant_id: tenantId },
-          { tenant_id: null }, // platform-level departments
-        ],
-      },
-      select: { id: true, name: true, abbreviation: true, tenant_id: true },
+    // 1. Fetch departments from Dynamic Master system
+    const deptDef = await this.prisma.masterDefinition.findFirst({
+      where: { code: { contains: 'DEPARTMENT', mode: 'insensitive' }, is_active: true }
     });
 
-    const departmentIds = departments.map(d => d.id);
+    let departments: any[] = [];
+    let departmentMasterIds: bigint[] = [];
+    if (deptDef) {
+      const deptData = await this.prisma.masterData.findMany({
+        where: { master_id: deptDef.id, is_active: true },
+        select: { id: true, data: true }
+      });
+      departmentMasterIds = deptData.map(d => d.id);
+      departments = deptData.map(d => ({
+        id: Number(d.id),
+        name: (d.data as any)?.name || (d.data as any)?.name_en || 'Unknown Department',
+      }));
+    }
 
-    // 2. Fetch sub departments linked to those departments
-    const subDepartments = await this.prisma.subDepartment.findMany({
-      where: {
-        isActive: true,
-        department_id: { in: departmentIds },
-      },
-      select: { id: true, name_en: true, name_hi: true, department_id: true },
+    // 2. Fetch sub-departments from Dynamic Master system
+    const subDeptDef = await this.prisma.masterDefinition.findFirst({
+      where: { code: { contains: 'SUB_DEPARTMENT', mode: 'insensitive' }, is_active: true }
     });
+
+    let subDepartments: any[] = [];
+    if (subDeptDef) {
+      const subDeptData = await this.prisma.masterData.findMany({
+        where: { master_id: subDeptDef.id, is_active: true },
+        select: { id: true, data: true, referencesTo: true }
+      });
+      
+      // To get the linked department_id, check references (or if stored directly in data)
+      subDepartments = subDeptData.map(sd => {
+        const data = sd.data as any;
+        // The frontend expects name_en and department_id
+        return {
+          id: Number(sd.id),
+          name_en: data.name || data.name_en || 'Unknown Sub Dept',
+          department_id: Number(data.department_id || sd.referencesTo?.[0]?.to_data_id || sd.id) // Fallback mapping
+        };
+      });
+    }
 
     // 3. Fetch projects for this tenant
     const projects = await this.prisma.tenantProject.findMany({

@@ -106,16 +106,23 @@ CREATE TYPE "ProcessNodeType" AS ENUM ('START', 'STANDARD', 'FORK', 'JOIN', 'CON
 -- CreateTable
 CREATE TABLE "users" (
     "id" BIGSERIAL NOT NULL,
-    "email" VARCHAR(255),
+    "uid" VARCHAR(100) NOT NULL,
+    "email" VARCHAR(255) NOT NULL,
     "password_hash" TEXT,
     "salt" VARCHAR(255),
     "password_algo" VARCHAR(50) NOT NULL DEFAULT 'argon2',
     "user_type" "user_type" NOT NULL DEFAULT 'INVESTOR',
     "role_id" INTEGER,
     "tenant_id" INTEGER,
+    "project_id" INTEGER,
+    "department_id" BIGINT,
+    "sub_department_id" BIGINT,
     "is_email_verified" SMALLINT NOT NULL DEFAULT 0,
+    "is_active" BOOLEAN NOT NULL DEFAULT true,
     "last_login_at" TIMESTAMPTZ(6),
     "deleted_at" TIMESTAMPTZ(6),
+    "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updated_at" TIMESTAMP(3) NOT NULL,
 
     CONSTRAINT "users_pkey" PRIMARY KEY ("id")
 );
@@ -269,10 +276,13 @@ CREATE TABLE "m_issuers" (
 -- CreateTable
 CREATE TABLE "m_documenttypes" (
     "id" SERIAL NOT NULL,
+    "uid" VARCHAR(100),
     "name" TEXT NOT NULL,
     "abbreviation" TEXT NOT NULL,
     "isDocActive" BOOLEAN NOT NULL DEFAULT true,
     "isFormatRequired" BOOLEAN,
+    "tenant_id" INTEGER,
+    "tenant_project_id" INTEGER,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
@@ -381,6 +391,7 @@ CREATE TABLE "m_fb_page_category_mapping" (
 -- CreateTable
 CREATE TABLE "m_fb_form_builder_fields" (
     "id" SERIAL NOT NULL,
+    "uid" VARCHAR(100),
     "service_id" TEXT NOT NULL,
     "form_id" INTEGER NOT NULL,
     "page_id" INTEGER NOT NULL,
@@ -413,6 +424,7 @@ CREATE TABLE "m_fb_form_builder_fields" (
 -- CreateTable
 CREATE TABLE "m_fb_formfield_options" (
     "id" SERIAL NOT NULL,
+    "uid" VARCHAR(100),
     "builder_field_id" INTEGER NOT NULL,
     "source_type" "OptionSourceType" NOT NULL,
     "master_table_id" INTEGER,
@@ -484,12 +496,15 @@ CREATE TABLE "m_fb_form_rules" (
 -- CreateTable
 CREATE TABLE "m_document_checkpoints" (
     "id" SERIAL NOT NULL,
+    "uid" VARCHAR(100),
     "name" TEXT NOT NULL,
     "code" TEXT NOT NULL,
     "isActive" BOOLEAN NOT NULL DEFAULT true,
     "created" TIMESTAMP(3),
     "modified" TIMESTAMP(3),
     "filePath" TEXT,
+    "tenant_id" INTEGER,
+    "tenant_project_id" INTEGER,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
@@ -499,12 +514,15 @@ CREATE TABLE "m_document_checkpoints" (
 -- CreateTable
 CREATE TABLE "m_document_master" (
     "id" SERIAL NOT NULL,
+    "uid" VARCHAR(100),
     "checklistId" TEXT NOT NULL,
     "stateId" INTEGER NOT NULL,
     "issuerId" INTEGER NOT NULL,
     "departmentId" INTEGER NOT NULL,
     "documentTypeId" INTEGER,
     "issuerById" INTEGER,
+    "tenant_id" INTEGER,
+    "tenant_project_id" INTEGER,
     "checklistDocumentName" TEXT NOT NULL,
     "checklistDocumentExtension" TEXT NOT NULL,
     "checklistDocumentMaxSize" INTEGER NOT NULL,
@@ -597,12 +615,16 @@ CREATE TABLE "user_tokens" (
 -- CreateTable
 CREATE TABLE "roles" (
     "id" SERIAL NOT NULL,
+    "uid" VARCHAR(100) NOT NULL,
     "name" VARCHAR(255) NOT NULL,
     "tenant_id" INTEGER,
+    "project_id" INTEGER,
     "parent_id" INTEGER,
     "level" INTEGER NOT NULL DEFAULT 0,
     "description" TEXT,
     "is_system" BOOLEAN NOT NULL DEFAULT false,
+    "is_active" BOOLEAN NOT NULL DEFAULT true,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
     CONSTRAINT "roles_pkey" PRIMARY KEY ("id")
@@ -695,6 +717,7 @@ CREATE TABLE "modules" (
 -- CreateTable
 CREATE TABLE "permissions" (
     "id" SERIAL NOT NULL,
+    "uid" VARCHAR(100) NOT NULL,
     "module_id" INTEGER NOT NULL,
     "action" "permission_action" NOT NULL,
     "description" TEXT,
@@ -707,10 +730,13 @@ CREATE TABLE "permissions" (
 -- CreateTable
 CREATE TABLE "role_permissions" (
     "id" SERIAL NOT NULL,
+    "uid" VARCHAR(100) NOT NULL,
     "role_id" INTEGER NOT NULL,
     "permission_id" INTEGER NOT NULL,
     "effect" "permission_effect" NOT NULL DEFAULT 'ALLOW',
+    "is_active" BOOLEAN NOT NULL DEFAULT true,
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updated_at" TIMESTAMP(3) NOT NULL,
     "created_by" BIGINT,
 
     CONSTRAINT "role_permissions_pkey" PRIMARY KEY ("id")
@@ -719,10 +745,12 @@ CREATE TABLE "role_permissions" (
 -- CreateTable
 CREATE TABLE "user_role_assignments" (
     "id" SERIAL NOT NULL,
+    "uid" VARCHAR(100) NOT NULL,
     "user_id" BIGINT NOT NULL,
     "role_id" INTEGER NOT NULL,
     "tenant_id" INTEGER NOT NULL,
     "project_id" INTEGER,
+    "assignment_identifier" VARCHAR(255),
     "valid_from" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "valid_until" TIMESTAMP(3),
     "transfer_order_no" TEXT,
@@ -740,11 +768,17 @@ CREATE TABLE "user_role_assignments" (
 -- CreateTable
 CREATE TABLE "user_assignment_scopes" (
     "id" SERIAL NOT NULL,
-    "assignment_id" INTEGER NOT NULL,
+    "uid" VARCHAR(100) NOT NULL,
+    "assignment_id" VARCHAR(255) NOT NULL,
+    "assignment_identifier" VARCHAR(255) NOT NULL,
     "scope_type" "scope_type" NOT NULL,
-    "scope_id" INTEGER NOT NULL,
+    "scope" VARCHAR(255) NOT NULL,
     "scope_label" TEXT,
-    "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "tenant" VARCHAR(255),
+    "project" VARCHAR(255),
+    "is_active" BOOLEAN NOT NULL DEFAULT true,
+    "created_on" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updated_on" TIMESTAMP(3),
 
     CONSTRAINT "user_assignment_scopes_pkey" PRIMARY KEY ("id")
 );
@@ -752,11 +786,15 @@ CREATE TABLE "user_assignment_scopes" (
 -- CreateTable
 CREATE TABLE "user_assignment_permission_overrides" (
     "id" SERIAL NOT NULL,
-    "assignment_id" INTEGER NOT NULL,
+    "uid" VARCHAR(100) NOT NULL,
+    "assignment_id" VARCHAR(255) NOT NULL,
+    "assignment_identifier" VARCHAR(255) NOT NULL,
     "permission_id" INTEGER NOT NULL,
     "effect" "permission_effect" NOT NULL,
     "reason" TEXT,
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updated_at" TIMESTAMP(3) NOT NULL,
+    "is_active" BOOLEAN NOT NULL DEFAULT true,
     "created_by" BIGINT,
 
     CONSTRAINT "user_assignment_permission_overrides_pkey" PRIMARY KEY ("id")
@@ -943,7 +981,6 @@ CREATE TABLE "m_service" (
     "comments" TEXT,
     "service_name" TEXT,
     "name_in_hindi" TEXT,
-    "module_name_bn" TEXT,
     "is_in_SWCS_act" BOOLEAN NOT NULL DEFAULT false,
     "is_integrated_with_dms" BOOLEAN NOT NULL DEFAULT false,
     "service_status" "ServiceStatus" NOT NULL DEFAULT 'NOT_APPLICABLE',
@@ -2396,6 +2433,22 @@ CREATE TABLE "t_workflow_forward_audit" (
     CONSTRAINT "t_workflow_forward_audit_pkey" PRIMARY KEY ("id")
 );
 
+-- CreateTable
+CREATE TABLE "wf_field_permissions" (
+    "id" SERIAL NOT NULL,
+    "workflow_process_id" INTEGER NOT NULL,
+    "field_id" INTEGER NOT NULL,
+    "role_id" INTEGER,
+    "permission" VARCHAR(20) NOT NULL DEFAULT 'EDITABLE',
+    "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updated_at" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "wf_field_permissions_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateIndex
+CREATE UNIQUE INDEX "users_uid_key" ON "users"("uid");
+
 -- CreateIndex
 CREATE INDEX "idx_user_logs_user_id" ON "user_logs"("user_id");
 
@@ -2407,6 +2460,15 @@ CREATE INDEX "idx_user_logs_created_at" ON "user_logs"("created_at");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "m_departments_uniqueTag_key" ON "m_departments"("uniqueTag");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "m_documenttypes_uid_key" ON "m_documenttypes"("uid");
+
+-- CreateIndex
+CREATE INDEX "m_documenttypes_tenant_id_idx" ON "m_documenttypes"("tenant_id");
+
+-- CreateIndex
+CREATE INDEX "m_documenttypes_tenant_project_id_idx" ON "m_documenttypes"("tenant_project_id");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "m_fb_form_types_abbr_key" ON "m_fb_form_types"("abbr");
@@ -2457,7 +2519,13 @@ CREATE INDEX "m_fb_page_master_form_id_idx" ON "m_fb_page_master"("form_id");
 CREATE INDEX "m_fb_page_category_mapping_page_id_idx" ON "m_fb_page_category_mapping"("page_id");
 
 -- CreateIndex
+CREATE UNIQUE INDEX "m_fb_form_builder_fields_uid_key" ON "m_fb_form_builder_fields"("uid");
+
+-- CreateIndex
 CREATE INDEX "m_fb_form_builder_fields_service_id_form_id_page_id_categor_idx" ON "m_fb_form_builder_fields"("service_id", "form_id", "page_id", "category_id");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "m_fb_formfield_options_uid_key" ON "m_fb_formfield_options"("uid");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "m_fb_formfield_options_builder_field_id_key" ON "m_fb_formfield_options"("builder_field_id");
@@ -2484,7 +2552,19 @@ CREATE UNIQUE INDEX "uniq_addmore_column" ON "m_fb_addmore_columns"("group_id", 
 CREATE INDEX "m_fb_form_rules_service_id_form_id_idx" ON "m_fb_form_rules"("service_id", "form_id");
 
 -- CreateIndex
+CREATE UNIQUE INDEX "m_document_checkpoints_uid_key" ON "m_document_checkpoints"("uid");
+
+-- CreateIndex
 CREATE UNIQUE INDEX "m_document_checkpoints_code_key" ON "m_document_checkpoints"("code");
+
+-- CreateIndex
+CREATE INDEX "m_document_checkpoints_tenant_id_idx" ON "m_document_checkpoints"("tenant_id");
+
+-- CreateIndex
+CREATE INDEX "m_document_checkpoints_tenant_project_id_idx" ON "m_document_checkpoints"("tenant_project_id");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "m_document_master_uid_key" ON "m_document_master"("uid");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "m_document_master_checklistId_key" ON "m_document_master"("checklistId");
@@ -2508,6 +2588,12 @@ CREATE INDEX "m_document_master_createdAt_idx" ON "m_document_master"("createdAt
 CREATE INDEX "m_document_master_isDocActive_idx" ON "m_document_master"("isDocActive");
 
 -- CreateIndex
+CREATE INDEX "m_document_master_tenant_id_idx" ON "m_document_master"("tenant_id");
+
+-- CreateIndex
+CREATE INDEX "m_document_master_tenant_project_id_idx" ON "m_document_master"("tenant_project_id");
+
+-- CreateIndex
 CREATE UNIQUE INDEX "investor_profiles_uid_key" ON "investor_profiles"("uid");
 
 -- CreateIndex
@@ -2518,6 +2604,12 @@ CREATE UNIQUE INDEX "department_users_user_id_key" ON "department_users"("user_i
 
 -- CreateIndex
 CREATE UNIQUE INDEX "user_tokens_token_hash_key" ON "user_tokens"("token_hash");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "roles_uid_key" ON "roles"("uid");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "roles_project_id_name_key" ON "roles"("project_id", "name");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "resources_code_key" ON "resources"("code");
@@ -2544,10 +2636,22 @@ CREATE UNIQUE INDEX "modules_uid_key" ON "modules"("uid");
 CREATE UNIQUE INDEX "modules_code_key" ON "modules"("code");
 
 -- CreateIndex
+CREATE UNIQUE INDEX "permissions_uid_key" ON "permissions"("uid");
+
+-- CreateIndex
 CREATE UNIQUE INDEX "permissions_module_id_action_key" ON "permissions"("module_id", "action");
 
 -- CreateIndex
+CREATE UNIQUE INDEX "role_permissions_uid_key" ON "role_permissions"("uid");
+
+-- CreateIndex
 CREATE UNIQUE INDEX "role_permissions_role_id_permission_id_key" ON "role_permissions"("role_id", "permission_id");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "user_role_assignments_uid_key" ON "user_role_assignments"("uid");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "user_role_assignments_assignment_identifier_key" ON "user_role_assignments"("assignment_identifier");
 
 -- CreateIndex
 CREATE INDEX "user_role_assignments_user_id_tenant_id_is_active_idx" ON "user_role_assignments"("user_id", "tenant_id", "is_active");
@@ -2556,7 +2660,25 @@ CREATE INDEX "user_role_assignments_user_id_tenant_id_is_active_idx" ON "user_ro
 CREATE INDEX "user_role_assignments_valid_from_valid_until_idx" ON "user_role_assignments"("valid_from", "valid_until");
 
 -- CreateIndex
-CREATE UNIQUE INDEX "user_assignment_scopes_assignment_id_scope_type_scope_id_key" ON "user_assignment_scopes"("assignment_id", "scope_type", "scope_id");
+CREATE UNIQUE INDEX "user_assignment_scopes_uid_key" ON "user_assignment_scopes"("uid");
+
+-- CreateIndex
+CREATE INDEX "user_assignment_scopes_tenant_idx" ON "user_assignment_scopes"("tenant");
+
+-- CreateIndex
+CREATE INDEX "user_assignment_scopes_project_idx" ON "user_assignment_scopes"("project");
+
+-- CreateIndex
+CREATE INDEX "user_assignment_scopes_is_active_idx" ON "user_assignment_scopes"("is_active");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "user_assignment_scopes_assignment_id_scope_type_scope_key" ON "user_assignment_scopes"("assignment_id", "scope_type", "scope");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "user_assignment_permission_overrides_uid_key" ON "user_assignment_permission_overrides"("uid");
+
+-- CreateIndex
+CREATE INDEX "user_assignment_permission_overrides_assignment_identifier_idx" ON "user_assignment_permission_overrides"("assignment_identifier");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "user_assignment_permission_overrides_assignment_id_permissi_key" ON "user_assignment_permission_overrides"("assignment_id", "permission_id");
@@ -2963,11 +3085,23 @@ CREATE INDEX "t_workflow_forward_audit_forward_level_id_idx" ON "t_workflow_forw
 -- CreateIndex
 CREATE INDEX "t_workflow_forward_audit_actor_user_id_idx" ON "t_workflow_forward_audit"("actor_user_id");
 
+-- CreateIndex
+CREATE UNIQUE INDEX "wf_field_permissions_workflow_process_id_field_id_role_id_key" ON "wf_field_permissions"("workflow_process_id", "field_id", "role_id");
+
 -- AddForeignKey
 ALTER TABLE "users" ADD CONSTRAINT "users_role_id_fkey" FOREIGN KEY ("role_id") REFERENCES "roles"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "users" ADD CONSTRAINT "users_tenant_id_fkey" FOREIGN KEY ("tenant_id") REFERENCES "tenants"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "users" ADD CONSTRAINT "users_project_id_fkey" FOREIGN KEY ("project_id") REFERENCES "tenant_projects"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "users" ADD CONSTRAINT "users_department_id_fkey" FOREIGN KEY ("department_id") REFERENCES "master_data"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "users" ADD CONSTRAINT "users_sub_department_id_fkey" FOREIGN KEY ("sub_department_id") REFERENCES "master_data"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "user_logs" ADD CONSTRAINT "user_logs_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "users"("id") ON DELETE SET NULL ON UPDATE CASCADE;
@@ -3003,6 +3137,12 @@ ALTER TABLE "m_departments" ADD CONSTRAINT "m_departments_issuerId_fkey" FOREIGN
 ALTER TABLE "m_departments" ADD CONSTRAINT "m_departments_tenant_id_fkey" FOREIGN KEY ("tenant_id") REFERENCES "tenants"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
+ALTER TABLE "m_documenttypes" ADD CONSTRAINT "m_documenttypes_tenant_id_fkey" FOREIGN KEY ("tenant_id") REFERENCES "tenants"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "m_documenttypes" ADD CONSTRAINT "m_documenttypes_tenant_project_id_fkey" FOREIGN KEY ("tenant_project_id") REFERENCES "tenant_projects"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
 ALTER TABLE "m_fb_form_categories" ADD CONSTRAINT "m_fb_form_categories_tenant_id_fkey" FOREIGN KEY ("tenant_id") REFERENCES "tenants"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
@@ -3027,9 +3167,6 @@ ALTER TABLE "m_fb_form_builder_fields" ADD CONSTRAINT "m_fb_form_builder_fields_
 ALTER TABLE "m_fb_formfield_options" ADD CONSTRAINT "m_fb_formfield_options_builder_field_id_fkey" FOREIGN KEY ("builder_field_id") REFERENCES "m_fb_form_builder_fields"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "m_fb_formfield_options" ADD CONSTRAINT "m_fb_formfield_options_master_table_id_fkey" FOREIGN KEY ("master_table_id") REFERENCES "master_tables"("id") ON DELETE SET NULL ON UPDATE CASCADE;
-
--- AddForeignKey
 ALTER TABLE "m_fb_formfield_options" ADD CONSTRAINT "m_fb_formfield_options_parent_builder_field_id_fkey" FOREIGN KEY ("parent_builder_field_id") REFERENCES "m_fb_form_builder_fields"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
@@ -3040,6 +3177,12 @@ ALTER TABLE "m_fb_addmore_columns" ADD CONSTRAINT "m_fb_addmore_columns_group_id
 
 -- AddForeignKey
 ALTER TABLE "m_fb_addmore_columns" ADD CONSTRAINT "m_fb_addmore_columns_builder_field_id_fkey" FOREIGN KEY ("builder_field_id") REFERENCES "m_fb_form_builder_fields"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "m_document_checkpoints" ADD CONSTRAINT "m_document_checkpoints_tenant_id_fkey" FOREIGN KEY ("tenant_id") REFERENCES "tenants"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "m_document_checkpoints" ADD CONSTRAINT "m_document_checkpoints_tenant_project_id_fkey" FOREIGN KEY ("tenant_project_id") REFERENCES "tenant_projects"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "m_document_master" ADD CONSTRAINT "m_document_master_stateId_fkey" FOREIGN KEY ("stateId") REFERENCES "m_states"("id") ON DELETE CASCADE ON UPDATE CASCADE;
@@ -3054,6 +3197,12 @@ ALTER TABLE "m_document_master" ADD CONSTRAINT "m_document_master_departmentId_f
 ALTER TABLE "m_document_master" ADD CONSTRAINT "m_document_master_documentTypeId_fkey" FOREIGN KEY ("documentTypeId") REFERENCES "m_documenttypes"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
+ALTER TABLE "m_document_master" ADD CONSTRAINT "m_document_master_tenant_id_fkey" FOREIGN KEY ("tenant_id") REFERENCES "tenants"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "m_document_master" ADD CONSTRAINT "m_document_master_tenant_project_id_fkey" FOREIGN KEY ("tenant_project_id") REFERENCES "tenant_projects"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
 ALTER TABLE "investor_profiles" ADD CONSTRAINT "investor_profiles_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
@@ -3064,6 +3213,9 @@ ALTER TABLE "user_tokens" ADD CONSTRAINT "user_tokens_user_id_fkey" FOREIGN KEY 
 
 -- AddForeignKey
 ALTER TABLE "roles" ADD CONSTRAINT "roles_tenant_id_fkey" FOREIGN KEY ("tenant_id") REFERENCES "tenants"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "roles" ADD CONSTRAINT "roles_project_id_fkey" FOREIGN KEY ("project_id") REFERENCES "tenant_projects"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "roles" ADD CONSTRAINT "roles_parent_id_fkey" FOREIGN KEY ("parent_id") REFERENCES "roles"("id") ON DELETE SET NULL ON UPDATE CASCADE;
@@ -3111,10 +3263,10 @@ ALTER TABLE "user_role_assignments" ADD CONSTRAINT "user_role_assignments_projec
 ALTER TABLE "user_role_assignments" ADD CONSTRAINT "user_role_assignments_transferred_from_id_fkey" FOREIGN KEY ("transferred_from_id") REFERENCES "user_role_assignments"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "user_assignment_scopes" ADD CONSTRAINT "user_assignment_scopes_assignment_id_fkey" FOREIGN KEY ("assignment_id") REFERENCES "user_role_assignments"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "user_assignment_scopes" ADD CONSTRAINT "user_assignment_scopes_assignment_id_fkey" FOREIGN KEY ("assignment_id") REFERENCES "user_role_assignments"("assignment_identifier") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "user_assignment_permission_overrides" ADD CONSTRAINT "user_assignment_permission_overrides_assignment_id_fkey" FOREIGN KEY ("assignment_id") REFERENCES "user_role_assignments"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "user_assignment_permission_overrides" ADD CONSTRAINT "user_assignment_permission_overrides_assignment_id_fkey" FOREIGN KEY ("assignment_id") REFERENCES "user_role_assignments"("assignment_identifier") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "user_assignment_permission_overrides" ADD CONSTRAINT "user_assignment_permission_overrides_permission_id_fkey" FOREIGN KEY ("permission_id") REFERENCES "permissions"("id") ON DELETE CASCADE ON UPDATE CASCADE;
@@ -3138,10 +3290,7 @@ ALTER TABLE "m_service" ADD CONSTRAINT "m_service_tenant_id_fkey" FOREIGN KEY ("
 ALTER TABLE "m_service" ADD CONSTRAINT "m_service_project_id_fkey" FOREIGN KEY ("project_id") REFERENCES "tenant_projects"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "m_service" ADD CONSTRAINT "m_service_department_id_fkey" FOREIGN KEY ("department_id") REFERENCES "m_departments"("id") ON DELETE CASCADE ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "m_service" ADD CONSTRAINT "m_service_sub_department_id_fkey" FOREIGN KEY ("sub_department_id") REFERENCES "m_sub_departments"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+ALTER TABLE "m_service" ADD CONSTRAINT "m_service_department_id_fkey" FOREIGN KEY ("department_id") REFERENCES "m_departments"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "m_service" ADD CONSTRAINT "m_service_issuer_id_fkey" FOREIGN KEY ("issuer_id") REFERENCES "m_issuers"("id") ON DELETE SET NULL ON UPDATE CASCADE;
@@ -3399,10 +3548,19 @@ ALTER TABLE "wf_fork_join_branches" ADD CONSTRAINT "wf_fork_join_branches_branch
 ALTER TABLE "t_workflow_forward_level" ADD CONSTRAINT "t_workflow_forward_level_workflow_def_id_fkey" FOREIGN KEY ("workflow_def_id") REFERENCES "wf_definitions"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "t_workflow_forward_level" ADD CONSTRAINT "t_workflow_forward_level_current_process_id_fkey" FOREIGN KEY ("current_process_id") REFERENCES "wf_processes"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "t_workflow_forward_level" ADD CONSTRAINT "t_workflow_forward_level_current_process_id_fkey" FOREIGN KEY ("current_process_id") REFERENCES "wf_processes"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "t_workflow_forward_level" ADD CONSTRAINT "t_workflow_forward_level_current_role_id_fkey" FOREIGN KEY ("current_role_id") REFERENCES "roles"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "t_workflow_forward_audit" ADD CONSTRAINT "t_workflow_forward_audit_forward_level_id_fkey" FOREIGN KEY ("forward_level_id") REFERENCES "t_workflow_forward_level"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "wf_field_permissions" ADD CONSTRAINT "wf_field_permissions_workflow_process_id_fkey" FOREIGN KEY ("workflow_process_id") REFERENCES "wf_processes"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "wf_field_permissions" ADD CONSTRAINT "wf_field_permissions_field_id_fkey" FOREIGN KEY ("field_id") REFERENCES "m_fb_form_builder_fields"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "wf_field_permissions" ADD CONSTRAINT "wf_field_permissions_role_id_fkey" FOREIGN KEY ("role_id") REFERENCES "roles"("id") ON DELETE SET NULL ON UPDATE CASCADE;
