@@ -25,10 +25,9 @@ export class WorkflowBuilderEngineService {
   }) {
     const { tenantId, departmentId, serviceId, applicationId, actorUserId } = params;
 
-    // Find the PUBLISHED definition for this service (tenant-agnostic lookup)
+    // Find the PUBLISHED definition for this service (service-level lookup)
     const definition = await this.prisma.workflowDefinition.findFirst({
       where: {
-        departmentId,
         serviceId,
         status: 'PUBLISHED',
       },
