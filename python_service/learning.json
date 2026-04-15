@@ -488,5 +488,15 @@
     "source": "GSTNo",
     "target": "gst_number",
     "confidence": 50.0
+  },
+  {
+    "source": "CorpAddressAddressLine1",
+    "target": "corr_address_line1",
+    "confidence": 33.33
+  },
+  {
+    "source": "CorpAddressAddressLine2",
+    "target": "corr_address_line2",
+    "confidence": 33.33
   }
 ]
