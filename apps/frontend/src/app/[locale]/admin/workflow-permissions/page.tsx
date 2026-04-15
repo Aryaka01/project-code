@@ -35,7 +35,7 @@ export default function WorkflowFieldPermissionsPage() {
    * Add a master field to the current workflow step's form mapping
    */
   const handleAddField = async (fieldId: number) => {
-    if (loading || !selectedWorkflowId || !selectedStepId || !selectedStep?.formTypeId) return;
+    if (loading || !selectedWorkflowId || !selectedStepId || !selectedWorkflow || !selectedStep?.formTypeId) return;
     try {
       setLoading(true);
       await apiClient.post('/workflow-builder/fields/add-to-step', {
@@ -73,7 +73,7 @@ export default function WorkflowFieldPermissionsPage() {
 
   // Load fields and existing permissions when step changes
   useEffect(() => {
-    if (selectedWorkflowId && selectedStepId && selectedStep?.formTypeId) {
+    if (selectedWorkflowId && selectedStepId && selectedWorkflow && selectedStep?.formTypeId) {
       loadStepConfiguration(selectedWorkflow.serviceId, selectedStep.formTypeId, selectedStepId);
     } else {
       setFields([]);
