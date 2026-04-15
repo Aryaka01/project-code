@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import Image from 'next/image';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { Skeleton } from 'primereact/skeleton';
 import { Toast } from 'primereact/toast';
@@ -176,13 +177,16 @@ export default function ApplicationFormPage() {
     return (
         <div className="max-w mx-auto">
             <Toast ref={toast} />
-            <div className="mb-6">
-                <h1 className="text-2xl font-bold text-gray-900">{pageTitle}</h1>
-                <p className="text-gray-500 mt-1">
-                    Fill out the form below to submit your application. Fields marked with <span style={{ color: '#dc2626' }}>*</span> are mandatory.
-                </p>
+            <div className="mb-2 d-flex justify-content-between align-items-center">
+                <div>
+                    <h1 className="text-2xl font-bold text-primary">{pageTitle}</h1>
+                    <p className="text-gray-500 mt-1">
+                        Fill out the form below to submit your application. Fields marked with <span style={{ color: '#dc2626' }}>*</span> are mandatory.
+                    </p>
+                </div>
+                <img src="/img/line-art.png" alt="Invest Uttarakhand" className="" />
             </div>
-            <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
+            <div>
                 <FormRenderer
                     config={config}
                     serviceId={serviceId}
