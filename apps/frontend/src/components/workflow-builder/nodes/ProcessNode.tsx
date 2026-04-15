@@ -26,14 +26,12 @@ export default function ProcessNode({ data, isConnectable }: any) {
       }}
     >
       {/* Target handle */}
-      {data.nodeType !== 'START' && (
-        <Handle
-          type="target"
-          position={Position.Top}
-          isConnectable={isConnectable}
-          style={{ width: 12, height: 12, background: colors.border, border: '2px solid #fff' }}
-        />
-      )}
+      <Handle
+        type="target"
+        position={Position.Top}
+        isConnectable={isConnectable}
+        style={{ width: 12, height: 12, background: colors.border, border: '2px solid #fff' }}
+      />
 
       <div style={{ padding: '10px 14px' }}>
         {/* Header row */}

@@ -11,7 +11,11 @@ export class WorkflowBuilderService {
   async getHierarchy(tenantId: number) {
     // 1. Fetch departments from Dynamic Master system
     const deptDef = await this.prisma.masterDefinition.findFirst({
-      where: { code: { contains: 'DEPARTMENT', mode: 'insensitive' }, is_active: true }
+      where: { 
+        code: { contains: 'DEPARTMENT', mode: 'insensitive' },
+        NOT: { code: { contains: 'SUB_DEPARTMENT', mode: 'insensitive' } },
+        is_active: true 
+      }
     });
 
     let departments: any[] = [];
