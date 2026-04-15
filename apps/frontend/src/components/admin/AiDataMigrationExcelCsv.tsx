@@ -12,170 +12,451 @@ type PreviewItem = {
 export default function AiDataMigrationCreateScript() {
   const [files, setFiles] = useState<File[]>([]);
   const [previewData, setPreviewData] = useState<PreviewItem[]>([]);
-  const [status, setStatus] = useState("");
-  const [flagColumn, setFlagColumn] = useState("");
-  const [flagValue, setFlagValue] = useState(1);
-  const [dark, setDark] = useState(false);
 
-  const BASE_URL = "http://localhost:8001";
+  const [singleFile, setSingleFile] =
+    useState<File | null>(null);
 
-  const isValidFile = (file: File) => {
+  const [singlePreview, setSinglePreview] =
+    useState<PreviewItem | null>(null);
+
+  const [status, setStatus] =
+    useState("");
+
+  const [flagColumn, setFlagColumn] =
+    useState("");
+
+  const [flagValue, setFlagValue] =
+    useState(1);
+
+  const [dark] =
+    useState(false);
+
+  const isValidFile = (
+    file: File
+  ) => {
     return (
       file.name.endsWith(".csv") ||
       file.name.endsWith(".xlsx")
     );
   };
 
-  const handleFiles = (selected: File[]) => {
-    const valid = selected.filter(isValidFile);
+  const handleFiles = (
+  selected: File[]
+) => {
+  const valid =
+    selected.filter(
+      isValidFile
+    );
 
-    if (valid.length !== selected.length) {
-      alert("Only Excel/CSV files allowed");
+  if (
+    valid.length !==
+    selected.length
+  ) {
+    alert(
+      "Only Excel/CSV files allowed"
+    );
+  }
+
+  setFiles((prev) => [
+    ...prev,
+    ...valid
+  ]);
+
+  valid.forEach(previewFile);
+};
+
+  const handleSingleFile = (
+    file: File
+  ) => {
+    if (!isValidFile(file)) {
+      alert(
+        "Only Excel/CSV files allowed"
+      );
+      return;
     }
 
-    setFiles((prev) => [...prev, ...valid]);
-
-    valid.forEach(previewFile);
+    setSingleFile(file);
+    previewSingleFile(file);
   };
 
-  const removeFile = (index: number) => {
-    const removed = files[index];
+  const removeFile = (
+    index: number
+  ) => {
+    const updated = [
+      ...files
+    ];
 
-    const updated = [...files];
+    const removed =
+      updated[index];
+
     updated.splice(index, 1);
 
     setFiles(updated);
 
     setPreviewData((prev) =>
       prev.filter(
-        (item) => item.fileName !== removed.name
+        (item) =>
+          item.fileName !==
+          removed.name
       )
     );
   };
 
-  const previewFile = async (file: File) => {
-    const reader = new FileReader();
+  const previewFile = (
+    file: File
+  ) => {
+    const reader =
+      new FileReader();
 
-    const isCSV = file.name.endsWith(".csv");
+    const isCSV =
+      file.name.endsWith(
+        ".csv"
+      );
 
     reader.onload = (e) => {
       let workbook;
 
       if (isCSV) {
-        workbook = XLSX.read(
-          e.target?.result,
-          { type: "string" }
-        );
+        workbook =
+          XLSX.read(
+            e.target?.result,
+            {
+              type:
+                "string"
+            }
+          );
       } else {
-        const data = new Uint8Array(
-          e.target?.result as ArrayBuffer
-        );
+        const data =
+          new Uint8Array(
+            e.target
+              ?.result as ArrayBuffer
+          );
 
-        workbook = XLSX.read(data, {
-          type: "array"
-        });
+        workbook =
+          XLSX.read(
+            data,
+            {
+              type:
+                "array"
+            }
+          );
       }
 
       const sheet =
         workbook.Sheets[
-          workbook.SheetNames[0]
+          workbook
+            .SheetNames[0]
         ];
 
       const json =
-        XLSX.utils.sheet_to_json(sheet, {
-          header: 1
-        });
+        XLSX.utils.sheet_to_json(
+          sheet,
+          {
+            header: 1
+          }
+        );
 
-      if (!json.length) return;
+      if (!json.length)
+        return;
 
-      const topRows = json.slice(0, 6);
-
-      setPreviewData((prev) => [
-        ...prev,
-        {
-          fileName: file.name,
-          rows: topRows
-        }
-      ]);
+      setPreviewData(
+        (prev) => [
+          ...prev,
+          {
+            fileName:
+              file.name,
+            rows:
+              json.slice(
+                0,
+                6
+              )
+          }
+        ]
+      );
     };
 
-    if (isCSV) reader.readAsText(file);
-    else reader.readAsArrayBuffer(file);
+    if (isCSV)
+      reader.readAsText(
+        file
+      );
+    else
+      reader.readAsArrayBuffer(
+        file
+      );
   };
 
-  const migrate = async () => {
-    if (!flagColumn) {
-      setStatus("⚠️ Enter column name");
-      return;
-    }
+  const previewSingleFile =
+    (
+      file: File
+    ) => {
+      const reader =
+        new FileReader();
 
-    setStatus("⏳ Migrating...");
-  };
+      const isCSV =
+        file.name.endsWith(
+          ".csv"
+        );
+
+      reader.onload = (
+        e
+      ) => {
+        let workbook;
+
+        if (isCSV) {
+          workbook =
+            XLSX.read(
+              e.target
+                ?.result,
+              {
+                type:
+                  "string"
+              }
+            );
+        } else {
+          const data =
+            new Uint8Array(
+              e.target
+                ?.result as ArrayBuffer
+            );
+
+          workbook =
+            XLSX.read(
+              data,
+              {
+                type:
+                  "array"
+              }
+            );
+        }
+
+        const sheet =
+          workbook.Sheets[
+            workbook
+              .SheetNames[0]
+          ];
+
+        const json =
+          XLSX.utils.sheet_to_json(
+            sheet,
+            {
+              header: 1
+            }
+          );
+
+        if (!json.length)
+          return;
+
+        setSinglePreview(
+          {
+            fileName:
+              file.name,
+            rows:
+              json.slice(
+                0,
+                6
+              )
+          }
+        );
+      };
+
+      if (isCSV)
+        reader.readAsText(
+          file
+        );
+      else
+        reader.readAsArrayBuffer(
+          file
+        );
+    };
+
+  const migrate =
+    async () => {
+      if (!flagColumn) {
+        setStatus(
+          "⚠️ Enter column name"
+        );
+        return;
+      }
+
+      setStatus(
+        "⏳ Migrating..."
+      );
+    };
 
   return (
-    <div className={`migration-page ${dark ? "dark" : ""}`}>
+    <div
+      className={`migration-page ${
+        dark
+          ? "dark"
+          : ""
+      }`}
+    >
       <main>
 
-        <div className="upload-box">
-          <label
-            className="upload-title"
-            style={{
-              marginBottom: "18px",
-              display: "block"
-            }}
-          >
-            Upload an Excel/CSV file
-          </label>
+        <div className="upload-wrapper">
 
-          <input
-            type="file"
-            multiple
-            accept=".csv,.xlsx"
-            onChange={(e) =>
-              handleFiles(
-                Array.from(
-                  e.target.files || []
+          {/* LEFT BOX */}
+          <div className="upload-box">
+
+            <label className="upload-title">
+              Upload an Excel/CSV file
+            </label>
+
+            <label className="custom-file-upload">
+              <span className="choose-btn">
+                Choose Files
+              </span>
+
+              <span className="file-text">
+                {files.length >
+                0
+                  ? `${files.length} file(s) chosen`
+                  : "No files chosen"}
+              </span>
+
+              <input
+                type="file"
+                multiple
+                accept=".csv,.xlsx"
+                onChange={(e) =>
+                  handleFiles(
+                    Array.from(
+                      e.target
+                        .files ||
+                        []
+                    )
+                  )
+                }
+              />
+            </label>
+
+            {files.length >
+              0 && (
+              <p className="uploaded-label">
+                Uploaded Files :-
+              </p>
+            )}
+
+            <div>
+              {files.map(
+                (
+                  file,
+                  i
+                ) => (
+                  <div
+                    key={
+                      i
+                    }
+                    className="file-item"
+                  >
+                    <span>
+                      {
+                        file.name
+                      }
+                    </span>
+
+                    <button
+                      onClick={() =>
+                        removeFile(
+                          i
+                        )
+                      }
+                    >
+                      X
+                    </button>
+                  </div>
                 )
-              )
-            }
-          />
+              )}
+            </div>
 
-          {files.length > 0 && (
-            <p style={{ color: "white" }}>
-              {files.length} file(s)
-              selected
-            </p>
-          )}
+          </div>
 
-          <div>
-            {files.map((file, i) => (
-              <div
-                key={i}
-                className="file-item"
-              >
-                <span>{file.name}</span>
+          {/* RIGHT BOX */}
+          <div className="upload-box">
+
+            <label className="upload-title">
+              Upload Reference File
+            </label>
+
+            <label className="custom-file-upload">
+              <span className="choose-btn">
+                Choose File
+              </span>
+
+              <span className="file-text">
+                {singleFile
+                  ? singleFile.name
+                  : "No file chosen"}
+              </span>
+
+              <input
+                type="file"
+                accept=".csv,.xlsx"
+                onChange={(e) => {
+                  const file =
+                    e.target
+                      .files?.[0];
+
+                  if (
+                    file
+                  ) {
+                    handleSingleFile(
+                      file
+                    );
+                  }
+                }}
+              />
+            </label>
+
+            {singleFile && (
+              <p className="uploaded-label">
+                Uploaded File :-
+              </p>
+            )}
+
+            {singleFile && (
+              <div className="file-item">
+                <span>
+                  {
+                    singleFile.name
+                  }
+                </span>
 
                 <button
-                  onClick={() =>
-                    removeFile(i)
-                  }
+                  onClick={() => {
+                    setSingleFile(
+                      null
+                    );
+                    setSinglePreview(
+                      null
+                    );
+                  }}
                 >
                   X
                 </button>
               </div>
-            ))}
+            )}
+
           </div>
+
         </div>
 
         <div className="buttons">
-          <button>Analyze</button>
+          <button>
+            Analyze
+          </button>
 
-          <button onClick={migrate}>
+          <button
+            onClick={
+              migrate
+            }
+          >
             Migrate
           </button>
         </div>
 
         <div className="flag-box migration">
+
           <label>
             <b className="flag-label-color">
               Column Name:
@@ -183,10 +464,13 @@ export default function AiDataMigrationCreateScript() {
           </label>
 
           <input
-            value={flagColumn}
+            value={
+              flagColumn
+            }
             onChange={(e) =>
               setFlagColumn(
-                e.target.value
+                e.target
+                  .value
               )
             }
           />
@@ -199,35 +483,49 @@ export default function AiDataMigrationCreateScript() {
 
           <input
             type="number"
-            value={flagValue}
+            value={
+              flagValue
+            }
             onChange={(e) =>
               setFlagValue(
                 Number(
-                  e.target.value
+                  e.target
+                    .value
                 )
               )
             }
           />
+
         </div>
 
         <div className="status">
           {status}
         </div>
 
+        {/* LEFT PREVIEWS */}
         {previewData.map(
-          (item, fileIndex) => (
+          (
+            item,
+            index
+          ) => (
             <div
-              key={fileIndex}
+              key={
+                index
+              }
               className="preview-box"
             >
               <h3>
-  📊 {item.fileName} (
-  Top {item.rows.length - 1}{" "}
-  {item.rows.length - 1 === 1
-    ? "Row"
-    : "Rows"}
-  )
-</h3>
+                📊{" "}
+                {
+                  item.fileName
+                }{" "}
+                (
+                Top{" "}
+                {item.rows
+                  .length -
+                  1}{" "}
+                Rows)
+              </h3>
 
               <table>
                 <thead>
@@ -237,8 +535,14 @@ export default function AiDataMigrationCreateScript() {
                         col: any,
                         i: number
                       ) => (
-                        <th key={i}>
-                          {col}
+                        <th
+                          key={
+                            i
+                          }
+                        >
+                          {
+                            col
+                          }
                         </th>
                       )
                     )}
@@ -246,26 +550,151 @@ export default function AiDataMigrationCreateScript() {
                 </thead>
 
                 <tbody>
-  {item.rows.slice(1).map((row, i) => (
-    <tr key={i}>
-      {item.rows[0].map(
-        (_: any, j: number) => (
-          <td key={j}>
-            {row[j] === undefined ||
-            row[j] === null ||
-            row[j] === ""
-              ? "NA"
-              : row[j]}
-          </td>
-        )
-      )}
-    </tr>
-  ))}
-</tbody>
+                  {item.rows
+                    .slice(
+                      1
+                    )
+                    .map(
+                      (
+                        row,
+                        i
+                      ) => (
+                        <tr
+                          key={
+                            i
+                          }
+                        >
+                          {item.rows[0].map(
+                            (
+                              _: any,
+                              j: number
+                            ) => (
+                              <td
+                                key={
+                                  j
+                                }
+                              >
+                                {row[
+                                  j
+                                ] ===
+                                  undefined ||
+                                row[
+                                  j
+                                ] ===
+                                  null ||
+                                row[
+                                  j
+                                ] ===
+                                  ""
+                                  ? "NA"
+                                  : row[
+                                      j
+                                    ]}
+                              </td>
+                            )
+                          )}
+                        </tr>
+                      )
+                    )}
+                </tbody>
               </table>
             </div>
           )
         )}
+
+        {/* RIGHT PREVIEW */}
+        {singlePreview && (
+          <div className="preview-box">
+
+            <h3>
+              📊{" "}
+              {
+                singlePreview.fileName
+              }{" "}
+              (
+              Top{" "}
+              {singlePreview
+                .rows
+                .length -
+                1}{" "}
+              Rows)
+            </h3>
+
+            <table>
+              <thead>
+                <tr>
+                  {singlePreview.rows[0]?.map(
+                    (
+                      col: any,
+                      i: number
+                    ) => (
+                      <th
+                        key={
+                          i
+                        }
+                      >
+                        {
+                          col
+                        }
+                      </th>
+                    )
+                  )}
+                </tr>
+              </thead>
+
+              <tbody>
+                {singlePreview.rows
+                  .slice(
+                    1
+                  )
+                  .map(
+                    (
+                      row,
+                      i
+                    ) => (
+                      <tr
+                        key={
+                          i
+                        }
+                      >
+                        {singlePreview.rows[0].map(
+                          (
+                            _: any,
+                            j: number
+                          ) => (
+                            <td
+                              key={
+                                j
+                              }
+                            >
+                              {row[
+                                j
+                              ] ===
+                                undefined ||
+                              row[
+                                j
+                              ] ===
+                                null ||
+                              row[
+                                j
+                              ] ===
+                                ""
+                                ? "NA"
+                                : row[
+                                    j
+                                  ]}
+                            </td>
+                          )
+                        )}
+                      </tr>
+                    )
+                  )}
+              </tbody>
+            </table>
+
+          </div>
+        )}
+
       </main>
     </div>
   );
