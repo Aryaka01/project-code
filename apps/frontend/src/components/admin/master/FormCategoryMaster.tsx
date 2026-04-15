@@ -243,7 +243,7 @@ export const FormCategoryMaster = () => {
     return (
         <div className="p-4">
             <Toast ref={toastRef} />
-            <div className="mb-4">
+            <div className="mb-4 d-flex align-items-center justify-content-between page-header">
                 <h1 className="h2 mb-3">Form Category Master</h1>
                 <Toolbar
                     left={() => (
