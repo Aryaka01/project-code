@@ -2,6 +2,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import apiClient from '@/lib/api-client';
 
 const base = '/master/form-categories';
+const key = ['form-categories'];
 
 export function useFormCategories(filters?: { tenantId?: number | null; projectId?: number | null }) {
   const tenantId = filters?.tenantId ?? null;
