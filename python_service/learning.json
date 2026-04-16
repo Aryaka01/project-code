@@ -317,7 +317,7 @@
   {
     "source": "TRAN_NO",
     "target": "transaction_no",
-    "confidence": 50.0
+    "confidence": 82.33
   },
   {
     "source": "TRAN_DATE",
@@ -337,12 +337,12 @@
   {
     "source": "CorrAddressAddressLine1",
     "target": "corr_address_line1",
-    "confidence": 33.33
+    "confidence": 85.82
   },
   {
     "source": "CorrAddressAddressLine2",
     "target": "corr_address_line2",
-    "confidence": 33.33
+    "confidence": 85.82
   },
   {
     "source": "CorrEmailId",
@@ -357,7 +357,7 @@
   {
     "source": "CorrPincode",
     "target": "corr_pincode",
-    "confidence": 40.0
+    "confidence": 100.0
   },
   {
     "source": "CorrSTDCode",
@@ -367,12 +367,12 @@
   {
     "source": "CorpAddressAddressLine1",
     "target": "corp_address_line1",
-    "confidence": 33.33
+    "confidence": 85.82
   },
   {
     "source": "CorpAddressAddressLine2",
     "target": "corp_address_line2",
-    "confidence": 33.33
+    "confidence": 85.82
   },
   {
     "source": "CorrMobileCountryCode",
@@ -498,5 +498,35 @@
     "source": "CorpAddressAddressLine2",
     "target": "corr_address_line2",
     "confidence": 33.33
+  },
+  {
+    "source": "PANNumber",
+    "target": "pan_number",
+    "confidence": 100.0
+  },
+  {
+    "source": "GSTNumber",
+    "target": "gst_number",
+    "confidence": 100.0
+  },
+  {
+    "source": "CompanyName",
+    "target": "company_name",
+    "confidence": 100.0
+  },
+  {
+    "source": "CorrPhoneNumber",
+    "target": "corr_phone",
+    "confidence": 65.76
+  },
+  {
+    "source": "CorrMobileNumber",
+    "target": "corr_mobile_code",
+    "confidence": 84.59
+  },
+  {
+    "source": "CorrEmailId",
+    "target": "corr_email",
+    "confidence": 69.2
   }
 ]
