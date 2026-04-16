@@ -657,12 +657,40 @@ export default function AiDataMigrationCreateScript() {
     );
   };
 
-  const migrate =
-    async () => {
-      setStatus(
-        "⏳ Migrating..."
+  const migrate = async () => {
+  try {
+    setStatus("⏳ Migrating...");
+
+    const res = await fetch(
+      `${BASE_URL}/migrate`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+          mappings: rows,
+          migrated_val: flagValue,
+          flag_column: flagColumn,
+          pg: pgScript
+        })
+      }
+    );
+
+    const data = await res.json();
+
+    if (!res.ok) {
+      throw new Error(
+        data.error || "Migration failed"
       );
-    };
+    }
+
+    setStatus("✅ Migration successful");
+
+  } catch (err: any) {
+    setStatus(`❌ ${err.message}`);
+  }
+};
 
   return (
     <div className="migration-page">
