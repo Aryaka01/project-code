@@ -442,7 +442,7 @@ export default function AiDataMigrationCreateScript() {
         files.forEach(
           (file) =>
             formData.append(
-              "files",
+              "files[]",
               file
             )
         );
