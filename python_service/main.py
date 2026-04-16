@@ -33,6 +33,7 @@ import asyncio
 from ai_mapping import get_ai_mapping
 from migrator import run_migration
 from typing import List
+from migrator import run_excel_csv_migration
 
 
 load_dotenv()
@@ -1129,6 +1130,96 @@ async def analyze_excel_csv(
             detail=str(e)
         )
 
+@app.post("/migrate-excel-csv")
+async def migrate_excel_csv(
+    files: list[UploadFile] = File(alias="files[]"),
+    pg_script: str = Form(...),
+    mappings: str = Form(...),
+    flag_column: str = Form(...),
+    migrated_val: int = Form(1)
+):
+    """
+    Migrate uploaded Excel/CSV files to PostgreSQL
+    using mappings finalized in frontend
+    """
+
+    pg_url = os.getenv("PG_CONN_STR")
+
+    if not pg_url:
+        raise HTTPException(
+            status_code=500,
+            detail="Missing PG_CONN_STR in .env"
+        )
+
+    if not files:
+        raise HTTPException(
+            status_code=400,
+            detail="No files uploaded"
+        )
+
+    if not pg_script.strip():
+        raise HTTPException(
+            status_code=400,
+            detail="PG script is required"
+        )
+
+    if not flag_column.strip():
+        raise HTTPException(
+            status_code=400,
+            detail="Flag column is required"
+        )
+
+    try:
+        parsed_mappings = json.loads(mappings)
+
+        if not isinstance(parsed_mappings, list) or not parsed_mappings:
+            raise HTTPException(
+                status_code=400,
+                detail="Mappings must be a non-empty list"
+            )
+
+        uploaded_files = []
+
+        for file in files:
+            content = await file.read()
+
+            if not content:
+                continue
+
+            uploaded_files.append({
+                "filename": file.filename,
+                "content": content
+            })
+
+        if not uploaded_files:
+            raise HTTPException(
+                status_code=400,
+                detail="Uploaded files are empty"
+            )
+
+        inserted_rows = run_excel_csv_migration(
+            pg_url=pg_url,
+            pg_script=pg_script,
+            mappings=parsed_mappings,
+            flag_column=flag_column,
+            migrated_value=migrated_val,
+            files=uploaded_files
+        )
+
+        return {
+            "status": "success",
+            "inserted_rows": inserted_rows
+        }
+
+    except HTTPException:
+        raise
+
+    except Exception as e:
+        raise HTTPException(
+            status_code=500,
+            detail=str(e)
+        )
+    
 @app.post("/analyze")
 async def analyze(data: dict = Body(...)):
     """

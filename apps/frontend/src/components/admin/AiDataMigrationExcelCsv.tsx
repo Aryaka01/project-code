@@ -661,19 +661,46 @@ export default function AiDataMigrationCreateScript() {
   try {
     setStatus("⏳ Migrating...");
 
+    if (!flagColumn.trim()) {
+      setStatus("❌ Flag column is required");
+      return;
+    }
+
+    const finalMappings = rows.filter(
+      (r) =>
+        r.source &&
+        r.source !== "N/A" &&
+        r.target &&
+        r.target !== "N/A"
+    );
+
+    if (finalMappings.length === 0) {
+      setStatus("❌ No valid mappings selected");
+      return;
+    }
+
+    const formData = new FormData();
+
+    files.forEach((file) => {
+      formData.append("files[]", file);
+    });
+
+    formData.append("pg_script", pgScript);
+    formData.append(
+      "mappings",
+      JSON.stringify(finalMappings)
+    );
+    formData.append("flag_column", flagColumn);
+    formData.append(
+      "migrated_val",
+      String(flagValue)
+    );
+
     const res = await fetch(
-      `${BASE_URL}/migrate`,
+      `${BASE_URL}/migrate-excel-csv`,
       {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json"
-        },
-        body: JSON.stringify({
-          mappings: rows,
-          migrated_val: flagValue,
-          flag_column: flagColumn,
-          pg: pgScript
-        })
+        body: formData
       }
     );
 
@@ -681,12 +708,13 @@ export default function AiDataMigrationCreateScript() {
 
     if (!res.ok) {
       throw new Error(
-        data.error || "Migration failed"
+        data.detail || data.error || "Migration failed"
       );
     }
 
-    setStatus("✅ Migration successful");
-
+    setStatus(
+      `✅ Migration successful. Inserted ${data.inserted_rows} row(s)`
+    );
   } catch (err: any) {
     setStatus(`❌ ${err.message}`);
   }
