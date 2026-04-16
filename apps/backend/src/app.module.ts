@@ -23,6 +23,7 @@ import { ProjectStatusUpdateModule } from './modules/investor/projectStatusUpdat
 import { UnifiedApplicationModule } from './modules/investor/unifiedApplication/unified-application.module';
 import { WorkflowRuntimeModule } from './modules/workflow-runtime/workflow-runtime.module';
 import { InvestorServicesModule } from './modules/investor/services/investor-services.module';
+import { InprincipleModule } from './modules/investor/inprinciple/inprinciple.module';
 import { FbDashboardModule } from './modules/fb-dashboard/fb-dashboard.module';
 import { UserManagementModule } from './modules/user-management/user-management.module';
 
@@ -73,6 +74,7 @@ import { WorkflowBuilderModule } from './modules/workflow-builder/workflow-build
     UnifiedApplicationModule,
     WorkflowRuntimeModule,
     InvestorServicesModule,
+    InprincipleModule,
     FbDashboardModule,
     AiModule,
     WorkflowBuilderModule,

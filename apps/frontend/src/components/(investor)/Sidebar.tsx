@@ -43,7 +43,7 @@ interface SchemeData {
 const Icons = {
   M1: (
     <svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-      <g clip-path="url(#clip0_3002_3764)">
+      <g clipPath="url(#clip0_3002_3764)">
         <path d="M10 20V14H14V20H19V12H22L12 3L2 12H5V20H10Z" fill="#121212"/>
       </g>
       <defs>
@@ -55,7 +55,7 @@ const Icons = {
   ),
   M2: (    
     <svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-      <g clip-path="url(#clip0_3002_3777)">
+      <g clipPath="url(#clip0_3002_3777)">
         <path d="M15.5 11C16.3284 11 17 10.3284 17 9.5C17 8.67157 16.3284 8 15.5 8C14.6716 8 14 8.67157 14 9.5C14 10.3284 14.6716 11 15.5 11Z" fill="#0A1A1A"/>
         <path d="M8.5 11C9.32843 11 10 10.3284 10 9.5C10 8.67157 9.32843 8 8.5 8C7.67157 8 7 8.67157 7 9.5C7 10.3284 7.67157 11 8.5 11Z" fill="#0A1A1A"/>
         <path d="M11.99 2C6.47 2 2 6.48 2 12C2 17.52 6.47 22 11.99 22C17.52 22 22 17.52 22 12C22 6.48 17.52 2 11.99 2ZM12 20C7.58 20 4 16.42 4 12C4 7.58 7.58 4 12 4C16.42 4 20 7.58 20 12C20 16.42 16.42 20 12 20ZM12 14C9.67 14 7.68 15.45 6.88 17.5H8.55C9.24 16.31 10.52 15.5 12 15.5C13.48 15.5 14.75 16.31 15.45 17.5H17.12C16.32 15.45 14.33 14 12 14Z" fill="#0A1A1A"/>
@@ -69,7 +69,7 @@ const Icons = {
   ),
   M3: (    
     <svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-      <g clip-path="url(#clip0_3002_3792)">
+      <g clipPath="url(#clip0_3002_3792)">
         <path d="M20 2H4C2.89 2 2 2.89 2 4V15C2 16.11 2.89 17 4 17H8V22L12 20L16 22V17H20C21.11 17 22 16.11 22 15V4C22 2.89 21.11 2 20 2ZM20 15H4V13H20V15ZM20 10H4V4H20V10Z" fill="#121212"/>
       </g>
       <defs>
@@ -81,7 +81,7 @@ const Icons = {
   ),
   M4: (    
     <svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-      <g clip-path="url(#clip0_3002_3805)">
+      <g clipPath="url(#clip0_3002_3805)">
         <path d="M21 3H3C1.9 3 1 3.9 1 5V19C1 20.1 1.9 21 3 21H21C22.1 21 23 20.1 23 19V5C23 3.9 22.1 3 21 3ZM21 19H3V5H13V9H21V19Z" fill="#121212"/>
       </g>
       <defs>
@@ -93,7 +93,7 @@ const Icons = {
   ),
   M5: (    
     <svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-      <g clip-path="url(#clip0_3002_3818)">
+      <g clipPath="url(#clip0_3002_3818)">
         <path d="M20 4H4V6H20V4ZM21 14V12L20 7H4L3 12V14H4V20H14V14H18V20H20V14H21ZM12 18H6V14H12V18Z" fill="#121212"/>
       </g>
       <defs>
@@ -105,7 +105,7 @@ const Icons = {
   ),
   M6: (    
     <svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-      <g clip-path="url(#clip0_3002_3831)">
+      <g clipPath="url(#clip0_3002_3831)">
         <path d="M17.0016 12H19.0016L12.0016 2L5.05156 12H7.00156L3.10156 18H10.0216V22H13.9816V18H21.0016L17.0016 12Z" fill="#121212"/>
       </g>
       <defs>
@@ -117,7 +117,7 @@ const Icons = {
   ),
   M7: (    
     <svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-      <g clip-path="url(#clip0_3002_3846)">
+      <g clipPath="url(#clip0_3002_3846)">
         <path d="M12 1L3 5V11C3 16.55 6.84 21.74 12 23C17.16 21.74 21 16.55 21 11V5L12 1ZM10 17L6 13L7.41 11.59L10 14.17L16.59 7.58L18 9L10 17Z" fill="#121212"/>
       </g>
       <defs>
@@ -129,7 +129,7 @@ const Icons = {
   ),
   M8: (    
     <svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-      <g clip-path="url(#clip0_3002_3859)">
+      <g clipPath="url(#clip0_3002_3859)">
         <path d="M17.66 8.0001L12 2.3501L6.34 8.0001C4.78 9.5601 4 11.6401 4 13.6401C4 15.6401 4.78 17.7501 6.34 19.3101C7.9 20.8701 9.95 21.6601 12 21.6601C14.05 21.6601 16.1 20.8701 17.66 19.3101C19.22 17.7501 20 15.6401 20 13.6401C20 11.6401 19.22 9.5601 17.66 8.0001ZM6 14.0001C6.01 12.0001 6.62 10.7301 7.76 9.6001L12 5.2701L16.24 9.6501C17.38 10.7701 17.99 12.0001 18 14.0001H6Z" fill="#121212"/>
       </g>
       <defs>
@@ -141,7 +141,7 @@ const Icons = {
   ),
   M9: (    
     <svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-      <g clip-path="url(#clip0_3002_3872)">
+      <g clipPath="url(#clip0_3002_3872)">
         <path d="M9 4C9 2.89 9.89 2 11 2C12.11 2 13 2.89 13 4C13 5.11 12.11 6 11 6C9.89 6 9 5.11 9 4ZM16 13C15.99 11.66 15.17 10.49 14 10C14 8.34 12.66 7 11 7C9.34 7 8 8.34 8 10V17H10V22H13V17H16V13Z" fill="#121212"/>
       </g>
       <defs>
@@ -153,7 +153,7 @@ const Icons = {
   ),
   M10: (    
     <svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-      <g clip-path="url(#clip0_3002_3889)">
+      <g clipPath="url(#clip0_3002_3889)">
         <path d="M5 8H7V16H5V8ZM12 8H9C8.45 8 8 8.45 8 9V15C8 15.55 8.45 16 9 16H12C12.55 16 13 15.55 13 15V9C13 8.45 12.55 8 12 8ZM11 14H10V10H11V14ZM18 8H15C14.45 8 14 8.45 14 9V15C14 15.55 14.45 16 15 16H18C18.55 16 19 15.55 19 15V9C19 8.45 18.55 8 18 8ZM17 14H16V10H17V14Z" fill="#121212"/>
         <path d="M2 4V20H22V4H2ZM4 18V6H20V18H4Z" fill="#121212"/>
       </g>
@@ -166,7 +166,7 @@ const Icons = {
   ),
   M11: (    
     <svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-      <g clip-path="url(#clip0_3002_3904)">
+      <g clipPath="url(#clip0_3002_3904)">
         <path d="M7 10H4V17H7V10Z" fill="#121212"/>
         <path d="M13.5 10H10.5V17H13.5V10Z" fill="#121212"/>
         <path d="M22 19H2V22H22V19Z" fill="#121212"/>
@@ -182,7 +182,7 @@ const Icons = {
   ),
   M12: (    
     <svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-      <g clip-path="url(#clip0_3002_3924)">
+      <g clipPath="url(#clip0_3002_3924)">
         <path d="M19 3H5C3.9 3 3.01 3.9 3.01 5L3 19C3 20.1 3.9 21 5 21H19C20.1 21 21 20.1 21 19V5C21 3.9 20.1 3 19 3ZM18 14H14V18H10V14H6V10H10V6H14V10H18V14Z" fill="#121212"/>
       </g>
       <defs>
@@ -194,7 +194,7 @@ const Icons = {
   ),
   M13: (    
     <svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-      <g clip-path="url(#clip0_3002_3937)">
+      <g clipPath="url(#clip0_3002_3937)">
         <path d="M12 7V3H2V21H22V7H12ZM6 19H4V17H6V19ZM6 15H4V13H6V15ZM6 11H4V9H6V11ZM6 7H4V5H6V7ZM10 19H8V17H10V19ZM10 15H8V13H10V15ZM10 11H8V9H10V11ZM10 7H8V5H10V7ZM20 19H12V17H14V15H12V13H14V11H12V9H20V19ZM18 11H16V13H18V11ZM18 15H16V17H18V15Z" fill="#121212"/>
       </g>
       <defs>
