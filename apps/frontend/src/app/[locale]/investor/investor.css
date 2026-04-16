@@ -543,12 +543,11 @@ body {
 
 .process-wrap {
   > div {
-    margin:0 20px;
-    &:last-child {
-      > div:last-child {
-        display:none;
-      }
+    &:nth-child(odd) { 
+      width:110px;height:100%;display:flex;flex-flow:column;justify-content:center;
+      button { text-align:center;}
     }
+    &:nth-child(even) { width:250px;height:2px;margin-top:18px;background:#BBC3C8;}
   }
 }
 
