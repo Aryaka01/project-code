@@ -29,6 +29,9 @@ import { ReusableDataTableConfig, RowAction } from '@/components/DataTable/types
 const toInputTextValue = (val: unknown): string =>
   val == null ? '' : String(val);
 
+const getErrorMessage = (e: unknown, fallback: string): string =>
+  (e as any)?.response?.data?.message || (e as any)?.message || fallback;
+
 type MasterFormData = {
   name: string;
   abbr?: string;
