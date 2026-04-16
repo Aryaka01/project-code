@@ -70,7 +70,7 @@ const plugin: ServiceFormPlugin = {
     // UK-FCL-03234_0 (Mothers DOB) is shared — handled in block above for delivery age.
     // UK-FCL-03235_0 = Mothers Date of Marriage
     if (fieldCode === 'UK-FCL-03235_0') {
-      const current = { ...allValues, [fieldCode]: value };
+      const current: Record<string, any> = { ...allValues, [fieldCode]: value };
       return {
         'UK-FCL-03084_0': yearsBetween(current['UK-FCL-03234_0'], current['UK-FCL-03235_0']),
       };

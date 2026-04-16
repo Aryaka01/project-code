@@ -26,6 +26,9 @@ import { useDataTableManager } from '@/hooks/useDataTableManager';
 import { ReusableDataTable } from '@/components/DataTable/ReusableDataTable';
 import { ReusableDataTableConfig, RowAction } from '@/components/DataTable/types';
 
+const toInputTextValue = (val: unknown): string =>
+  val == null ? '' : String(val);
+
 export const DynamicMasterData = () => {
   const toastRef = useRef<Toast>(null);
   const [selectedDefId, setSelectedDefId] = useState<number>(0);
