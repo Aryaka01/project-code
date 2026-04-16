@@ -93,7 +93,7 @@ export const InvestorDashboard = () => {
             <p className="mt-1 text-sm text-gray-500">Welcome to Investor Monitoring Panel</p>
           </div>
 
-          <div className="flex items-center gap-6">
+          <div className="flex items-center gap-6 hidden">
             <div className="flex items-center gap-2 text-gray-700">
               <span className="flex h-8 w-8 items-center justify-center rounded-full border border-gray-300 text-sm font-semibold">
                 {applicationCount}
