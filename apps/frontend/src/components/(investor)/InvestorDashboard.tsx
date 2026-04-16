@@ -86,7 +86,7 @@ export const InvestorDashboard = () => {
 
   return (
     <div className="flex-1 overflow-y-auto">
-      <div className="bg-white rounded-2xl min-h-full">
+      <div className="min-h-full">
         <div className="flex items-center justify-between">
           <div>
             <h1 className="text-2xl font-semibold text-gray-900">Dashboard</h1>
@@ -114,11 +114,11 @@ export const InvestorDashboard = () => {
         </div>
 
         <div className="grid grid-cols-12 gap-6 mt-10">
-          <div className="col-span-12 lg:col-span-8 space-y-6">
+          <div className="col-span-12 lg:col-span-12 space-y-6">
             <InprincipleApplicationList serviceId="943.0" onCountChange={setApplicationCount} />
           </div>
 
-          <div className="col-span-12 lg:col-span-4 space-y-6">
+          <div className="col-span-12 lg:col-span-4 space-y-6 hidden">
             <div className="rounded-[20px] bg-gray-50 p-6">
               <h4 className="text-lg font-semibold">Action Required</h4>
               <div className="mt-4 space-y-4">
