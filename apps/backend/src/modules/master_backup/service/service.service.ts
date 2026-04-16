@@ -110,13 +110,8 @@ export class ServiceService {
         service_go_live_date: dto.service_go_live_date,
         service_end_date: dto.service_end_date,
 
-        // 🔥 FIXED (Important)
-        department: dto.department_id
-          ? { connect: { id: dto.department_id } }
-          : undefined,
-        issuer: dto.issuer_id
-          ? { connect: { id: dto.issuer_id } }
-          : undefined,
+        department_id: dto.department_id ?? undefined,
+        issuer_id: dto.issuer_id ?? undefined,
       },
     });
   }

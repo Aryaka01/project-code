@@ -1868,7 +1868,7 @@ export function FormRenderer({
                                 {pages.map((p: any, idx: number) => {
                                     const isCurrent = idx === activePageIndex;
                                     return (
-                                        <div key={`page-nav-wrap:${p.id ?? idx}`} className="d-flex">
+                                        <React.Fragment key={`page-nav-wrap:${p.id ?? idx}`}>
                                             <div className="flex-shrink-0">
                                                 <div className="d-flex align-items-center justify-content-center">
                                                     <button
@@ -1906,17 +1906,18 @@ export function FormRenderer({
                                                     </div>
                                                 </button>
                                             </div>
-                                            <div className="flex-shrink-0"
-                                                style={{
-                                                    width: '100%',
-                                                    height: 2,
-                                                    marginTop: 16,
-                                                    marginBottom: 8,
-                                                    background: '#d3b3b3',
-                                                    borderRadius: 999,
-                                                }}
-                                            />
-                                        </div>
+                                            {idx < pages.length - 1 && (
+                                                <div className="flex-shrink-0"
+                                                    style={{
+                                                        width: '100%',
+                                                        height: 2,
+                                                        marginTop: 18,
+                                                        background: '#d3b3b3',
+                                                        borderRadius: 999,
+                                                    }}
+                                                />
+                                            )}
+                                        </React.Fragment>
                                     );
                                 })}
                             </div>
