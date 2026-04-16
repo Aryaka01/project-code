@@ -3,6 +3,8 @@ import pandas as pd
 import io
 import os
 import re
+import uuid
+from datetime import datetime
 
 
 def safe_identifier(name: str):
@@ -61,16 +63,34 @@ def run_migration(
     target_table = safe_identifier(extract_table_name(pg_script))
     flag_column = safe_identifier(flag_column)
 
+    batch_id = str(uuid.uuid4())
+    migrated_at = datetime.utcnow()
+    inserted_rows = 0
+
     with src.connect() as s, dest.begin() as d:
 
         if not flag_column.strip():
             raise ValueError("Flag column name is required")
 
-        # Add flag column if not exists
+        # Add tracking columns if not exists
         d.execute(
             text(
                 f'ALTER TABLE public."{target_table}" '
                 f'ADD COLUMN IF NOT EXISTS "{flag_column}" INTEGER DEFAULT 0'
+            )
+        )
+
+        d.execute(
+            text(
+                f'ALTER TABLE public."{target_table}" '
+                f'ADD COLUMN IF NOT EXISTS "migration_batch_id" TEXT'
+            )
+        )
+
+        d.execute(
+            text(
+                f'ALTER TABLE public."{target_table}" '
+                f'ADD COLUMN IF NOT EXISTS "migrated_at" TIMESTAMP'
             )
         )
 
@@ -97,7 +117,10 @@ def run_migration(
                 else:
                     data[target] = row_dict.get(source.lower())
 
+            # Add migration tracking per row
             data[flag_column] = int(migrated_value)
+            data["migration_batch_id"] = batch_id
+            data["migrated_at"] = migrated_at
 
             if not data:
                 continue
@@ -110,8 +133,14 @@ def run_migration(
             )
 
             d.execute(query, data)
+            inserted_rows += 1
 
-    return True
+    return {
+        "success": True,
+        "batch_id": batch_id,
+        "inserted_rows": inserted_rows,
+        "target_table": target_table
+    }
 
 
 def read_uploaded_file(content: bytes, filename: str) -> pd.DataFrame:
@@ -236,17 +265,33 @@ def run_excel_csv_migration(
     target_table = safe_identifier(extract_table_name(pg_script))
     flag_column = safe_identifier(flag_column)
 
+    batch_id = str(uuid.uuid4())
+    migrated_at = datetime.utcnow()
     inserted_count = 0
 
     with dest.begin() as conn:
         if not flag_column.strip():
             raise ValueError("Flag column name is required")
 
-        # Add flag column if not exists
+        # Add tracking columns if not exists
         conn.execute(
             text(
                 f'ALTER TABLE public."{target_table}" '
                 f'ADD COLUMN IF NOT EXISTS "{flag_column}" INTEGER DEFAULT 0'
+            )
+        )
+
+        conn.execute(
+            text(
+                f'ALTER TABLE public."{target_table}" '
+                f'ADD COLUMN IF NOT EXISTS "migration_batch_id" TEXT'
+            )
+        )
+
+        conn.execute(
+            text(
+                f'ALTER TABLE public."{target_table}" '
+                f'ADD COLUMN IF NOT EXISTS "migrated_at" TIMESTAMP'
             )
         )
 
@@ -297,7 +342,10 @@ def run_excel_csv_migration(
 
                     data[target] = convert_value(raw_value, pg_type)
 
+                # Add migration tracking once per row
                 data[flag_column] = int(migrated_value)
+                data["migration_batch_id"] = batch_id
+                data["migrated_at"] = migrated_at
 
                 if not data:
                     continue
@@ -313,7 +361,36 @@ def run_excel_csv_migration(
                 conn.execute(query, data)
                 inserted_count += 1
 
-    return inserted_count
+    return {
+        "success": True,
+        "batch_id": batch_id,
+        "inserted_rows": inserted_count,
+        "target_table": target_table
+    }
+
+
+def rollback_migration_batch(pg_url, pg_script, batch_id):
+    """
+    Roll back inserted rows for a given migration batch
+    """
+    dest = create_engine(pg_url)
+    target_table = safe_identifier(extract_table_name(pg_script))
+
+    with dest.begin() as conn:
+        result = conn.execute(
+            text(
+                f'DELETE FROM public."{target_table}" '
+                f'WHERE "migration_batch_id" = :batch_id'
+            ),
+            {"batch_id": batch_id}
+        )
+
+    return {
+        "success": True,
+        "deleted_rows": result.rowcount,
+        "batch_id": batch_id,
+        "target_table": target_table
+    }
 
 
 def get_sample_data():
