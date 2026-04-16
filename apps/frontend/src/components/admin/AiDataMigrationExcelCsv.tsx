@@ -56,6 +56,9 @@ export default function AiDataMigrationCreateScript() {
   const [flagValue, setFlagValue] =
     useState(1);
 
+  const [lastBatchId, setLastBatchId] = useState("");
+  const [lastTargetTable, setLastTargetTable] = useState("");
+
   const BASE_URL =
     "http://localhost:8001";
 
@@ -71,7 +74,8 @@ export default function AiDataMigrationCreateScript() {
 
   const canMigrate =
     rows.length > 0;
-
+  const canRollback =
+  !!lastBatchId && !!pgScript.trim();
   const normalize = (
     str: string
   ) =>
@@ -658,6 +662,7 @@ export default function AiDataMigrationCreateScript() {
   };
 
   const migrate = async () => {
+    
   try {
     setStatus("⏳ Migrating...");
 
@@ -672,6 +677,7 @@ export default function AiDataMigrationCreateScript() {
         r.source !== "N/A" &&
         r.target &&
         r.target !== "N/A"
+        
     );
 
     if (finalMappings.length === 0) {
@@ -711,10 +717,56 @@ export default function AiDataMigrationCreateScript() {
         data.detail || data.error || "Migration failed"
       );
     }
+    setLastBatchId(data.batch_id || "");
+    setLastTargetTable(data.target_table || "");
+    setStatus(
+  `✅ Migration successful. Inserted ${data.inserted_rows || 0} row(s). Batch ID: ${data.batch_id || "N/A"}`
+    );
+    
+  } catch (err: any) {
+    setStatus(`❌ ${err.message}`);
+  }
+};
+
+const rollback = async () => {
+  if (!lastBatchId) {
+    setStatus("❌ No batch available to rollback");
+    return;
+  }
+
+  if (!pgScript.trim()) {
+    setStatus("❌ PG script is required for rollback");
+    return;
+  }
+
+  try {
+    setStatus("⏳ Rolling back...");
+
+    const res = await fetch(`${BASE_URL}/rollback`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        pg: pgScript,
+        batch_id: lastBatchId
+      })
+    });
+
+    const data = await res.json();
+
+    if (!res.ok || data.status !== "success") {
+      throw new Error(
+        data.detail || data.error || "Rollback failed"
+      );
+    }
 
     setStatus(
-      `✅ Migration successful. Inserted ${data.inserted_rows} row(s)`
+      `↩️ Rollback successful. Deleted ${data.deleted_rows || 0} row(s) from batch ${data.batch_id}.`
     );
+
+    setLastBatchId("");
+    setLastTargetTable("");
   } catch (err: any) {
     setStatus(`❌ ${err.message}`);
   }
@@ -845,6 +897,9 @@ export default function AiDataMigrationCreateScript() {
             Migrate
           </button>
 
+          <button disabled={!canRollback} onClick={rollback}>
+            Rollback
+          </button>
         </div>
 
         <div className="flag-box migration">
@@ -893,6 +948,12 @@ export default function AiDataMigrationCreateScript() {
         <div className="status">
           {status}
         </div>
+        {lastBatchId && (
+  <div className="status">
+    Active Batch ID: {lastBatchId}
+    {lastTargetTable ? ` | Target Table: ${lastTargetTable}` : ""}
+  </div>
+)}
 
         {previewData.map(
           (
