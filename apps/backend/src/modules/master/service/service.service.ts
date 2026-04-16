@@ -368,45 +368,7 @@ export class ServiceService {
 
   }
 
-  // ================= DMS =================
 
-  async getDmsByServiceId(serviceId: string) {
-    const service = await this.prisma.service.findFirst({
-      where: { service_id: serviceId },
-      select: {
-        id: true,
-        service_id: true,
-        service_name: true,
-        service_status: true,
-        dms: true,
-        document_checklist_mapping: true,
-        document_type_mapping: true,
-        document_checkpoint_mapping: true,
-      },
-    });
-    if (!service) return null;
-    return {
-      serviceId: service.service_id,
-      serviceName: service.service_name,
-      serviceStatus: service.service_status,
-      dms: service.dms,
-      document_checklist_mapping: service.document_checklist_mapping,
-      document_type_mapping: service.document_type_mapping,
-      document_checkpoint_mapping: service.document_checkpoint_mapping,
-    };
-  }
-
-  async saveDmsByServiceId(serviceId: string, dmsData: any) {
-    const service = await this.prisma.service.findFirst({
-      where: { service_id: serviceId },
-      select: { id: true },
-    });
-    if (!service) throw new NotFoundException(`Service not found: ${serviceId}`);
-    return this.prisma.service.update({
-      where: { id: service.id },
-      data: { dms: dmsData, updatedAt: new Date() },
-    });
-  }
 
   async getDms(serviceId: number) {
 
