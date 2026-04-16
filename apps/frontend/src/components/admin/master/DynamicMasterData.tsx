@@ -19,13 +19,15 @@ import {
   useDeleteMasterData,
   useToggleMasterData,
   useImportMasterData,
-  MasterDefinition,
   MasterData,
   ExtraField,
 } from '@/hooks/master/useDynamicMaster';
 import { useDataTableManager } from '@/hooks/useDataTableManager';
 import { ReusableDataTable } from '@/components/DataTable/ReusableDataTable';
 import { ReusableDataTableConfig, RowAction } from '@/components/DataTable/types';
+
+const toInputTextValue = (val: unknown): string =>
+  val == null ? '' : String(val);
 
 export const DynamicMasterData = () => {
   const toastRef = useRef<Toast>(null);
@@ -34,11 +36,14 @@ export const DynamicMasterData = () => {
   const [page, setPage] = useState(1);
   const [showDialog, setShowDialog] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [formData, setFormData] = useState<Record<string, any>>({ name: '', abbr: '' });
+  const [formData, setFormData] = useState<MasterFormData>({ name: '', abbr: '' });
 
   const { data: definitions = [] } = useMasterDefinitions();
   const selectedDef = useMemo(() => definitions.find((d) => d.id === selectedDefId), [definitions, selectedDefId]);
-  const extraFields: ExtraField[] = selectedDef?.json_definition?.extra_fields || [];
+  const extraFields: ExtraField[] = useMemo(
+    () => selectedDef?.json_definition?.extra_fields || [],
+    [selectedDef],
+  );
 
   // Parent master — for N-level hierarchy
   const parentMasterCode = selectedDef?.parent_master_code ?? null;
@@ -53,7 +58,7 @@ export const DynamicMasterData = () => {
     [parentRecords]
   );
 
-  const { data: dataPage, isLoading } = useMasterData(selectedDefId, { search, page, limit: 20 });
+  const { data: dataPage, isLoading } = useMasterData(selectedDefId, { search, page, limit: 50000 });
   const createMutation = useCreateMasterData();
   const updateMutation = useUpdateMasterData();
   const deleteMutation = useDeleteMasterData();
@@ -74,7 +79,7 @@ export const DynamicMasterData = () => {
   } = useDataTableManager<MasterData>(flatData);
 
   const openAdd = useCallback(() => {
-    const init: Record<string, any> = { name: '', abbr: '', parent_id: null };
+    const init: MasterFormData = { name: '', abbr: '', parent_id: null };
     extraFields.forEach((f) => { init[f.key] = f.type === 'boolean' ? false : ''; });
     setFormData(init);
     setEditingId(null);
@@ -96,8 +101,8 @@ export const DynamicMasterData = () => {
     try {
       await deleteMutation.mutateAsync(row.id);
       toastRef.current?.show({ severity: 'success', summary: 'Deleted', detail: `"${row.name}" deleted` });
-    } catch (e: any) {
-      toastRef.current?.show({ severity: 'error', summary: 'Error', detail: e.response?.data?.message || 'Delete failed' });
+    } catch (e: unknown) {
+      toastRef.current?.show({ severity: 'error', summary: 'Error', detail: getErrorMessage(e, 'Delete failed') });
     }
   }, [deleteMutation]);
 
@@ -113,36 +118,38 @@ export const DynamicMasterData = () => {
     e.preventDefault();
     const { name, abbr, parent_id, ...rest } = formData;
     // parent_id is always stored in json_definition if hierarchy is defined
-    const jsonDef: Record<string, any> = { ...rest };
+    const jsonDef: Record<string, unknown> = { ...rest };
     if (parentMasterCode && parent_id) jsonDef.parent_id = parent_id;
+    const safeName = String(name || '').trim();
+    const safeAbbr = String(abbr || '').trim();
     const payload = {
-      name,
-      abbr: abbr || undefined,
+      name: safeName,
+      abbr: safeAbbr || undefined,
       master_definition_id: selectedDefId,
       json_definition: (extraFields.length > 0 || (parentMasterCode && parent_id)) ? jsonDef : undefined,
     };
     try {
       if (editingId) {
         await updateMutation.mutateAsync({ id: editingId, data: payload });
-        toastRef.current?.show({ severity: 'success', summary: 'Updated', detail: `"${name}" updated` });
+        toastRef.current?.show({ severity: 'success', summary: 'Updated', detail: `"${safeName}" updated` });
       } else {
         await createMutation.mutateAsync(payload);
-        toastRef.current?.show({ severity: 'success', summary: 'Created', detail: `"${name}" added` });
+        toastRef.current?.show({ severity: 'success', summary: 'Created', detail: `"${safeName}" added` });
       }
       setShowDialog(false);
-    } catch (e: any) {
-      toastRef.current?.show({ severity: 'error', summary: 'Error', detail: e.response?.data?.message || 'Save failed' });
+    } catch (e: unknown) {
+      toastRef.current?.show({ severity: 'error', summary: 'Error', detail: getErrorMessage(e, 'Save failed') });
     }
-  }, [formData, editingId, selectedDefId, extraFields, createMutation, updateMutation]);
+  }, [formData, editingId, selectedDefId, extraFields, parentMasterCode, createMutation, updateMutation]);
 
   const renderField = (field: ExtraField) => {
     const val = formData[field.key];
-    const set = (v: any) => setFormData(p => ({ ...p, [field.key]: v }));
+    const set = (v: string | number | boolean | Date | null | undefined) => setFormData(p => ({ ...p, [field.key]: v }));
     switch (field.type) {
       case 'number':
         return <InputNumber value={val != null && val !== '' ? Number(val) : null} onValueChange={(e) => set(e.value)} className="w-100" />;
       case 'date':
-        return <Calendar value={val ? new Date(val) : null} onChange={(e) => set(e.value)} className="w-100" dateFormat="dd/mm/yy" />;
+        return <Calendar value={val ? new Date(String(val)) : null} onChange={(e) => set(e.value instanceof Date ? e.value : null)} className="w-100" dateFormat="dd/mm/yy" />;
       case 'boolean':
         return (
           <div className="d-flex align-items-center gap-2 pt-1">
@@ -154,7 +161,7 @@ export const DynamicMasterData = () => {
         const opts = (field.options || []).map((o) => ({ label: o.label, value: o.value }));
         return <Dropdown value={val} options={opts} onChange={(e) => set(e.value)} className="w-100" placeholder="Select..." />;
       default:
-        return <InputText value={val || ''} onChange={(e) => set(e.target.value)} className="w-100" />;
+        return <InputText value={toInputTextValue(val)} onChange={(e) => set(e.target.value)} className="w-100" />;
     }
   };
 
@@ -268,7 +275,7 @@ export const DynamicMasterData = () => {
         ? `No records found. Click "Add ${selectedDef?.name}" to add one.`
         : 'Select a master type to view records.',
     };
-  }, [extraFields, selectedDefId, selectedDef]);
+  }, [extraFields, selectedDefId, selectedDef, parentMasterCode, parentDef?.name, parentRecords]);
 
   const rowActions: RowAction<MasterData>[] = useMemo(() => [
     {
@@ -295,7 +302,9 @@ export const DynamicMasterData = () => {
     const masterName = selectedDef?.name || 'Master';
     const masterCode = selectedDef?.code || '';
     const extraHeaders = extraFields.map((f) => f.key).join(',');
-    const hasExtra = extraHeaders.length > 0;
+    const headersList = ['name', 'abbr'];
+    if (parentMasterCode) headersList.push('parent_name');
+    extraFields.forEach((f) => headersList.push(f.key));
 
     // Info comment rows (lines starting with # are ignored by importer)
     const info = [
@@ -304,15 +313,18 @@ export const DynamicMasterData = () => {
       `#   - Do NOT delete or rename the header row`,
       `#   - 'name' column is required for every row`,
       `#   - 'abbr' column is optional (short form)`,
-      hasExtra ? `#   - Extra columns: ${extraHeaders}` : null,
+      parentMasterCode ? `#   - 'parent_name' is required. Use the ${parentDef?.name || 'parent'} name, abbr, or ID.` : null,
+      extraHeaders ? `#   - Extra columns: ${extraHeaders}` : null,
       `#   - Duplicate names will be skipped automatically`,
       `#   - This file will import data into: ${masterName}`,
       ``,
     ].filter((l) => l !== null).join('\n');
 
-    const headers = hasExtra ? `name,abbr,${extraHeaders}` : 'name,abbr';
-    const exampleExtra = extraFields.map((f) => f.type === 'boolean' ? 'false' : f.type === 'number' ? '0' : '').join(',');
-    const example = hasExtra ? `Example ${masterName},EX,${exampleExtra}` : `Example ${masterName},EX`;
+    const headers = headersList.join(',');
+    const exampleValues = ['Example ' + masterName, 'EX'];
+    if (parentMasterCode) exampleValues.push(`${parentDef?.name || 'Parent'} Name`);
+    extraFields.forEach((f) => exampleValues.push(f.type === 'boolean' ? 'false' : f.type === 'number' ? '0' : ''));
+    const example = exampleValues.join(',');
 
     const csv = `${info}${headers}\n${example}\n`;
     const blob = new Blob([csv], { type: 'text/csv' });
@@ -322,7 +334,7 @@ export const DynamicMasterData = () => {
     a.download = `${masterName.replace(/\s+/g, '_')}_import_template.csv`;
     a.click();
     URL.revokeObjectURL(url);
-  }, [extraFields, selectedDef]);
+  }, [extraFields, selectedDef, parentMasterCode, parentDef]);
 
   const handleCsvImport = useCallback(async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -336,8 +348,8 @@ export const DynamicMasterData = () => {
         detail: `Created: ${result.created}, Skipped (duplicates): ${result.skipped}${result.errors?.length ? `, Errors: ${result.errors.length}` : ''}`,
         life: 6000,
       });
-    } catch (e: any) {
-      toastRef.current?.show({ severity: 'error', summary: 'Import Failed', detail: e.response?.data?.message || 'Import failed' });
+    } catch (e: unknown) {
+      toastRef.current?.show({ severity: 'error', summary: 'Import Failed', detail: getErrorMessage(e, 'Import failed') });
     }
   }, [selectedDefId, importMutation]);
 
@@ -454,7 +466,7 @@ export const DynamicMasterData = () => {
             <div className="col-8">
               <label className="form-label fw-semibold">Name <span className="text-danger">*</span></label>
               <InputText
-                value={formData.name || ''}
+                value={toInputTextValue(formData.name)}
                 onChange={(e) => {
                   const val = e.target.value.replace(/\b\w/g, (c) => c.toUpperCase());
                   setFormData(p => ({ ...p, name: val }));
@@ -463,7 +475,7 @@ export const DynamicMasterData = () => {
             </div>
             <div className="col-4">
               <label className="form-label fw-semibold">Abbr.</label>
-              <InputText value={formData.abbr || ''} onChange={(e) => setFormData(p => ({ ...p, abbr: e.target.value }))}
+              <InputText value={toInputTextValue(formData.abbr)} onChange={(e) => setFormData(p => ({ ...p, abbr: e.target.value }))}
                 placeholder="Short form" className="w-100" />
             </div>
 
