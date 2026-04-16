@@ -1,6 +1,7 @@
 "use client";
 
-import "./migration.css";
+// import "./migration.css";
+import "./style.css";
 import { useState } from "react";
 
 type MappingRow = {
@@ -124,28 +125,28 @@ export default function AiDataMigrationCreateScript() {
   };
 
   const getSampleValue = (type: string) => {
-  const t = type.toLowerCase();
+    const t = type.toLowerCase();
 
-  if (t.includes("bigint")) return "1001";
-  if (t.includes("int")) return "1";
+    if (t.includes("bigint")) return "1001";
+    if (t.includes("int")) return "1";
 
-  if (
-    t.includes("char") ||
-    t.includes("text") ||
-    t.includes("varchar")
-  ) {
-    return "abcd";
-  }
+    if (
+      t.includes("char") ||
+      t.includes("text") ||
+      t.includes("varchar")
+    ) {
+      return "abcd";
+    }
 
-  if (
-    t.includes("date") ||
-    t.includes("time")
-  ) {
-    return "2026-04-13";
-  }
+    if (
+      t.includes("date") ||
+      t.includes("time")
+    ) {
+      return "2026-04-13";
+    }
 
-  return "val";
-};
+    return "val";
+  };
 
   const usedTargets = rows
     .map((r) => r.target)
@@ -287,226 +288,226 @@ export default function AiDataMigrationCreateScript() {
 
   return (
     <div className="migration-page">
-    <main>
+      <main>
 
-      <div className="container">
-        <textarea
-          placeholder="Paste SQL Server create script..."
-          value={ssms}
-          onChange={(e) =>
-            setSsms(e.target.value)
-          }
-        />
-
-        <textarea
-          placeholder="Paste PostgreSQL create script..."
-          value={pg}
-          onChange={(e) =>
-            setPg(e.target.value)
-          }
-        />
-      </div>
-
-      <div className="buttons">
-        <button
-          onClick={analyze}
-          disabled={
-            !ssms.trim() || !pg.trim()
-          }
-        >
-          Analyze
-        </button>
-
-        <button
-          onClick={migrate}
-          disabled={rows.length === 0}
-        >
-          Migrate
-        </button>
-      </div>
-
-      <div className="flag-box migration">
-        <label>
-          <b className="flag-label-color">
-            Column Name:
-          </b>
-        </label>
-
-        <input
-          type="text"
-          placeholder="e.g. migrated_flag"
-          value={flagColumn}
-          onChange={(e) =>
-            setFlagColumn(e.target.value)
-          }
-        />
-
-        <label>
-          <b className="flag-label-color">
-            Migrated Value:
-          </b>
-        </label>
-
-        <input
-          type="number"
-          value={flagValue}
-          onChange={(e) =>
-            setFlagValue(
-              Number(e.target.value)
-            )
-          }
-        />
-      </div>
-
-      <div className="status">{status}</div>
-
-      {rows.length > 0 && (
-        <table className="table-UI"
-        // style={{ display: "table" }}
-        >
-          <thead>
-            <tr>
-              <th>{sourceHeader}</th>
-              <th>{targetHeader}</th>
-              <th>Logic</th>
-            </tr>
-          </thead>
-
-          <tbody>
-  {rows.map((row, i) => {
-    const srcType =
-      sourceTypes[normalize(row.source)] || "";
-
-    const tgtType =
-      targetTypes[normalize(row.target)] || "";
-
-    return (
-      <tr key={i}>
-        <td>
-          <div className="table-box-dropdown"
-            // style={{
-            //   display: "flex",
-            //   alignItems: "center",
-            //   justifyContent: "center",
-            //   gap: "0px",
-            //   paddingLeft: "6px"
-            // }}
-          >
-            <select
-              value={row.source}
-              onChange={(e) =>
-                updateRow(
-                  i,
-                  "source",
-                  e.target.value
-                )
-              }
-            >
-              <option value="N/A">
-                N/A
-              </option>
-
-              {sourceColumns.map((col) => (
-                <option
-                  key={col}
-                  value={col}
-                >
-                  {col}
-                </option>
-              ))}
-            </select>
-
-            <input
-              className="input-box"
-              readOnly
-              value={
-                srcType
-                  ? `${srcType} (eg. ${getSampleValue(
-                      srcType
-                    )})`
-                  : ""
-              }
-            />
-          </div>
-        </td>
-
-        <td>
-          <div className="table-box-dropdown"
-            // style={{
-            //   display: "flex",
-            //   alignItems: "center",
-            //   justifyContent: "center",
-            //   gap: "0px",
-            //   paddingLeft: "6px"
-            // }}
-          >
-            <select
-              value={row.target}
-              onChange={(e) =>
-                updateRow(
-                  i,
-                  "target",
-                  e.target.value
-                )
-              }
-            >
-              <option value="">
-                -- Select --
-              </option>
-
-              <option value="N/A">
-                N/A
-              </option>
-
-              {targetColumns.map((col) => (
-                <option
-                  key={col}
-                  value={col}
-                  disabled={
-                    usedTargets.includes(
-                      col
-                    ) &&
-                    row.target !== col
-                  }
-                >
-                  {col}
-                </option>
-              ))}
-            </select>
-
-            <input
-              className="input-box"
-              readOnly
-              value={
-                tgtType
-                  ? `${tgtType} (eg. ${getSampleValue(
-                      tgtType
-                    )})`
-                  : ""
-              }
-            />
-          </div>
-        </td>
-
-        <td>
-          <input
-            value={row.logic}
+        <div className="container">
+          <textarea
+            placeholder="Paste SQL Server create script..."
+            value={ssms}
             onChange={(e) =>
-              updateRow(
-                i,
-                "logic",
-                e.target.value
+              setSsms(e.target.value)
+            }
+          />
+
+          <textarea
+            placeholder="Paste PostgreSQL create script..."
+            value={pg}
+            onChange={(e) =>
+              setPg(e.target.value)
+            }
+          />
+        </div>
+
+        <div className="buttons">
+          <button
+            onClick={analyze}
+            disabled={
+              !ssms.trim() || !pg.trim()
+            }
+          >
+            Analyze
+          </button>
+
+          <button
+            onClick={migrate}
+            disabled={rows.length === 0}
+          >
+            Migrate
+          </button>
+        </div>
+
+        <div className="flag-box migration">
+          <label>
+            <b className="flag-label-color">
+              Column Name:
+            </b>
+          </label>
+
+          <input
+            type="text"
+            placeholder="e.g. migrated_flag"
+            value={flagColumn}
+            onChange={(e) =>
+              setFlagColumn(e.target.value)
+            }
+          />
+
+          <label>
+            <b className="flag-label-color">
+              Migrated Value:
+            </b>
+          </label>
+
+          <input
+            type="number"
+            value={flagValue}
+            onChange={(e) =>
+              setFlagValue(
+                Number(e.target.value)
               )
             }
           />
-        </td>
-      </tr>
-    );
-  })}
-</tbody>
-        </table>
-      )}
-    </main>
+        </div>
+
+        <div className="status">{status}</div>
+
+        {rows.length > 0 && (
+          <table className="table-UI"
+          // style={{ display: "table" }}
+          >
+            <thead>
+              <tr>
+                <th>{sourceHeader}</th>
+                <th>{targetHeader}</th>
+                <th>Logic</th>
+              </tr>
+            </thead>
+
+            <tbody>
+              {rows.map((row, i) => {
+                const srcType =
+                  sourceTypes[normalize(row.source)] || "";
+
+                const tgtType =
+                  targetTypes[normalize(row.target)] || "";
+
+                return (
+                  <tr key={i}>
+                    <td>
+                      <div className="table-box-dropdown"
+                      // style={{
+                      //   display: "flex",
+                      //   alignItems: "center",
+                      //   justifyContent: "center",
+                      //   gap: "0px",
+                      //   paddingLeft: "6px"
+                      // }}
+                      >
+                        <select
+                          value={row.source}
+                          onChange={(e) =>
+                            updateRow(
+                              i,
+                              "source",
+                              e.target.value
+                            )
+                          }
+                        >
+                          <option value="N/A">
+                            N/A
+                          </option>
+
+                          {sourceColumns.map((col) => (
+                            <option
+                              key={col}
+                              value={col}
+                            >
+                              {col}
+                            </option>
+                          ))}
+                        </select>
+
+                        <input
+                          className="input-box"
+                          readOnly
+                          value={
+                            srcType
+                              ? `${srcType} (eg. ${getSampleValue(
+                                srcType
+                              )})`
+                              : ""
+                          }
+                        />
+                      </div>
+                    </td>
+
+                    <td>
+                      <div className="table-box-dropdown"
+                      // style={{
+                      //   display: "flex",
+                      //   alignItems: "center",
+                      //   justifyContent: "center",
+                      //   gap: "0px",
+                      //   paddingLeft: "6px"
+                      // }}
+                      >
+                        <select
+                          value={row.target}
+                          onChange={(e) =>
+                            updateRow(
+                              i,
+                              "target",
+                              e.target.value
+                            )
+                          }
+                        >
+                          <option value="">
+                            -- Select --
+                          </option>
+
+                          <option value="N/A">
+                            N/A
+                          </option>
+
+                          {targetColumns.map((col) => (
+                            <option
+                              key={col}
+                              value={col}
+                              disabled={
+                                usedTargets.includes(
+                                  col
+                                ) &&
+                                row.target !== col
+                              }
+                            >
+                              {col}
+                            </option>
+                          ))}
+                        </select>
+
+                        <input
+                          className="input-box"
+                          readOnly
+                          value={
+                            tgtType
+                              ? `${tgtType} (eg. ${getSampleValue(
+                                tgtType
+                              )})`
+                              : ""
+                          }
+                        />
+                      </div>
+                    </td>
+
+                    <td>
+                      <input
+                        value={row.logic}
+                        onChange={(e) =>
+                          updateRow(
+                            i,
+                            "logic",
+                            e.target.value
+                          )
+                        }
+                      />
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        )}
+      </main>
     </div>
   );
 }

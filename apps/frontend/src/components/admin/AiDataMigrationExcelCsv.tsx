@@ -1,6 +1,7 @@
 "use client";
 
-import "./migration.css";
+// import "./migration.css";
+import "./style.css";
 import { useState } from "react";
 import * as XLSX from "xlsx";
 
@@ -279,7 +280,7 @@ export default function AiDataMigrationCreateScript() {
         (x) =>
           x &&
           x !==
-            "N/A"
+          "N/A"
       );
 
   const handleFiles = (
@@ -388,8 +389,8 @@ export default function AiDataMigrationCreateScript() {
 
       const sheet =
         workbook.Sheets[
-          workbook
-            .SheetNames[0]
+        workbook
+          .SheetNames[0]
         ];
 
       const json =
@@ -442,7 +443,7 @@ export default function AiDataMigrationCreateScript() {
         files.forEach(
           (file) =>
             formData.append(
-              "files",
+              "files[]",
               file
             )
         );
@@ -471,7 +472,7 @@ export default function AiDataMigrationCreateScript() {
         ) {
           throw new Error(
             data.detail ||
-              "Analyze failed"
+            "Analyze failed"
           );
         }
 
@@ -495,7 +496,7 @@ export default function AiDataMigrationCreateScript() {
             ) =>
               m.source &&
               m.source !==
-                "N/A"
+              "N/A"
           );
 
         const mapped =
@@ -575,7 +576,7 @@ export default function AiDataMigrationCreateScript() {
               ) => {
                 const val =
                   firstRow[
-                    i
+                  i
                   ];
 
                 excelTypes[
@@ -584,7 +585,7 @@ export default function AiDataMigrationCreateScript() {
                   )
                 ] =
                   typeof val ===
-                  "number"
+                    "number"
                     ? "integer"
                     : "varchar";
               }
@@ -611,13 +612,12 @@ export default function AiDataMigrationCreateScript() {
         );
 
         setStatus(
-          `✅ Accuracy: ${
-            data.accuracy ||
-            0
+          `✅ Accuracy: ${data.accuracy ||
+          0
           }%`
         );
       } catch (
-        err: any
+      err: any
       ) {
         setStatus(
           `❌ ${err.message}`
@@ -646,7 +646,7 @@ export default function AiDataMigrationCreateScript() {
         index
       ].logic =
         value &&
-        value !==
+          value !==
           "N/A"
           ? "Mapped by user"
           : "";
@@ -683,7 +683,7 @@ export default function AiDataMigrationCreateScript() {
 
               <span className="file-text">
                 {files.length >
-                0
+                  0
                   ? `${files.length} file(s) chosen`
                   : "No files chosen"}
               </span>
@@ -697,7 +697,7 @@ export default function AiDataMigrationCreateScript() {
                     Array.from(
                       e.target
                         .files ||
-                        []
+                      []
                     )
                   )
                 }
@@ -706,10 +706,10 @@ export default function AiDataMigrationCreateScript() {
 
             {files.length >
               0 && (
-              <p className="uploaded-label">
-                Uploaded Files :-
-              </p>
-            )}
+                <p className="uploaded-label">
+                  Uploaded Files :-
+                </p>
+              )}
 
             {files.map(
               (
@@ -774,7 +774,7 @@ export default function AiDataMigrationCreateScript() {
               analyze
             }
           >
-           <svg xmlns="http://www.w3.org/2000/svg" enableBackground="new 0 0 24 24" height="24px" viewBox="0 0 24 24" width="24px" fill="#999999"><g><rect fill="none" height="24" width="24" x="0" y="0"/></g><g><path d="M20,2H4C2.9,2,2,2.9,2,4v18l4-4h14c1.1,0,2-0.9,2-2V4C22,2.9,21.1,2,20,2z M13.57,11.57L12,15l-1.57-3.43L7,10l3.43-1.57 L12,5l1.57,3.43L17,10L13.57,11.57z"/></g></svg>
+            <svg xmlns="http://www.w3.org/2000/svg" enableBackground="new 0 0 24 24" height="24px" viewBox="0 0 24 24" width="24px" fill="#999999"><g><rect fill="none" height="24" width="24" x="0" y="0" /></g><g><path d="M20,2H4C2.9,2,2,2.9,2,4v18l4-4h14c1.1,0,2-0.9,2-2V4C22,2.9,21.1,2,20,2z M13.57,11.57L12,15l-1.57-3.43L7,10l3.43-1.57 L12,5l1.57,3.43L17,10L13.57,11.57z" /></g></svg>
             Analyze
           </button>
 
@@ -905,195 +905,195 @@ export default function AiDataMigrationCreateScript() {
 
         {rows.length >
           0 && (
-          <table className="table-UI">
+            <table className="table-UI">
 
-            <thead>
-              <tr>
-                <th>
-                  {
-                    sourceHeader
-                  }
-                </th>
-                <th>
-                  {
-                    targetHeader
-                  }
-                </th>
-                <th>
-                  Logic
-                </th>
-              </tr>
-            </thead>
+              <thead>
+                <tr>
+                  <th>
+                    {
+                      sourceHeader
+                    }
+                  </th>
+                  <th>
+                    {
+                      targetHeader
+                    }
+                  </th>
+                  <th>
+                    Logic
+                  </th>
+                </tr>
+              </thead>
 
-            <tbody>
-              {rows.map(
-                (
-                  row,
-                  i
-                ) => {
-                  const srcType =
-                    sourceTypes[
+              <tbody>
+                {rows.map(
+                  (
+                    row,
+                    i
+                  ) => {
+                    const srcType =
+                      sourceTypes[
                       normalize(
                         row.source
                       )
-                    ] ||
-                    "";
+                      ] ||
+                      "";
 
-                  const tgtType =
-                    targetTypes[
+                    const tgtType =
+                      targetTypes[
                       normalize(
                         row.target
                       )
-                    ] ||
-                    "";
+                      ] ||
+                      "";
 
-                  return (
-                    <tr
-                      key={i}
-                    >
-                      <td>
-                        <div className="table-box-dropdown">
-                          <select
-                            value={
-                              row.source
-                            }
-                            onChange={(e) =>
-                              updateRow(
-                                i,
-                                "source",
-                                e
-                                  .target
-                                  .value
-                              )
-                            }
-                          >
-                            <option value="N/A">
-                              N/A
-                            </option>
+                    return (
+                      <tr
+                        key={i}
+                      >
+                        <td>
+                          <div className="table-box-dropdown">
+                            <select
+                              value={
+                                row.source
+                              }
+                              onChange={(e) =>
+                                updateRow(
+                                  i,
+                                  "source",
+                                  e
+                                    .target
+                                    .value
+                                )
+                              }
+                            >
+                              <option value="N/A">
+                                N/A
+                              </option>
 
-                            {sourceColumns.map(
-                              (
-                                col
-                              ) => (
-                                <option
-                                  key={
-                                    col
-                                  }
-                                  value={
-                                    col
-                                  }
-                                >
-                                  {
-                                    col
-                                  }
-                                </option>
-                              )
-                            )}
-                          </select>
+                              {sourceColumns.map(
+                                (
+                                  col
+                                ) => (
+                                  <option
+                                    key={
+                                      col
+                                    }
+                                    value={
+                                      col
+                                    }
+                                  >
+                                    {
+                                      col
+                                    }
+                                  </option>
+                                )
+                              )}
+                            </select>
 
-                          <input
-                            className="input-box"
-                            readOnly
-                            value={
-                              srcType
-                                ? `${srcType} (eg. ${getSampleValue(
+                            <input
+                              className="input-box"
+                              readOnly
+                              value={
+                                srcType
+                                  ? `${srcType} (eg. ${getSampleValue(
                                     srcType
                                   )})`
-                                : ""
-                            }
-                          />
-                        </div>
-                      </td>
+                                  : ""
+                              }
+                            />
+                          </div>
+                        </td>
 
-                      <td>
-                        <div className="table-box-dropdown">
-                          <select
+                        <td>
+                          <div className="table-box-dropdown">
+                            <select
+                              value={
+                                row.target
+                              }
+                              onChange={(e) =>
+                                updateRow(
+                                  i,
+                                  "target",
+                                  e
+                                    .target
+                                    .value
+                                )
+                              }
+                            >
+                              <option value="">
+                                -- Select --
+                              </option>
+
+                              <option value="N/A">
+                                N/A
+                              </option>
+
+                              {targetColumns.map(
+                                (
+                                  col
+                                ) => (
+                                  <option
+                                    key={
+                                      col
+                                    }
+                                    value={
+                                      col
+                                    }
+                                    disabled={
+                                      usedTargets.includes(
+                                        col
+                                      ) &&
+                                      row.target !==
+                                      col
+                                    }
+                                  >
+                                    {
+                                      col
+                                    }
+                                  </option>
+                                )
+                              )}
+                            </select>
+
+                            <input
+                              className="input-box"
+                              readOnly
+                              value={
+                                tgtType
+                                  ? `${tgtType} (eg. ${getSampleValue(
+                                    tgtType
+                                  )})`
+                                  : ""
+                              }
+                            />
+                          </div>
+                        </td>
+
+                        <td>
+                          <input
                             value={
-                              row.target
+                              row.logic
                             }
                             onChange={(e) =>
                               updateRow(
                                 i,
-                                "target",
+                                "logic",
                                 e
                                   .target
                                   .value
                               )
                             }
-                          >
-                            <option value="">
-                              -- Select --
-                            </option>
-
-                            <option value="N/A">
-                              N/A
-                            </option>
-
-                            {targetColumns.map(
-                              (
-                                col
-                              ) => (
-                                <option
-                                  key={
-                                    col
-                                  }
-                                  value={
-                                    col
-                                  }
-                                  disabled={
-                                    usedTargets.includes(
-                                      col
-                                    ) &&
-                                    row.target !==
-                                      col
-                                  }
-                                >
-                                  {
-                                    col
-                                  }
-                                </option>
-                              )
-                            )}
-                          </select>
-
-                          <input
-                            className="input-box"
-                            readOnly
-                            value={
-                              tgtType
-                                ? `${tgtType} (eg. ${getSampleValue(
-                                    tgtType
-                                  )})`
-                                : ""
-                            }
                           />
-                        </div>
-                      </td>
+                        </td>
+                      </tr>
+                    );
+                  }
+                )}
+              </tbody>
 
-                      <td>
-                        <input
-                          value={
-                            row.logic
-                          }
-                          onChange={(e) =>
-                            updateRow(
-                              i,
-                              "logic",
-                              e
-                                .target
-                                .value
-                            )
-                          }
-                        />
-                      </td>
-                    </tr>
-                  );
-                }
-              )}
-            </tbody>
-
-          </table>
-        )}
+            </table>
+          )}
 
       </main>
     </div>
