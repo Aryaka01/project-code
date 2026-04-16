@@ -12,7 +12,7 @@ const nextConfig: NextConfig = {
   // We keep Apache as the reverse proxy for /api → Nest (no Next rewrites needed)
 
   turbopack: {
-    root: path.resolve(__dirname, '../../'),
+    root: path.resolve(__dirname),
   },
 };
 

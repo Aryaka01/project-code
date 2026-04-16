@@ -12,6 +12,7 @@ import {
   extractFieldTokens,
   evaluateFormulaSync,
   preloadMathjs,
+  formulaHasDateFunctions,
   FORMULA_OPERATORS,
   FORMULA_FUNCTIONS,
   type FormulaTrigger,
@@ -1205,7 +1206,7 @@ export function EditInputModal({
                     key={fn.label}
                     type="button"
                     title={fn.title}
-                    className="btn btn-outline-dark btn-sm font-monospace px-2"
+                    className={`btn btn-sm font-monospace px-2 ${'isDate' in fn && fn.isDate ? 'btn-outline-info' : 'btn-outline-dark'}`}
                     style={{ fontSize: '11px' }}
                     onClick={() => insertAtCursor(fn.insert)}
                   >
@@ -1213,6 +1214,10 @@ export function EditInputModal({
                   </button>
                 ))}
               </div>
+              <small className="text-muted mt-1 d-block">
+                <span className="border border-info rounded px-1 me-1" style={{ fontSize: '10px', color: '#0dcaf0' }}>DATE</span>
+                functions use date fields — insert <code style={{ fontSize: '10px' }}>{'{{fieldCode}}'}</code> as arguments
+              </small>
             </div>
 
             {/* Live Test */}
@@ -1235,6 +1240,7 @@ export function EditInputModal({
                         const shortLabel = opt
                           ? opt.label.split('(')[0].trim()
                           : fieldCode;
+                        const isDateInput = formulaHasDateFunctions(formulaExpression);
                         return (
                           <div key={fieldCode} className="col-6">
                             <label className="form-label small mb-1">
@@ -1242,6 +1248,9 @@ export function EditInputModal({
                               <code className="ms-1 text-muted" style={{ fontSize: '10px' }}>
                                 {`{{${fieldCode}}}`}
                               </code>
+                              {isDateInput && (
+                                <span className="ms-1 badge bg-info text-white" style={{ fontSize: '9px' }}>DATE</span>
+                              )}
                             </label>
                             <InputText
                               value={formulaTestValues[fieldCode] ?? ''}
@@ -1252,7 +1261,7 @@ export function EditInputModal({
                                 }))
                               }
                               className="w-100 p-inputtext-sm"
-                              placeholder="0"
+                              placeholder={isDateInput ? 'YYYY-MM-DD' : '0'}
                             />
                           </div>
                         );

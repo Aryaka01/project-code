@@ -137,7 +137,7 @@ function CategorySection({
   doneAction,
 }: {
   cat:        OfficerFormData['categories'][number];
-  onAction:   (label: string) => void;
+  onAction:   (label: string, fieldCode?: string) => void;
   submitting: string;
   doneAction: string | null;
 }) {
@@ -197,7 +197,7 @@ function CategorySection({
               key={f.fieldCode}
               type="button"
               disabled={!!submitting || !!doneAction}
-              onClick={() => onAction(f.label)}
+              onClick={() => onAction(f.label, f.fieldCode)}
               style={btnStyle(f.label, !!submitting || !!doneAction)}
             >
               {submitting === getActionCode(f.label) ? '…' : f.label}
@@ -235,8 +235,10 @@ export default function FbOfficerForm({
   const [doneAction, setDoneAction] = useState<string | null>(null);
   const [error, setError]           = useState<string | null>(null);
 
-  const handleAction = async (label: string) => {
-    const action = getActionCode(label);
+  const handleAction = async (label: string, fieldCode?: string) => {
+    // V2 workflow: fieldCode IS the actionCode (e.g. FORWARD, REJECT)
+    // V1 legacy: fall back to label-based mapping
+    const action = fieldCode || getActionCode(label);
     if (!action) return;
 
     // Extract all dynamic field data from the form

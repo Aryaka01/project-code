@@ -154,7 +154,14 @@ export default function CreateWorkflowPage() {
                 <select
                   className="form-select"
                   value={formData.projectId}
-                  onChange={(e) => setFormData({...formData, projectId: e.target.value, departmentId: '', subDepartmentId: '', moduleId: ''})}
+                  onChange={(e) => {
+                    const pid = e.target.value;
+                    const proj = hierarchy.projects?.find((p: any) => p.id === Number(pid));
+                    // Safely check if the department still exists in our departments array
+                    const deptExists = hierarchy.departments?.some((d: any) => d.id === proj?.department_id);
+                    const mappedDeptId = (proj?.department_id && deptExists) ? String(proj.department_id) : '';
+                    setFormData({...formData, projectId: pid, departmentId: mappedDeptId, subDepartmentId: '', moduleId: ''});
+                  }}
                   style={{ borderRadius: '7px', fontSize: '13px' }}
                 >
                   <option value="">Select Project (Optional)</option>
@@ -175,7 +182,16 @@ export default function CreateWorkflowPage() {
                   style={{ borderRadius: '7px', fontSize: '13px' }}
                 >
                   <option value="">Select Department</option>
-                  {hierarchy.departments?.map((d: any) => (
+                  {hierarchy.departments?.filter((d: any) => {
+                    if (!formData.projectId) return true;
+                    const proj = hierarchy.projects?.find((p: any) => p.id === Number(formData.projectId));
+                    
+                    // If project has no department_id, or it points to a non-existent department, show all
+                    const deptExists = hierarchy.departments?.some((dept: any) => dept.id === proj?.department_id);
+                    if (!proj?.department_id || !deptExists) return true;
+                    
+                    return d.id === proj.department_id;
+                  }).map((d: any) => (
                     <option key={d.id} value={d.id}>{d.name}</option>
                   ))}
                 </select>

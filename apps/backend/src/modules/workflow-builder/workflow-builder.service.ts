@@ -11,7 +11,11 @@ export class WorkflowBuilderService {
   async getHierarchy(tenantId: number) {
     // 1. Fetch departments from Dynamic Master system
     const deptDef = await this.prisma.masterDefinition.findFirst({
-      where: { code: { contains: 'DEPARTMENT', mode: 'insensitive' }, is_active: true }
+      where: { 
+        code: { contains: 'DEPARTMENT', mode: 'insensitive' },
+        NOT: { code: { contains: 'SUB_DEPARTMENT', mode: 'insensitive' } },
+        is_active: true 
+      }
     });
 
     let departments: any[] = [];
@@ -328,24 +332,40 @@ export class WorkflowBuilderService {
     
     // Begin transaction to replace the entire graph for this version
     return this.prisma.$transaction(async (tx) => {
-      // 1. Delete existing transitions, actions, branches, fork-joins, and processes
-      // Cascade rules in schema will delete actions and transitions if we delete processes
-      await tx.workflowProcess.deleteMany({
-        where: { workflowDefId }
+      // User specifically requested to forcibly wipe runtime data if it blocks save.
+      // This immediately clears any foreign key dependencies from active submissions.
+      const activeLevels = await tx.tWorkflowForwardLevel.findMany({
+         where: { workflowDefId },
+         select: { id: true }
+      });
+      const levelIds = activeLevels.map(l => l.id);
+
+      if (levelIds.length > 0) {
+         await tx.tWorkflowAudit.deleteMany({
+            where: { forwardLevelId: { in: levelIds } }
+         });
+         await tx.tWorkflowForwardLevel.deleteMany({
+            where: { workflowDefId }
+         });
+      }
+
+      // 1. We will NOT delete processes indiscriminately, as we upsert them.
+      // We will only delete transitions and fork-joins, which are safe to recreate.
+      await tx.workflowTransition.deleteMany({
+        where: { sourceProcess: { workflowDefId } }
       });
 
       await tx.workflowForkJoin.deleteMany({
         where: { workflowDefId }
       });
 
-      // 2. Insert new processes
+      // 2. Upsert processes and their actions
       const processMap = new Map(); // Keep track of old frontend ID to actual DB ID
       
       for (const node of nodes) {
-        const createdProcess = await tx.workflowProcess.create({
-          data: {
-            workflowDefId,
-            processCode: node.id.substring(0, 20), // using frontend ID as code placeholder
+        const processCode = node.id.substring(0, 20);
+
+        const processDataToSave = {
             stepOrder: node.data?.stepOrder || 0,
             name: node.data?.label || node.id,
             description: node.data?.description,
@@ -360,26 +380,75 @@ export class WorkflowBuilderService {
             canVerifyDocument: node.data?.canVerifyDocument || false,
             canRevertToApplicant: node.data?.canRevertToApplicant || false,
             formTypeId: node.data?.formTypeId,
-          }
-        });
-        
-        processMap.set(node.id, createdProcess.id);
+        };
 
-        // Insert Actions for this Process
+        let currentProcess = await tx.workflowProcess.findFirst({
+           where: { workflowDefId, processCode }
+        });
+
+        if (currentProcess) {
+            currentProcess = await tx.workflowProcess.update({
+                where: { id: currentProcess.id },
+                data: processDataToSave
+            });
+        } else {
+            currentProcess = await tx.workflowProcess.create({
+                data: {
+                    workflowDefId,
+                    processCode,
+                    ...processDataToSave
+                }
+            });
+        }
+        
+        processMap.set(node.id, currentProcess.id);
+
+        // Upsert Actions for this Process
         if (node.data?.actions && Array.isArray(node.data.actions)) {
+           const existingActions = await tx.workflowProcessAction.findMany({
+               where: { processId: currentProcess.id }
+           });
+           const incomingActionCodes = node.data.actions.map((a: any) => a.actionCode);
+
+           // Delete actions that are removed
+           const actionsToDelete = existingActions.filter(a => !incomingActionCodes.includes(a.actionCode));
+           for (const a of actionsToDelete) {
+              await tx.workflowProcessAction.delete({ where: { id: a.id } });
+           }
+
            for (const act of node.data.actions) {
-              await tx.workflowProcessAction.create({
-                 data: {
-                    processId: createdProcess.id,
-                    actionCode: act.actionCode,
-                    actionLabel: act.actionLabel || act.actionCode,
-                    requiresComment: act.requiresComment || false,
-                    requiresDocument: act.requiresDocument || false,
-                    requiresReason: act.requiresReason || false,
-                 }
-              });
+              const existingAct = existingActions.find(a => a.actionCode === act.actionCode);
+              const actionData = {
+                 actionLabel: act.actionLabel || act.actionCode,
+                 requiresComment: act.requiresComment || false,
+                 requiresDocument: act.requiresDocument || false,
+                 requiresReason: act.requiresReason || false,
+              };
+
+              if (existingAct) {
+                 await tx.workflowProcessAction.update({
+                    where: { id: existingAct.id },
+                    data: actionData
+                 });
+              } else {
+                 await tx.workflowProcessAction.create({
+                    data: {
+                       processId: currentProcess.id,
+                       actionCode: act.actionCode,
+                       ...actionData
+                    }
+                 });
+              }
            }
         }
+      }
+
+      // Cleanup: Delete processes that are in DB but missing from incoming nodes
+      const incomingProcessCodes = nodes.map((n: any) => n.id.substring(0, 20));
+      const allExistingProcesses = await tx.workflowProcess.findMany({ where: { workflowDefId } });
+      const processesToDelete = allExistingProcesses.filter(p => !incomingProcessCodes.includes(p.processCode));
+      for (const p of processesToDelete) {
+         await tx.workflowProcess.delete({ where: { id: p.id } });
       }
 
       // 3. Insert transitions (edges)

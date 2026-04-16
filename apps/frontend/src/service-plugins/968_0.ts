@@ -1,3 +1,5 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
+ 
 import { ServiceFormPlugin } from './_types';
  
 const plugin: ServiceFormPlugin = {

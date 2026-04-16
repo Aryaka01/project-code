@@ -1118,7 +1118,7 @@ export class InvestorServicesService {
 
     const user = await this.prisma.users.findUnique({
       where: { id: Number(userId) as any },
-      select: { role_id: true },
+      select: { role_id: true, tenant_id: true },
     });
 
     const processingLevel = String(submission.processingLevel || 'District');
@@ -1271,7 +1271,7 @@ export class InvestorServicesService {
     let v2Started = false;
     try {
       await this.workflowEngine.startInstance({
-        tenantId: 1, // Default tenant; will be resolved from user context in multi-tenant mode
+        tenantId: (user as any)?.tenant_id || 1,
         departmentId: Number(service.department_id || 0),
         serviceId: dto.serviceId,
         applicationId: BigInt(dto.submissionId),

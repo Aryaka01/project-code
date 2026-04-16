@@ -25,10 +25,9 @@ export class WorkflowBuilderEngineService {
   }) {
     const { tenantId, departmentId, serviceId, applicationId, actorUserId } = params;
 
-    // Find the PUBLISHED definition for this service (tenant-agnostic lookup)
+    // Find the PUBLISHED definition for this service (service-level lookup)
     const definition = await this.prisma.workflowDefinition.findFirst({
       where: {
-        departmentId,
         serviceId,
         status: 'PUBLISHED',
       },
@@ -84,6 +83,20 @@ export class WorkflowBuilderEngineService {
         actionCode: 'START',
         actorUserId: actorUserId || BigInt(0),
         remarks: 'Application submitted. Workflow started.',
+      },
+    });
+
+    // Also create a t_forward_application entry so the officer inbox can find this application
+    const now = new Date();
+    await this.prisma.forwardApplication.create({
+      data: {
+        appSubId:        Number(applicationId),
+        nextRoleId:      targetProcess.roleId || null,
+        forwardedDeptId: departmentId,
+        actionStatus:    'P',
+        approvStatus:    'P',
+        createdOn:       now,
+        userAgent:       'WorkflowEngineV2',
       },
     });
 
@@ -217,6 +230,62 @@ export class WorkflowBuilderEngineService {
         conditionMatched: conditionMatchedLabel || undefined,
         ipAddress,
         userAgent,
+      },
+    });
+
+    // Sync t_forward_application: mark current row as actioned
+    const now = new Date();
+    await this.prisma.forwardApplication.updateMany({
+      where: {
+        appSubId: Number(instance.applicationId),
+        nextRoleId: actorRoleId || null,
+        approvStatus: 'P',
+      },
+      data: {
+        verifierUserId:      Number(actorUserId),
+        actionStatus:        actionCode,
+        verifierUserComment: remarks || null,
+        approvStatus:        'V',
+        updatedDateTime:     now,
+        commentDate:         now,
+      },
+    });
+
+    // If not END, create a new forward row for the next step's role
+    if (targetProcess.nodeType !== 'END') {
+      await this.prisma.forwardApplication.create({
+        data: {
+          appSubId:        Number(instance.applicationId),
+          nextRoleId:      targetProcess.roleId || null,
+          forwardedDeptId: instance.departmentId,
+          actionStatus:    actionCode,
+          approvStatus:    'P',
+          createdOn:       now,
+          userAgent:       userAgent || 'WorkflowEngineV2',
+        },
+      });
+    }
+
+    // Sync t_application_submission status so investor dashboard reflects the correct state
+    const V2_TO_SUB_STATUS: Record<string, string> = {
+      FORWARD: 'F',
+      APPROVE: 'A',
+      REJECT: 'R',
+      REVERT: 'H',
+      RBI: 'H',
+    };
+    // If target is START node (reject/revert back to applicant), mark as 'H' (reverted)
+    const subStatus = targetProcess.nodeType === 'START'
+      ? 'H'
+      : targetProcess.nodeType === 'END'
+        ? (V2_TO_SUB_STATUS[actionCode.toUpperCase()] || 'A')
+        : (V2_TO_SUB_STATUS[actionCode.toUpperCase()] || 'F');
+
+    await this.prisma.applicationSubmission.update({
+      where: { submissionId: Number(instance.applicationId) },
+      data: {
+        applicationStatus: subStatus,
+        applicationUpdatedDateTime: now,
       },
     });
 

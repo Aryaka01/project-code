@@ -88,37 +88,30 @@ export class ServiceService {
 
   // ========================= CREATE =========================
   async create(dto: CreateServiceDto) {
-    return this.prisma.service.create({
-      data: {
-        service_id: dto.service_id,
-        swcs_service_id: dto.swcs_service_id,
-        service_level: dto.service_level,
-        document_checklist: dto.document_checklist,
-        document_checklist_mapping: dto.document_checklist_mapping,
-        document_type_mapping: dto.document_type_mapping,
-        document_checkpoint_mapping: dto.document_checkpoint_mapping,
-        dms: dto.dms,
-        comments: dto.comments,
-        service_name: dto.service_name,
-        nameInHindi: dto.nameInHindi,
-        is_in_SWCS_act: dto.is_in_SWCS_act,
-        is_integrated_with_dms: dto.is_integrated_with_dms,
-        service_status: dto.service_status as ServiceStatus,
-        isActive: dto.isActive,
-        user_agent: dto.user_agent,
-        ipaddress: dto.ipaddress,
-        service_go_live_date: dto.service_go_live_date,
-        service_end_date: dto.service_end_date,
-
-        // 🔥 FIXED (Important)
-        department: dto.department_id
-          ? { connect: { id: dto.department_id } }
-          : undefined,
-        issuer: dto.issuer_id
-          ? { connect: { id: dto.issuer_id } }
-          : undefined,
-      },
-    });
+    const data: Prisma.ServiceUncheckedCreateInput = {
+      service_id: dto.service_id,
+      swcs_service_id: dto.swcs_service_id,
+      service_level: dto.service_level,
+      document_checklist: dto.document_checklist,
+      document_checklist_mapping: dto.document_checklist_mapping,
+      document_type_mapping: dto.document_type_mapping,
+      document_checkpoint_mapping: dto.document_checkpoint_mapping,
+      dms: dto.dms,
+      comments: dto.comments,
+      service_name: dto.service_name,
+      nameInHindi: dto.nameInHindi,
+      is_in_SWCS_act: dto.is_in_SWCS_act,
+      is_integrated_with_dms: dto.is_integrated_with_dms,
+      service_status: dto.service_status as ServiceStatus,
+      isActive: dto.isActive,
+      user_agent: dto.user_agent,
+      ipaddress: dto.ipaddress,
+      service_go_live_date: dto.service_go_live_date,
+      service_end_date: dto.service_end_date,
+      department_id: dto.department_id,
+      issuer_id: dto.issuer_id,
+    };
+    return this.prisma.service.create({ data });
   }
 
   // ========================= GET DMS =========================
@@ -381,14 +374,31 @@ export class ServiceService {
 
   // ========================= UPDATE =========================
   async update(id: number, dto: UpdateServiceDto) {
-    return this.prisma.service.update({
-      where: { id },
-      data: {
-        ...dto,
-        service_status: dto.service_status as ServiceStatus,
-        updatedAt: new Date(),
-      },
-    });
+    const data: Prisma.ServiceUncheckedUpdateInput = {
+      service_id: dto.service_id,
+      swcs_service_id: dto.swcs_service_id,
+      service_level: dto.service_level,
+      document_checklist: dto.document_checklist,
+      document_checklist_mapping: dto.document_checklist_mapping,
+      document_type_mapping: dto.document_type_mapping,
+      document_checkpoint_mapping: dto.document_checkpoint_mapping,
+      dms: dto.dms,
+      comments: dto.comments,
+      service_name: dto.service_name,
+      nameInHindi: dto.nameInHindi,
+      is_in_SWCS_act: dto.is_in_SWCS_act,
+      is_integrated_with_dms: dto.is_integrated_with_dms,
+      service_status: dto.service_status as ServiceStatus,
+      isActive: dto.isActive,
+      user_agent: dto.user_agent,
+      ipaddress: dto.ipaddress,
+      service_go_live_date: dto.service_go_live_date,
+      service_end_date: dto.service_end_date,
+      department_id: dto.department_id,
+      issuer_id: dto.issuer_id,
+      updatedAt: new Date(),
+    };
+    return this.prisma.service.update({ where: { id }, data });
   }
 
   // ========================= DELETE =========================
