@@ -1695,6 +1695,10 @@ input[type="file"].hidden {
   white-space: nowrap;
 }
 
+.mandatory-migration{
+  color: red !important;
+}
+
 .migration-page .script-box {
   width: 100%;
   height: 235px;

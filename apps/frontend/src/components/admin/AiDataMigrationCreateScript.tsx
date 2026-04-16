@@ -314,14 +314,14 @@ export default function AiDataMigrationCreateScript() {
             disabled={
               !ssms.trim() || !pg.trim()
             }
-          >
+          ><i className="pi pi-sparkles me-2"></i>
             Analyze
           </button>
 
           <button
             onClick={migrate}
             disabled={rows.length === 0}
-          >
+          ><i className="pi pi-database me-2"></i>
             Migrate
           </button>
         </div>
@@ -329,7 +329,8 @@ export default function AiDataMigrationCreateScript() {
         <div className="flag-box migration">
           <label>
             <b className="flag-label-color">
-              Column Name:
+              Column Name: 
+              <span className="mandatory-migration"> *</span>
             </b>
           </label>
 
