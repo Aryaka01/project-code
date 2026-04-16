@@ -537,6 +537,10 @@ export function FormRenderer({
     onActionButton,
 }: Props) {
     const [activePageIndex, setActivePageIndex] = useState(initialPageIndex);
+    // Track which pages have been completed (saved & next'd). Pre-fill based on initialPageIndex.
+    const [completedPages, setCompletedPages] = useState<Set<number>>(
+        () => new Set(Array.from({ length: initialPageIndex }, (_, i) => i))
+    );
     const [values, setValues] = useState<Record<string, any>>(initialData?.fields || {});
     const [errors, setErrors] = useState<Record<string, string>>({});
     const [touched, setTouched] = useState<Set<string>>(new Set());
@@ -562,6 +566,7 @@ export function FormRenderer({
     }, [initialData]);
 
     useEffect(() => {
+        setCompletedPages(new Set(Array.from({ length: initialPageIndex }, (_, i) => i)));
         setActivePageIndex(initialPageIndex);
     }, [initialPageIndex]);
 
@@ -1261,6 +1266,7 @@ export function FormRenderer({
             if (result === false) return;
         }
 
+        setCompletedPages(prev => new Set(prev).add(activePageIndex));
         setActivePageIndex(p => p + 1);
         setTouched(new Set());
         setErrors({});
@@ -1867,6 +1873,13 @@ export function FormRenderer({
                             <div className="d-flex justify-content-between process-wrap">
                                 {pages.map((p: any, idx: number) => {
                                     const isCurrent = idx === activePageIndex;
+                                    const isCompleted = completedPages.has(idx);
+                                    // Colors
+                                    const circleBg = isCompleted ? '#2E7D32' : isCurrent ? '#E5E7EB' : '#FFFFFF';
+                                    const circleColor = isCompleted ? '#fff' : isCurrent ? '#374151' : '#BBC3C8';
+                                    const circleBorder = isCompleted ? '#2E7D32' : isCurrent ? '#9CA3AF' : '#BBC3C8';
+                                    const labelColor = isCompleted ? '#2E7D32' : isCurrent ? '#374151' : '#BBC3C8';
+                                    const connectorBg = isCompleted ? '#2E7D32' : '#D1D5DB';
                                     return (
                                         <div key={`page-nav-wrap:${p.id ?? idx}`} className="d-flex">
                                             <div className="flex-shrink-0">
@@ -1879,15 +1892,21 @@ export function FormRenderer({
                                                         style={{
                                                             width: 36,
                                                             height: 36,
-                                                            background: isCurrent ? '#2E7D32' : '#FFFFFF',
-                                                            color: isCurrent ? '#fff' : '#BBC3C8',
+                                                            background: circleBg,
+                                                            color: circleColor,
                                                             cursor: 'pointer',
-                                                            borderColor: isCurrent ? '#2E7D32' : '#BBC3C8',
+                                                            borderColor: circleBorder,
                                                             borderWidth: 2,
                                                             borderStyle: 'solid',
+                                                            display: 'flex',
+                                                            alignItems: 'center',
+                                                            justifyContent: 'center',
+                                                            transition: 'all 0.2s ease',
                                                         }}
                                                     >
-                                                        {idx + 1}
+                                                        {isCompleted
+                                                            ? <i className="pi pi-check" style={{ fontSize: '14px' }} />
+                                                            : idx + 1}
                                                     </button>
                                                 </div>
                                                 <button
@@ -1896,13 +1915,11 @@ export function FormRenderer({
                                                     className="flex-grow-1 text-center border-0 bg-transparent p-0"
                                                     style={{ cursor: 'pointer' }}
                                                 >
-                                                    <div
-                                                        className="rounded-3 px-3 py-2 mb-2"
-                                                    >
-                                                        <div className="fw-semibold" style={{ color: isCurrent ? '#2E7D32' : '#BBC3C8', lineHeight: 1.25 }}>
+                                                    <div className="rounded-3 px-3 py-2 mb-2">
+                                                        <div className="fw-semibold" style={{ color: labelColor, lineHeight: 1.25, transition: 'color 0.2s ease' }}>
                                                             {p.name || `Page ${idx + 1}`}
                                                         </div>
-                                                        <small style={{ color: isCurrent ? '#2E7D32' : '#BBC3C8' }}>Step {idx + 1}</small>
+                                                        <small style={{ color: labelColor, transition: 'color 0.2s ease' }}>Step {idx + 1}</small>
                                                     </div>
                                                 </button>
                                             </div>
@@ -1912,8 +1929,9 @@ export function FormRenderer({
                                                     height: 2,
                                                     marginTop: 16,
                                                     marginBottom: 8,
-                                                    background: '#d3b3b3',
+                                                    background: connectorBg,
                                                     borderRadius: 999,
+                                                    transition: 'background 0.2s ease',
                                                 }}
                                             />
                                         </div>
