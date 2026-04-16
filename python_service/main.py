@@ -32,6 +32,8 @@ from fastapi import APIRouter, HTTPException
 import asyncio
 from ai_mapping import get_ai_mapping
 from migrator import run_migration
+from typing import List
+
 
 load_dotenv()
 
@@ -1049,59 +1051,59 @@ def extract_excel_headers(file_bytes: bytes, filename: str):
 
 @app.post("/analyze-excel-csv")
 async def analyze_excel_csv(
-    files: list[UploadFile] = File(...),
+    files: list[UploadFile] = File(alias="files[]"),
     pg_script: str = Form(...)
 ):
     """
     Excel/CSV headers + PostgreSQL create script
     -> AI Mapping
     """
-
+ 
     if not files:
         raise HTTPException(
             status_code=400,
             detail="No files uploaded"
         )
-
+ 
     if not pg_script.strip():
         raise HTTPException(
             status_code=400,
             detail="PG script required"
         )
-
+ 
     try:
         all_headers = []
-
+ 
         for file in files:
             content = await file.read()
-
+ 
             headers = extract_excel_headers(
                 content,
                 file.filename
             )
-
+ 
             all_headers.extend(headers)
-
+ 
         # remove duplicates while preserving order
         all_headers = list(
             dict.fromkeys(all_headers)
         )
-
+ 
         if not all_headers:
             raise HTTPException(
                 status_code=400,
                 detail="No columns detected in uploaded files"
             )
-
+ 
         source_schema = ", ".join(
             all_headers
         )
-
+ 
         result = get_ai_mapping(
             source_schema,
             pg_script
         )
-
+ 
         return {
             "mappings": result.get(
                 "mapping",
@@ -1117,10 +1119,10 @@ async def analyze_excel_csv(
                 []
             )
         }
-
+ 
     except HTTPException:
         raise
-
+ 
     except Exception as e:
         raise HTTPException(
             status_code=500,
@@ -1232,6 +1234,3 @@ if __name__ == "__main__":
     import uvicorn
     port = int(os.getenv("PORT", 8001))
     uvicorn.run("main:app", host="0.0.0.0", port=port, reload=True)
-
-
-
