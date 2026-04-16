@@ -29,6 +29,13 @@ import { ReusableDataTableConfig, RowAction } from '@/components/DataTable/types
 const toInputTextValue = (val: unknown): string =>
   val == null ? '' : String(val);
 
+type MasterFormData = {
+  name: string;
+  abbr?: string;
+  parent_id?: number | null;
+  [key: string]: unknown;
+};
+
 export const DynamicMasterData = () => {
   const toastRef = useRef<Toast>(null);
   const [selectedDefId, setSelectedDefId] = useState<number>(0);
