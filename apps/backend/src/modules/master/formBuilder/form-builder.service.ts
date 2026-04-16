@@ -425,14 +425,16 @@ export class FormBuilderService {
       );
       const placeholders = serviceIdVariants.map((_, index) => `$${index + 1}`).join(', ');
 
-      const rows = await this.prisma.$queryRawUnsafe<Array<{ formchk_id: string | null; name: string | null }>>(
+      const rows = await this.prisma.$queryRawUnsafe<Array<{ form_field_id: number | null; formchk_id: string | null; name: string | null }>>(
         `
         SELECT DISTINCT
+          ff.id AS form_field_id,
           TRIM(ff.formchk_id::text) AS formchk_id,
           COALESCE(ff.name::text, '') AS name
         FROM m_fb_form_builder_fields fb
         INNER JOIN m_fb_form_field ff ON ff.id = fb.form_field_id
         WHERE TRIM(fb.service_id::text) IN (${placeholders})
+          AND fb.is_active = true
         ORDER BY COALESCE(ff.name::text, '') ASC
         `,
         ...serviceIdVariants,
@@ -441,6 +443,7 @@ export class FormBuilderService {
       const fields = (rows ?? [])
         .filter((row) => Boolean(row?.formchk_id))
         .map((row) => ({
+          form_field_id: Number(row.form_field_id),
           formchk_id: String(row.formchk_id),
           name: String(row.name ?? ''),
           value: String(row.formchk_id),

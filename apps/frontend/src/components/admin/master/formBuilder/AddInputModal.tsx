@@ -35,6 +35,7 @@ type Props = {
   pageId: number;
   categoryId: number;
   existingFormFieldIds: number[];
+  allServiceFieldIds: number[];
   onCreated: () => void;
   tenantId?: number | null;
   projectId?: number | null;
@@ -114,6 +115,7 @@ export function AddInputModal({
   pageId,
   categoryId,
   existingFormFieldIds,
+  allServiceFieldIds,
   onCreated,
   tenantId,
   projectId,
@@ -134,23 +136,40 @@ export function AddInputModal({
     setInputType('text');
   }, [open]);
 
-  const availableFields = useMemo(() => {
-    return (allFields || [])
-      .filter((f: any) => !existingFormFieldIds.includes(f.id))
-      .map((f: any) => {
-        const hindiName = f.nameInHindi || f.name_in_hindi;
-        const safeName =
-          (locale === 'hi' ? hindiName : null) ||
-          f.name ||
-          f.field_label ||
-          `Field-${f.id}`;
-        return {
-          label: `${safeName} (${f.formCheckId || f.id})`,
-          value: f.id,
-          defaultType: safeName.toLowerCase().includes('date') ? 'date' : 'text',
-        };
+  // Build a combined set: fields used anywhere in the service form (all pages/categories)
+  // falls back to just the current page/category if allServiceFieldIds not yet loaded
+  const usedFieldIds = useMemo(
+    () => new Set([...existingFormFieldIds, ...allServiceFieldIds]),
+    [existingFormFieldIds, allServiceFieldIds],
+  );
+
+  const { availableFields, hiddenCount } = useMemo(() => {
+    const all = allFields || [];
+    const available: { label: string; value: number; defaultType: string }[] = [];
+    let hidden = 0;
+
+    all.forEach((f: any) => {
+      const hindiName = f.nameInHindi || f.name_in_hindi;
+      const safeName =
+        (locale === 'hi' ? hindiName : null) ||
+        f.name ||
+        f.field_label ||
+        `Field-${f.id}`;
+
+      if (usedFieldIds.has(f.id)) {
+        hidden++;
+        return; // already in form — skip from dropdown
+      }
+
+      available.push({
+        label: `${safeName} (${f.formCheckId || f.id})`,
+        value: f.id,
+        defaultType: safeName.toLowerCase().includes('date') ? 'date' : 'text',
       });
-  }, [allFields, existingFormFieldIds, locale]);
+    });
+
+    return { availableFields: available, hiddenCount: hidden };
+  }, [allFields, usedFieldIds, locale]);
 
   const selectedFieldLabel =
     availableFields.find((f: any) => f.value === selectedFieldId)?.label ?? 'No field selected';
@@ -272,7 +291,12 @@ export function AddInputModal({
               }
             />
             <div style={ui.helper}>
-              Only fields not already added to this page/category are shown here.
+              Only fields not already added anywhere in this form are shown.
+              {hiddenCount > 0 && (
+                <span style={{ marginLeft: 6, color: '#b45309', fontWeight: 600 }}>
+                  {hiddenCount} field{hiddenCount > 1 ? 's' : ''} already used in this form {hiddenCount > 1 ? 'are' : 'is'} hidden.
+                </span>
+              )}
             </div>
           </div>
 

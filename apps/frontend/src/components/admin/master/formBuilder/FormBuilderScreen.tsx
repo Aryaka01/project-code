@@ -137,10 +137,24 @@ export function FormBuilderScreen({ serviceId, formTypeId }: Props) {
     return usedIds;
   }, [addMoreGroups]);
 
+  // Current page+category fields (used to prevent instant re-add after adding)
   const existingFormFieldIds = useMemo(
     () => (builderRows ?? []).map((r: any) => r.form_field_id).filter(Boolean),
     [builderRows],
   );
+
+  // ALL field IDs already used anywhere in this service's form (all pages, all categories)
+  const [allServiceFieldIds, setAllServiceFieldIds] = useState<number[]>([]);
+  useEffect(() => {
+    if (!serviceId) return;
+    apiClient
+      .get<{ fields: { form_field_id: number }[] }>(`/master/form-builder/fields?serviceId=${serviceId}`)
+      .then((res) => {
+        const ids = (res.data?.fields ?? []).map((f) => f.form_field_id).filter(Boolean);
+        setAllServiceFieldIds(ids);
+      })
+      .catch(() => setAllServiceFieldIds([]));
+  }, [serviceId, builderRows]); // re-fetch when builderRows change (field added/removed)
 
   useEffect(() => {
     const next: Record<number, number> = {};
@@ -455,7 +469,9 @@ export function FormBuilderScreen({ serviceId, formTypeId }: Props) {
         <AddInputModal open={addOpen} onClose={() => setAddOpen(false)}
           locale={locale} serviceId={serviceId} formTypeId={formTypeId}
           pageId={selectedPageId} categoryId={selectedCategoryId}
-          existingFormFieldIds={existingFormFieldIds} onCreated={() => refetch()}
+          existingFormFieldIds={existingFormFieldIds}
+          allServiceFieldIds={allServiceFieldIds}
+          onCreated={() => { refetch(); }}
           tenantId={builderMeta?.tenantId} projectId={builderMeta?.projectId} />
       )}
 
