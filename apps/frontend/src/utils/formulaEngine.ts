@@ -3,6 +3,7 @@
  *
  * Uses mathjs for safe evaluation (no eval(), no JS injection).
  * Supports: +  -  *  /  ^  %  ()  round  floor  ceil  abs  min  max  sqrt  pow  log
+ * Date functions: YEARS(d1,d2)  MONTHS(d1,d2)  DAYS(d1,d2)  AGE(dob)
  * Field tokens: {{fieldCode}}  →  replaced with actual form values before evaluation
  */
 
@@ -22,6 +23,110 @@ export type FormulaConfig = {
   resultFormat: FormulaResultFormat;
   onError: FormulaOnError;
 };
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Date utility helpers (used by preprocessDateFunctions)
+// ─────────────────────────────────────────────────────────────────────────────
+
+function _parseDate(val: string | number | null | undefined): Date | null {
+  if (val === null || val === undefined || val === '') return null;
+  const d = new Date(String(val));
+  return isNaN(d.getTime()) ? null : d;
+}
+
+function _yearsBetween(d1: Date, d2: Date): number {
+  const [earlier, later] = d1 <= d2 ? [d1, d2] : [d2, d1];
+  let years = later.getFullYear() - earlier.getFullYear();
+  const monthDiff = later.getMonth() - earlier.getMonth();
+  if (monthDiff < 0 || (monthDiff === 0 && later.getDate() < earlier.getDate())) years--;
+  return Math.max(0, years);
+}
+
+function _monthsBetween(d1: Date, d2: Date): number {
+  const [earlier, later] = d1 <= d2 ? [d1, d2] : [d2, d1];
+  return (later.getFullYear() - earlier.getFullYear()) * 12 + (later.getMonth() - earlier.getMonth());
+}
+
+function _daysBetween(d1: Date, d2: Date): number {
+  return Math.abs(Math.floor((d2.getTime() - d1.getTime()) / 86_400_000));
+}
+
+/**
+ * Check whether a formula expression contains any date functions.
+ * Used by the UI to decide whether to show date-type test inputs.
+ */
+export function formulaHasDateFunctions(expression: string): boolean {
+  return /\b(YEARS|MONTHS|DAYS|AGE)\s*\(/.test(expression);
+}
+
+/**
+ * Pre-process date functions in an expression before passing to mathjs.
+ *
+ * Supported:
+ *   YEARS({{field1}}, {{field2}})  →  integer years between two dates
+ *   MONTHS({{field1}}, {{field2}}) →  integer months between two dates
+ *   DAYS({{field1}}, {{field2}})   →  integer days between two dates
+ *   AGE({{dob}})                   →  years from dob to today
+ *
+ * Tokens can also be bare quoted strings, e.g. YEARS('2000-01-01', '2025-01-01')
+ */
+export function preprocessDateFunctions(
+  expression: string,
+  fieldValues: Record<string, string | number>,
+): string {
+  // Resolves a single argument: either {{code}} or 'literal' or "literal"
+  const resolve = (token: string): string => {
+    const m = token.match(/^\{\{([^}]+)\}\}$/);
+    if (m) return String(fieldValues[m[1].trim()] ?? '');
+    return token.replace(/^['"]|['"]$/g, '');
+  };
+
+  // Matches: {{token}}, 'string', or "string"
+  const T = `(?:\\{\\{[^}]+\\}\\}|'[^']*'|"[^"]*")`;
+
+  let result = expression;
+
+  // YEARS(d1, d2)
+  result = result.replace(
+    new RegExp(`YEARS\\s*\\(\\s*(${T})\\s*,\\s*(${T})\\s*\\)`, 'g'),
+    (_, a: string, b: string) => {
+      const d1 = _parseDate(resolve(a));
+      const d2 = _parseDate(resolve(b));
+      return d1 && d2 ? String(_yearsBetween(d1, d2)) : '0';
+    },
+  );
+
+  // MONTHS(d1, d2)
+  result = result.replace(
+    new RegExp(`MONTHS\\s*\\(\\s*(${T})\\s*,\\s*(${T})\\s*\\)`, 'g'),
+    (_, a: string, b: string) => {
+      const d1 = _parseDate(resolve(a));
+      const d2 = _parseDate(resolve(b));
+      return d1 && d2 ? String(_monthsBetween(d1, d2)) : '0';
+    },
+  );
+
+  // DAYS(d1, d2)
+  result = result.replace(
+    new RegExp(`DAYS\\s*\\(\\s*(${T})\\s*,\\s*(${T})\\s*\\)`, 'g'),
+    (_, a: string, b: string) => {
+      const d1 = _parseDate(resolve(a));
+      const d2 = _parseDate(resolve(b));
+      return d1 && d2 ? String(_daysBetween(d1, d2)) : '0';
+    },
+  );
+
+  // AGE(dob)  — years from dob to today
+  result = result.replace(
+    new RegExp(`AGE\\s*\\(\\s*(${T})\\s*\\)`, 'g'),
+    (_, a: string) => {
+      const d1 = _parseDate(resolve(a));
+      return d1 ? String(_yearsBetween(d1, new Date())) : '0';
+    },
+  );
+
+  return result;
+}
 
 /**
  * Extract all unique {{fieldCode}} tokens from a formula expression.
@@ -82,12 +187,15 @@ export async function evaluateFormula(
     // Dynamic import to avoid SSR issues and keep initial bundle light
     const { evaluate } = await import('mathjs');
 
-    // Map each unique token to a safe JS identifier
+    // Step 1: resolve date functions (YEARS, MONTHS, DAYS, AGE) before mathjs sees them
+    const withDates = preprocessDateFunctions(expression, fieldValues);
+
+    // Step 2: replace remaining {{tokens}} (numeric fields) with safe var names
     const tokenMap = new Map<string, string>();
     const scope: Record<string, number> = {};
-    let expr = expression;
+    let expr = withDates;
 
-    const tokens = expression.match(/\{\{([^}]+)\}\}/g) ?? [];
+    const tokens = withDates.match(/\{\{([^}]+)\}\}/g) ?? [];
     tokens.forEach((token) => {
       if (!tokenMap.has(token)) {
         const fieldCode = token.slice(2, -2).trim();
@@ -158,11 +266,15 @@ export function evaluateFormulaSync(
   }
 
   try {
+    // Step 1: resolve date functions (YEARS, MONTHS, DAYS, AGE) before mathjs sees them
+    const withDates = preprocessDateFunctions(expression, fieldValues);
+
+    // Step 2: replace remaining {{tokens}} (numeric fields) with safe var names
     const tokenMap = new Map<string, string>();
     const scope: Record<string, number> = {};
-    let expr = expression;
+    let expr = withDates;
 
-    const tokens = expression.match(/\{\{([^}]+)\}\}/g) ?? [];
+    const tokens = withDates.match(/\{\{([^}]+)\}\}/g) ?? [];
     tokens.forEach((token) => {
       if (!tokenMap.has(token)) {
         const fieldCode = token.slice(2, -2).trim();
@@ -230,4 +342,9 @@ export const FORMULA_FUNCTIONS = [
   { label: 'POW(b, e)', insert: 'pow(, )', title: 'Power: base ^ exponent' },
   { label: 'LOG(n)', insert: 'log()', title: 'Natural logarithm' },
   { label: 'LOG10(n)', insert: 'log(, 10)', title: 'Base-10 logarithm' },
+  // ── Date functions ────────────────────────────────────────────────────────
+  { label: 'YEARS(d1, d2)', insert: 'YEARS(, )', title: 'Years between two dates — use {{fieldCode}} for date fields', isDate: true },
+  { label: 'MONTHS(d1, d2)', insert: 'MONTHS(, )', title: 'Months between two dates', isDate: true },
+  { label: 'DAYS(d1, d2)', insert: 'DAYS(, )', title: 'Days between two dates', isDate: true },
+  { label: 'AGE(dob)', insert: 'AGE()', title: 'Age in completed years from Date of Birth to today', isDate: true },
 ];

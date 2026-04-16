@@ -16,7 +16,7 @@ import { classNames } from "primereact/utils";
 import { CalculationConfig } from "@/components/admin/master/CalculationEditor";
 import { calculateFieldValue } from "@/hooks/useCalculations";
 import { useMasterTables } from "@/hooks/master/useSchemes";
-import { evaluateFormulaSync, preloadMathjs } from "@/utils/formulaEngine";
+import { evaluateFormulaSync, preloadMathjs, formulaHasDateFunctions } from "@/utils/formulaEngine";
 
 // ----------------------------------------------------------------------
 // ✅ 1. THEME & GRID MAPPINGS (Supports Bootstrap + Tailwind)
@@ -1451,16 +1451,18 @@ export const useDynamicForm = (
 
     formulaCodes.forEach((fieldCode) => {
       const { expression, decimals, onError } = formulaFields[fieldCode];
-      const result = evaluateFormulaSync(expression, values, { decimals });
+      // Date functions (YEARS, MONTHS, DAYS, AGE) always return integers — force 0 decimals
+      const effectiveDecimals = formulaHasDateFunctions(expression) ? 0 : decimals;
+      const result = evaluateFormulaSync(expression, values, { decimals: effectiveDecimals });
 
       let newValue: string;
       if (result.error !== null) {
         newValue =
-          onError === 'showZero' ? Number(0).toFixed(decimals)
+          onError === 'showZero' ? Number(0).toFixed(effectiveDecimals)
           : onError === 'showError' ? '#ERROR'
           : '';
       } else {
-        newValue = result.value !== null ? Number(result.value).toFixed(decimals) : Number(0).toFixed(decimals);
+        newValue = result.value !== null ? Number(result.value).toFixed(effectiveDecimals) : Number(0).toFixed(effectiveDecimals);
       }
 
       if (String(values[fieldCode] ?? '') !== newValue) {
