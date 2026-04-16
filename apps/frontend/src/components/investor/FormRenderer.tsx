@@ -1858,17 +1858,17 @@ export function FormRenderer({
                             </div>
                         </div>
                         <div className="mb-2">
-                            <div className="fw-semibold text-dark">Application Pages</div>
+                            <div className="fw-semibold text-dark">Application Pages 1</div>
                             <small className="text-muted">Select a page to navigate the form</small>
                         </div>
                         {pages.length === 0 ? (
                             <div className="p-3 text-muted bg-white rounded-3 border">No pages configured.</div>
                         ) : (
-                            <div className="d-flex justify-content-between process-wrap">
+                            <div className="d-flex justify-content-between align-items-top process-wrap mt-5">
                                 {pages.map((p: any, idx: number) => {
                                     const isCurrent = idx === activePageIndex;
                                     return (
-                                        <div key={`page-nav-wrap:${p.id ?? idx}`} className="d-flex">
+                                        <React.Fragment key={`page-nav-wrap:${p.id ?? idx}`}>
                                             <div className="flex-shrink-0">
                                                 <div className="d-flex align-items-center justify-content-center">
                                                     <button
@@ -1893,11 +1893,11 @@ export function FormRenderer({
                                                 <button
                                                     type="button"
                                                     onClick={() => setActivePageIndex(idx)}
-                                                    className="flex-grow-1 text-center border-0 bg-transparent p-0"
+                                                    className="text-center border-0 bg-transparent p-0"
                                                     style={{ cursor: 'pointer' }}
                                                 >
                                                     <div
-                                                        className="rounded-3 px-3 py-2 mb-2"
+                                                        className="mt-2"
                                                     >
                                                         <div className="fw-semibold" style={{ color: isCurrent ? '#2E7D32' : '#BBC3C8', lineHeight: 1.25 }}>
                                                             {p.name || `Page ${idx + 1}`}
@@ -1906,17 +1906,10 @@ export function FormRenderer({
                                                     </div>
                                                 </button>
                                             </div>
-                                            <div className="flex-shrink-0"
-                                                style={{
-                                                    width: '100%',
-                                                    height: 2,
-                                                    marginTop: 16,
-                                                    marginBottom: 8,
-                                                    background: '#d3b3b3',
-                                                    borderRadius: 999,
-                                                }}
-                                            />
-                                        </div>
+                                            {idx < pages.length - 1 && (
+                                                <div className="flex-shrink-0"/>
+                                            )}
+                                        </React.Fragment>
                                     );
                                 })}
                             </div>
@@ -1967,14 +1960,14 @@ export function FormRenderer({
                 </div>
             </div>
 
-            <div className="d-flex justify-content-between align-items-center mt-4 pt-4" style={{ borderColor: '#e5e7eb' }}>
-                <div>
+            <div className="d-flex justify-content-end align-items-center mt-4 pt-4" style={{ borderColor: '#e5e7eb' }}>
+                <div className="me-3">
                     {activePageIndex > 0 ? (
                         <button
                             type="button"
                             onClick={() => setActivePageIndex(p => p - 1)}
                             disabled={isSubmitting}
-                            className="px-4 py-2 border-0 rounded fw-medium text-sm"
+                            className="px-4 py-2 border-1 rounded fw-medium text-sm"
                             style={{ background: '#f3f4f6', color: '#374151', opacity: isSubmitting ? 0.6 : 1 }}
                         >
                             Previous
@@ -1984,8 +1977,8 @@ export function FormRenderer({
                             type="button"
                             onClick={onCancel}
                             disabled={isSubmitting}
-                            className="px-4 py-2 border-0 rounded fw-medium text-sm"
-                            style={{ background: '#f3f4f6', color: '#374151', opacity: isSubmitting ? 0.6 : 1 }}
+                            className="px-4 py-2 border-1 rounded fw-medium text-sm"
+                            style={{ background: '#FFFFFF', color: '#374151', opacity: isSubmitting ? 0.6 : 1 }}
                         >
                             Cancel
                         </button>
