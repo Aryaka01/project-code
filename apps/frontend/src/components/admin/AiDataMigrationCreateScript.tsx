@@ -34,6 +34,11 @@ export default function AiDataMigrationCreateScript() {
   const [flagColumn, setFlagColumn] = useState("");
   const [flagValue, setFlagValue] = useState(1);
 
+  //Mainak
+  const [lastBatchId, setLastBatchId] = useState("");
+  const [lastTargetTable, setLastTargetTable] = useState("");
+  //Mainak
+
   const normalize = (str: string) =>
     (str || "").trim().toLowerCase();
 
@@ -50,6 +55,8 @@ export default function AiDataMigrationCreateScript() {
 
     return name;
   };
+
+  const canRollback = !!lastBatchId && !!pg.trim();
 
   const cleanType = (type: string) => {
     if (!type) return "";
@@ -273,6 +280,10 @@ export default function AiDataMigrationCreateScript() {
       const data = await res.json();
 
       if (data.status === "success") {
+        //Mainak
+        setLastBatchId(data.batch_id || "");
+        setLastTargetTable(data.target_table || "");
+        //Mainak
         setStatus(
           `🚀 Migration successful! (${flagColumn} = ${flagValue})`
         );
@@ -283,6 +294,50 @@ export default function AiDataMigrationCreateScript() {
       }
     } catch (error: any) {
       setStatus(`❌ ${error.message}`);
+    }
+  };
+
+  const rollback = async () => {
+    if (!lastBatchId) {
+      setStatus("❌ No batch available to rollback");
+      return;
+    }
+
+    if (!pg.trim()) {
+      setStatus("❌ PG script is required for rollback");
+      return;
+    }
+
+    try {
+      setStatus("⏳ Rolling back...");
+
+      const res = await fetch(`${BASE_URL}/rollback`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+          pg: pg,
+          batch_id: lastBatchId
+        })
+      });
+
+      const data = await res.json();
+
+      if (!res.ok || data.status !== "success") {
+        throw new Error(
+          data.detail || data.error || "Rollback failed"
+        );
+      }
+
+      setStatus(
+        `↩️ Rollback successful. Deleted ${data.deleted_rows || 0} row(s) from batch ${data.batch_id}.`
+      );
+
+      setLastBatchId("");
+      setLastTargetTable("");
+    } catch (err: any) {
+      setStatus(`❌ ${err.message}`);
     }
   };
 
@@ -324,12 +379,16 @@ export default function AiDataMigrationCreateScript() {
           ><i className="pi pi-database me-2"></i>
             Migrate
           </button>
+          <button onClick={rollback} disabled={!canRollback}>
+            <i className="pi pi-replay me-2"></i>
+            Rollback
+          </button>
         </div>
 
         <div className="flag-box migration">
           <label>
             <b className="flag-label-color">
-              Column Name: 
+              Column Name:
               <span className="mandatory-migration"> *</span>
             </b>
           </label>
@@ -385,15 +444,7 @@ export default function AiDataMigrationCreateScript() {
                 return (
                   <tr key={i}>
                     <td>
-                      <div className="table-box-dropdown"
-                      // style={{
-                      //   display: "flex",
-                      //   alignItems: "center",
-                      //   justifyContent: "center",
-                      //   gap: "0px",
-                      //   paddingLeft: "6px"
-                      // }}
-                      >
+                      <div className="table-box-dropdown">
                         <select
                           value={row.source}
                           onChange={(e) =>
