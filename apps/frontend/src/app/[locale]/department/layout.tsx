@@ -26,7 +26,7 @@ function DepartmentLayoutContent({ children }: { children: ReactNode }) {
       >
         <DepartmentHeader />
 
-        <main className='bg-white' style={{ flex: 1, padding: 24, overflow: 'auto' }}>
+        <main className='' style={{ flex: 1, padding: 24, overflow: 'auto' }}>
           {children}
         </main>
       </div>
