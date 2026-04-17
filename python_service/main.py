@@ -58,6 +58,8 @@ class GenerateRequest(BaseModel):
     department_id: int
     service_id:    str
     form_type_id:  int
+    tenant_id:     int | None = None
+    project_id:    int | None = None
     filename:      str = ""   # original filename — used for File API on large SRS
 
 
@@ -65,6 +67,8 @@ class InsertRequest(BaseModel):
     generated_json:    dict[str, Any]
     checklist_json:    dict[str, Any]
     workflow_json:     dict[str, Any] | None = None
+    tenant_id:         int | None = None
+    project_id:        int | None = None
     force_new_version: bool = False
 
 
@@ -76,6 +80,7 @@ def debug_meta():
     conn = get_connection()
     conn.autocommit = True
     cur  = get_cursor(conn)
+
     results = {}
 
     queries = {
@@ -114,14 +119,57 @@ def health():
 # ── Meta — Dropdowns for upload form ─────────────────────────────────────────
 
 @app.get("/api/meta")
-def get_meta():
+def get_meta(tenant_id: int | None = None, project_id: int | None = None):
     """Return departments, services, form types, existing categories and fields."""
     conn = get_connection()
     conn.autocommit = True          # each query runs independently — no aborted-tx cascade
     cur  = get_cursor(conn)
+    tenants = []
+    projects = []
 
     try:
-        cur.execute('SELECT id, name FROM m_departments WHERE "isActive" = true ORDER BY id')
+        cur.execute(
+            "SELECT id, name, slug, tenant_id_code FROM tenants "
+            "WHERE is_active = true ORDER BY name"
+        )
+        tenants = [dict(r) for r in cur.fetchall()]
+    except Exception:
+        tenants = []
+
+    try:
+        project_where = ["is_active = true"]
+        project_params = []
+        if tenant_id:
+            project_where.append("tenant_id = %s")
+            project_params.append(tenant_id)
+        cur.execute(
+            "SELECT id, tenant_id, name, code, project_id_code "
+            f"FROM tenant_projects WHERE {' AND '.join(project_where)} ORDER BY name",
+            project_params,
+        )
+        projects = [dict(r) for r in cur.fetchall()]
+    except Exception:
+        projects = []
+
+    try:
+        dept_where = ['d."isActive" = true']
+        dept_params = []
+        if tenant_id:
+            dept_where.append("(d.tenant_id = %s OR d.tenant_id IS NULL)")
+            dept_params.append(tenant_id)
+        if project_id:
+            dept_where.append(
+                """EXISTS (
+                    SELECT 1 FROM tenant_projects tp
+                    WHERE tp.id = %s
+                      AND (tp.department_id IS NULL OR d.id = tp.department_id::int)
+                )"""
+            )
+            dept_params.append(project_id)
+        cur.execute(
+            f"SELECT d.id, d.name FROM m_departments d WHERE {' AND '.join(dept_where)} ORDER BY d.id",
+            dept_params,
+        )
         departments = [dict(r) for r in cur.fetchall()]
     except Exception:
         try:
@@ -131,15 +179,26 @@ def get_meta():
             departments = []
 
     try:
+        service_where = ['s."isActive" = true']
+        service_params = []
+        if tenant_id:
+            service_where.append("(s.tenant_id = %s OR s.tenant_id IS NULL)")
+            service_params.append(tenant_id)
+        if project_id:
+            service_where.append("(s.project_id = %s OR s.project_id IS NULL)")
+            service_params.append(project_id)
         cur.execute(
-            'SELECT s.id, s.service_id, s.service_name AS name, s.department_id'
-            ' FROM m_service s WHERE s."isActive" = true ORDER BY s.id'
+            'SELECT s.id, s.service_id, s.service_name AS name, s.department_id, '
+            's.tenant_id, s.project_id FROM m_service s '
+            f"WHERE {' AND '.join(service_where)} ORDER BY s.id",
+            service_params,
         )
         services = [dict(r) for r in cur.fetchall()]
     except Exception:
         try:
             cur.execute(
-                "SELECT s.id, s.service_id, s.service_name AS name, s.department_id"
+                "SELECT s.id, s.service_id, s.service_name AS name, s.department_id, "
+                "s.tenant_id, s.project_id"
                 " FROM m_service s ORDER BY s.id"
             )
             services = [dict(r) for r in cur.fetchall()]
@@ -178,6 +237,8 @@ def get_meta():
     conn.close()
 
     return {
+        "tenants":              tenants,
+        "projects":             projects,
         "departments":          departments,
         "services":             services,
         "form_types":           form_types,
@@ -284,6 +345,9 @@ def generate_json(req: GenerateRequest):
 
     # Auto-fix common AI mistakes before validation
     generated, fixes_applied = fix_generated_json(generated)
+    generated.setdefault("meta", {})
+    generated["meta"]["tenant_id"] = req.tenant_id
+    generated["meta"]["project_id"] = req.project_id
 
     # Auto-validate the fixed JSON
     try:
@@ -324,6 +388,10 @@ def insert_to_db(req: InsertRequest):
     """
     payload = req.generated_json
     meta    = payload.get("meta", {})
+    if req.tenant_id is not None:
+        meta["tenant_id"] = req.tenant_id
+    if req.project_id is not None:
+        meta["project_id"] = req.project_id
 
     dept_id     = meta.get("department_id")
     service_id  = meta.get("service_id")
@@ -715,6 +783,9 @@ async def full_generate(req: GenerateRequest):
 
         generated_form = result.get("form_json")
         generated, fixes_applied = fix_generated_json(generated_form)
+        generated.setdefault("meta", {})
+        generated["meta"]["tenant_id"] = req.tenant_id
+        generated["meta"]["project_id"] = req.project_id
 
         try:
             validation = validate_generated_json(generated)
@@ -759,6 +830,10 @@ def insert_full_payload(req: InsertRequest):
     
     # 1. METADATA VALIDATION (from insert_to_db)
     meta = payload.get("meta", {})
+    if req.tenant_id is not None:
+        meta["tenant_id"] = req.tenant_id
+    if req.project_id is not None:
+        meta["project_id"] = req.project_id
     dept_id = meta.get("department_id")
     service_id = meta.get("service_id")
     form_type_id = meta.get("form_type_id")
@@ -796,7 +871,12 @@ def insert_full_payload(req: InsertRequest):
         form_res = insert_form(payload, form_version=form_version)
 
         # Step C: Insert Documents (from insert_checklist)
-        dms_payload, dcl_map = insert_documents_only(checklist_payload, cur)
+        dms_payload, dcl_map = insert_documents_only(
+            checklist_payload,
+            cur,
+            tenant_id=meta.get("tenant_id"),
+            project_id=meta.get("project_id"),
+        )
 
         # Step D: Update Service Table (from insert_checklist)
         if dms_payload:
@@ -824,6 +904,8 @@ def insert_full_payload(req: InsertRequest):
                         officer_form.setdefault("meta", {})
                         officer_form["meta"].setdefault("department_id", dept_id)
                         officer_form["meta"].setdefault("service_id", service_id)
+                        officer_form["meta"].setdefault("tenant_id", meta.get("tenant_id"))
+                        officer_form["meta"].setdefault("project_id", meta.get("project_id"))
                         officer_form["meta"]["form_type_id"] = ftype_id
                         insert_form(officer_form, form_version="v1")
                     except Exception:

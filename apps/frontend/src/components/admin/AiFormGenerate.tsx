@@ -22,11 +22,15 @@ const GEN_MESSAGES = [
 ];
 
 // ── Types ────────────────────────────────────────────────────────────────────
+interface Tenant     { id: number; name: string; slug?: string; tenant_id_code?: string }
+interface Project    { id: number; tenant_id: number; name: string; code: string; project_id_code?: string }
 interface Department { id: number; name: string }
-interface Service    { id: number; service_id: string; name: string; department_id: number }
+interface Service    { id: number; service_id: string; name: string; department_id: number; tenant_id?: number | null; project_id?: number | null }
 interface FormType   { id: number; name: string; abbr: string }
 
 interface MetaResponse {
+  tenants:     Tenant[];
+  projects:    Project[];
   departments: Department[];
   services:    Service[];
   form_types:  FormType[];
@@ -82,6 +86,11 @@ interface InsertResponse {
   workflow?:    Record<string, unknown> | null;
 }
 
+type WorkflowPayload = Record<string, unknown> & {
+  workflow_steps?: unknown[];
+  officer_forms?: unknown[];
+};
+
 // ── Step enum ────────────────────────────────────────────────────────────────
 type Step = 'upload' | 'preview' | 'done';
 
@@ -101,6 +110,7 @@ const s = {
   badge: (color: string) => ({ display: 'inline-flex', alignItems: 'center', gap: 6, borderRadius: 999, padding: '4px 12px', fontSize: 12, fontWeight: 700, background: color === 'blue' ? '#eff6ff' : color === 'green' ? '#f0fdf4' : color === 'amber' ? '#fffbeb' : '#fef2f2', color: color === 'blue' ? '#1d4ed8' : color === 'green' ? '#15803d' : color === 'amber' ? '#b45309' : '#b91c1c', border: `1px solid ${color === 'blue' ? '#bfdbfe' : color === 'green' ? '#bbf7d0' : color === 'amber' ? '#fde68a' : '#fecaca'}` } as const),
   grid2:     { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 } as const,
   grid3:     { display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 16 } as const,
+  grid5:     { display: 'grid', gridTemplateColumns: 'repeat(5,minmax(0,1fr))', gap: 16 } as const,
   alert: (t: 'error' | 'success') => ({ padding: '12px 16px', borderRadius: 10, fontSize: 13, background: t === 'error' ? '#fef2f2' : '#f0fdf4', color: t === 'error' ? '#b91c1c' : '#15803d', border: `1px solid ${t === 'error' ? '#fecaca' : '#bbf7d0'}` }) as const,
 };
 
@@ -206,6 +216,8 @@ export function AiFormGenerate() {
   const [metaError, setMetaError] = useState('');
 
   // ── Upload form state ───────────────────────────────────────────────────────
+  const [tenantId, setTenantId]     = useState('');
+  const [projectId, setProjectId]   = useState('');
   const [deptId, setDeptId]         = useState('');
   const [serviceId, setServiceId]   = useState('');
   const [formTypeId, setFormTypeId] = useState('');
@@ -234,13 +246,13 @@ export function AiFormGenerate() {
   const [insertErr, setInsertErr]   = useState('');
 
   // ── Workflow state ───────────────────────────────────────────────────────────
-  const [workflowJson, setWorkflowJson]           = useState<any>(null);
+  const [workflowJson, setWorkflowJson]           = useState<WorkflowPayload | null>(null);
   const [workflowExpanded, setWorkflowExpanded]   = useState(false);
   const [generatingWorkflow, setGeneratingWorkflow] = useState(false);
   const [workflowErr, setWorkflowErr]             = useState('');
   const [insertingWorkflow, setInsertingWorkflow] = useState(false);
   const [showWorkflow, setShowWorkflow] = useState(false);
-  const [workflowInsertResult, setWorkflowInsertResult] = useState<any>(null);
+  const [workflowInsertResult, setWorkflowInsertResult] = useState<Record<string, unknown> | null>(null);
 
   // ── Done state ──────────────────────────────────────────────────────────────
   const [insertResult, setInsertResult] = useState<InsertResponse | null>(null);
@@ -249,14 +261,25 @@ export function AiFormGenerate() {
 
   // ── Load meta on mount ──────────────────────────────────────────────────────
   useEffect(() => {
-    fetch(`${PY_API}/api/meta`)
+    const params = new URLSearchParams();
+    if (tenantId) params.set('tenant_id', tenantId);
+    if (projectId) params.set('project_id', projectId);
+    const query = params.toString();
+
+    fetch(`${PY_API}/api/meta${query ? `?${query}` : ''}`)
       .then(r => r.json())
       .then((d: MetaResponse) => setMeta(d))
       .catch(() => setMetaError('Cannot connect to AI service (port 8001). Is the Python service running?'));
-  }, []);
+  }, [tenantId, projectId]);
 
   // ── Filtered services ───────────────────────────────────────────────────────
-  const filteredServices = meta?.services.filter(s => !deptId || s.department_id === Number(deptId)) ?? [];
+  const filteredProjects = meta?.projects.filter(p => !tenantId || p.tenant_id === Number(tenantId)) ?? [];
+  const filteredServices = meta?.services.filter(svc => {
+    if (deptId && svc.department_id !== Number(deptId)) return false;
+    if (tenantId && svc.tenant_id && svc.tenant_id !== Number(tenantId)) return false;
+    if (projectId && svc.project_id && svc.project_id !== Number(projectId)) return false;
+    return true;
+  }) ?? [];
 
   // ── Step 1a: Upload file ────────────────────────────────────────────────────
   async function handleUpload() {
@@ -280,7 +303,7 @@ export function AiFormGenerate() {
 
   // ── Step 1b: Generate JSON ──────────────────────────────────────────────────
   async function handleGenerate() {
-    if (!srsText.trim() || !deptId || !serviceId || !formTypeId) return;
+    if (!srsText.trim() || !tenantId || !projectId || !deptId || !serviceId || !formTypeId) return;
     setGenerating(true);
     setGenErr('');
     try {
@@ -292,6 +315,8 @@ export function AiFormGenerate() {
           department_id: Number(deptId),
           service_id:    serviceId,
           form_type_id:  Number(formTypeId),
+          tenant_id:     Number(tenantId),
+          project_id:    Number(projectId),
           filename:      file?.name ?? '',
         }),
       });
@@ -323,6 +348,8 @@ export function AiFormGenerate() {
           generated_json:    genResult.generated_json,
           checklist_json:    genResult.checklist_json,
           workflow_json:    genResult.workflow_json,
+          tenant_id:         Number(tenantId),
+          project_id:        Number(projectId),
           force_new_version: forceNew,
         }),
       });
@@ -389,6 +416,8 @@ export function AiFormGenerate() {
     setStep('upload');
     setFile(null);
     setSrsText('');
+    setTenantId('');
+    setProjectId('');
     setDeptId('');
     setServiceId('');
     setFormTypeId('');
@@ -441,10 +470,42 @@ export function AiFormGenerate() {
               <i className="bi bi-sliders" style={{ marginRight: 8, color: '#2563eb' }} />
               Select
             </h2>
-            <div style={s.grid3}>
+            <div style={s.grid5}>
+              <div>
+                <div style={s.label}>Tenant</div>
+                <select
+                  style={s.select}
+                  value={tenantId}
+                  onChange={e => {
+                    setTenantId(e.target.value);
+                    setProjectId('');
+                    setDeptId('');
+                    setServiceId('');
+                  }}
+                >
+                  <option value="">-- Select Tenant --</option>
+                  {meta?.tenants.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
+                </select>
+              </div>
+              <div>
+                <div style={s.label}>Project</div>
+                <select
+                  style={s.select}
+                  value={projectId}
+                  onChange={e => {
+                    setProjectId(e.target.value);
+                    setDeptId('');
+                    setServiceId('');
+                  }}
+                  disabled={!tenantId}
+                >
+                  <option value="">-- Select Project --</option>
+                  {filteredProjects.map(p => <option key={p.id} value={p.id}>{p.name} ({p.code})</option>)}
+                </select>
+              </div>
               <div>
                 <div style={s.label}>Department</div>
-                <select style={s.select} value={deptId} onChange={e => { setDeptId(e.target.value); setServiceId(''); }}>
+                <select style={s.select} value={deptId} onChange={e => { setDeptId(e.target.value); setServiceId(''); }} disabled={!projectId}>
                   <option value="">-- Select Department --</option>
                   {meta?.departments.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
                 </select>
@@ -522,8 +583,8 @@ export function AiFormGenerate() {
                   <div style={s.sub}>AI will convert the SRS text into FormBuilder-compatible JSON.</div>
                 </div>
                 <button
-                  style={{ ...s.btnPri, opacity: (!deptId || !serviceId || !formTypeId || generating) ? 0.6 : 1, fontSize: 15, padding: '12px 28px' }}
-                  disabled={!deptId || !serviceId || !formTypeId || generating}
+                  style={{ ...s.btnPri, opacity: (!tenantId || !projectId || !deptId || !serviceId || !formTypeId || generating) ? 0.6 : 1, fontSize: 15, padding: '12px 28px' }}
+                  disabled={!tenantId || !projectId || !deptId || !serviceId || !formTypeId || generating}
                   onClick={handleGenerate}
                 >
                   {generating
@@ -532,9 +593,9 @@ export function AiFormGenerate() {
                 </button>
               </div>
               {genErr && <div style={{ ...s.alert('error'), marginTop: 12 }}><i className="bi bi-exclamation-triangle" /> {genErr}</div>}
-              {!deptId || !serviceId || !formTypeId
+              {!tenantId || !projectId || !deptId || !serviceId || !formTypeId
                 ? <div style={{ ...s.alert('error'), marginTop: 12, background: '#fffbeb', color: '#b45309', border: '1px solid #fde68a' }}>
-                    <i className="bi bi-info-circle" /> Please select Department, Service, and Form Type before generating.
+                    <i className="bi bi-info-circle" /> Please select Tenant, Project, Department, Service, and Form Type before generating.
                   </div>
                 : null}
             </div>
@@ -679,7 +740,7 @@ export function AiFormGenerate() {
       textAlign: 'center',
       padding: '20px 0'
     }}>
-      Click "Generate Workflow" to generate workflow steps
+      Click &quot;Generate Workflow&quot; to generate workflow steps
     </div>
   )}
 
