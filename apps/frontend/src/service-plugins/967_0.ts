@@ -60,7 +60,7 @@ const plugin: ServiceFormPlugin = {
     // Mother Age at Delivery = years between Mother DOB and Child Delivery Date
     // Triggers on either Mother DOB (UK-FCL-03234_0) or Delivery Date (UK-FCL-00281_0)
     if (['UK-FCL-03234_0', 'UK-FCL-00281_0'].includes(fieldCode)) {
-      const current = { ...allValues, [fieldCode]: value };
+      const current: Record<string, any> = { ...allValues, [fieldCode]: value };
       return {
         'UK-FCL-03087_0': yearsBetween(current['UK-FCL-03234_0'], current['UK-FCL-00281_0']),
       };

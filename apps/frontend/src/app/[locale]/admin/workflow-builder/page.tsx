@@ -82,6 +82,7 @@ export default function WorkflowBuilderListPage() {
               }}>
                 <th style={{ padding: '11px 14px', borderBottom: '2px solid #FFE600' }}>Code</th>
                 <th style={{ padding: '11px 14px', borderBottom: '2px solid #FFE600' }}>Name</th>
+                <th style={{ padding: '11px 14px', borderBottom: '2px solid #FFE600' }}>Service</th>
                 <th style={{ padding: '11px 14px', borderBottom: '2px solid #FFE600' }}>Department</th>
                 <th style={{ padding: '11px 14px', borderBottom: '2px solid #FFE600' }}>Status</th>
                 <th style={{ padding: '11px 14px', borderBottom: '2px solid #FFE600' }}>Version</th>
@@ -91,14 +92,14 @@ export default function WorkflowBuilderListPage() {
             <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan={6} className="text-center py-5">
+                  <td colSpan={7} className="text-center py-5">
                     <div className="spinner-border spinner-border-sm text-warning me-2" role="status"></div>
                     Loading workflows...
                   </td>
                 </tr>
               ) : definitions.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="text-center py-5 text-muted">
+                  <td colSpan={7} className="text-center py-5 text-muted">
                     <i className="bi bi-inbox fs-3 d-block mb-2 text-muted"></i>
                     No workflows found. Click &quot;Create Workflow&quot; to get started.
                   </td>
@@ -112,15 +113,16 @@ export default function WorkflowBuilderListPage() {
                       </code>
                     </td>
                     <td style={{ padding: '10px 14px', color: '#333' }}>{def.name}</td>
+                    <td style={{ padding: '10px 14px', color: '#555' }}>{def.service?.service_name || 'N/A'}</td>
                     <td style={{ padding: '10px 14px', color: '#555' }}>{def.department?.name || 'N/A'}</td>
                     <td style={{ padding: '10px 14px' }}>{getStatusBadge(def.status)}</td>
                     <td style={{ padding: '10px 14px' }}>
-                      <span style={{ 
-                        background: '#e8eaed', 
-                        padding: '2px 10px', 
-                        borderRadius: '12px', 
-                        fontSize: '12px', 
-                        fontWeight: 600 
+                      <span style={{
+                        background: '#e8eaed',
+                        padding: '2px 10px',
+                        borderRadius: '12px',
+                        fontSize: '12px',
+                        fontWeight: 600
                       }}>
                         v{def.version}
                       </span>
