@@ -10,6 +10,8 @@ requests
 sqlalchemy
 pandas
 openpyxl
+pyodbc
+pytz
 # Data Migration
 # Optional — only needed when AI_MODE=gemini:
 # google-generativeai
