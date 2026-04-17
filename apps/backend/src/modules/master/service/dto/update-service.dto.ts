@@ -72,10 +72,6 @@ export class UpdateServiceDto {
   act_name?: string;
 
   @IsOptional()
-  @IsString()
-  srs_module_id?: string;
-
-  @IsOptional()
   @IsBoolean()
   is_in_SWCS_act?: boolean;
 
