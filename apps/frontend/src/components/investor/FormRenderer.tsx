@@ -1,6 +1,7 @@
 'use client';
+/* eslint-disable @typescript-eslint/no-explicit-any */
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState, useRef } from 'react';
 import { Button } from 'primereact/button';
 import { InputText } from 'primereact/inputtext';
 import { InputTextarea } from 'primereact/inputtextarea';
@@ -114,7 +115,7 @@ function getFileExt(fileName?: string): string {
 }
 
 function safeParseJSON(input: any) {
-    if (typeof input === 'string') { try { return JSON.parse(input); } catch (e) { return null; } }
+    if (typeof input === 'string') { try { return JSON.parse(input); } catch { return null; } }
     return input;
 }
 
@@ -452,9 +453,13 @@ function buildAddMoreRowRules(
 // ✅ ISOLATED DYNAMIC DROPDOWN FOR ADD-MORE ROWS
 function AddMoreDynamicDropdown({ masterId, parentValue, value, onChange, disabled, placeholder, className, appendTo, isMulti }: any) {
     const [opts, setOpts] = useState<any[]>([]);
+    const shouldFetchRef = useRef(true);
 
     useEffect(() => {
         if (!masterId) return;
+        
+        shouldFetchRef.current = true;
+        
         if (parentValue !== undefined && isEmptyValue(parentValue)) {
             setOpts([]);
             return;
@@ -464,7 +469,15 @@ function AddMoreDynamicDropdown({ masterId, parentValue, value, onChange, disabl
 
         apiClient.get(`/investor/services/master-tables/${masterId}/options`, {
             params: { parentValue: parentValueParam, includeInactive: 1, take: 20000 }
-        }).then(res => setOpts(res.data || [])).catch(() => setOpts([]));
+        }).then(res => {
+            if (shouldFetchRef.current) setOpts(res.data || []);
+        }).catch(() => {
+            if (shouldFetchRef.current) setOpts([]);
+        });
+        
+        return () => {
+            shouldFetchRef.current = false;
+        };
 
     }, [masterId, parentValue]);
 
@@ -481,6 +494,7 @@ function MasterDropdown({ masterCode, parentValue, value, onChange, disabled, pl
     useEffect(() => {
         if (!masterCode) return;
         if (parentValue !== undefined && isEmptyValue(parentValue)) {
+            // eslint-disable-next-line
             setOpts([]);
             return;
         }
@@ -505,6 +519,7 @@ function DynamicFieldDropdown({ masterId, parentValue, value, onChange, disabled
     useEffect(() => {
         if (!masterId) return;
         if (parentValue !== undefined && isEmptyValue(parentValue)) {
+            // eslint-disable-next-line
             setOpts([]);
             return;
         }
@@ -555,8 +570,8 @@ export function FormRenderer({
     const autoFetchResponseCacheRef = React.useRef<Record<string, any>>({});
     const autoFetchPendingBySignatureRef = React.useRef<Record<string, Promise<any>>>({});
 
-    const pages = config?.pages ?? [];
-    const rules = Array.isArray(config?.rules) ? config.rules : [];
+    const pages = useMemo(() => config?.pages ?? [], [config?.pages]);
+    const rules = useMemo(() => Array.isArray(config?.rules) ? config.rules : [], [config?.rules]);
     const activePage = pages[activePageIndex];
     const isLastPage = activePageIndex === pages.length - 1;
 
@@ -852,7 +867,7 @@ export function FormRenderer({
 
                         mappings.forEach((m: any) => {
                             const byPath = m.responsePath ? getByPath(payload, m.responsePath) : payload;
-                            let picked = getByPath(byPath, m.valueKey);
+                            const picked = getByPath(byPath, m.valueKey);
                             if (picked === undefined || picked === null) return;
 
                             const normalized = typeof picked === 'string' ? picked : String(picked);
@@ -1047,59 +1062,55 @@ export function FormRenderer({
                 ? field.max_length
                 : (typeof rules.max_length === 'number' ? rules.max_length : undefined);
 
-        //  ADD: number field validation
-        if (
-            String(field.input_type || '').toLowerCase() === 'number' &&
-            value !== null &&
-            value !== undefined &&
-            value !== ''
-        ) {
-            const num = Number(value);
-            if (!Number.isFinite(num)) {
-                return `${field.label || 'This field'} must be a valid number`;
-            }
-            if (typeof min === 'number' && num < min) {
-                return `${field.label || 'This field'} must be greater than or equal to ${min}`;
-            }
-            if (typeof max === 'number' && num > max) {
-                return `${field.label || 'This field'} must be less than or equal to ${max}`;
-            }
-        }
-
-        // ADD: min / max validation for TEXT inputs (length-based)
-        if (
-            ['text', 'textarea', 'email', 'tel'].includes(
-                String(field.input_type || '').toLowerCase()
-            ) &&
-            typeof value === 'string' &&
-            value !== ''
-        ) {
-            const length = value.length;
-
-            if (typeof min === 'number' && length < min) {
-                return `${field.label || 'This field'} must be at least ${min} characters`;
-            }
-
-            if (typeof max === 'number' && length > max) {
-                return `${field.label || 'This field'} must be at most ${max} characters`;
-            }
-        }
         const inputType = String(field.input_type || '').toLowerCase();
 
-        if (
-            ['text', 'textarea', 'email', 'tel'].includes(inputType) &&
-            typeof value === 'string' &&
-            value.trim() !== ''
-        ) {
-            const pattern = rules.regex || rules.pattern;
-            if (pattern) {
+        // Number field: digit-count based min/max + regex
+        if (inputType === 'number' && value !== null && value !== undefined && value !== '') {
+            // Value may be stored as string (when max_length InputText mode) or as number
+            const strVal = String(value).replace(/\D/g, ''); // keep only digits
+            if (strVal === '' && String(value).trim() !== '') {
+                return `${field.label || 'This field'} must be a valid number`;
+            }
+            const digitCount = strVal.length;
+            if (typeof min === 'number' && digitCount < min) {
+                return `${field.label || 'This field'} must be at least ${min} digit${min > 1 ? 's' : ''}`;
+            }
+            if (typeof max === 'number' && digitCount > max) {
+                return `${field.label || 'This field'} must be at most ${max} digit${max > 1 ? 's' : ''}`;
+            }
+            const numPattern = rules.regex || rules.pattern || field.pattern;
+            if (numPattern) {
                 try {
-                    const regExp = new RegExp(pattern);
-                    if (!regExp.test(value)) {
+                    if (!new RegExp(numPattern).test(String(value))) {
                         return `${field.label || 'This field'} format is invalid`;
                     }
-                } catch (e) {
-                    // Invalid regex should not break the form
+                } catch { /* invalid regex — skip */ }
+            }
+        }
+
+        // Text / textarea / email / tel: character-count based min/max + regex
+        if (['text', 'textarea', 'email', 'tel'].includes(inputType) && typeof value === 'string' && value !== '') {
+            const length = value.length;
+            if (typeof min === 'number' && length < min) {
+                return `${field.label || 'This field'} must be at least ${min} character${min > 1 ? 's' : ''}`;
+            }
+            if (typeof max === 'number' && length > max) {
+                return `${field.label || 'This field'} must be at most ${max} character${max > 1 ? 's' : ''}`;
+            }
+            // Email: automatic format validation (unless user already set a custom regex)
+            const pattern = rules.regex || rules.pattern || field.pattern;
+            if (inputType === 'email' && !pattern && value.trim() !== '') {
+                const emailRx = /^[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}$/;
+                if (!emailRx.test(value)) {
+                    return `${field.label || 'This field'} must be a valid email address`;
+                }
+            }
+            if (pattern && value.trim() !== '') {
+                try {
+                    if (!new RegExp(pattern).test(value)) {
+                        return `${field.label || 'This field'} format is invalid`;
+                    }
+                } catch {
                     console.error('Invalid regex pattern:', pattern);
                 }
             }
@@ -1298,7 +1309,31 @@ export function FormRenderer({
 
         switch (inputType) {
             case 'textarea': return <InputTextarea className={css} value={val ?? ''} rows={3} onChange={(e) => { const next = e.target.value; if (typeof field.max_length === 'number' && next.length > field.max_length) { return; } handleChange(field.field_code, next); }} disabled={disabled} placeholder={placeholder} />;
-            case 'number': return <InputNumber className={css} value={val !== null && val !== undefined && val !== '' ? parseFloat(String(val)) : null} onValueChange={(e) => handleChange(field.field_code, e.value)} disabled={disabled} useGrouping={false} placeholder={placeholder} min={typeof field.min_length === 'number' ? field.min_length : undefined} max={typeof field.max_length === 'number' ? field.max_length : undefined} />;
+            case 'number': {
+                const vRule = (typeof field.validation_rule === 'string' ? safeParseJSON(field.validation_rule) : field.validation_rule) || {};
+                const maxDigits = typeof field.max_length === 'number' ? field.max_length : (typeof vRule.max_length === 'number' ? vRule.max_length : undefined);
+                // When max_length is set: use InputText with digit-only filter — hard character limit
+                if (maxDigits !== undefined) {
+                    return <InputText
+                        className={css}
+                        value={val !== null && val !== undefined ? String(val) : ''}
+                        onChange={(e) => {
+                            const raw = e.target.value.replace(/\D/g, ''); // digits only
+                            if (raw.length > maxDigits) return;            // hard block
+                            handleChange(field.field_code, raw === '' ? null : raw);
+                        }}
+                        onBlur={() => {
+                            setTouched(prev => new Set(prev).add(field.field_code));
+                            const err = validateField(field, values[field.field_code]);
+                            setErrors(prev => { const c = { ...prev }; if (err) c[field.field_code] = err; else delete c[field.field_code]; return c; });
+                        }}
+                        disabled={disabled}
+                        placeholder={placeholder}
+                        inputMode="numeric"
+                    />;
+                }
+                return <InputNumber className={css} value={val !== null && val !== undefined && val !== '' ? parseFloat(String(val)) : null} onValueChange={(e) => handleChange(field.field_code, e.value)} disabled={disabled} useGrouping={false} placeholder={placeholder} />;
+            }
             case 'select':
                 if (field.option_config?.master_table_id) {
                     const pId = field.option_config?.parent_builder_field_id;
@@ -1554,59 +1589,7 @@ export function FormRenderer({
         }
     };
 
-    const renderAddMoreGroup = (group: any, parentFieldLabel: string) => {
-        const rows = addMoreValues[group.id] || [];
-
-        let displayLabel = group.label || 'Add Entry';
-        if (displayLabel.toLowerCase().includes('add more')) {
-            displayLabel = parentFieldLabel || 'Add Entry';
-        }
-
-        return (
-            // ✅ FIX: Added key={group.id} to satisfy React warning
-            <div key={group.id} className="card border border-primary-subtle shadow-sm mt-3 mb-4">
-                <div className="card-header bg-primary-subtle bg-opacity-10 d-flex justify-content-between align-items-center py-3">
-                    <h6 className="m-0 fw-bold text-primary"><i className="pi pi-list me-2"></i>{displayLabel}</h6>
-                    {!readOnly && (
-                        <Button type="button" label={`Add ${displayLabel}`} icon="pi pi-plus" size="small" severity="success" outlined onClick={() => addRow(group.id, group.max_rows)} disabled={group.max_rows > 0 ? rows.length >= group.max_rows : false} />
-                    )}
-                </div>
-
-                <div className="card-body d-flex flex-column gap-4 bg-light">
-                    {rows.length === 0 ? <p className="text-muted text-center m-0 py-3">No entries added.</p> : rows.map((row: any, rIdx: number) => (
-                        <div key={rIdx} className="bg-white border rounded p-4 position-relative shadow-sm">
-                            <div className="d-flex justify-content-between border-bottom pb-2 mb-3">
-                                <span className="fw-bold text-secondary text-uppercase" style={{ letterSpacing: '1px', fontSize: '0.8rem' }}>Entry #{rIdx + 1}</span>
-                                {!readOnly && (
-                                    <Button type="button" icon="pi pi-trash" severity="danger" text size="small" onClick={() => removeRow(group.id, rIdx, group.min_rows || 0)} disabled={rows.length <= (group.min_rows || 0)} />
-                                )}
-                            </div>
-                            <div className="row g-4">
-                                {group.columns.map((col: any) => {
-                                    const cSpan = BOOTSTRAP_SPANS[col.grid_span || 12];
-                                    return (
-                                        <div key={col.id} className={`col-12 ${cSpan}`}>
-                                            <label className="form-label fw-semibold d-flex align-items-center mb-2">
-                                                <span className="me-1">{col.label}</span>
-                                                {col.is_required === 'Y' && !readOnly && <span className="text-danger me-2">*</span>}
-                                                {col.help_text && (
-                                                    <>
-                                                        <i className="pi pi-question-circle text-primary cursor-pointer ms-1" id={`tt_col_${group.id}_${rIdx}_${col.field_code}`} data-pr-tooltip={col.help_text} data-pr-position="top" style={{ fontSize: '1.1rem' }} />
-                                                        <Tooltip target={`#tt_col_${group.id}_${rIdx}_${col.field_code}`} />
-                                                    </>
-                                                )}
-                                            </label>
-                                            {renderAddMoreColumnInput(group.id, rIdx, col, row, group.columns)}
-                                        </div>
-                                    )
-                                })}
-                            </div>
-                        </div>
-                    ))}
-                </div>
-            </div>
-        );
-    };
+    // NOTE: renderAddMoreGroup function removed (unused) - use renderAddMoreGroupCompact instead
 
     const renderAddMoreGroupCompact = (group: any, parentFieldLabel: string) => {
         const rows = addMoreValues[group.id] || [];
@@ -1879,7 +1862,6 @@ export function FormRenderer({
                                     const circleColor = isCompleted ? '#fff' : isCurrent ? '#374151' : '#BBC3C8';
                                     const circleBorder = isCompleted ? '#2E7D32' : isCurrent ? '#9CA3AF' : '#BBC3C8';
                                     const labelColor = isCompleted ? '#2E7D32' : isCurrent ? '#374151' : '#BBC3C8';
-                                    const connectorBg = isCompleted ? '#2E7D32' : '#D1D5DB';
                                     return (
                                         <React.Fragment key={`page-nav-wrap:${p.id ?? idx}`}>
                                             <div className="flex-shrink-0">
@@ -1925,15 +1907,16 @@ export function FormRenderer({
                                                     </div>
                                                 </button>
                                             </div>
-<<<<<<< HEAD
-                                            <div className="flex-shrink-0"
-                                                style={{
-                                                    width: '100%',
-                                                    height: 2,
+                                            {idx < pages.length - 1 && (
+                                                <div className="flex-shrink-0"
+                                                />
+                                            )}
+                                        </React.Fragment>
                                     );
                                 })}
                             </div>
                         )}
+                    </div>
                 </div>
 
                 <div className="col-12">

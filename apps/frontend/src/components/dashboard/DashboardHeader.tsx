@@ -129,6 +129,17 @@ export default function DashboardHeader() {
       ],
     },
     {
+      id: "dms",
+      label: "DMS",
+      icon: "pi pi-file-edit",
+      href: "",
+      submenus: [
+        { label: "Manage Document Type", href: "/admin/master/document-type" },
+        { label: "Manage Document Checkpoint", href: "/admin/master/document-checkpoint" },
+        { label: "Manage Document", href: "/admin/master/document" },
+      ],
+    },
+    {
       id: "manageWorkflow",
       label: "Manage Workflow",
       icon: "pi pi-sitemap",

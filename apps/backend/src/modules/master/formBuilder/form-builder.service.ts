@@ -434,7 +434,7 @@ export class FormBuilderService {
         FROM m_fb_form_builder_fields fb
         INNER JOIN m_fb_form_field ff ON ff.id = fb.form_field_id
         WHERE TRIM(fb.service_id::text) IN (${placeholders})
-          AND fb.is_active = true
+          AND fb.is_active = 'Y'
         ORDER BY COALESCE(ff.name::text, '') ASC
         `,
         ...serviceIdVariants,

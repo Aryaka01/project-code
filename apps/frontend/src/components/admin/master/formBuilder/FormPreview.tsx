@@ -552,16 +552,37 @@ export function FormPreview({ serviceId, formTypeId }: Props) {
       return ''; // Files do not need string length validations
     }
 
-    const pattern = rules.regex || rules.pattern || rules.regexPattern || field.pattern;
-    const minL = rules.min_length ?? rules.min ?? rules.minLength ?? field.min_length;
-    const maxL = rules.max_length ?? rules.max ?? rules.maxLength ?? field.max_length;
+    const pattern = rules.regex || rules.pattern || rules.regexPattern || (field as any).pattern;
+    const minL = rules.min_length ?? rules.min ?? rules.minLength ?? (field as any).min_length;
+    const maxL = rules.max_length ?? rules.max ?? rules.maxLength ?? (field as any).max_length;
 
+    const inputType = String((field as any).input_type || (field as any).type || '').toLowerCase();
+
+    // Number field: digit-count based min/max + regex
+    if (inputType === 'number' && value !== '' && value !== null && value !== undefined) {
+      // Value may be string (InputText digit mode) or number — always use digit count
+      const strVal = String(value).replace(/\D/g, '');
+      const digitCount = strVal.length;
+      if (minL !== undefined && minL !== null && digitCount < Number(minL)) return `At least ${minL} digit${Number(minL) > 1 ? 's' : ''}`;
+      if (maxL !== undefined && maxL !== null && digitCount > Number(maxL)) return `At most ${maxL} digit${Number(maxL) > 1 ? 's' : ''}`;
+      if (pattern) {
+        try { if (!new RegExp(pattern).test(String(value))) return rules.message || 'Invalid format'; } catch (e) { }
+      }
+      return '';
+    }
+
+    // Text / textarea / email / tel: character-count based min/max + regex
     if (typeof value === 'string' && value) {
       const len = value.trim().length;
-      if (minL && len < Number(minL)) return `At least ${minL} chars`;
-      if (maxL && len > Number(maxL)) return `At most ${maxL} chars`;
+      if (minL !== undefined && minL !== null && len < Number(minL)) return `At least ${minL} char${Number(minL) > 1 ? 's' : ''}`;
+      if (maxL !== undefined && maxL !== null && len > Number(maxL)) return `At most ${maxL} char${Number(maxL) > 1 ? 's' : ''}`;
+      // Email: automatic format validation (unless user already set a custom regex)
+      if (inputType === 'email' && !pattern) {
+        const emailRx = /^[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}$/;
+        if (!emailRx.test(value)) return 'Must be a valid email address';
+      }
       if (pattern) {
-        try { if (!new RegExp(pattern).test(value)) return rules.message || "Invalid format"; } catch (e) { }
+        try { if (!new RegExp(pattern).test(value)) return rules.message || 'Invalid format'; } catch (e) { }
       }
     }
     return '';
@@ -632,7 +653,29 @@ export function FormPreview({ serviceId, formTypeId }: Props) {
     // ... inside renderInput switch statement ...
     switch (field.input_type) {
       case 'textarea': return <InputTextarea className={commonClass} value={value ?? ''} onChange={(e) => onFieldChange(field, e.target.value)} onBlur={() => onFieldBlur(field)} rows={4} autoResize disabled={disabled} placeholder={placeholder} />;
-      case 'number': return <InputNumber className={commonClass} value={typeof value === 'number' ? value : value ?? null} onValueChange={(e) => onFieldChange(field, e.value)} onBlur={() => onFieldBlur(field)} disabled={disabled} useGrouping={false} step={field.step ? Number(field.step) : undefined} placeholder={placeholder} />;
+      case 'number': {
+        const vRuleP = safeParseJSON((field as any).validation_rule) || {};
+        const maxDigitsP: number | undefined = typeof (field as any).max_length === 'number'
+          ? (field as any).max_length
+          : (typeof vRuleP.max_length === 'number' ? vRuleP.max_length : undefined);
+        // When max_length is set: use InputText with digit-only filter — hard character limit
+        if (maxDigitsP !== undefined) {
+          return <InputText
+            className={commonClass}
+            value={value !== null && value !== undefined ? String(value) : ''}
+            onChange={(e) => {
+              const raw = e.target.value.replace(/\D/g, ''); // digits only
+              if (raw.length > maxDigitsP) return;           // hard block
+              onFieldChange(field, raw === '' ? null : raw);
+            }}
+            onBlur={() => onFieldBlur(field)}
+            disabled={disabled}
+            placeholder={placeholder}
+            inputMode="numeric"
+          />;
+        }
+        return <InputNumber className={commonClass} value={typeof value === 'number' ? value : value ?? null} onValueChange={(e) => onFieldChange(field, e.value)} onBlur={() => onFieldBlur(field)} disabled={disabled} useGrouping={false} step={field.step ? Number(field.step) : undefined} placeholder={placeholder} />;
+      }
       case 'select':
         if (hasMasterOptions) {
           return (
@@ -719,7 +762,12 @@ export function FormPreview({ serviceId, formTypeId }: Props) {
         );
       }
 
-      default: return <InputText className={commonClass} type={field.input_type || 'text'} value={value ?? ''} onChange={(e) => onFieldChange(field, e.target.value)} onBlur={() => onFieldBlur(field)} disabled={disabled} placeholder={placeholder} />;
+      default: return <InputText className={commonClass} type={field.input_type || 'text'} value={value ?? ''} onChange={(e) => {
+        const next = e.target.value;
+        const maxLen = (field as any).max_length ?? (safeParseJSON((field as any).validation_rule) || {}).max_length;
+        if (typeof maxLen === 'number' && next.length > maxLen) return;
+        onFieldChange(field, next);
+      }} onBlur={() => onFieldBlur(field)} disabled={disabled} placeholder={placeholder} />;
     }
   }, [appendTo, computedOverrides, errors, onFieldBlur, onFieldChange, values, touched, fieldIdToCode]);
 

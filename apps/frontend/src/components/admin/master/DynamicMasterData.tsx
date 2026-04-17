@@ -29,6 +29,22 @@ import { ReusableDataTableConfig, RowAction } from '@/components/DataTable/types
 const toInputTextValue = (val: unknown): string =>
   val == null ? '' : String(val);
 
+const getErrorMessage = (e: any, fallback: string = 'Operation failed'): string => {
+  if (e?.response?.data?.message) {
+    const msg = e.response.data.message;
+    return Array.isArray(msg) ? msg.join(', ') : msg;
+  }
+  if (e instanceof Error) return e.message;
+  return fallback;
+};
+
+interface MasterFormData {
+  name: string;
+  abbr?: string;
+  parent_id?: number | null;
+  [key: string]: any;
+}
+
 export const DynamicMasterData = () => {
   const toastRef = useRef<Toast>(null);
   const [selectedDefId, setSelectedDefId] = useState<number>(0);

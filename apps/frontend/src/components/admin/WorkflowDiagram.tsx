@@ -59,6 +59,7 @@ export interface WorkflowStep {
 
 export interface WorkflowJson {
   workflow_steps: WorkflowStep[];
+  officer_forms?: unknown[];
   meta?: Record<string, unknown>;
 }
 

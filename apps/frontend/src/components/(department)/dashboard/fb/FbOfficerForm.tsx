@@ -147,16 +147,9 @@ function CategorySection({
   return (
     <div style={{ marginBottom: '1.25rem' }}>
       <div style={{
-        fontWeight: 700, fontSize: '0.85rem', color: '#1e40af',
-        background: '#eff6ff', padding: '7px 14px',
-        borderRadius: '6px 6px 0 0', borderBottom: '2px solid #bfdbfe',
-      }}>
-        {cat.categoryName}
-      </div>
-
-      <div style={{
-        background: '#fff', border: '1px solid #e5e7eb', borderTop: 'none',
-        borderRadius: actionButtons.length ? '0' : '0 0 6px 6px',
+        background: inputFields.length ? '#fff' : 'transparent',
+        border: inputFields.length ? '1px solid #e5e7eb' : 'none',
+        borderRadius: actionButtons.length ? '6px 6px 0 0' : '6px',
         padding: inputFields.length ? '14px' : '0',
       }}>
         {inputFields.length > 0 && (
@@ -189,8 +182,8 @@ function CategorySection({
           display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center',
           padding: '12px 14px', background: '#f8fafc',
           border: '1px solid #e5e7eb',
-          borderTop: inputFields.length ? '1px solid #e5e7eb' : 'none',
-          borderRadius: '0 0 6px 6px',
+          borderTop: inputFields.length ? 'none' : '1px solid #e5e7eb',
+          borderRadius: inputFields.length ? '0 0 6px 6px' : '6px',
         }}>
           {actionButtons.map((f) => (
             <button

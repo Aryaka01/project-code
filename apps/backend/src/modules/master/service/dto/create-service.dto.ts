@@ -57,10 +57,6 @@ export class CreateServiceDto {
   act_name?: string;
 
   @IsOptional()
-  @IsString()
-  srs_module_id?: string;
-
-  @IsOptional()
   @IsEnum(ServiceStatusLocal)
   service_status?: ServiceStatusLocal;
 
