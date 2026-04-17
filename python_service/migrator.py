@@ -21,9 +21,11 @@ def extract_table_name(sql):
     """
     Extract table name from CREATE TABLE script.
 
-    Example:
-    CREATE TABLE public.users (
-    -> users
+    Supports:
+    - CREATE TABLE [MASTER_USERS] (
+    - CREATE TABLE dbo.[MASTER_USERS] (
+    - CREATE TABLE public.users (
+    - CREATE TABLE "public"."users" (
     """
 
     match = re.search(
@@ -33,12 +35,20 @@ def extract_table_name(sql):
     )
 
     if not match:
-        raise ValueError("Could not detect PostgreSQL table name")
+        raise ValueError("Could not detect table name")
 
-    table_name = match.group(2).replace('"', '')
+    table_name = match.group(2).strip()
 
     if "." in table_name:
         table_name = table_name.split(".")[-1]
+
+    table_name = (
+        table_name
+        .replace("[", "")
+        .replace("]", "")
+        .replace('"', "")
+        .strip()
+    )
 
     return table_name
 
@@ -72,7 +82,6 @@ def run_migration(
         if not flag_column.strip():
             raise ValueError("Flag column name is required")
 
-        # Add tracking columns if not exists
         d.execute(
             text(
                 f'ALTER TABLE public."{target_table}" '
@@ -94,9 +103,8 @@ def run_migration(
             )
         )
 
-        # Read source rows
         rows = s.execute(
-            text(f'SELECT TOP 10 * FROM {source_table}')
+            text(f'SELECT TOP 10 * FROM [{source_table}]')
         ).fetchall()
 
         for row in rows:
@@ -117,7 +125,6 @@ def run_migration(
                 else:
                     data[target] = row_dict.get(source.lower())
 
-            # Add migration tracking per row
             data[flag_column] = int(migrated_value)
             data["migration_batch_id"] = batch_id
             data["migrated_at"] = migrated_at
@@ -175,13 +182,16 @@ def get_target_columns(conn, table_name: str):
     return {row[0] for row in result}
 
 
-def get_target_column_types(conn, table_name: str):
+def get_target_column_meta(conn, table_name: str):
     """
-    Fetch target PostgreSQL column data types
+    Fetch PostgreSQL column data types + max length
     """
     result = conn.execute(
         text("""
-            SELECT column_name, data_type
+            SELECT
+                column_name,
+                data_type,
+                character_maximum_length
             FROM information_schema.columns
             WHERE table_schema = 'public'
               AND table_name = :table_name
@@ -189,12 +199,19 @@ def get_target_column_types(conn, table_name: str):
         {"table_name": table_name}
     ).fetchall()
 
-    return {row[0]: row[1] for row in result}
+    return {
+        row[0]: {
+            "data_type": row[1],
+            "max_length": row[2]
+        }
+        for row in result
+    }
 
 
-def convert_value(value, pg_type: str):
+def convert_value(value, pg_type: str, max_length=None):
     """
     Basic value conversion for PostgreSQL target types
+    with varchar length validation
     """
     if pd.isna(value):
         return None
@@ -204,15 +221,14 @@ def convert_value(value, pg_type: str):
 
     pg_type = pg_type.lower()
 
+    if value == "":
+        return None
+
     try:
         if pg_type in ("integer", "smallint", "bigint"):
-            if value == "":
-                return None
             return int(float(value))
 
         if pg_type in ("numeric", "decimal", "real", "double precision"):
-            if value == "":
-                return None
             return float(value)
 
         if pg_type in ("boolean",):
@@ -234,9 +250,21 @@ def convert_value(value, pg_type: str):
                 return parsed.date()
             return parsed.to_pydatetime()
 
-        # default text-like behavior
-        return str(value).strip()
+        # text/varchar/char handling
+        if isinstance(value, float) and value.is_integer():
+            text_value = str(int(value))
+        else:
+            text_value = str(value).strip()
 
+        if max_length is not None and len(text_value) > max_length:
+            raise ValueError(
+                f"value '{text_value}' exceeds max length {max_length} for type {pg_type}"
+            )
+
+        return text_value
+
+    except ValueError:
+        raise
     except Exception:
         return None
 
@@ -273,7 +301,6 @@ def run_excel_csv_migration(
         if not flag_column.strip():
             raise ValueError("Flag column name is required")
 
-        # Add tracking columns if not exists
         conn.execute(
             text(
                 f'ALTER TABLE public."{target_table}" '
@@ -296,7 +323,7 @@ def run_excel_csv_migration(
         )
 
         valid_target_columns = get_target_columns(conn, target_table)
-        target_column_types = get_target_column_types(conn, target_table)
+        target_column_meta = get_target_column_meta(conn, target_table)
 
         for file_obj in files:
             filename = file_obj["filename"]
@@ -307,14 +334,13 @@ def run_excel_csv_migration(
             if df.empty:
                 continue
 
-            # preserve original columns but also create normalized lookup
             original_cols = list(df.columns)
             normalized_source_map = {
                 str(col).strip().lower(): col
                 for col in original_cols
             }
 
-            for _, row in df.iterrows():
+            for row_index, row in df.iterrows():
                 data = {}
 
                 for m in mappings:
@@ -338,11 +364,18 @@ def run_excel_csv_migration(
                         continue
 
                     raw_value = row.get(original_source_col)
-                    pg_type = target_column_types.get(target)
+                    meta = target_column_meta.get(target, {})
+                    pg_type = meta.get("data_type")
+                    max_length = meta.get("max_length")
 
-                    data[target] = convert_value(raw_value, pg_type)
+                    try:
+                        data[target] = convert_value(raw_value, pg_type, max_length)
+                    except ValueError as e:
+                        raise ValueError(
+                            f"File '{filename}', row {row_index + 2}, "
+                            f"source column '{source}', target column '{target}': {str(e)}"
+                        )
 
-                # Add migration tracking once per row
                 data[flag_column] = int(migrated_value)
                 data["migration_batch_id"] = batch_id
                 data["migrated_at"] = migrated_at
