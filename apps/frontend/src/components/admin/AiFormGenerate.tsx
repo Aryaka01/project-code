@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import WorkflowDiagram from './WorkflowDiagram';
+import WorkflowDiagram, { type WorkflowJson } from './WorkflowDiagram';
 import Timeline from '@/app/[locale]/admin/process_flow/Timeline';
 
 // ── Python microservice base URL ─────────────────────────────────────────────
@@ -246,7 +246,7 @@ export function AiFormGenerate() {
   const [insertErr, setInsertErr]   = useState('');
 
   // ── Workflow state ───────────────────────────────────────────────────────────
-  const [workflowJson, setWorkflowJson]           = useState<WorkflowPayload | null>(null);
+  const [workflowJson, setWorkflowJson]           = useState<WorkflowJson | null>(null);
   const [workflowExpanded, setWorkflowExpanded]   = useState(false);
   const [generatingWorkflow, setGeneratingWorkflow] = useState(false);
   const [workflowErr, setWorkflowErr]             = useState('');
@@ -324,7 +324,7 @@ export function AiFormGenerate() {
       if (!resp.ok) throw new Error(data.detail || 'Generation failed');
       setGenResult(data);
       if (data.workflow_json) {
-        setWorkflowJson(data.workflow_json);
+        setWorkflowJson(data.workflow_json as unknown as WorkflowJson);
         setWorkflowExpanded(true);
       }
       setStep('preview');
@@ -378,7 +378,7 @@ export function AiFormGenerate() {
       const resp = await fetch(`${PY_API}/api/workflow/generate`, { method: 'POST', body: fd });
       const data = await resp.json();
       if (!resp.ok) throw new Error(data.detail || 'Workflow generation failed');
-      setWorkflowJson(data.workflow_json ?? data);
+      setWorkflowJson((data.workflow_json ?? data) as WorkflowJson);
       setWorkflowExpanded(true);
     } catch (e: unknown) {
       setWorkflowErr(e instanceof Error ? e.message : String(e));
