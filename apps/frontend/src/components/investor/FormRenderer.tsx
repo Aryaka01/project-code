@@ -1047,59 +1047,55 @@ export function FormRenderer({
                 ? field.max_length
                 : (typeof rules.max_length === 'number' ? rules.max_length : undefined);
 
-        //  ADD: number field validation
-        if (
-            String(field.input_type || '').toLowerCase() === 'number' &&
-            value !== null &&
-            value !== undefined &&
-            value !== ''
-        ) {
-            const num = Number(value);
-            if (!Number.isFinite(num)) {
-                return `${field.label || 'This field'} must be a valid number`;
-            }
-            if (typeof min === 'number' && num < min) {
-                return `${field.label || 'This field'} must be greater than or equal to ${min}`;
-            }
-            if (typeof max === 'number' && num > max) {
-                return `${field.label || 'This field'} must be less than or equal to ${max}`;
-            }
-        }
-
-        // ADD: min / max validation for TEXT inputs (length-based)
-        if (
-            ['text', 'textarea', 'email', 'tel'].includes(
-                String(field.input_type || '').toLowerCase()
-            ) &&
-            typeof value === 'string' &&
-            value !== ''
-        ) {
-            const length = value.length;
-
-            if (typeof min === 'number' && length < min) {
-                return `${field.label || 'This field'} must be at least ${min} characters`;
-            }
-
-            if (typeof max === 'number' && length > max) {
-                return `${field.label || 'This field'} must be at most ${max} characters`;
-            }
-        }
         const inputType = String(field.input_type || '').toLowerCase();
 
-        if (
-            ['text', 'textarea', 'email', 'tel'].includes(inputType) &&
-            typeof value === 'string' &&
-            value.trim() !== ''
-        ) {
-            const pattern = rules.regex || rules.pattern;
-            if (pattern) {
+        // Number field: digit-count based min/max + regex
+        if (inputType === 'number' && value !== null && value !== undefined && value !== '') {
+            // Value may be stored as string (when max_length InputText mode) or as number
+            const strVal = String(value).replace(/\D/g, ''); // keep only digits
+            if (strVal === '' && String(value).trim() !== '') {
+                return `${field.label || 'This field'} must be a valid number`;
+            }
+            const digitCount = strVal.length;
+            if (typeof min === 'number' && digitCount < min) {
+                return `${field.label || 'This field'} must be at least ${min} digit${min > 1 ? 's' : ''}`;
+            }
+            if (typeof max === 'number' && digitCount > max) {
+                return `${field.label || 'This field'} must be at most ${max} digit${max > 1 ? 's' : ''}`;
+            }
+            const numPattern = rules.regex || rules.pattern || field.pattern;
+            if (numPattern) {
                 try {
-                    const regExp = new RegExp(pattern);
-                    if (!regExp.test(value)) {
+                    if (!new RegExp(numPattern).test(String(value))) {
+                        return `${field.label || 'This field'} format is invalid`;
+                    }
+                } catch (e) { /* invalid regex — skip */ }
+            }
+        }
+
+        // Text / textarea / email / tel: character-count based min/max + regex
+        if (['text', 'textarea', 'email', 'tel'].includes(inputType) && typeof value === 'string' && value !== '') {
+            const length = value.length;
+            if (typeof min === 'number' && length < min) {
+                return `${field.label || 'This field'} must be at least ${min} character${min > 1 ? 's' : ''}`;
+            }
+            if (typeof max === 'number' && length > max) {
+                return `${field.label || 'This field'} must be at most ${max} character${max > 1 ? 's' : ''}`;
+            }
+            // Email: automatic format validation (unless user already set a custom regex)
+            const pattern = rules.regex || rules.pattern || field.pattern;
+            if (inputType === 'email' && !pattern && value.trim() !== '') {
+                const emailRx = /^[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}$/;
+                if (!emailRx.test(value)) {
+                    return `${field.label || 'This field'} must be a valid email address`;
+                }
+            }
+            if (pattern && value.trim() !== '') {
+                try {
+                    if (!new RegExp(pattern).test(value)) {
                         return `${field.label || 'This field'} format is invalid`;
                     }
                 } catch (e) {
-                    // Invalid regex should not break the form
                     console.error('Invalid regex pattern:', pattern);
                 }
             }
@@ -1298,7 +1294,31 @@ export function FormRenderer({
 
         switch (inputType) {
             case 'textarea': return <InputTextarea className={css} value={val ?? ''} rows={3} onChange={(e) => { const next = e.target.value; if (typeof field.max_length === 'number' && next.length > field.max_length) { return; } handleChange(field.field_code, next); }} disabled={disabled} placeholder={placeholder} />;
-            case 'number': return <InputNumber className={css} value={val !== null && val !== undefined && val !== '' ? parseFloat(String(val)) : null} onValueChange={(e) => handleChange(field.field_code, e.value)} disabled={disabled} useGrouping={false} placeholder={placeholder} min={typeof field.min_length === 'number' ? field.min_length : undefined} max={typeof field.max_length === 'number' ? field.max_length : undefined} />;
+            case 'number': {
+                const vRule = (typeof field.validation_rule === 'string' ? safeParseJSON(field.validation_rule) : field.validation_rule) || {};
+                const maxDigits = typeof field.max_length === 'number' ? field.max_length : (typeof vRule.max_length === 'number' ? vRule.max_length : undefined);
+                // When max_length is set: use InputText with digit-only filter — hard character limit
+                if (maxDigits !== undefined) {
+                    return <InputText
+                        className={css}
+                        value={val !== null && val !== undefined ? String(val) : ''}
+                        onChange={(e) => {
+                            const raw = e.target.value.replace(/\D/g, ''); // digits only
+                            if (raw.length > maxDigits) return;            // hard block
+                            handleChange(field.field_code, raw === '' ? null : raw);
+                        }}
+                        onBlur={() => {
+                            setTouched(prev => new Set(prev).add(field.field_code));
+                            const err = validateField(field, values[field.field_code]);
+                            setErrors(prev => { const c = { ...prev }; if (err) c[field.field_code] = err; else delete c[field.field_code]; return c; });
+                        }}
+                        disabled={disabled}
+                        placeholder={placeholder}
+                        inputMode="numeric"
+                    />;
+                }
+                return <InputNumber className={css} value={val !== null && val !== undefined && val !== '' ? parseFloat(String(val)) : null} onValueChange={(e) => handleChange(field.field_code, e.value)} disabled={disabled} useGrouping={false} placeholder={placeholder} />;
+            }
             case 'select':
                 if (field.option_config?.master_table_id) {
                     const pId = field.option_config?.parent_builder_field_id;

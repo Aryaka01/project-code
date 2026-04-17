@@ -173,6 +173,7 @@ export function EditInputModal({
   const [minLength, setMinLength] = useState<number | null>(null);
   const [maxLength, setMaxLength] = useState<number | null>(null);
   const [regex, setRegex] = useState('');
+  const [regexTestValue, setRegexTestValue] = useState('');
   const [fileMimeTypes, setFileMimeTypes] = useState<string[]>([]);
 
   const [enableRequiredAnyOfRule, setEnableRequiredAnyOfRule] = useState(false);
@@ -311,6 +312,7 @@ export function EditInputModal({
     setMinLength(rules.min_length ?? null);
     setMaxLength(rules.max_length ?? null);
     setRegex(rules.regex ?? '');
+    setRegexTestValue('');
 
     const acceptStr = rules.accept ?? '';
     setFileMimeTypes(
@@ -784,7 +786,85 @@ export function EditInputModal({
                 value={regex}
                 onChange={(e) => setRegex(e.target.value)}
                 className="w-100 font-monospace"
+                placeholder="e.g. ^\d+$ for numbers only"
               />
+              {/* Preset quick-pick buttons */}
+              <div className="d-flex flex-wrap gap-1 mt-2">
+                {[
+                  { label: 'Numbers only',      pattern: '^[0-9]+$' },
+                  { label: 'Letters only',       pattern: '^[a-zA-Z]+$' },
+                  { label: 'Alphanumeric',       pattern: '^[a-zA-Z0-9]+$' },
+                  { label: 'Mobile (10 digit)', pattern: '^[6-9][0-9]{9}$' },
+                  { label: 'Email',              pattern: '^[a-zA-Z0-9._%+\\-]+@[a-zA-Z0-9.\\-]+\\.[a-zA-Z]{2,}$' },
+                  { label: 'PIN code (6 digit)', pattern: '^[1-9][0-9]{5}$' },
+                  { label: 'Aadhaar (12 digit)', pattern: '^[2-9][0-9]{11}$' },
+                  { label: 'PAN',                pattern: '^[A-Z]{5}[0-9]{4}[A-Z]$' },
+                  { label: 'Clear',              pattern: '' },
+                ].map(({ label, pattern }) => (
+                  <button
+                    key={label}
+                    type="button"
+                    onClick={() => setRegex(pattern)}
+                    style={{
+                      fontSize: 11, padding: '2px 8px', borderRadius: 4,
+                      border: `1px solid ${regex === pattern && pattern !== '' ? '#0d6efd' : '#dee2e6'}`,
+                      background: regex === pattern && pattern !== '' ? '#e7f1ff' : '#f8f9fa',
+                      color: label === 'Clear' ? '#dc3545' : regex === pattern && pattern !== '' ? '#0d6efd' : '#495057',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              {/* Live regex syntax check + interactive test */}
+              {regex && (() => {
+                let syntaxValid = true;
+                let syntaxErr = '';
+                try { new RegExp(regex); } catch (e) { syntaxValid = false; syntaxErr = 'Invalid regex syntax'; }
+                if (!syntaxValid) return <small className="text-danger mt-1 d-block">{syntaxErr}</small>;
+
+                const testResult = regexTestValue !== ''
+                  ? (new RegExp(regex).test(regexTestValue) ? 'match' : 'no-match')
+                  : null;
+
+                return (
+                  <div className="mt-2">
+                    <div className="p-2 rounded mb-2" style={{ background: '#f0f4ff', border: '1px solid #c7d4f0', fontSize: 12 }}>
+                      <span className="fw-bold text-primary me-2">Pattern:</span>
+                      <code>{regex}</code>
+                      <span className="ms-3 text-muted">
+                        — Matches: <strong>
+                          {regex === '^[0-9]+$' || regex === '^[0-9]*$' ? 'digits only (123 ✓, abc ✗)'
+                            : regex === '^[a-zA-Z]+$' ? 'letters only (abc ✓, 123 ✗)'
+                            : regex === '^[a-zA-Z0-9]+$' ? 'letters & digits (abc123 ✓, @#$ ✗)'
+                            : regex.includes('[6-9]') && regex.includes('{9}') ? '10-digit mobile numbers'
+                            : 'custom pattern'}
+                        </strong>
+                      </span>
+                    </div>
+                    {/* Interactive test input */}
+                    <div className="d-flex align-items-center gap-2">
+                      <InputText
+                        value={regexTestValue}
+                        onChange={(e) => setRegexTestValue(e.target.value)}
+                        placeholder="Type a test value to check regex…"
+                        className="w-100 font-monospace"
+                        style={{ fontSize: 12 }}
+                      />
+                      {testResult === 'match' && (
+                        <span className="text-success fw-bold text-nowrap" style={{ fontSize: 12 }}>✓ Valid</span>
+                      )}
+                      {testResult === 'no-match' && (
+                        <span className="text-danger fw-bold text-nowrap" style={{ fontSize: 12 }}>✗ Invalid</span>
+                      )}
+                    </div>
+                  </div>
+                );
+              })()}
+              <small className="text-muted d-block mt-1">
+                Regex must <strong>match valid values</strong>. e.g. <code>^[0-9]+$</code> allows only digits.
+              </small>
             </div>
             {inputType === 'file' && (
               <div className="col-12">
