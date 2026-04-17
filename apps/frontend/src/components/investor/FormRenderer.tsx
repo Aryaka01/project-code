@@ -13,6 +13,7 @@ import { Calendar } from 'primereact/calendar';
 import { Tooltip } from 'primereact/tooltip';
 import apiClient from '@/lib/api-client';
 import { evaluateFormulaSync, preloadMathjs } from '@/utils/formulaEngine';
+import { useServicePlugin } from '@/service-plugins/_loader';
 
 const BOOTSTRAP_SPANS: Record<number, string> = { 1: "col-md-1", 2: "col-md-2", 3: "col-md-3", 4: "col-md-4", 5: "col-md-5", 6: "col-md-6", 7: "col-md-7", 8: "col-md-8", 9: "col-md-9", 10: "col-md-10", 11: "col-md-11", 12: "col-md-12" };
 
@@ -557,6 +558,7 @@ export function FormRenderer({
 
     const pages = config?.pages ?? [];
     const rules = Array.isArray(config?.rules) ? config.rules : [];
+    const plugin = useServicePlugin(serviceId);
     const activePage = pages[activePageIndex];
     const isLastPage = activePageIndex === pages.length - 1;
 
@@ -1128,6 +1130,14 @@ export function FormRenderer({
         setValues(p => {
             const next = { ...p, [code]: val };
 
+            // ── Apply plugin field changes (e.g., auto-copy address fields) ─────────
+            if (plugin?.onFieldChange) {
+                const pluginResult = plugin.onFieldChange(code, val, next);
+                if (pluginResult && typeof pluginResult === 'object') {
+                    Object.assign(next, pluginResult);
+                }
+            }
+
             // Clear cascading children when parent changes (Country -> State -> District)
             const queue = [code];
             const visited = new Set<string>();
@@ -1278,7 +1288,16 @@ export function FormRenderer({
         const css = `w-100 ${hasErr ? 'p-invalid' : ''}`;
         const ov = computedOverrides[field.field_code] || {};
         const isFormulaField = !!formulaFields[field.field_code];
-        const disabled = readOnly || isFormulaField || ov.readonly === true || ov.editable === false || field.is_readonly === 'Y';
+        let disabled = readOnly || isFormulaField || ov.readonly === true || ov.editable === false || field.is_readonly === 'Y';
+        
+        // Check plugin's isFieldReadonly override
+        if (plugin?.isFieldReadonly) {
+            const pluginReadonly = plugin.isFieldReadonly(field.field_code, values);
+            if (pluginReadonly === true) {
+                disabled = true;
+            }
+        }
+        
         const placeholder = field.placeholder || '';
         const opts = Array.isArray(field.options) ? field.options : [];
         const inputType = String(field.input_type || 'text').toLowerCase().trim();
