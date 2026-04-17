@@ -856,17 +856,21 @@ const rollback = async () => {
             </label>
 
             <textarea
-              className="script-box"
-              value={
-                pgScript
-              }
-              onChange={(e) =>
-                setPgScript(
-                  e.target
-                    .value
-                )
-              }
-            />
+  className="script-box"
+  rows={1}
+  value={pgScript}
+  onInput={(e: any) => {
+    e.target.style.height = "320px"; // keeps minimum height
+    e.target.style.height =
+      Math.max(
+        320,
+        e.target.scrollHeight
+      ) + "px";
+  }}
+  onChange={(e) =>
+    setPgScript(e.target.value)
+  }
+/>
 
           </div>
 
@@ -950,6 +954,11 @@ const rollback = async () => {
         <div className="status">
           {status}
         </div>
+        {previewData.length > 0 && (
+  <h2 className="section-heading">
+    Preview of Excel/CSV Files
+  </h2>
+)}
         {lastBatchId && (
   <div className="status">
     Active Batch ID: {lastBatchId}
@@ -1022,9 +1031,13 @@ const rollback = async () => {
           )
         )}
 
-        {rows.length >
-          0 && (
-            <table className="table-UI">
+        {rows.length > 0 && (
+  <>
+    <h2 className="section-heading mapping-heading">
+      Source - Target Mappings
+    </h2>
+
+    <table className="table-UI">
 
               <thead>
                 <tr>
@@ -1212,6 +1225,7 @@ const rollback = async () => {
               </tbody>
 
             </table>
+            </>
           )}
 
       </main>
