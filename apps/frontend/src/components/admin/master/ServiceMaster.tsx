@@ -91,9 +91,6 @@ interface ServiceFormData {
   sub_department?: string;
 
   act_name?: string;
-  srs_module_id?: string;
-
-  service_stage?: string;
 
   service_status: ServiceStatus;
 
@@ -102,7 +99,7 @@ interface ServiceFormData {
 
   tenantId?: number | null;
   projectId?: number | null;
-
+  service_type_id?: number | null;
 }
 
 export const ServiceMaster = () => {
@@ -179,6 +176,8 @@ export const ServiceMaster = () => {
   const [showViewDialog, setShowViewDialog] = useState(false);
   const [selectedService, setSelectedService] = useState<Service | null>(null);
   const [editingId, setEditingId] = useState<number | null>(null);
+  const [isSubService, setIsSubService] = useState(false);
+  const [parentServiceBase, setParentServiceBase] = useState<number | null>(null);
   const [exporting, setExporting] = useState(false);
   const [serviceData, setformData] = useState<ServiceFormData>({
     service_id: "",
@@ -194,11 +193,9 @@ export const ServiceMaster = () => {
     service_end_date: null,
     isActive: true,
     sub_department: "",
-    service_stage: "",
     tenantId: null,
     projectId: null,
     act_name: "",
-    srs_module_id: "",
   });
 
   const serviceStatusOptions = [
@@ -242,12 +239,27 @@ export const ServiceMaster = () => {
     return Math.max(...parts) + 1;
   };
 
-  const resolveServiceTypeDecimal = (serviceTypeId?: number | null) => {
-    if (serviceTypeId === null || serviceTypeId === undefined) return '0';
-    if (Number(serviceTypeId) === 0) return '0';
-    const value = Number(serviceTypeId);
-    if (!Number.isFinite(value)) return '0';
-    return String(value);
+  // Derive decimal suffix from service type NAME (not ID) so DB auto-increment doesn't break mapping
+  const resolveServiceTypeDecimal = (serviceTypeId?: number | null): string => {
+    if (!serviceTypeId) return '0';
+    const typeItem = servicetypes.find((t: any) => Number(t.id) === Number(serviceTypeId));
+    if (!typeItem) return '0';
+    const name = String(typeItem.name || '').toLowerCase();
+    const nameToDecimal: Record<string, string> = {
+      'amendment': '1',
+      'cancellation': '2',
+      'surrender': '3',
+      'transfer': '4',
+      'duplicate': '5',
+      'renewal': '6',
+      'return': '7',
+      'maintenance': '8',
+      'utilities': '9',
+    };
+    for (const [keyword, decimal] of Object.entries(nameToDecimal)) {
+      if (name.includes(keyword)) return decimal;
+    }
+    return '0';
   };
 
   const findServiceTypeIdByDecimal = (decimal?: string | null) => {
@@ -607,6 +619,37 @@ export const ServiceMaster = () => {
     }
   };
 
+  /** 🔥 Add Sub Service (Amendment, Renewal etc.) */
+  const handleAddSubService = (service: Service) => {
+    const parts = getServiceIdParts(service.service_id);
+    const base = parts.base ?? getNextServiceIdBase();
+    setParentServiceBase(base);
+    setIsSubService(true);
+    setEditingId(null);
+    setSelectedTenantId(service.tenantId ?? null);
+    setSelectedProjectId(service.projectId ?? null);
+    setformData({
+      service_id: `${base}.`,          // incomplete — user must select type
+      department_id: service.department_id ?? 0,
+      issuer_id: service.issuer_id ?? null,
+      service_level: [],
+      comments: '',
+      service_name: '',
+      nameInHindi: '',
+      sub_department: '',
+      act_name: '',
+      is_in_SWCS_act: false,
+      service_status: 'NOT_APPLICABLE',
+      service_go_live_date: null,
+      service_end_date: null,
+      isActive: true,
+      tenantId: service.tenantId ?? null,
+      projectId: service.projectId ?? null,
+      service_type_id: null,
+    });
+    setShowDialog(true);
+  };
+
   /** 🔥 Toggle */
   const handleToggle = async (service: Service) => {
     try {
@@ -625,6 +668,14 @@ export const ServiceMaster = () => {
   const rowActions: RowAction<Service>[] = [
     { icon: 'pi pi-eye', label: 'View', severity: 'secondary', onClick: handleView, tooltip: 'View Details' },
     { icon: 'pi pi-pencil', label: 'Edit', severity: 'info', onClick: handleEdit, tooltip: 'Edit' },
+    {
+      icon: 'pi pi-sitemap',
+      label: 'Sub Service',
+      severity: 'success' as any,
+      onClick: handleAddSubService,
+      tooltip: 'Add Sub Service (Amendment / Renewal etc.)',
+      visible: (s) => String(s.service_id || '').endsWith('.0'),
+    },
     { icon: 'pi pi-plus', label: 'Add DMS', severity: 'secondary', onClick: handleAddDms, tooltip: 'Add DMS' },
     {
       icon: 'pi pi-sitemap',
@@ -671,9 +722,7 @@ export const ServiceMaster = () => {
       nameInHindi: '',
       sub_department: '',
       act_name: '',
-      srs_module_id: '',
       is_in_SWCS_act: false,
-      service_stage: "",
       service_status: 'NOT_APPLICABLE',
       service_go_live_date: null,
       service_end_date: null,
@@ -683,9 +732,9 @@ export const ServiceMaster = () => {
     });
 
     setEditingId(null);
+    setIsSubService(false);
+    setParentServiceBase(null);
   };
-  //   setEditingId(null);
-  // };
 
   /** 🔥 Export handlers */
   const handleExportCSV = () => {
@@ -765,8 +814,8 @@ export const ServiceMaster = () => {
 
       <Dialog
         visible={showDialog}
-        onHide={() => setShowDialog(false)}
-        header={editingId ? 'Edit Service' : 'Add New Service'}
+        onHide={() => { setShowDialog(false); setIsSubService(false); setParentServiceBase(null); }}
+        header={editingId ? 'Edit Service' : isSubService ? 'Add Sub Service' : 'Add New Service'}
         modal
         style={{ width: '50vw' }}
         breakpoints={{ '960px': '75vw', '640px': '90vw' }}
@@ -785,6 +834,27 @@ export const ServiceMaster = () => {
                 )}
               </div>
             </div>
+
+            {/* Service Type — only shown when adding a sub-service */}
+            {isSubService && (
+              <div className="col-md-12 mb-3">
+                <label className="form-label">Service Type *</label>
+                <Dropdown
+                  value={serviceData.service_type_id ?? null}
+                  options={servicetypes.map((t: any) => ({ label: t.name || t.service_type, value: t.id }))}
+                  onChange={(e) => applyServiceIdFromType(e.value, parentServiceBase)}
+                  placeholder="Select Service Type"
+                  className="w-100"
+                  filter
+                  showClear
+                  appendTo="self"
+                  required
+                />
+                {!serviceData.service_type_id && (
+                  <small className="text-muted">Selecting a type will auto-assign the Service ID</small>
+                )}
+              </div>
+            )}
 
             <div className="col-md-6 mb-3">
               <label className="form-label">Tenant</label>
@@ -936,60 +1006,11 @@ export const ServiceMaster = () => {
             </div>
             
 
-            {/* Service Stage */}
-            <div className="col-md-6 mb-3">
-              <label className="form-label">Service Stage</label>
-              <InputText
-                name="service_stage"
-                value={serviceData.service_stage}
-                onChange={handleInputChange}
-                placeholder="Enter Service Stage"
-                className="w-100"
-              />
-            </div>
-
-            {/* Service Status */}
-            <div className="col-md-6 mb-3">
-              <label className="form-label">Service Status</label>
-
-              <select
-                name="service_status"
-                className="form-select"
-                value={serviceData.service_status}
-                onChange={handleInputChange}
-              >
-
-                <option value="NOT_APPLICABLE">
-                  Not Applicable
-                </option>
-
-                <option value="INTEGRATED">
-                  Integrated
-                </option>
-
-                <option value="ONBOARDED">
-                  Onboarded
-                </option>
-
-              </select>
-
-            </div>
-
             <div className="col-md-6 mb-3">
               <label className="form-label">Act / Rules</label>
               <InputText
                 name="act_name"
                 value={serviceData.act_name}
-                onChange={handleInputChange}
-                className="w-100"
-              />
-            </div>
-
-            <div className="col-md-6 mb-3">
-              <label className="form-label">SRS Module ID</label>
-              <InputText
-                name="srs_module_id"
-                value={serviceData.srs_module_id}
                 onChange={handleInputChange}
                 className="w-100"
               />
