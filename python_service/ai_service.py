@@ -719,7 +719,7 @@ def _call_gemini_workflow_with_file(system_prompt: str, user_message: str, file_
     try:
         uploaded = genai.upload_file(path=tmp_path, display_name=filename, mime_type=mime)
         model = genai.GenerativeModel(
-            model_name="gemini-2.5-flash",
+            model_name="gemini-3.0-flash",
             system_instruction=system_prompt,
         )
         response = model.generate_content(
@@ -954,34 +954,66 @@ def _call_gemini_documents(system_prompt: str, user_message: str) -> str:
 
 
 
+# def _call_gemini_workflow(system_prompt: str, user_message: str) -> str:
+#     """Gemini call for Agent 3 — workflow config. Uses GEMINI_API_KEY3."""
+#     try:
+#         import google.generativeai as genai
+#     except ImportError:
+#         raise RuntimeError("google-generativeai not installed.")
+
+#     key = GEMINI_API_KEY3 or GEMINI_API_KEY2 or GEMINI_API_KEY
+#     if not key:
+#         raise RuntimeError("GEMINI_API_KEY3 (or fallback KEY2/KEY1) not set in .env")
+
+#     genai.configure(api_key=key)
+
+#     model = genai.GenerativeModel(
+#         model_name="gemini-3.0-flash",
+#         system_instruction=system_prompt,
+#     )
+
+#     response = model.generate_content(
+#         user_message,
+#         generation_config={
+#             "temperature": 0.0,
+#             "response_mime_type": "application/json",
+#             "max_output_tokens": 65536,
+#         },
+#     )
+
+#     return response.text
+
+
 def _call_gemini_workflow(system_prompt: str, user_message: str) -> str:
-    """Gemini call for Agent 3 — workflow config. Uses GEMINI_API_KEY3."""
+    """OpenAI call for Agent 3 — workflow config."""
+
     try:
-        import google.generativeai as genai
+        from openai import OpenAI
     except ImportError:
-        raise RuntimeError("google-generativeai not installed.")
+        raise RuntimeError("openai not installed. Install using: pip install openai")
 
-    key = GEMINI_API_KEY3 or GEMINI_API_KEY2 or GEMINI_API_KEY
-    if not key:
-        raise RuntimeError("GEMINI_API_KEY3 (or fallback KEY2/KEY1) not set in .env")
+    api_key = os.getenv("OPENAI_API_KEY")
+    if not api_key:
+        raise RuntimeError("OPENAI_API_KEY not set in environment")
 
-    genai.configure(api_key=key)
+    client = OpenAI(api_key=api_key)
 
-    model = genai.GenerativeModel(
-        model_name="gemini-2.5-flash",
-        system_instruction=system_prompt,
-    )
+    try:
+        response = client.chat.completions.create(
+            model="gpt-4o-mini",   # fast + cost-effective (you can change)
+            messages=[
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": user_message},
+            ],
+            temperature=0.0,
+            max_tokens=5000,
+        )
+        print(response)
 
-    response = model.generate_content(
-        user_message,
-        generation_config={
-            "temperature": 0.0,
-            "response_mime_type": "application/json",
-            "max_output_tokens": 65536,
-        },
-    )
+        return response.choices[0].message.content
 
-    return response.text
+    except Exception as e:
+        raise RuntimeError(f"OpenAI workflow generation failed: {e}")
 
 
 def srs_text_to_json(

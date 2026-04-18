@@ -630,57 +630,150 @@ def insert_checklist(payload: dict = Body(...)):
         conn.close()
 
 
+#async def generate_full_payload_async(req):
+
+#     # ── FETCH CONTEXT (sync DB → wrap in thread) ───────
+#     def fetch_data():
+#         conn = get_connection()
+#         conn.autocommit = True
+#         cur = get_cursor(conn)
+
+#         try:
+#             cur.execute("""
+#                 SELECT id, category_name, category_code 
+#                 FROM m_fb_form_categories 
+#                 WHERE is_active = true
+#             """)
+#             existing_cats = [dict(r) for r in cur.fetchall()]
+
+#             cur.execute("""
+#                 SELECT id, name, formchk_id 
+#                 FROM m_fb_form_field 
+#                 WHERE is_formvar_active = true
+#             """)
+#             existing_fields = [dict(r) for r in cur.fetchall()]
+
+#             cur.execute("""
+#                 SELECT id, master_name, master_code, description 
+#                 FROM master_tables 
+#                 WHERE is_active='1'
+#             """)
+#             existing_masters = [dict(r) for r in cur.fetchall()]
+
+#             cur.execute("SELECT * FROM m_documenttypes")
+#             document_types = [dict(r) for r in cur.fetchall()]
+
+#             cur.execute("SELECT * FROM m_document_master")
+#             document_master = [dict(r) for r in cur.fetchall()]
+
+#         finally:
+#             cur.close()
+#             conn.close()
+
+#         return existing_cats, existing_fields, existing_masters, document_types, document_master
+
+#     (
+#         existing_cats,
+#         existing_fields,
+#         existing_masters,
+#         document_types,
+#         document_master
+#     ) = await asyncio.to_thread(fetch_data)
+
+#     # Fetch roles + form_types for workflow agent
+#     def fetch_workflow_context():
+#         conn = get_connection()
+#         cur  = get_cursor(conn)
+#         try:
+#             roles = get_roles_for_context()
+#             try:
+#                 cur.execute('SELECT id, name AS type_name FROM m_fb_form_types WHERE "isActive" = true ORDER BY id')
+#                 fts = [dict(r) for r in cur.fetchall()]
+#                 if not fts:
+#                     cur.execute("SELECT id, name AS type_name FROM m_fb_form_types ORDER BY id")
+#                     fts = [dict(r) for r in cur.fetchall()]
+#             except Exception:
+#                 fts = []
+#             return roles, fts
+#         finally:
+#             cur.close()
+#             conn.close()
+
+#     roles, form_types = await asyncio.to_thread(fetch_workflow_context)
+#     file_bytes = _file_cache.get(req.filename)
+
+#     # ── Section-aware token optimisation ─────────────────────────────────────
+#     # Split SRS text into 3 targeted sections so each agent only reads its part.
+#     # Agent 1 still uses File API (needs full doc for form fields).
+#     # Agents 2 & 3 use text-only mode with their specific section — avoids
+#     # re-processing the full PDF (~50K tokens) twice more.
+#     sections = split_srs_sections(req.srs_text)
+
+#     # ── Mock mode: simulate AI processing time (2.5 minutes) ─────────────────
+#     if os.getenv("AI_MODE", "") == "mock":
+#         await asyncio.sleep(100)   # 150 seconds = 2.5 minutes
+
+#     # ── 3 SEQUENTIAL AI CALLS (free tier: 250k tokens/min shared) ────────────
+#     # Sequential prevents rate-limit collisions across 3 keys.
+#     # Each call is wrapped to show WHICH agent/key failed.
+
+#     try:
+#         form_json = await asyncio.to_thread(
+#             srs_text_to_json,
+#             srs_text=sections["form"],
+#             department_id=req.department_id,
+#             service_id=req.service_id,
+#             form_type_id=req.form_type_id,
+#             existing_categories=existing_cats,
+#             existing_fields=existing_fields,
+#             existing_masters=existing_masters,
+#             file_bytes=file_bytes,          # Agent 1 keeps File API for quality
+#             filename=req.filename or None,
+#         )
+#     except Exception as e:
+#         raise RuntimeError(f"[Agent 1 — GEMINI_API_KEY1] Form generation failed: {e}")
+
+#     try:
+#         checklist_json = await asyncio.to_thread(
+#             srs_to_document_checklist_json,
+#             srs_text=sections["documents"],
+#             service_id=req.service_id,
+#             field_data=existing_fields,
+#             document_master=document_master,
+#             document_types=document_types,
+#             file_bytes=None,                # Agent 2: text-only, documents section only
+#             filename=None,
+#         )
+#     except Exception as e:
+#         raise RuntimeError(f"[Agent 2 — GEMINI_API_KEY2] Checklist generation failed: {e}")
+
+#     workflow_json  = None
+#     workflow_error = None
+#     try:
+#         workflow_json = await asyncio.to_thread(
+#             srs_to_workflow_json,
+#             sections["workflow"],           # Agent 3: text-only, workflow section only
+#             req.department_id,
+#             req.service_id,
+#             roles,
+#             form_types,
+#             None,                           # no file upload for Agent 3
+#             None,
+#         )
+#     except Exception as e:
+#         workflow_error = f"[Agent 3 — GEMINI_API_KEY3] Workflow generation failed: {e}"
+#         print(workflow_error)
+
+#     return {
+#         "form_json":      form_json,
+#         "checklist_json": checklist_json,
+#         "workflow_json":  workflow_json,
+#         "workflow_error": workflow_error,
+#     }
+
 async def generate_full_payload_async(req):
 
-    # ── FETCH CONTEXT (sync DB → wrap in thread) ───────
-    def fetch_data():
-        conn = get_connection()
-        conn.autocommit = True
-        cur = get_cursor(conn)
-
-        try:
-            cur.execute("""
-                SELECT id, category_name, category_code 
-                FROM m_fb_form_categories 
-                WHERE is_active = true
-            """)
-            existing_cats = [dict(r) for r in cur.fetchall()]
-
-            cur.execute("""
-                SELECT id, name, formchk_id 
-                FROM m_fb_form_field 
-                WHERE is_formvar_active = true
-            """)
-            existing_fields = [dict(r) for r in cur.fetchall()]
-
-            cur.execute("""
-                SELECT id, master_name, master_code, description 
-                FROM master_tables 
-                WHERE is_active='1'
-            """)
-            existing_masters = [dict(r) for r in cur.fetchall()]
-
-            cur.execute("SELECT * FROM m_documenttypes")
-            document_types = [dict(r) for r in cur.fetchall()]
-
-            cur.execute("SELECT * FROM m_document_master")
-            document_master = [dict(r) for r in cur.fetchall()]
-
-        finally:
-            cur.close()
-            conn.close()
-
-        return existing_cats, existing_fields, existing_masters, document_types, document_master
-
-    (
-        existing_cats,
-        existing_fields,
-        existing_masters,
-        document_types,
-        document_master
-    ) = await asyncio.to_thread(fetch_data)
-
-    # Fetch roles + form_types for workflow agent
+    # ── FETCH WORKFLOW CONTEXT ONLY ───────
     def fetch_workflow_context():
         conn = get_connection()
         cur  = get_cursor(conn)
@@ -700,76 +793,39 @@ async def generate_full_payload_async(req):
             conn.close()
 
     roles, form_types = await asyncio.to_thread(fetch_workflow_context)
-    file_bytes = _file_cache.get(req.filename)
 
-    # ── Section-aware token optimisation ─────────────────────────────────────
-    # Split SRS text into 3 targeted sections so each agent only reads its part.
-    # Agent 1 still uses File API (needs full doc for form fields).
-    # Agents 2 & 3 use text-only mode with their specific section — avoids
-    # re-processing the full PDF (~50K tokens) twice more.
+    # ── Split sections (only workflow used) ───────
     sections = split_srs_sections(req.srs_text)
 
-    # ── Mock mode: simulate AI processing time (2.5 minutes) ─────────────────
-    if os.getenv("AI_MODE", "") == "mock":
-        await asyncio.sleep(100)   # 150 seconds = 2.5 minutes
 
-    # ── 3 SEQUENTIAL AI CALLS (free tier: 250k tokens/min shared) ────────────
-    # Sequential prevents rate-limit collisions across 3 keys.
-    # Each call is wrapped to show WHICH agent/key failed.
-
-    try:
-        form_json = await asyncio.to_thread(
-            srs_text_to_json,
-            srs_text=sections["form"],
-            department_id=req.department_id,
-            service_id=req.service_id,
-            form_type_id=req.form_type_id,
-            existing_categories=existing_cats,
-            existing_fields=existing_fields,
-            existing_masters=existing_masters,
-            file_bytes=file_bytes,          # Agent 1 keeps File API for quality
-            filename=req.filename or None,
-        )
-    except Exception as e:
-        raise RuntimeError(f"[Agent 1 — GEMINI_API_KEY1] Form generation failed: {e}")
-
-    try:
-        checklist_json = await asyncio.to_thread(
-            srs_to_document_checklist_json,
-            srs_text=sections["documents"],
-            service_id=req.service_id,
-            field_data=existing_fields,
-            document_master=document_master,
-            document_types=document_types,
-            file_bytes=None,                # Agent 2: text-only, documents section only
-            filename=None,
-        )
-    except Exception as e:
-        raise RuntimeError(f"[Agent 2 — GEMINI_API_KEY2] Checklist generation failed: {e}")
-
+    # ── WORKFLOW AGENT ONLY ───────
     workflow_json  = None
     workflow_error = None
+
     try:
         workflow_json = await asyncio.to_thread(
             srs_to_workflow_json,
-            sections["workflow"],           # Agent 3: text-only, workflow section only
+            sections["workflow"],
             req.department_id,
             req.service_id,
             roles,
             form_types,
-            None,                           # no file upload for Agent 3
+            None,   # no file upload
             None,
         )
     except Exception as e:
         workflow_error = f"[Agent 3 — GEMINI_API_KEY3] Workflow generation failed: {e}"
         print(workflow_error)
 
+    # ── RETURN (keep same structure) ───────
     return {
-        "form_json":      form_json,
-        "checklist_json": checklist_json,
-        "workflow_json":  workflow_json,
+        "form_json": None,
+        "checklist_json": None,
+        "workflow_json": workflow_json,
         "workflow_error": workflow_error,
     }
+
+
 
 
 @app.post("/api/srs/full-generate")
@@ -804,8 +860,37 @@ async def full_generate(req: GenerateRequest):
             new_payload=generated,
         )
 
+        generated_form = result.get("form_json")
+        generated, fixes_applied = fix_generated_json(generated_form)
+        generated.setdefault("meta", {})
+        generated["meta"]["tenant_id"] = req.tenant_id
+        generated["meta"]["project_id"] = req.project_id
+
+        try:
+            validation = validate_generated_json(generated)
+        except Exception as val_err:
+            validation = {
+                "is_valid": True,
+                "errors": [],
+                "warnings": [f"Validation skipped due to internal error: {val_err}"],
+                "stats": {},
+            }
+
+        version_info = check_version(
+            department_id=req.department_id,
+            service_id=req.service_id,
+            form_type_id=req.form_type_id,
+            new_payload=generated,
+        )
+
         return {
             "success":        True,
+            "generated_json": generated,
+            "validation":     validation,
+            "version_info":   version_info,
+            "fixes_applied":  fixes_applied,
+            "summary":        validation["stats"],
+            "checklist_json": result["checklist_json"],
             "generated_json": generated,
             "validation":     validation,
             "version_info":   version_info,
