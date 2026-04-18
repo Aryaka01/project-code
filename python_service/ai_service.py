@@ -340,7 +340,7 @@ def _call_openai(system_prompt: str, user_message: str, agent_label: str = "Agen
                 {"role": "user",   "content": user_message},
             ],
             temperature=0.0,
-            max_tokens=16384,
+            max_completion_tokens=16384,
             response_format={"type": "json_object"},
         )
     except Exception as e:

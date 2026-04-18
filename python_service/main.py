@@ -793,31 +793,79 @@ def insert_checklist(payload: dict = Body(...)):
 #         "workflow_error": workflow_error,
 #     }
 
+
+def _print_agent_response(agent_name, response):
+    try:
+        payload = json.dumps(response, ensure_ascii=False)
+        preview = payload if len(payload) <= 2000 else payload[:2000] + "..."
+        print(f"[main] {agent_name} response ({len(payload)} chars): {preview}")
+    except Exception as e:
+        print(f"[main] {agent_name} response could not be serialized: {e}. type={type(response)} repr={repr(response)[:1000]}")
+
+
 async def generate_full_payload_async(req):
 
-    # ── FETCH WORKFLOW CONTEXT ONLY ───────
-    def fetch_workflow_context():
+    # ── FETCH ALL CONTEXT DATA ───────
+    def fetch_all_context():
         conn = get_connection()
+        conn.autocommit = True
         cur  = get_cursor(conn)
         try:
+            # Agent 1 & 2 & 3 context
+            cur.execute(
+                "SELECT id, category_name, category_code FROM m_fb_form_categories "
+                "WHERE is_active = true ORDER BY id"
+            )
+            existing_cats = [dict(r) for r in cur.fetchall()]
+
+            cur.execute(
+                "SELECT id, name, formchk_id FROM m_fb_form_field "
+                "WHERE is_formvar_active = true ORDER BY id"
+            )
+            existing_fields = [dict(r) for r in cur.fetchall()]
+
+            cur.execute(
+                "select id,master_name,master_code,description from master_tables WHERE is_active='1' ORDER BY id ASC"
+            )
+            existing_masters = [dict(r) for r in cur.fetchall()]
+
+            # Agent 2 context
+            cur.execute("SELECT * FROM m_documenttypes")
+            document_types = [dict(r) for r in cur.fetchall()]
+
+            cur.execute("SELECT * from m_document_master")
+            document_master = [dict(r) for r in cur.fetchall()]
+
+            # Agent 3 context
             roles = get_roles_for_context()
-            try:
-                cur.execute('SELECT id, name AS type_name FROM m_fb_form_types WHERE "isActive" = true ORDER BY id')
+            cur.execute('SELECT id, name AS type_name FROM m_fb_form_types WHERE "isActive" = true ORDER BY id')
+            fts = [dict(r) for r in cur.fetchall()]
+            if not fts:
+                cur.execute("SELECT id, name AS type_name FROM m_fb_form_types ORDER BY id")
                 fts = [dict(r) for r in cur.fetchall()]
-                if not fts:
-                    cur.execute("SELECT id, name AS type_name FROM m_fb_form_types ORDER BY id")
-                    fts = [dict(r) for r in cur.fetchall()]
-            except Exception:
-                fts = []
-            return roles, fts
+            
+            return existing_cats, existing_fields, existing_masters, document_types, document_master, roles, fts
         finally:
             cur.close()
             conn.close()
 
-    roles, form_types = await asyncio.to_thread(fetch_workflow_context)
+    existing_cats, existing_fields, existing_masters, document_types, document_master, roles, form_types = await asyncio.to_thread(fetch_all_context)
 
-    # ── Split sections (only workflow used) ───────
+    # Retrieve cached file bytes (set during /api/srs/upload)
+    # Note: Use file_bytes for full-document File API, OR sections for token-optimized text mode.
+    # Don't pass both — it causes token overflow. Prefer sections for large documents.
+    file_bytes = _file_cache.pop(req.filename, None) if req.filename else None
+
+    # ── Split sections for token optimization ───────
+    # When using sections, we DON'T pass file_bytes (text-only mode)
     sections = split_srs_sections(req.srs_text)
+    use_file_api = False  # Set to True to use full document instead of sections
+    if use_file_api:
+        file_bytes = file_bytes  # keep file_bytes
+        agent1_text = None       # don't pass sections
+    else:
+        file_bytes = None        # don't pass file bytes — use text sections only
+        agent1_text = sections["form"]
 
     # ── Mock mode: simulate AI processing time (2.5 minutes) ─────────────────
     from dotenv import load_dotenv as _reload_dotenv
@@ -835,22 +883,27 @@ async def generate_full_payload_async(req):
     _enabled = {int(x.strip()) for x in os.getenv("ENABLED_AGENTS", "1,2,3,4").split(",") if x.strip().isdigit()}
     print(f"[main] ENABLED_AGENTS={sorted(_enabled)}")
 
-    # ── Agent 1 — Form JSON (always required) ─────────────────────────────────
-    try:
-        form_json = await asyncio.to_thread(
-            srs_text_to_json,
-            srs_text=sections["form"],
-            department_id=req.department_id,
-            service_id=req.service_id,
-            form_type_id=req.form_type_id,
-            existing_categories=existing_cats,
-            existing_fields=existing_fields,
-            existing_masters=existing_masters,
-            file_bytes=file_bytes,
-            filename=req.filename or None,
-        )
-    except Exception as e:
-        raise RuntimeError(f"[Agent 1 — Form JSON] Form generation failed: {e}")
+    # ── Agent 1 — Form JSON (optional, controlled by ENABLED_AGENTS) ───────────
+    form_json = None
+    if 1 in _enabled:
+        try:
+            form_json = await asyncio.to_thread(
+                srs_text_to_json,
+                srs_text=agent1_text,
+                department_id=req.department_id,
+                service_id=req.service_id,
+                form_type_id=req.form_type_id,
+                existing_categories=existing_cats,
+                existing_fields=existing_fields,
+                existing_masters=existing_masters,
+                file_bytes=file_bytes,
+                filename=req.filename or None,
+            )
+            _print_agent_response("Agent 1 — Form JSON", form_json)
+        except Exception as e:
+            raise RuntimeError(f"[Agent 1 — Form JSON] Form generation failed: {e}")
+    else:
+        print("[main] Agent 1 disabled; skipping Form JSON generation.")
 
     # ── Agent 2 — Document Checklist ──────────────────────────────────────────
     checklist_json = None
@@ -866,6 +919,7 @@ async def generate_full_payload_async(req):
                 file_bytes=None,
                 filename=None,
             )
+            _print_agent_response("Agent 2 — Document Checklist", checklist_json)
         except Exception as e:
             raise RuntimeError(f"[Agent 2 — Document Checklist] Checklist generation failed: {e}")
 
@@ -884,27 +938,28 @@ async def generate_full_payload_async(req):
                 None,
                 None,
             )
+            _print_agent_response("Agent 3 — Workflow", workflow_json)
         except Exception as e:
             workflow_error = f"[Agent 3 — Workflow] Workflow generation failed: {e}"
             print(workflow_error)
 
-    # ── Agent 4 — Pipeline Metadata ───────────────────────────────────────────
-    pipeline_metadata = {}
-    if 4 in _enabled:
-        try:
-            pipeline_metadata = await asyncio.to_thread(
-                srs_to_pipeline_metadata,
-                req.srs_text,
-            )
-        except Exception as e:
-            print(f"[Agent 4 — pipeline metadata] Failed (non-fatal): {e}")
+    # # ── Agent 4 — Pipeline Metadata ───────────────────────────────────────────
+    # pipeline_metadata = {}
+    # if 4 in _enabled:
+    #     try:
+    #         pipeline_metadata = await asyncio.to_thread(
+    #             srs_to_pipeline_metadata,
+    #             req.srs_text,
+    #         )
+    #         _print_agent_response("Agent 4 — Pipeline Metadata", pipeline_metadata)
+    #     except Exception as e:
+    #         print(f"[Agent 4 — pipeline metadata] Failed (non-fatal): {e}")
 
     return {
         "form_json":        form_json,
         "checklist_json":   checklist_json,
         "workflow_json":    workflow_json,
-        "workflow_error":   workflow_error,
-        "pipeline_metadata": pipeline_metadata,
+        "workflow_error":   workflow_error
     }
 
 
@@ -919,41 +974,55 @@ async def full_generate(req: GenerateRequest):
     try:
         result = await generate_full_payload_async(req)
 
-        generated_form = result.get("form_json")
-        generated, fixes_applied = fix_generated_json(generated_form)
-        generated.setdefault("meta", {})
-        generated["meta"]["tenant_id"] = req.tenant_id
-        generated["meta"]["project_id"] = req.project_id
+        generated = None
+        fixes_applied = []
+        validation = {
+            "is_valid": True,
+            "errors": [],
+            "warnings": [],
+            "stats": {},
+        }
+        version_info = {"action": "SKIPPED", "reason": "Agent 1 disabled"}
 
-        # Embed AI-extracted pipeline metadata so the frontend can pass it to /api/pipeline/insert
-        pipeline_metadata = result.get("pipeline_metadata") or {}
-        # If user provided explicit IDs via dropdowns, don't override them in pipeline
-        if req.tenant_id:
-            pipeline_metadata["tenant_id"] = req.tenant_id
-        if req.project_id:
-            pipeline_metadata["project_id"] = req.project_id
-        if req.department_id and req.department_id != 0:
-            pipeline_metadata["department_id"] = req.department_id
-        if req.service_id and req.service_id != "NEW":
-            pipeline_metadata["service_id"] = req.service_id
-        generated["pipeline"] = pipeline_metadata
+        if result.get("form_json") is not None:
+            generated_form = result["form_json"]
+            generated, fixes_applied = fix_generated_json(generated_form)
+            generated.setdefault("meta", {})
+            generated["meta"]["tenant_id"] = req.tenant_id
+            generated["meta"]["project_id"] = req.project_id
 
-        try:
-            validation = validate_generated_json(generated)
-        except Exception as val_err:
-            validation = {
-                "is_valid": True,
-                "errors": [],
-                "warnings": [f"Validation skipped due to internal error: {val_err}"],
-                "stats": {},
-            }
+            # Embed AI-extracted pipeline metadata so the frontend can pass it to /api/pipeline/insert
+            pipeline_metadata = result.get("pipeline_metadata") or {}
+            # If user provided explicit IDs via dropdowns, don't override them in pipeline
+            if req.tenant_id:
+                pipeline_metadata["tenant_id"] = req.tenant_id
+            if req.project_id:
+                pipeline_metadata["project_id"] = req.project_id
+            if req.department_id and req.department_id != 0:
+                pipeline_metadata["department_id"] = req.department_id
+            if req.service_id and req.service_id != "NEW":
+                pipeline_metadata["service_id"] = req.service_id
+            generated["pipeline"] = pipeline_metadata
 
-        version_info = check_version(
-            department_id=req.department_id,
-            service_id=req.service_id,
-            form_type_id=req.form_type_id,
-            new_payload=generated,
-        )
+            try:
+                validation = validate_generated_json(generated)
+            except Exception as val_err:
+                validation = {
+                    "is_valid": True,
+                    "errors": [],
+                    "warnings": [f"Validation skipped due to internal error: {val_err}"],
+                    "stats": {},
+                }
+
+            version_info = check_version(
+                department_id=req.department_id,
+                service_id=req.service_id,
+                form_type_id=req.form_type_id,
+                new_payload=generated,
+            )
+        else:
+            # No form generated because Agent 1 is disabled.
+            generated = None
 
         return {
             "success":        True,
@@ -962,15 +1031,10 @@ async def full_generate(req: GenerateRequest):
             "version_info":   version_info,
             "fixes_applied":  fixes_applied,
             "summary":        validation["stats"],
-            "checklist_json": result["checklist_json"],
-            "generated_json": generated,
-            "validation":     validation,
-            "version_info":   version_info,
-            "fixes_applied":  fixes_applied,
-            "summary":        validation["stats"],
-            "checklist_json": result["checklist_json"],
+            "checklist_json": result.get("checklist_json"),
             "workflow_json":  result.get("workflow_json"),
             "workflow_error": result.get("workflow_error"),
+            "pipeline_metadata": result.get("pipeline_metadata") or {},
         }
 
     except Exception as e:
