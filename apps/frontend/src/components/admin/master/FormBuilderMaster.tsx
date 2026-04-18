@@ -12,7 +12,7 @@ import { useLocale } from 'next-intl';
 import apiClient from '@/lib/api-client';
 import { ReusableDataTable } from '@/components/DataTable/ReusableDataTable';
 import { DataTableColumnConfig } from '@/components/DataTable/types';
-import { useMasterDataByCode } from '@/hooks/master/useMasterDataByCode';
+import { useQuery } from '@tanstack/react-query';
 import { useFormBuilderServices } from '@/hooks/master/useFormBuilderServices';
 import { ManagePagesModal } from './formBuilder/ManagePagesModal';
 import { AddFormTypeModal } from './formBuilder/AddFormTypeModal';
@@ -24,7 +24,43 @@ export function FormBuilderMaster() {
   const toast = useRef<Toast>(null);
   const prefetchedBuilderRoutes = useRef<Set<string>>(new Set());
 
-  const { data: departments = [], isLoading: isDeptLoading } = useMasterDataByCode('DEPARTMENT');
+  // Fetch ALL departments from ALL tenants — combine master_data from every DEPARTMENT definition
+  // (exclude SUB_DEPARTMENT definitions)
+  const { data: departments = [], isLoading: isDeptLoading } = useQuery<{ id: number; name: string }[]>({
+    queryKey: ['all-departments-formbuilder'],
+    queryFn: async () => {
+      const defRes = await apiClient.get('/master/definitions?search=Department&is_active=true');
+      const defs: any[] = Array.isArray(defRes.data) ? defRes.data : [];
+      // Keep only pure department definitions (exclude sub-department)
+      const deptDefs = defs.filter((d: any) => {
+        const name = (d.name ?? '').toLowerCase();
+        const code = (d.code ?? '').toUpperCase();
+        return name.includes('department') && !name.includes('sub') && !code.includes('SUB');
+      });
+      if (deptDefs.length === 0) return [];
+      // Fetch master_data for each definition and combine
+      const results = await Promise.all(
+        deptDefs.map((def: any) =>
+          apiClient.get(`/master/data/by-master/${def.id}?is_active=true&limit=1000`)
+        )
+      );
+      const seen = new Set<number>();
+      const combined: { id: number; name: string }[] = [];
+      for (const res of results) {
+        const records: any[] = Array.isArray(res.data) ? res.data : (res.data?.data ?? []);
+        for (const r of records) {
+          const id = Number(r.id);
+          if (!seen.has(id)) {
+            seen.add(id);
+            combined.push({ id, name: r.name ?? (r.data as any)?.name ?? '' });
+          }
+        }
+      }
+      return combined.filter(d => d.name);
+    },
+    staleTime: 5 * 60 * 1000,
+  });
+
   const [departmentId, setDepartmentId] = useState<number | undefined>(undefined);
   const { data: rows = [], isLoading, refetch } = useFormBuilderServices(departmentId);
 
