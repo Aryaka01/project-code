@@ -133,7 +133,13 @@ def _get_env() -> dict:
         "OPENAI_API_KEY2":  os.getenv("OPENAI_API_KEY2", ""),
         "OPENAI_API_KEY3":  os.getenv("OPENAI_API_KEY3", ""),
         "OPENAI_API_KEY4":  os.getenv("OPENAI_API_KEY4", ""),
-        "OPENAI_MODEL":     os.getenv("OPENAI_MODEL", "gpt-4o-mini"),
+        "OPENAI_MODEL":         os.getenv("OPENAI_MODEL", "gpt-4o"),
+        "OPENAI_MODEL_A1":      os.getenv("OPENAI_MODEL_A1", os.getenv("OPENAI_MODEL", "gpt-4o")),
+        "OPENAI_MODEL_A2":      os.getenv("OPENAI_MODEL_A2", os.getenv("OPENAI_MODEL", "gpt-4o-mini")),
+        "OPENAI_MODEL_A3":      os.getenv("OPENAI_MODEL_A3", os.getenv("OPENAI_MODEL", "gpt-4o")),
+        "OPENAI_MAX_TOKENS_A1": int(os.getenv("OPENAI_MAX_TOKENS_A1", "128000")),
+        "OPENAI_MAX_TOKENS_A2": int(os.getenv("OPENAI_MAX_TOKENS_A2", "16384")),
+        "OPENAI_MAX_TOKENS_A3": int(os.getenv("OPENAI_MAX_TOKENS_A3", "128000")),
     }
 
 # Module-level aliases — re-read dynamically inside each function via _get_env()
@@ -320,7 +326,7 @@ def _openai_quota_message(agent_label: str) -> str:
     )
 
 
-def _call_openai(system_prompt: str, user_message: str, agent_label: str = "Agent", api_key: str = "") -> str:
+def _call_openai(system_prompt: str, user_message: str, agent_label: str = "Agent", api_key: str = "", max_completion_tokens: int = 65536, model: str = "") -> str:
     """
     OpenAI ChatCompletion API call.
     Pass api_key to override the default OPENAI_API_KEY from .env.
@@ -332,7 +338,7 @@ def _call_openai(system_prompt: str, user_message: str, agent_label: str = "Agen
 
     env   = _get_env()
     key   = api_key or env.get("OPENAI_API_KEY") or ""
-    model = env.get("OPENAI_MODEL") or "gpt-4o-mini"
+    model = model or env.get("OPENAI_MODEL") or "gpt-4o"
 
     if not key or key.startswith("sk-paste"):
         raise RuntimeError(
@@ -349,7 +355,7 @@ def _call_openai(system_prompt: str, user_message: str, agent_label: str = "Agen
                 {"role": "user",   "content": user_message},
             ],
             temperature=0.0,
-            max_tokens=16384,
+            max_completion_tokens=max_completion_tokens,
             response_format={"type": "json_object"},
         )
     except Exception as e:
@@ -393,7 +399,8 @@ def _openai_key_pool(preferred_env_names: list[str]) -> list[tuple[str, str]]:
 
 def _openai_try_keys(agent_label: str, preferred_env_names: list[str],
                      system_prompt: str, user_message: str,
-                     ratelimit_wait: int = 30, ratelimit_retries: int = 2) -> str:
+                     ratelimit_wait: int = 30, ratelimit_retries: int = 2,
+                     max_completion_tokens: int = 65536, model: str = "") -> str:
     """
     Try OpenAI keys in preferred order.
     - QUOTA EXHAUSTED (permanent): rotate to next key immediately.
@@ -412,7 +419,7 @@ def _openai_try_keys(agent_label: str, preferred_env_names: list[str],
         attempts = ratelimit_retries + 1  # initial try + retries
         for attempt in range(attempts):
             try:
-                result = _call_openai(system_prompt, user_message, agent_label=agent_label, api_key=key)
+                result = _call_openai(system_prompt, user_message, agent_label=agent_label, api_key=key, max_completion_tokens=max_completion_tokens, model=model)
                 print(f"[OpenAI rotation] {agent_label} used {key_name}" + (f" (attempt {attempt+1})" if attempt > 0 else ""))
                 return result
             except RuntimeError as e:
@@ -1427,7 +1434,8 @@ Return ONLY the valid JSON object. No explanation, no markdown, no code fences."
         else:
             raw_text = _call_gemini(system_prompt, user_message)
     elif ai_mode == "openai":
-        raw_text = _openai_try_keys("Agent 1 — Form JSON", ["OPENAI_API_KEY", "OPENAI_API_KEY2"], system_prompt, user_message)
+        _env1 = _get_env()
+        raw_text = _openai_try_keys("Agent 1 — Form JSON", ["OPENAI_API_KEY", "OPENAI_API_KEY2"], system_prompt, user_message, max_completion_tokens=_env1["OPENAI_MAX_TOKENS_A1"], model=_env1["OPENAI_MODEL_A1"])
     elif ai_mode == "openwebui":
         raw_text = _call_openwebui(system_prompt, user_message)
     else:
@@ -1645,7 +1653,8 @@ These are confirmed file fields — do NOT skip any of them.
             )
 
     elif ai_mode == "openai":
-        raw_text = _openai_try_keys("Agent 2 — Document Checklist", ["OPENAI_API_KEY2", "OPENAI_API_KEY", "OPENAI_API_KEY3", "OPENAI_API_KEY4"], system_prompt, user_message)
+        _env2 = _get_env()
+        raw_text = _openai_try_keys("Agent 2 — Document Checklist", ["OPENAI_API_KEY2", "OPENAI_API_KEY", "OPENAI_API_KEY3", "OPENAI_API_KEY4"], system_prompt, user_message, max_completion_tokens=_env2["OPENAI_MAX_TOKENS_A2"], model=_env2["OPENAI_MODEL_A2"])
     elif ai_mode == "openwebui":
         raw_text = _call_openwebui(system_prompt, user_message)
     else:
@@ -1726,7 +1735,8 @@ Return ONLY valid JSON. No markdown, no explanation."""
         else:
             raw_text = _call_gemini_workflow(system_prompt, user_message)
     elif ai_mode == "openai":
-        raw_text = _openai_try_keys("Agent 3 — Workflow", ["OPENAI_API_KEY3", "OPENAI_API_KEY2", "OPENAI_API_KEY"], system_prompt, user_message)
+        _env3 = _get_env()
+        raw_text = _openai_try_keys("Agent 3 — Workflow", ["OPENAI_API_KEY3", "OPENAI_API_KEY2", "OPENAI_API_KEY"], system_prompt, user_message, max_completion_tokens=_env3["OPENAI_MAX_TOKENS_A3"], model=_env3["OPENAI_MODEL_A3"])
     elif ai_mode == "openwebui":
         raw_text = _call_openwebui(system_prompt, user_message)
     elif ai_mode == "mock":
