@@ -419,26 +419,61 @@ export class FormBuilderService {
     }
 
     try {
-      const baseServiceId = normalizedServiceId.replace(/\.0$/, '');
-      const serviceIdVariants = Array.from(
-        new Set([normalizedServiceId, baseServiceId, `${baseServiceId}.0`].map((v) => String(v).trim()).filter(Boolean)),
+      // Step 1: Get tenant_id + project_id for this service
+      const svcRow = await this.prisma.$queryRawUnsafe<Array<{ tenant_id: number | null; project_id: number | null }>>(
+        `SELECT tenant_id, project_id FROM m_service WHERE service_id = $1 LIMIT 1`,
+        normalizedServiceId,
       );
-      const placeholders = serviceIdVariants.map((_, index) => `$${index + 1}`).join(', ');
+      const tenantId = svcRow?.[0]?.tenant_id ?? null;
+      const projectId = svcRow?.[0]?.project_id ?? null;
 
-      const rows = await this.prisma.$queryRawUnsafe<Array<{ form_field_id: number | null; formchk_id: string | null; name: string | null }>>(
-        `
-        SELECT DISTINCT
-          ff.id AS form_field_id,
-          TRIM(ff.formchk_id::text) AS formchk_id,
-          COALESCE(ff.name::text, '') AS name
-        FROM m_fb_form_builder_fields fb
-        INNER JOIN m_fb_form_field ff ON ff.id = fb.form_field_id
-        WHERE TRIM(fb.service_id::text) IN (${placeholders})
-          AND fb.is_active = 'Y'
-        ORDER BY COALESCE(ff.name::text, '') ASC
-        `,
-        ...serviceIdVariants,
-      );
+      let rows: Array<{ form_field_id: number | null; formchk_id: string | null; name: string | null }> = [];
+
+      if (tenantId) {
+        // Step 2a: Load all form fields for the same tenant + project via page_master
+        rows = await this.prisma.$queryRawUnsafe<Array<{ form_field_id: number | null; formchk_id: string | null; name: string | null }>>(
+          `
+          SELECT DISTINCT
+            ff.id AS form_field_id,
+            TRIM(ff.formchk_id::text) AS formchk_id,
+            COALESCE(ff.name::text, '') AS name
+          FROM m_fb_form_builder_fields fb
+          INNER JOIN m_fb_form_field ff ON ff.id = fb.form_field_id
+          INNER JOIN m_fb_page_master pm ON pm.id = fb.page_id
+          WHERE pm.tenant_id = $1
+            AND ($2::bigint IS NULL OR pm.project_id = $2)
+            AND fb.is_active = 'Y'
+            AND pm.is_active = 'Y'
+          ORDER BY COALESCE(ff.name::text, '') ASC
+          `,
+          tenantId,
+          projectId,
+        );
+      }
+
+      // Step 2b: Fallback — load by service_id variants (covers cases with no tenant set)
+      if (!rows || rows.length === 0) {
+        const baseServiceId = normalizedServiceId.replace(/\.0$/, '');
+        const serviceIdVariants = Array.from(
+          new Set([normalizedServiceId, baseServiceId, `${baseServiceId}.0`].map((v) => String(v).trim()).filter(Boolean)),
+        );
+        const placeholders = serviceIdVariants.map((_, index) => `$${index + 1}`).join(', ');
+
+        rows = await this.prisma.$queryRawUnsafe<Array<{ form_field_id: number | null; formchk_id: string | null; name: string | null }>>(
+          `
+          SELECT DISTINCT
+            ff.id AS form_field_id,
+            TRIM(ff.formchk_id::text) AS formchk_id,
+            COALESCE(ff.name::text, '') AS name
+          FROM m_fb_form_builder_fields fb
+          INNER JOIN m_fb_form_field ff ON ff.id = fb.form_field_id
+          WHERE TRIM(fb.service_id::text) IN (${placeholders})
+            AND fb.is_active = 'Y'
+          ORDER BY COALESCE(ff.name::text, '') ASC
+          `,
+          ...serviceIdVariants,
+        );
+      }
 
       const fields = (rows ?? [])
         .filter((row) => Boolean(row?.formchk_id))

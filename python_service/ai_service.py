@@ -11,6 +11,7 @@ import os
 import json
 import re
 import requests
+import threading
 from pathlib import Path
 from dotenv import load_dotenv
 
@@ -118,11 +119,30 @@ def split_srs_sections(srs_text: str) -> dict:
     return result
 
 
+def _get_env() -> dict:
+    """Re-read .env on every call so changes take effect without service restart."""
+    load_dotenv(override=True)
+    return {
+        "AI_MODE":          os.getenv("AI_MODE", ""),
+        "GEMINI_API_KEY":   os.getenv("GEMINI_API_KEY", ""),
+        "GEMINI_API_KEY2":  os.getenv("GEMINI_API_KEY2", ""),
+        "GEMINI_API_KEY3":  os.getenv("GEMINI_API_KEY3", ""),
+        "GEMINI_MODEL":     os.getenv("GEMINI_MODEL", "gemini-2.0-flash"),
+        "OPENAI_API_KEY":   os.getenv("OPENAI_API_KEY", ""),
+        "OPENAI_API_KEY2":  os.getenv("OPENAI_API_KEY2", ""),
+        "OPENAI_API_KEY3":  os.getenv("OPENAI_API_KEY3", ""),
+        "OPENAI_API_KEY4":  os.getenv("OPENAI_API_KEY4", ""),
+        "OPENAI_MODEL":     os.getenv("OPENAI_MODEL", "gpt-4o-mini"),
+    }
+
+# Module-level aliases — re-read dynamically inside each function via _get_env()
 GEMINI_API_KEY  = os.getenv("GEMINI_API_KEY", "")   # Agent 1 — form fields
 GEMINI_API_KEY2 = os.getenv("GEMINI_API_KEY2", "")  # Agent 2 — document checklist
 GEMINI_API_KEY3 = os.getenv("GEMINI_API_KEY3", "")  # Agent 3 — workflow config
 # AI_MODE: "mock" | "ollama" | "openwebui" | "gemini"
 AI_MODE        = os.getenv("AI_MODE", "")
+_GEMINI_RR_LOCK = threading.Lock()
+_GEMINI_RR_POS = 0
 
 SYSTEM_PROMPT_PATH = os.path.join(os.path.dirname(__file__), "prompts", "system_prompt.txt")
 
@@ -266,6 +286,128 @@ def _call_openwebui(system_prompt: str, user_message: str) -> str:
             f"Open WebUI API error: {e.response.status_code} — {e.response.text[:200]}"
         )
     return resp.json()["choices"][0]["message"]["content"]
+
+
+def _is_openai_quota_error(exc: Exception) -> bool:
+    """Return True if the exception is an OpenAI quota/rate-limit error."""
+    msg = str(exc).lower()
+    cls = type(exc).__name__.lower()
+    return any(kw in msg or kw in cls for kw in (
+        "ratelimit", "rate_limit", "insufficient_quota",
+        "quota_exceeded", "429", "too many requests",
+        "billing", "exceeded your current quota",
+    ))
+
+
+def _openai_quota_message(agent_label: str) -> str:
+    return (
+        f"OPENAI QUOTA EXHAUSTED — {agent_label} (OPENAI_API_KEY)\n"
+        f"The OpenAI API key has hit its rate limit or billing quota.\n"
+        f"Fix options:\n"
+        f"  1. Check usage at platform.openai.com/usage.\n"
+        f"  2. Add credits at platform.openai.com/account/billing.\n"
+        f"  3. Wait for the rate-limit window to reset (usually 1 minute).\n"
+        f"  4. Switch AI_MODE back to 'gemini' in python_service/.env."
+    )
+
+
+def _call_openai(system_prompt: str, user_message: str, agent_label: str = "Agent", api_key: str = "") -> str:
+    """
+    OpenAI ChatCompletion API call.
+    Pass api_key to override the default OPENAI_API_KEY from .env.
+    """
+    try:
+        from openai import OpenAI
+    except ImportError:
+        raise RuntimeError("openai package not installed. Run: pip install openai")
+
+    env   = _get_env()
+    key   = api_key or env.get("OPENAI_API_KEY") or ""
+    model = env.get("OPENAI_MODEL") or "gpt-4o-mini"
+
+    if not key or key.startswith("sk-paste"):
+        raise RuntimeError(
+            "OPENAI_API_KEY not set in .env.\n"
+            "Get your key from platform.openai.com/api-keys."
+        )
+
+    client = OpenAI(api_key=key)
+    try:
+        response = client.chat.completions.create(
+            model=model,
+            messages=[
+                {"role": "system", "content": system_prompt},
+                {"role": "user",   "content": user_message},
+            ],
+            temperature=0.0,
+            max_tokens=16384,
+            response_format={"type": "json_object"},
+        )
+    except Exception as e:
+        if _is_openai_quota_error(e):
+            raise RuntimeError(_openai_quota_message(agent_label)) from e
+        raise RuntimeError(f"OpenAI API error ({agent_label}): {e}") from e
+
+    return response.choices[0].message.content or "{}"
+
+
+def _openai_key_pool(preferred_env_names: list[str]) -> list[tuple[str, str]]:
+    """
+    Build ordered list of (env_var_name, key_value) for OpenAI rotation.
+    preferred_env_names: e.g. ["OPENAI_API_KEY2", "OPENAI_API_KEY"] — first is primary.
+    Falls back to any set key if preferred is empty/unset.
+    """
+    env = _get_env()
+    seen: set[str] = set()
+    result: list[tuple[str, str]] = []
+
+    # Add preferred keys first (in order)
+    for name in preferred_env_names:
+        key = env.get(name, "")
+        if key and not key.startswith("sk-paste") and key not in seen:
+            result.append((name, key))
+            seen.add(key)
+
+    # Fill with any remaining set keys as fallback
+    for name in ["OPENAI_API_KEY", "OPENAI_API_KEY2", "OPENAI_API_KEY3", "OPENAI_API_KEY4"]:
+        key = env.get(name, "")
+        if key and not key.startswith("sk-paste") and key not in seen:
+            result.append((name, key))
+            seen.add(key)
+
+    return result
+
+
+def _openai_try_keys(agent_label: str, preferred_env_names: list[str],
+                     system_prompt: str, user_message: str) -> str:
+    """
+    Try OpenAI keys in preferred order. On quota error, rotate to next key.
+    """
+    keys = _openai_key_pool(preferred_env_names)
+    if not keys:
+        raise RuntimeError(
+            "No OpenAI key set. Add OPENAI_API_KEY in python_service/.env."
+        )
+
+    tried: list[str] = []
+    for key_name, key in keys:
+        tried.append(key_name)
+        try:
+            result = _call_openai(system_prompt, user_message, agent_label=agent_label, api_key=key)
+            print(f"[OpenAI rotation] {agent_label} used {key_name}")
+            return result
+        except RuntimeError as e:
+            if "OPENAI QUOTA EXHAUSTED" in str(e):
+                print(f"[OpenAI rotation] {key_name} exhausted — trying next key...")
+                continue
+            raise
+
+    raise RuntimeError(
+        f"OPENAI QUOTA EXHAUSTED — {agent_label}\n"
+        f"All configured OpenAI keys were tried and none could complete the request.\n"
+        f"Tried: {', '.join(tried)}\n"
+        f"Add more keys (OPENAI_API_KEY2, OPENAI_API_KEY3, ...) in python_service/.env."
+    )
 
 
 def _build_mock_json(department_id: int, service_id: str, form_type_id: int) -> dict:
@@ -559,10 +701,12 @@ def _extract_options_from_srs(srs_text: str, file_bytes: bytes = None, filename:
     except ImportError:
         return ""
 
-    if not GEMINI_API_KEY:
+    env = _get_env()
+    key = env["GEMINI_API_KEY"]
+    if not key:
         return ""
 
-    genai.configure(api_key=GEMINI_API_KEY)
+    genai.configure(api_key=key)
 
     extraction_prompt = (
         "Read the SRS document carefully. "
@@ -574,7 +718,7 @@ def _extract_options_from_srs(srs_text: str, file_bytes: bytes = None, filename:
         "Do NOT add any explanation or headings. Just the field-options list."
     )
 
-    model = genai.GenerativeModel(model_name="gemini-2.5-flash")
+    model = genai.GenerativeModel(model_name="gemini-3-flash-preview")
 
     try:
         if file_bytes and filename:
@@ -611,6 +755,98 @@ def _extract_options_from_srs(srs_text: str, file_bytes: bytes = None, filename:
         return ""
 
 
+def _is_quota_error(exc: Exception) -> bool:
+    """Return True if the exception is a Gemini API quota/rate-limit error."""
+    msg = str(exc).lower()
+    return any(kw in msg for kw in (
+        "resource_exhausted", "resourceexhausted",
+        "quota", "rate limit", "ratelimit",
+        "429", "too many requests",
+        "quota exceeded", "daily limit",
+    ))
+
+
+def _quota_message(agent_label: str, key_env_var: str) -> str:
+    return (
+        f"GEMINI QUOTA EXHAUSTED — {agent_label} ({key_env_var})\n"
+        f"The API key set in {key_env_var} has hit its daily/minute quota limit.\n"
+        f"Fix options:\n"
+        f"  1. Wait until the quota resets (usually midnight Pacific Time).\n"
+        f"  2. Replace {key_env_var} in python_service/.env with a new key from aistudio.google.com.\n"
+        f"  3. Upgrade the key's Google Cloud project to a paid tier for higher limits."
+    )
+
+
+def _gemini_key_pool(preferred_order: list[str] | None = None) -> list[tuple[str, str]]:
+    """Return Gemini keys in round-robin order. Supports GEMINI_API_KEYS=a,b,c and KEY1..KEY10."""
+    env = _get_env()
+    keyed: list[tuple[str, str]] = []
+
+    for idx, raw_key in enumerate(os.getenv("GEMINI_API_KEYS", "").split(","), 1):
+        key = raw_key.strip()
+        if key:
+            keyed.append((f"GEMINI_API_KEYS[{idx}]", key))
+
+    env_names = [f"GEMINI_API_KEY{i}" for i in range(1, 11)]
+    env_names[0] = "GEMINI_API_KEY"
+    for name in env_names:
+        key = env.get(name) or os.getenv(name, "")
+        if key:
+            keyed.append((name, key.strip()))
+
+    seen = set()
+    deduped = []
+    for name, key in keyed:
+        if key and key not in seen:
+            deduped.append((name, key))
+            seen.add(key)
+
+    if preferred_order:
+        rank = {name: idx for idx, name in enumerate(preferred_order)}
+        deduped.sort(key=lambda item: rank.get(item[0], len(rank)))
+
+    if not deduped:
+        return []
+
+    global _GEMINI_RR_POS
+    with _GEMINI_RR_LOCK:
+        start = _GEMINI_RR_POS % len(deduped)
+        _GEMINI_RR_POS += 1
+
+    return deduped[start:] + deduped[:start]
+
+
+def _gemini_all_quota_message(agent_label: str, tried_key_names: list[str]) -> str:
+    tried = ", ".join(tried_key_names) if tried_key_names else "no Gemini keys"
+    return (
+        f"GEMINI QUOTA EXHAUSTED - {agent_label}\n"
+        f"All configured Gemini keys were tried and none could complete the request.\n"
+        f"Tried: {tried}\n"
+        f"Add more keys in GEMINI_API_KEYS or wait for quota reset."
+    )
+
+
+def _gemini_try_keys(agent_label: str, preferred_order: list[str], fn):
+    keys = _gemini_key_pool(preferred_order)
+    if not keys:
+        raise RuntimeError("No Gemini key set. Use GEMINI_API_KEYS or GEMINI_API_KEY in .env")
+
+    tried = []
+    for key_name, key in keys:
+        tried.append(key_name)
+        try:
+            result = fn(key_name, key)
+            print(f"[Gemini round-robin] {agent_label} used {key_name}")
+            return result
+        except Exception as e:
+            if _is_quota_error(e):
+                print(_quota_message(agent_label, key_name))
+                continue
+            raise
+
+    raise RuntimeError(_gemini_all_quota_message(agent_label, tried))
+
+
 def _call_gemini(system_prompt: str, user_message: str) -> str:
     """Gemini API call using extracted SRS text."""
     try:
@@ -618,28 +854,23 @@ def _call_gemini(system_prompt: str, user_message: str) -> str:
     except ImportError:
         raise RuntimeError("google-generativeai not installed. Run: pip install google-generativeai")
 
-    if not GEMINI_API_KEY:
-        raise RuntimeError("GEMINI_API_KEY not set in .env")
+    def _call(key_name, key):
+        genai.configure(api_key=key)
+        model = genai.GenerativeModel(
+            model_name=_get_env()["GEMINI_MODEL"],
+            system_instruction=system_prompt
+        )
+        response = model.generate_content(
+            user_message,
+            generation_config={
+                "temperature": 0.0,
+                "response_mime_type": "application/json",
+                "max_output_tokens": 65536,
+            },
+        )
+        return response.text
 
-    genai.configure(api_key=GEMINI_API_KEY)
-    model = genai.GenerativeModel(
-        model_name="gemini-2.5-flash",
-        system_instruction=system_prompt
-    )
-    response = model.generate_content(
-        user_message,
-        generation_config={
-            "temperature": 0.0,
-            "response_mime_type": "application/json",
-            "max_output_tokens": 65536,
-            # NOTE: response_schema removed intentionally.
-            # With response_schema, Gemini shortcuts to empty arrays [] when it
-            # runs low on tokens (to satisfy schema "required" fields). This causes
-            # page_masters, builder_fields etc. to be empty even though categories
-            # were generated. Without schema, it generates as much as possible.
-        },
-    )
-    return response.text
+    return _gemini_try_keys("Agent 1 - Form JSON", ["GEMINI_API_KEY"], _call)
 
 
 def _call_gemini_with_file( system_prompt: str, user_message: str, file_bytes: bytes, filename: str
@@ -655,41 +886,38 @@ def _call_gemini_with_file( system_prompt: str, user_message: str, file_bytes: b
 
     import tempfile, os, mimetypes
 
-    genai.configure(api_key=GEMINI_API_KEY)
-
-    # Write bytes to temp file for upload
-    ext = filename.rsplit(".", 1)[-1].lower()
-    mime = {"pdf": "application/pdf", "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "txt": "text/plain"}.get(ext, "application/octet-stream")
-
-    with tempfile.NamedTemporaryFile(delete=False, suffix=f".{ext}") as tmp:
-        tmp.write(file_bytes)
-        tmp_path = tmp.name
-
-    try:
-        uploaded = genai.upload_file(path=tmp_path, display_name=filename, mime_type=mime)
-        model = genai.GenerativeModel(
-            model_name="gemini-2.5-flash",
-            system_instruction=system_prompt,
-        )
-        response = model.generate_content(
-            [uploaded, user_message],
-            generation_config={
-                "temperature": 0.0,
-                "max_output_tokens": 65536,
-                "response_mime_type": "application/json",
-                # NOTE: response_schema removed — see _call_gemini for explanation.
-            },
-        )
-
-        print(response.text)
-        # Clean up uploaded file from Gemini
+    def _call(key_name, key):
+        genai.configure(api_key=key)
+        ext = filename.rsplit(".", 1)[-1].lower()
+        mime = {"pdf": "application/pdf", "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "txt": "text/plain"}.get(ext, "application/octet-stream")
+        with tempfile.NamedTemporaryFile(delete=False, suffix=f".{ext}") as tmp:
+            tmp.write(file_bytes)
+            tmp_path = tmp.name
         try:
-            genai.delete_file(uploaded.name)
-        except Exception:
-            pass
-        return response.text
-    finally:
-        os.unlink(tmp_path)
+            uploaded = genai.upload_file(path=tmp_path, display_name=filename, mime_type=mime)
+            model = genai.GenerativeModel(
+                model_name=_get_env()["GEMINI_MODEL"],
+                system_instruction=system_prompt,
+            )
+            try:
+                response = model.generate_content(
+                    [uploaded, user_message],
+                    generation_config={
+                        "temperature": 0.0,
+                        "max_output_tokens": 65536,
+                        "response_mime_type": "application/json",
+                    },
+                )
+            finally:
+                try:
+                    genai.delete_file(uploaded.name)
+                except Exception:
+                    pass
+            return response.text
+        finally:
+            os.unlink(tmp_path)
+
+    return _gemini_try_keys("Agent 1 - Form JSON File API", ["GEMINI_API_KEY"], _call)
 
 def _call_gemini_workflow_with_file(system_prompt: str, user_message: str, file_bytes: bytes, filename: str) -> str:
     """
@@ -703,40 +931,42 @@ def _call_gemini_workflow_with_file(system_prompt: str, user_message: str, file_
 
     import tempfile, os, mimetypes
 
-    key = GEMINI_API_KEY3 or GEMINI_API_KEY2 or GEMINI_API_KEY
-    if not key:
-        raise RuntimeError("GEMINI_API_KEY3 not set in .env")
-
-    genai.configure(api_key=key)
-
-    ext  = filename.rsplit(".", 1)[-1].lower()
-    mime = {"pdf": "application/pdf", "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "txt": "text/plain"}.get(ext, "application/octet-stream")
-
-    with tempfile.NamedTemporaryFile(delete=False, suffix=f".{ext}") as tmp:
-        tmp.write(file_bytes)
-        tmp_path = tmp.name
-
-    try:
-        uploaded = genai.upload_file(path=tmp_path, display_name=filename, mime_type=mime)
-        model = genai.GenerativeModel(
-            model_name="gemini-3.0-flash",
-            system_instruction=system_prompt,
-        )
-        response = model.generate_content(
-            [uploaded, user_message],
-            generation_config={
-                "temperature": 0.0,
-                "max_output_tokens": 65536,
-                "response_mime_type": "application/json",
-            },
-        )
+    def _call(key_name, key):
+        genai.configure(api_key=key)
+        ext = filename.rsplit(".", 1)[-1].lower()
+        mime = {"pdf": "application/pdf", "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "txt": "text/plain"}.get(ext, "application/octet-stream")
+        with tempfile.NamedTemporaryFile(delete=False, suffix=f".{ext}") as tmp:
+            tmp.write(file_bytes)
+            tmp_path = tmp.name
         try:
-            genai.delete_file(uploaded.name)
-        except Exception:
-            pass
-        return response.text
-    finally:
-        os.unlink(tmp_path)
+            uploaded = genai.upload_file(path=tmp_path, display_name=filename, mime_type=mime)
+            model = genai.GenerativeModel(
+                model_name=_get_env()["GEMINI_MODEL"],
+                system_instruction=system_prompt,
+            )
+            try:
+                response = model.generate_content(
+                    [uploaded, user_message],
+                    generation_config={
+                        "temperature": 0.0,
+                        "max_output_tokens": 65536,
+                        "response_mime_type": "application/json",
+                    },
+                )
+            finally:
+                try:
+                    genai.delete_file(uploaded.name)
+                except Exception:
+                    pass
+            return response.text
+        finally:
+            os.unlink(tmp_path)
+
+    return _gemini_try_keys(
+        "Agent 3 - Workflow File API",
+        ["GEMINI_API_KEY3", "GEMINI_API_KEY2", "GEMINI_API_KEY"],
+        _call,
+    )
 
 def _complete_builder_fields(data: dict, file_bytes: bytes = None, filename: str = None) -> dict:
     """
@@ -750,7 +980,9 @@ def _complete_builder_fields(data: dict, file_bytes: bytes = None, filename: str
     except ImportError:
         return data
 
-    if not GEMINI_API_KEY:
+    env = _get_env()
+    _key = env["GEMINI_API_KEY"]
+    if not _key:
         return data
 
     form_fields    = data.get("form_fields", [])
@@ -769,8 +1001,8 @@ def _complete_builder_fields(data: dict, file_bytes: bytes = None, filename: str
 
     print(f"[continuation] need_pages={need_pages}, missing_bfs={len(missing_ffs)}")
 
-    genai.configure(api_key=GEMINI_API_KEY)
-    model = genai.GenerativeModel(model_name="gemini-2.5-flash")
+    genai.configure(api_key=_key)
+    model = genai.GenerativeModel(model_name=_get_env()["GEMINI_MODEL"])
 
     def _gemini_call(prompt: str, max_tokens: int = 16384) -> str:
         """Call Gemini, optionally with uploaded file."""
@@ -923,65 +1155,99 @@ RULES:
     return data
 
 
+def _complete_builder_fields_openai(data: dict) -> dict:
+    """
+    Continuation pass for OpenAI — fills missing builder_fields when output was truncated.
+    """
+    form_fields    = data.get("form_fields", [])
+    builder_fields = data.get("builder_fields", [])
+    covered        = {bf.get("field_ref") for bf in builder_fields}
+    missing_ffs    = [ff for ff in form_fields if ff.get("ref") not in covered]
+
+    if not missing_ffs:
+        return data
+
+    # Find next BF number
+    next_bf_num = 1
+    for bf in builder_fields:
+        ref = bf.get("ref", "")
+        digits = "".join(filter(str.isdigit, ref.replace("$BF", "")))
+        if digits.isdigit():
+            next_bf_num = max(next_bf_num, int(digits) + 1)
+
+    # Find page_ref and category_ref from existing builder_fields (use last known)
+    last_bf     = builder_fields[-1] if builder_fields else {}
+    page_ref    = last_bf.get("page_ref", "$P1")
+    category_ref= last_bf.get("category_ref", "$C1")
+
+    # Build categories map for lookup
+    cat_map = {c.get("ref"): c for c in data.get("categories", [])}
+
+    prompt = f"""You are completing a truncated FormBuilder JSON.
+The following form_fields have NO matching builder_field yet. Generate ONLY the missing builder_fields array.
+
+MISSING FORM FIELDS:
+{json.dumps(missing_ffs, indent=2)}
+
+EXISTING BUILDER FIELDS (for context/style):
+{json.dumps(builder_fields[-3:], indent=2)}
+
+Rules:
+- Start ref numbering from $BF{next_bf_num}
+- Use page_ref="{page_ref}", category_ref="{category_ref}" unless field's category_ref differs
+- Each builder_field needs ALL 19 keys: ref, page_ref, category_ref, field_ref, preference, input_type, custom_label, placeholder, help_text, grid_span, is_required, is_readonly, is_editable, is_active, min_length, max_length, pattern, validation_rule, layout_type
+- is_active, is_required, is_readonly, is_editable = "Y" or "N" (strings)
+- null values must be JSON null (not "null" string)
+- preference continues from {len(builder_fields) + 1}
+
+Return ONLY a JSON array of builder_field objects. No explanation."""
+
+    try:
+        raw = _openai_try_keys("Agent 1 — Continuation", ["OPENAI_API_KEY", "OPENAI_API_KEY2"], "You are a FormBuilder JSON completion assistant. Return only valid JSON arrays.", prompt)
+        raw = raw.strip()
+        if raw.startswith("["):
+            new_bfs = json.loads(raw)
+        else:
+            match = re.search(r'\[.*\]', raw, re.DOTALL)
+            new_bfs = json.loads(match.group(0)) if match else []
+        if isinstance(new_bfs, list):
+            data["builder_fields"].extend(new_bfs)
+            print(f"[continuation-openai] Added {len(new_bfs)} builder_fields. Total: {len(data['builder_fields'])}")
+    except Exception as e:
+        print(f"[continuation-openai] Failed: {e}")
+
+    return data
+
+
 def _call_gemini_documents(system_prompt: str, user_message: str) -> str:
-    
+
     try:
         import google.generativeai as genai
     except ImportError:
         raise RuntimeError("google-generativeai not installed.")
 
-    key = GEMINI_API_KEY2 or GEMINI_API_KEY
-    if not key:
-        raise RuntimeError("GEMINI_API_KEY2 (or GEMINI_API_KEY) not set in .env")
+    def _call(key_name, key):
+        genai.configure(api_key=key)
+        model = genai.GenerativeModel(
+            model_name=_get_env()["GEMINI_MODEL"],
+            system_instruction=system_prompt,
+        )
+        response = model.generate_content(
+            user_message,
+            generation_config={
+                "temperature": 0.0,
+                "response_mime_type": "application/json",
+                "max_output_tokens": 65323,
+            },
+        )
+        return response.text
 
-    genai.configure(api_key=key)
-
-    model = genai.GenerativeModel(
-        model_name="gemini-2.5-flash",
-        system_instruction=system_prompt,
+    return _gemini_try_keys(
+        "Agent 2 - Document Checklist",
+        ["GEMINI_API_KEY2", "GEMINI_API_KEY", "GEMINI_API_KEY3"],
+        _call,
     )
 
-    response = model.generate_content(
-        user_message,
-        generation_config={
-            "temperature": 0.0,
-            "response_mime_type": "application/json",
-            "max_output_tokens":65323
-        },
-    )
-
-    return response.text
-
-
-
-# def _call_gemini_workflow(system_prompt: str, user_message: str) -> str:
-#     """Gemini call for Agent 3 — workflow config. Uses GEMINI_API_KEY3."""
-#     try:
-#         import google.generativeai as genai
-#     except ImportError:
-#         raise RuntimeError("google-generativeai not installed.")
-
-#     key = GEMINI_API_KEY3 or GEMINI_API_KEY2 or GEMINI_API_KEY
-#     if not key:
-#         raise RuntimeError("GEMINI_API_KEY3 (or fallback KEY2/KEY1) not set in .env")
-
-#     genai.configure(api_key=key)
-
-#     model = genai.GenerativeModel(
-#         model_name="gemini-3.0-flash",
-#         system_instruction=system_prompt,
-#     )
-
-#     response = model.generate_content(
-#         user_message,
-#         generation_config={
-#             "temperature": 0.0,
-#             "response_mime_type": "application/json",
-#             "max_output_tokens": 65536,
-#         },
-#     )
-
-#     return response.text
 
 
 def _call_gemini_workflow(system_prompt: str, user_message: str) -> str:
@@ -992,28 +1258,27 @@ def _call_gemini_workflow(system_prompt: str, user_message: str) -> str:
     except ImportError:
         raise RuntimeError("openai not installed. Install using: pip install openai")
 
-    api_key = os.getenv("OPENAI_API_KEY")
-    if not api_key:
-        raise RuntimeError("OPENAI_API_KEY not set in environment")
-
-    client = OpenAI(api_key=api_key)
-
-    try:
-        response = client.chat.completions.create(
-            model="gpt-4o-mini",   # fast + cost-effective (you can change)
-            messages=[
-                {"role": "system", "content": system_prompt},
-                {"role": "user", "content": user_message},
-            ],
-            temperature=0.0,
-            max_tokens=5000,
+    def _call(key_name, key):
+        genai.configure(api_key=key)
+        model = genai.GenerativeModel(
+            model_name=_get_env()["GEMINI_MODEL"],
+            system_instruction=system_prompt,
         )
-        print(response)
+        response = model.generate_content(
+            user_message,
+            generation_config={
+                "temperature": 0.0,
+                "response_mime_type": "application/json",
+                "max_output_tokens": 65536,
+            },
+        )
+        return response.text
 
-        return response.choices[0].message.content
-
-    except Exception as e:
-        raise RuntimeError(f"OpenAI workflow generation failed: {e}")
+    return _gemini_try_keys(
+        "Agent 3 - Workflow",
+        ["GEMINI_API_KEY3", "GEMINI_API_KEY2", "GEMINI_API_KEY"],
+        _call,
+    )
 
 
 def srs_text_to_json(
@@ -1099,11 +1364,15 @@ CRITICAL REMINDERS:
 
 Return ONLY the valid JSON object. No explanation, no markdown, no code fences."""
 
-    if AI_MODE == "mock":
+    env = _get_env()
+    ai_mode = env["AI_MODE"]
+    print(f"[Agent 1] AI_MODE={ai_mode!r}")
+
+    if ai_mode == "mock":
         mock_path = Path(__file__).parent / "mock_data" / "form_json.json"
         return json.loads(mock_path.read_text(encoding="utf-8"))
 
-    if AI_MODE == "gemini":
+    if ai_mode == "gemini":
         # ── Pass 1: Extract real field options from SRS (no schema constraint) ──
         # This runs BEFORE the main generation so Gemini doesn't invent placeholders.
         extracted_options = _extract_options_from_srs(
@@ -1128,7 +1397,9 @@ Return ONLY the valid JSON object. No explanation, no markdown, no code fences."
             # print(raw_text)
         else:
             raw_text = _call_gemini(system_prompt, user_message)
-    elif AI_MODE == "openwebui":
+    elif ai_mode == "openai":
+        raw_text = _openai_try_keys("Agent 1 — Form JSON", ["OPENAI_API_KEY", "OPENAI_API_KEY2"], system_prompt, user_message)
+    elif ai_mode == "openwebui":
         raw_text = _call_openwebui(system_prompt, user_message)
     else:
         raw_text = _call_ollama(system_prompt, user_message)
@@ -1145,12 +1416,14 @@ Return ONLY the valid JSON object. No explanation, no markdown, no code fences."
         )
 
     # ── Continuation pass: fill any missing builder_fields ──────────────────
-    if AI_MODE == "gemini":
-        ff_count = len(parsed.get("form_fields", []))
-        bf_count = len(parsed.get("builder_fields", []))
-        if bf_count < ff_count:
-            print(f"[continuation] builder_fields({bf_count}) < form_fields({ff_count}) — running continuation pass...")
+    ff_count = len(parsed.get("form_fields", []))
+    bf_count = len(parsed.get("builder_fields", []))
+    if bf_count < ff_count:
+        print(f"[continuation] builder_fields({bf_count}) < form_fields({ff_count}) — running continuation pass...")
+        if ai_mode == "gemini":
             parsed = _complete_builder_fields(parsed, file_bytes=file_bytes, filename=filename)
+        elif ai_mode == "openai":
+            parsed = _complete_builder_fields_openai(parsed)
 
     return parsed
 
@@ -1304,11 +1577,15 @@ def srs_to_document_checklist_json(
     Do NOT include explanations, markdown, or comments.
     """
 
-    if AI_MODE == "mock":
+    env = _get_env()
+    ai_mode = env["AI_MODE"]
+    print(f"[Agent 2] AI_MODE={ai_mode!r}")
+
+    if ai_mode == "mock":
         mock_path = Path(__file__).parent / "mock_data" / "document_json.json"
         return json.loads(mock_path.read_text(encoding="utf-8"))
 
-    if AI_MODE == "gemini":
+    if ai_mode == "gemini":
 
         if file_bytes and filename:
             raw_text = _call_gemini_with_file(
@@ -1323,9 +1600,10 @@ def srs_to_document_checklist_json(
                 user_message
             )
 
-    elif AI_MODE == "openwebui":
+    elif ai_mode == "openai":
+        raw_text = _openai_try_keys("Agent 2 — Document Checklist", ["OPENAI_API_KEY2", "OPENAI_API_KEY"], system_prompt, user_message)
+    elif ai_mode == "openwebui":
         raw_text = _call_openwebui(system_prompt, user_message)
-
     else:
         raw_text = _call_ollama(system_prompt, user_message)
 
@@ -1394,18 +1672,24 @@ SRS DOCUMENT:
 
 Return ONLY valid JSON. No markdown, no explanation."""
 
-    if AI_MODE == "gemini":
+    env = _get_env()
+    ai_mode = env["AI_MODE"]
+    print(f"[Agent 3] AI_MODE={ai_mode!r}")
+
+    if ai_mode == "gemini":
         if file_bytes and filename:
             raw_text = _call_gemini_workflow_with_file(system_prompt, user_message, file_bytes, filename)
         else:
             raw_text = _call_gemini_workflow(system_prompt, user_message)
-    elif AI_MODE == "openwebui":
+    elif ai_mode == "openai":
+        raw_text = _openai_try_keys("Agent 3 — Workflow", ["OPENAI_API_KEY3", "OPENAI_API_KEY2", "OPENAI_API_KEY"], system_prompt, user_message)
+    elif ai_mode == "openwebui":
         raw_text = _call_openwebui(system_prompt, user_message)
-    elif AI_MODE == "mock":
+    elif ai_mode == "mock":
         mock_path = Path(__file__).parent / "mock_data" / "workflow_mock.dat"
         return json.loads(mock_path.read_text(encoding="utf-8"))
     else:
-        raise RuntimeError(f"AI_MODE '{AI_MODE}' not supported for workflow generation")
+        raise RuntimeError(f"AI_MODE '{ai_mode}' not supported for workflow generation")
 
     cleaned = re.sub(r"^```(?:json)?\s*", "", raw_text.strip(), flags=re.MULTILINE)
     cleaned = re.sub(r"```\s*$", "", cleaned.strip(), flags=re.MULTILINE).strip()
@@ -1435,6 +1719,125 @@ Return ONLY valid JSON. No markdown, no explanation."""
             f"Tip: Reduce officer_forms complexity or check max_output_tokens.\n"
             f"Raw (first 500 chars):\n{cleaned[:500]}"
         )
+
+
+def srs_to_pipeline_metadata(srs_text: str) -> dict:
+    """
+    Agent 4 — Extract pipeline metadata from SRS document.
+    Reads the SRS and returns tenant, project, department, service, and master
+    definition info required to set up the database records before form insert.
+
+    Returns a dict matching the pipeline section structure expected by insert_pipeline():
+    {
+      "tenant":  {"name": "..."},
+      "project": {"name": "...", "code": "..."},
+      "department": {"name": "..."},
+      "service": {"name": "...", "name_in_hindi": "..."},
+      "master_definitions": [
+        {"name": "...", "code": "...", "columns": [...], "data": [...]}
+      ]
+    }
+    """
+    user_message = f"""Read the SRS document below and extract master definitions for dropdown fields.
+
+IMPORTANT: tenant, project, department, and service are already selected by the user from dropdowns.
+Do NOT extract them. Only extract master_definitions.
+
+Return ONLY a valid JSON object (no markdown, no explanation) with this structure:
+{{
+  "master_definitions": [
+    {{
+      "name": "Master table name e.g. District",
+      "code": "DISTRICT",
+      "columns": [{{"column_key": "name", "column_label": "Name", "data_type": "TEXT", "is_required": true, "is_searchable": true}}],
+      "data": []
+    }}
+  ]
+}}
+
+Rules:
+- master_definitions: include only NEW masters explicitly needed for NEW dropdown fields in this service (e.g. Industry Category, License Type). Usually 0-5.
+- Do NOT include system masters like Country, State, District, Block — they already exist.
+- Leave data as empty array [] for every master.
+- master_definitions can be [] if no new master tables are needed.
+
+SRS DOCUMENT:
+---
+{srs_text[:8000]}
+---
+
+Return ONLY valid JSON."""
+
+    env = _get_env()
+    ai_mode = env["AI_MODE"]
+    key = env["GEMINI_API_KEY"] or env["GEMINI_API_KEY2"] or env["GEMINI_API_KEY3"]
+    print(f"[Agent 4] AI_MODE={ai_mode!r}")
+
+    if ai_mode == "gemini" and key:
+        try:
+            import google.generativeai as genai
+            genai.configure(api_key=key)
+            model = genai.GenerativeModel(
+                model_name=_get_env()["GEMINI_MODEL"],
+                system_instruction="You are a JSON extractor. Extract structured metadata from SRS documents. Return only valid JSON.",
+            )
+            try:
+                response = model.generate_content(
+                    user_message,
+                    generation_config={
+                        "temperature": 0.0,
+                        "response_mime_type": "application/json",
+                        "max_output_tokens": 4096,
+                    },
+                )
+            except Exception as e:
+                if _is_quota_error(e):
+                    # Agent 4 is non-fatal — log the quota message but don't crash
+                    print(_quota_message("Agent 4 — Pipeline Metadata", "GEMINI_API_KEY"))
+                    return {}
+                raise
+            raw = response.text or "{}"
+        except Exception as e:
+            print(f"[Agent 4 — pipeline metadata] Gemini failed: {e}")
+            return {}
+    elif ai_mode == "openai":
+        try:
+            raw = _openai_try_keys(
+                "Agent 4 — Pipeline Metadata",
+                ["OPENAI_API_KEY4", "OPENAI_API_KEY"],
+                "You are a JSON extractor. Extract structured metadata from SRS documents. Return only valid JSON.",
+                user_message,
+            )
+        except Exception as e:
+            print(f"[Agent 4 — pipeline metadata] OpenAI failed (non-fatal): {e}")
+            return {}
+    elif ai_mode == "mock":
+        return {
+            "tenant":  {"name": "Mock Government"},
+            "project": {"name": "Mock Portal", "code": "MOCK_PORTAL"},
+            "department": {"name": "Mock Department"},
+            "service":  {"name": "Mock Service", "name_in_hindi": ""},
+            "master_definitions": [],
+        }
+    else:
+        # Unsupported mode — return empty so pipeline uses selected IDs or skips
+        return {}
+
+    cleaned = re.sub(r"^```(?:json)?\s*", "", raw.strip(), flags=re.MULTILINE)
+    cleaned = re.sub(r"```\s*$", "", cleaned.strip(), flags=re.MULTILINE).strip()
+
+    try:
+        result = json.loads(cleaned)
+        # Ensure required key exists; drop legacy tenant/project/dept/service if AI included them
+        result.setdefault("master_definitions", [])
+        result.pop("tenant", None)
+        result.pop("project", None)
+        result.pop("department", None)
+        result.pop("service", None)
+        return result
+    except json.JSONDecodeError as e:
+        print(f"[Agent 4 — pipeline metadata] JSON parse failed: {e}\nRaw: {cleaned[:300]}")
+        return {}
 
 
 def check_ollama_connection() -> dict:

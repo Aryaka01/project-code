@@ -12,7 +12,437 @@ Key differences from PoC:
 - form_rules use when_json / then_json
 """
 import json
+import re
+import uuid as uuid_lib
 from db import get_connection, get_cursor
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# PIPELINE HELPERS — find-or-create each prerequisite in correct order
+# ─────────────────────────────────────────────────────────────────────────────
+
+def _slugify(name: str) -> str:
+    """Convert name to URL-safe slug: lowercase + hyphens."""
+    slug = name.lower().strip()
+    slug = re.sub(r"[^\w\s-]", "", slug)
+    slug = re.sub(r"[\s_]+", "-", slug)
+    slug = re.sub(r"-+", "-", slug)
+    return slug.strip("-")
+
+
+def pipeline_find_or_create_tenant(cur, name: str) -> dict:
+    """
+    Find tenant by name (case-insensitive), or create if not exists.
+    Returns {"id": int, "name": str, "created": bool}
+    """
+    cur.execute("SELECT id, name FROM tenants WHERE LOWER(name) = LOWER(%s) AND is_active = true LIMIT 1", (name,))
+    row = cur.fetchone()
+    if row:
+        return {"id": row["id"], "name": row["name"], "created": False}
+
+    slug = _slugify(name)
+    # Ensure slug is unique
+    cur.execute("SELECT id FROM tenants WHERE slug = %s", (slug,))
+    if cur.fetchone():
+        slug = f"{slug}-{str(uuid_lib.uuid4())[:8]}"
+
+    # Generate tenant_id_code: TN_001, TN_002, ...
+    cur.execute("SELECT COALESCE(MAX(id), 0) + 1 AS next FROM tenants")
+    n = cur.fetchone()["next"]
+    tenant_id_code = f"TN_{str(n).zfill(3)}"
+
+    cur.execute(
+        """INSERT INTO tenants (name, slug, tenant_id_code, is_active, created_at, updated_at)
+           VALUES (%s, %s, %s, true, NOW(), NOW()) RETURNING id, name""",
+        (name, slug, tenant_id_code),
+    )
+    row = cur.fetchone()
+    return {"id": row["id"], "name": row["name"], "created": True}
+
+
+def pipeline_find_or_create_project(cur, tenant_id: int, name: str, code: str | None = None) -> dict:
+    """
+    Find project by tenant_id + name (case-insensitive), or create if not exists.
+    Returns {"id": int, "name": str, "created": bool}
+    """
+    cur.execute(
+        "SELECT id, name FROM tenant_projects WHERE tenant_id = %s AND LOWER(name) = LOWER(%s) AND is_active = true LIMIT 1",
+        (tenant_id, name),
+    )
+    row = cur.fetchone()
+    if row:
+        return {"id": row["id"], "name": row["name"], "created": False}
+
+    if not code:
+        code = _slugify(name).upper()[:20]
+    # Ensure code unique within tenant
+    cur.execute("SELECT id FROM tenant_projects WHERE tenant_id = %s AND code = %s", (tenant_id, code))
+    if cur.fetchone():
+        code = f"{code[:16]}_{str(uuid_lib.uuid4())[:4].upper()}"
+
+    # Generate project_id_code: PR_001, PR_002, ...
+    cur.execute("SELECT COALESCE(MAX(id), 0) + 1 AS next FROM tenant_projects")
+    n = cur.fetchone()["next"]
+    project_id_code = f"PR_{str(n).zfill(3)}"
+
+    cur.execute(
+        """INSERT INTO tenant_projects (tenant_id, name, code, project_id_code, is_active, created_at, updated_at)
+           VALUES (%s, %s, %s, %s, true, NOW(), NOW()) RETURNING id, name""",
+        (tenant_id, name, code, project_id_code),
+    )
+    row = cur.fetchone()
+    return {"id": row["id"], "name": row["name"], "created": True}
+
+
+def pipeline_find_or_create_department(cur, name: str, tenant_id: int | None = None) -> dict:
+    """
+    Find department by name (+ tenant_id if given), or create if not exists.
+    Returns {"id": int, "name": str, "created": bool}
+    """
+    params = [name]
+    where  = ['LOWER(name) = LOWER(%s)', '"isActive" = true']
+    if tenant_id:
+        where.append("(tenant_id = %s OR tenant_id IS NULL)")
+        params.append(tenant_id)
+    cur.execute(f'SELECT id, name FROM m_departments WHERE {" AND ".join(where)} LIMIT 1', params)
+    row = cur.fetchone()
+    if row:
+        return {"id": row["id"], "name": row["name"], "created": False}
+
+    # Build unique tag
+    tag = re.sub(r"\s+", "_", name.strip().upper())[:80]
+    cur.execute('SELECT id FROM m_departments WHERE "uniqueTag" = %s', (tag,))
+    if cur.fetchone():
+        tag = f"{tag}_{str(uuid_lib.uuid4())[:8].upper()}"
+
+    abbr = "".join(w[0] for w in name.split()[:4]).upper() or "DEPT"
+    cur.execute(
+        """INSERT INTO m_departments
+           (name, "uniqueTag", ip, "secretKey", "baseUrl", "publicKey", abbreviation,
+            "deptType", tenant_id, "isActive", "createdAt", "updatedAt")
+           VALUES (%s,%s,'0.0.0.0','','','','',2,%s,true,NOW(),NOW()) RETURNING id, name""",
+        (name, tag, tenant_id),
+    )
+    row = cur.fetchone()
+    return {"id": row["id"], "name": row["name"], "created": True}
+
+
+def pipeline_find_or_create_master_definition(
+    cur, tenant_id: int | None, project_id: int | None,
+    name: str, code: str, created_by: int = 1,
+    parent_master_code: str | None = None,
+    columns: list | None = None,
+) -> dict:
+    """
+    Find master_definition by (tenant_id, code), or create if not exists.
+    Also creates MasterColumnDefinition rows if provided.
+    Returns {"id": int, "name": str, "code": str, "created": bool}
+    """
+    if tenant_id:
+        cur.execute(
+            "SELECT id, name, code FROM master_definition WHERE tenant_id = %s AND code = %s LIMIT 1",
+            (tenant_id, code),
+        )
+    else:
+        cur.execute(
+            "SELECT id, name, code FROM master_definition WHERE tenant_id IS NULL AND code = %s LIMIT 1",
+            (code,),
+        )
+    row = cur.fetchone()
+    if row:
+        return {"id": row["id"], "name": row["name"], "code": row["code"], "created": False}
+
+    cur.execute(
+        """INSERT INTO master_definition
+           (uid, tenant_id, project_id, name, code, description, is_active, is_system,
+            allow_import, display_order, parent_master_code, created_by, created_at, updated_at)
+           VALUES (gen_random_uuid(),%s,%s,%s,%s,%s,true,false,true,0,%s,%s,NOW(),NOW())
+           RETURNING id, name, code""",
+        (tenant_id, project_id, name, code, f"{name} master", parent_master_code, created_by),
+    )
+    row = cur.fetchone()
+    master_id = row["id"]
+
+    # Insert column definitions if provided
+    for i, col in enumerate(columns or []):
+        cur.execute(
+            """INSERT INTO master_column_definition
+               (master_id, column_key, column_label, data_type, is_required, is_unique,
+                is_searchable, is_listable, is_filterable, display_order)
+               VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+               ON CONFLICT (master_id, column_key) DO NOTHING""",
+            (
+                master_id,
+                col.get("column_key", f"col_{i}"),
+                col.get("column_label", f"Column {i+1}"),
+                col.get("data_type", "TEXT"),
+                col.get("is_required", False),
+                col.get("is_unique", False),
+                col.get("is_searchable", True),
+                col.get("is_listable", True),
+                col.get("is_filterable", False),
+                i,
+            ),
+        )
+    return {"id": master_id, "name": row["name"], "code": row["code"], "created": True}
+
+
+def pipeline_upsert_master_data(cur, master_id: int, data_list: list, tenant_id: int | None = None) -> list:
+    """
+    Insert master_data rows (skip if code already exists for this master).
+    Returns list of {"id", "code", "created"} dicts.
+    """
+    results = []
+    for item in data_list:
+        code = item.get("code", "")
+        if not code:
+            continue
+        cur.execute(
+            "SELECT id FROM master_data WHERE master_id = %s AND code = %s LIMIT 1",
+            (master_id, code),
+        )
+        row = cur.fetchone()
+        if row:
+            results.append({"id": row["id"], "code": code, "created": False})
+            continue
+        data_json = item.get("data", {})
+        if not isinstance(data_json, dict):
+            data_json = {"name": str(data_json)}
+        cur.execute(
+            """INSERT INTO master_data (uid, code, master_id, tenant_id, data, is_active, created_at, updated_at)
+               VALUES (gen_random_uuid(),%s,%s,%s,%s,true,NOW(),NOW()) RETURNING id""",
+            (code, master_id, tenant_id, json.dumps(data_json)),
+        )
+        new_id = cur.fetchone()["id"]
+        results.append({"id": new_id, "code": code, "created": True})
+    return results
+
+
+def pipeline_find_or_create_service(
+    cur,
+    department_id: int,
+    service_name: str,
+    tenant_id: int | None = None,
+    project_id: int | None = None,
+    name_in_hindi: str | None = None,
+) -> dict:
+    """
+    Find service by department_id + name (case-insensitive), or create if not exists.
+    Returns {"id": int, "service_id": str, "service_name": str, "created": bool}
+    """
+    params: list = [service_name, department_id]
+    where = ['LOWER(service_name) = LOWER(%s)', 'department_id = %s', '"isActive" = true']
+    if tenant_id:
+        where.append("(tenant_id = %s OR tenant_id IS NULL)")
+        params.append(tenant_id)
+    cur.execute(f'SELECT id, service_id, service_name FROM m_service WHERE {" AND ".join(where)} LIMIT 1', params)
+    row = cur.fetchone()
+    if row:
+        return {"id": row["id"], "service_id": row["service_id"], "service_name": row["service_name"], "created": False}
+
+    # Auto-generate service_id: max_int + 1 then ".0"
+    cur.execute(
+        """SELECT COALESCE(MAX(CAST(SPLIT_PART(service_id, '.', 1) AS INTEGER)), 0) + 1 AS next
+           FROM m_service WHERE service_id ~ '^[0-9]+\\.[0-9]+$'"""
+    )
+    next_int = cur.fetchone()["next"] or 1
+    new_service_id = f"{next_int}.0"
+
+    cur.execute(
+        """INSERT INTO m_service
+           (uid, service_id, service_name, name_in_hindi, department_id,
+            tenant_id, project_id, "isActive", "createdAt", "updatedAt")
+           VALUES (gen_random_uuid(),%s,%s,%s,%s,%s,%s,true,NOW(),NOW())
+           RETURNING id, service_id, service_name""",
+        (new_service_id, service_name, name_in_hindi, department_id, tenant_id, project_id),
+    )
+    row = cur.fetchone()
+    return {"id": row["id"], "service_id": row["service_id"], "service_name": row["service_name"], "created": True}
+
+
+def insert_pipeline(pipeline_payload: dict, form_version: str = "v1") -> dict:
+    """
+    Full pipeline insert — runs all steps in order:
+      1. Tenant
+      2. Project
+      3. Department
+      4. Master Definitions (Department + Sub Department + any extras)
+      5. Master Data
+      6. Service
+      7-14. Form (categories → fields → mapping → pages → mappings → builder_fields → addmore → docs)
+
+    pipeline_payload structure:
+    {
+      "pipeline": {
+        "tenant":  { "name": "..." },
+        "project": { "name": "...", "code": "..." },
+        "department": { "name": "..." },
+        "master_definitions": [
+          { "name": "Department", "code": "DEPT", "columns": [...], "data": [...] },
+          { "name": "Sub Department", "code": "SUB_DEPT", "parent_master_code": "DEPT",
+            "columns": [...], "data": [...] }
+        ],
+        "service": { "name": "...", "name_in_hindi": "..." }
+      },
+      "form_payload": { ...existing insert_form payload... },
+      "checklist_payload": { ...existing insert_documents_only payload... },
+      "workflow_payload": { ...existing insert_workflow payload... }
+    }
+    """
+    conn = get_connection()
+    conn.autocommit = False
+    cur  = get_cursor(conn)
+
+    result = {
+        "steps": {},
+        "form": None,
+        "documents": None,
+        "workflow": None,
+    }
+
+    try:
+        pipe = pipeline_payload.get("pipeline", {})
+        tenant_info = pipe.get("tenant", {})
+        project_info = pipe.get("project", {})
+        dept_info = pipe.get("department", {})
+        service_info = pipe.get("service", {})
+        master_defs = pipe.get("master_definitions", [])
+
+        # ── STEP 1: Tenant ───────────────────────────────────────────────────────
+        if tenant_info.get("name"):
+            t = pipeline_find_or_create_tenant(cur, tenant_info["name"])
+            result["steps"]["tenant"] = t
+            tenant_id = t["id"]
+        else:
+            # Accept direct tenant_id from pipe dict (set when user selects from dropdown)
+            tenant_id = pipe.get("tenant_id") or pipeline_payload.get("tenant_id")
+            result["steps"]["tenant"] = {"id": tenant_id, "skipped": True}
+
+        # ── STEP 2: Project ──────────────────────────────────────────────────────
+        if project_info.get("name") and tenant_id:
+            p = pipeline_find_or_create_project(cur, tenant_id, project_info["name"], project_info.get("code"))
+            result["steps"]["project"] = p
+            project_id = p["id"]
+        else:
+            project_id = pipe.get("project_id") or pipeline_payload.get("project_id")
+            result["steps"]["project"] = {"id": project_id, "skipped": True}
+
+        # ── STEP 3: Department ───────────────────────────────────────────────────
+        if dept_info.get("name"):
+            d = pipeline_find_or_create_department(cur, dept_info["name"], tenant_id)
+            result["steps"]["department"] = d
+            dept_id = d["id"]
+        else:
+            dept_id = pipe.get("department_id") or pipeline_payload.get("department_id")
+            result["steps"]["department"] = {"id": dept_id, "skipped": True}
+
+        # ── STEP 4 + 5: Master Definitions + Data ────────────────────────────────
+        master_results = []
+        for md in master_defs:
+            md_res = pipeline_find_or_create_master_definition(
+                cur,
+                tenant_id=tenant_id,
+                project_id=project_id,
+                name=md["name"],
+                code=md["code"],
+                created_by=md.get("created_by", 1),
+                parent_master_code=md.get("parent_master_code"),
+                columns=md.get("columns", []),
+            )
+            # Insert master data if provided
+            data_results = []
+            if md.get("data"):
+                data_results = pipeline_upsert_master_data(cur, md_res["id"], md["data"], tenant_id)
+            master_results.append({**md_res, "data": data_results})
+        result["steps"]["master_definitions"] = master_results
+
+        # ── STEP 6: Service ──────────────────────────────────────────────────────
+        # If user selected an existing service from dropdown, use that directly
+        direct_service_id = pipe.get("service_id")
+        if direct_service_id and direct_service_id != "NEW":
+            service_id = direct_service_id
+            result["steps"]["service"] = {"service_id": service_id, "skipped": True}
+        elif service_info.get("name") and dept_id:
+            svc = pipeline_find_or_create_service(
+                cur,
+                department_id=dept_id,
+                service_name=service_info["name"],
+                tenant_id=tenant_id,
+                project_id=project_id,
+                name_in_hindi=service_info.get("name_in_hindi"),
+            )
+            result["steps"]["service"] = svc
+            service_id = svc["service_id"]
+        else:
+            service_id = pipeline_payload.get("service_id") or (
+                pipeline_payload.get("form_payload", {}).get("meta", {}).get("service_id")
+            )
+            result["steps"]["service"] = {"service_id": service_id, "skipped": True}
+
+        # ── STEPS 7–14: Form insert ──────────────────────────────────────────────
+        form_payload = pipeline_payload.get("form_payload", {})
+        if form_payload:
+            # Inject resolved tenant/project/dept/service IDs into form meta
+            meta = form_payload.setdefault("meta", {})
+            if tenant_id:
+                meta["tenant_id"]     = tenant_id
+            if project_id:
+                meta["project_id"]    = project_id
+            if dept_id:
+                meta["department_id"] = dept_id
+            if service_id:
+                meta["service_id"]    = service_id
+
+            conn.commit()   # commit pipeline steps before form insert (insert_form opens its own conn)
+            form_res = insert_form(form_payload, form_version=form_version)
+            result["form"] = form_res
+
+        # ── Document insert ──────────────────────────────────────────────────────
+        checklist_payload = pipeline_payload.get("checklist_payload", {})
+        if checklist_payload:
+            # Re-open cursor for document insert (insert_form closed its connection)
+            conn2 = get_connection()
+            conn2.autocommit = False
+            cur2  = get_cursor(conn2)
+            try:
+                dms_payload, dcl_map = insert_documents_only(
+                    checklist_payload, cur2,
+                    tenant_id=tenant_id, project_id=project_id
+                )
+                if dms_payload and service_id:
+                    cur2.execute(
+                        'UPDATE m_service SET "dms" = %s WHERE service_id = %s',
+                        (json.dumps(dms_payload), str(service_id))
+                    )
+                conn2.commit()
+                result["documents"] = {"dcl_map": dcl_map, "success": True}
+            except Exception as doc_err:
+                conn2.rollback()
+                result["documents"] = {"error": str(doc_err)}
+            finally:
+                cur2.close()
+                conn2.close()
+
+        # ── Workflow insert ──────────────────────────────────────────────────────
+        workflow_payload = pipeline_payload.get("workflow_payload")
+        if workflow_payload and dept_id and service_id:
+            try:
+                wf_res = insert_workflow(dept_id, service_id, workflow_payload)
+                result["workflow"] = wf_res
+            except Exception as wf_err:
+                result["workflow"] = {"error": str(wf_err)}
+
+        return result
+
+    except Exception as e:
+        conn.rollback()
+        raise e
+    finally:
+        try:
+            cur.close()
+            conn.close()
+        except Exception:
+            pass
 
 
 def table_columns(cur, table_name: str) -> set[str]:
@@ -134,9 +564,9 @@ def insert_form(payload: dict, form_version: str = "v1") -> dict:
                     parent_id = raw_parent or 0
                 cur.execute(
                     """INSERT INTO m_fb_form_categories
-                       (category_name, name_in_hindi, category_code, parent_id, is_active,
+                       (uid, category_name, name_in_hindi, category_code, parent_id, is_active,
                         "createdAt", "updatedAt")
-                       VALUES (%s, %s, %s, %s, %s, NOW(), NOW())
+                       VALUES (gen_random_uuid(), %s, %s, %s, %s, %s, NOW(), NOW())
                        RETURNING id""",
                     (
                         cat["category_name"],
@@ -176,9 +606,9 @@ def insert_form(payload: dict, form_version: str = "v1") -> dict:
                 field_parent_id = 0 if (not raw_fp or isinstance(raw_fp, str)) else raw_fp
                 cur.execute(
                     """INSERT INTO m_fb_form_field
-                       (formchk_id, parent_id, category_id, name, name_in_hindi,
+                       (uid, formchk_id, parent_id, category_id, name, name_in_hindi,
                         is_editable, is_formvar_active, "createdAt", "updatedAt")
-                       VALUES (%s, %s, %s, %s, %s, %s, %s, NOW(), NOW())
+                       VALUES (gen_random_uuid(), %s, %s, %s, %s, %s, %s, %s, NOW(), NOW())
                        RETURNING id""",
                     (
                         code,
@@ -229,9 +659,9 @@ def insert_form(payload: dict, form_version: str = "v1") -> dict:
             page_code = generate_page_code(service_id, seq)
             cur.execute(
                 """INSERT INTO m_fb_page_master
-                   (service_id, page_name, name_in_hindi, preference, form_id, form_code, is_active,
+                   (uid, service_id, page_name, name_in_hindi, preference, form_id, form_code, is_active,
                     tenant_id, project_id)
-                   VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+                   VALUES (gen_random_uuid(), %s, %s, %s, %s, %s, %s, %s, %s, %s)
                    RETURNING id""",
                 (
                     service_id,
@@ -295,12 +725,12 @@ def insert_form(payload: dict, form_version: str = "v1") -> dict:
 
             cur.execute(
                 """INSERT INTO m_fb_form_builder_fields
-                   (service_id, form_id, page_id, category_id, form_field_id,
+                   (uid, service_id, form_id, page_id, category_id, form_field_id,
                     preference, input_type, custom_label, placeholder, help_text,
                     grid_span, layout_type, component_props,
                     is_required, is_readonly, is_editable, is_active,
                     min_length, max_length, pattern, validation_rule)
-                   VALUES (%s,%s,%s,%s,%s, %s,%s,%s,%s,%s, %s,%s,%s, %s,%s,%s,%s, %s,%s,%s,%s)
+                   VALUES (gen_random_uuid(),%s,%s,%s,%s,%s, %s,%s,%s,%s,%s, %s,%s,%s, %s,%s,%s,%s, %s,%s,%s,%s)
                    RETURNING id""",
                 (
                     service_id, form_type_id, page_id, cat_id, field_id,  # form_id = form_type_id
@@ -337,9 +767,9 @@ def insert_form(payload: dict, form_version: str = "v1") -> dict:
 
             cur.execute(
                 """INSERT INTO m_fb_formfield_options
-                   (builder_field_id, source_type, static_options,
+                   (uid, builder_field_id, source_type, static_options,
                     master_table_id, parent_builder_field_id, is_active)
-                   VALUES (%s, %s, %s, %s, %s, %s)""",
+                   VALUES (gen_random_uuid(), %s, %s, %s, %s, %s, %s)""",
                 (
                     builder_field_id,
                     opt.get("source_type", "STATIC"),
