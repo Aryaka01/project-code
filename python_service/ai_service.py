@@ -10,6 +10,7 @@ No paid API needed — free remote model on your server.
 import os
 import json
 import re
+import time
 import requests
 import threading
 from pathlib import Path
@@ -289,14 +290,22 @@ def _call_openwebui(system_prompt: str, user_message: str) -> str:
 
 
 def _is_openai_quota_error(exc: Exception) -> bool:
-    """Return True if the exception is an OpenAI quota/rate-limit error."""
+    """True only for PERMANENT quota/billing exhaustion — NOT temporary rate limits."""
+    msg = str(exc).lower()
+    return any(kw in msg for kw in (
+        "insufficient_quota", "quota_exceeded",
+        "exceeded your current quota",
+        "billing",
+    ))
+
+def _is_openai_ratelimit_error(exc: Exception) -> bool:
+    """True for TEMPORARY rate limit (RPM/TPM) — key is valid, just need to wait."""
     msg = str(exc).lower()
     cls = type(exc).__name__.lower()
     return any(kw in msg or kw in cls for kw in (
-        "ratelimit", "rate_limit", "insufficient_quota",
-        "quota_exceeded", "429", "too many requests",
-        "billing", "exceeded your current quota",
-    ))
+        "ratelimit", "rate_limit", "429", "too many requests",
+        "rate limit reached",
+    )) and not _is_openai_quota_error(exc)
 
 
 def _openai_quota_message(agent_label: str) -> str:
@@ -344,8 +353,12 @@ def _call_openai(system_prompt: str, user_message: str, agent_label: str = "Agen
             response_format={"type": "json_object"},
         )
     except Exception as e:
+        print(f"[OpenAI error] {agent_label} key=...{key[-8:]} error: {type(e).__name__}: {e}")
         if _is_openai_quota_error(e):
             raise RuntimeError(_openai_quota_message(agent_label)) from e
+        if _is_openai_ratelimit_error(e):
+            # Temporary rate limit — raise with special marker so rotation retries with delay
+            raise RuntimeError(f"OPENAI RATELIMIT — {agent_label}: {e}") from e
         raise RuntimeError(f"OpenAI API error ({agent_label}): {e}") from e
 
     return response.choices[0].message.content or "{}"
@@ -379,9 +392,13 @@ def _openai_key_pool(preferred_env_names: list[str]) -> list[tuple[str, str]]:
 
 
 def _openai_try_keys(agent_label: str, preferred_env_names: list[str],
-                     system_prompt: str, user_message: str) -> str:
+                     system_prompt: str, user_message: str,
+                     ratelimit_wait: int = 30, ratelimit_retries: int = 2) -> str:
     """
-    Try OpenAI keys in preferred order. On quota error, rotate to next key.
+    Try OpenAI keys in preferred order.
+    - QUOTA EXHAUSTED (permanent): rotate to next key immediately.
+    - RATELIMIT (temporary RPM): retry same key after ratelimit_wait seconds (up to ratelimit_retries times).
+    - Other errors: log and rotate to next key.
     """
     keys = _openai_key_pool(preferred_env_names)
     if not keys:
@@ -392,15 +409,28 @@ def _openai_try_keys(agent_label: str, preferred_env_names: list[str],
     tried: list[str] = []
     for key_name, key in keys:
         tried.append(key_name)
-        try:
-            result = _call_openai(system_prompt, user_message, agent_label=agent_label, api_key=key)
-            print(f"[OpenAI rotation] {agent_label} used {key_name}")
-            return result
-        except RuntimeError as e:
-            if "OPENAI QUOTA EXHAUSTED" in str(e):
-                print(f"[OpenAI rotation] {key_name} exhausted — trying next key...")
-                continue
-            raise
+        attempts = ratelimit_retries + 1  # initial try + retries
+        for attempt in range(attempts):
+            try:
+                result = _call_openai(system_prompt, user_message, agent_label=agent_label, api_key=key)
+                print(f"[OpenAI rotation] {agent_label} used {key_name}" + (f" (attempt {attempt+1})" if attempt > 0 else ""))
+                return result
+            except RuntimeError as e:
+                err_str = str(e)
+                if "OPENAI QUOTA EXHAUSTED" in err_str:
+                    print(f"[OpenAI rotation] {key_name} quota exhausted (permanent) — trying next key...")
+                    break  # rotate to next key
+                if "OPENAI RATELIMIT" in err_str:
+                    if attempt < ratelimit_retries:
+                        print(f"[OpenAI rotation] {key_name} rate limited (temporary) — waiting {ratelimit_wait}s then retrying (attempt {attempt+2}/{attempts})...")
+                        time.sleep(ratelimit_wait)
+                        continue  # retry same key
+                    else:
+                        print(f"[OpenAI rotation] {key_name} still rate limited after {ratelimit_retries} retries — trying next key...")
+                        break  # rotate to next key
+                # Other error (auth, bad key, etc.) — log and rotate
+                print(f"[OpenAI rotation] {key_name} failed: {err_str[:300]}")
+                break
 
     raise RuntimeError(
         f"OPENAI QUOTA EXHAUSTED — {agent_label}\n"
@@ -1440,18 +1470,37 @@ def srs_to_document_checklist_json(
 
     system_prompt = load_document_system_prompt()
 
+    # Separate pre-extracted FILE fields from DB fields
+    extracted_file_fields = [f for f in field_data if "field_ref" in f]
+    db_fields = [f for f in field_data if "field_ref" not in f]
+
+    file_fields_block = ""
+    if extracted_file_fields:
+        lines = "\n".join(
+            f"  - {f.get('custom_label', 'Unknown')} | is_required: {f.get('is_required', 'N')}"
+            for f in extracted_file_fields
+        )
+        file_fields_block = f"""
+CONFIRMED FILE UPLOAD FIELDS (extracted from generated form — MUST all be included):
+{lines}
+
+CRITICAL: Every field listed above MUST appear as a checklist item in your output.
+These are confirmed file fields — do NOT skip any of them.
+"""
+
     user_message = f"""
     Extract document checklist requirements from the SRS and generate JSON strictly using the provided schema.
 
     STRICT RULES:
-    1. Use ONLY the information present in the SRS TEXT.
-    2. Do NOT invent documents.
-    3. Do NOT Give the documents which are not present in SRS and dont take all types from Documentt types ,take only relavent types and map it accordingly
+    1. Include ALL documents from the SRS TEXT plus ALL confirmed FILE fields listed below.
+    2. Do NOT invent documents not present in SRS or FILE FIELDS list.
+    3. Do NOT take all types from Document types — take only relevant types and map accordingly.
     4. Use DOCUMENT_MASTER to map document names to document_master_id.
     5. Use DOCUMENT TYPES only for category mapping.
-    6. Every checklist must contain a valid document_master_id if document mentioned in SRS is not present in Document Master use <UK-DCL-XXXX> in id.
-    7. Do Not Hallucinate the Document Master ID , Give the Acutual id if present , if not Give the id in <UK-DCL-XXXX>
-    8. DO not invent new Names for Documents , As per the Document Name Given map it to relavent document type
+    6. Every checklist must contain a valid document_master_id; if not in Document Master use <UK-DCL-XXXX>.
+    7. Do NOT hallucinate Document Master ID — give actual id if present, else <UK-DCL-XXXX>.
+    8. Do NOT invent new names for documents — map given names to relevant document types.
+    {file_fields_block}
     SERVICE ID:
     {service_id}
 
@@ -1511,13 +1560,11 @@ def srs_to_document_checklist_json(
 
     Remove the dot from extensions.
 
-    5. maxSizeMb rules:
+    5. maxSizeMb rules (in MEGABYTES — NOT bytes):
 
-    If Validation.maxSizeMB exists → use that value.
+    If Validation.maxSizeMB exists → use that number directly (e.g. 5 for 5MB).
 
-    Otherwise use default:
-
-    5242880
+    Default: 5
 
     --------------------------------
     CHECKLIST OBJECT STRUCTURE
@@ -1526,17 +1573,15 @@ def srs_to_document_checklist_json(
     Each checklist must follow this structure exactly:
 
     {{
-        "id": <document_master_id>,
+        "id": <document_master_id or "<UK-DCL-XXXX>" string if not found>,
+        "name": "<document name>",
+        "maxSizeMb": 5,
+        "isRequired": false,
+        "checkpoints": [{{"id": 1, "name": "Legible copy of document"}}],
+        "allowedFormats": ["pdf"],
         "meta": {{
-            "comment": "",
-            "extraFields": {{}},
             "serviceStatus": "ONBOARDED"
         }},
-        "name": "<document name>",
-        "maxSizeMb": 5242880,
-        "isRequired": false,
-        "checkpoints": [],
-        "allowedFormats": ["pdf"],
         "prescribedFormat": null
     }}
 
@@ -1544,9 +1589,9 @@ def srs_to_document_checklist_json(
     EXAMPLE TABLE ROW
     --------------------------------
 
-    Field Name: Company PAN Card  
-    Type: File Upload  
-    Mandatory: Mandatory  
+    Field Name: Company PAN Card
+    Type: File Upload
+    Mandatory: Mandatory
     Validation: {{"accept": ".pdf,.jpg,.jpeg,.png", "maxSizeMB": 5}}
 
     --------------------------------
@@ -1557,7 +1602,7 @@ def srs_to_document_checklist_json(
     "name": "Company PAN Card",
     "isRequired": true,
     "allowedFormats": ["pdf","jpg","jpeg","png"],
-    "maxSizeMb": 5242880
+    "maxSizeMb": 5
     }}
 
     --------------------------------
@@ -1600,7 +1645,7 @@ def srs_to_document_checklist_json(
             )
 
     elif ai_mode == "openai":
-        raw_text = _openai_try_keys("Agent 2 — Document Checklist", ["OPENAI_API_KEY2", "OPENAI_API_KEY"], system_prompt, user_message)
+        raw_text = _openai_try_keys("Agent 2 — Document Checklist", ["OPENAI_API_KEY2", "OPENAI_API_KEY", "OPENAI_API_KEY3", "OPENAI_API_KEY4"], system_prompt, user_message)
     elif ai_mode == "openwebui":
         raw_text = _call_openwebui(system_prompt, user_message)
     else:

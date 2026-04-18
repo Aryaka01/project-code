@@ -301,4 +301,30 @@ def fix_generated_json(data: dict) -> tuple[dict, list[str]]:
                 f"added placeholder STATIC entry — replace with real options"
             )
 
+    # ── Fix 11: auto-map categories missing from page_category_mappings ──────────
+    pcm_list      = data.get("page_category_mappings", [])
+    page_masters  = data.get("page_masters", [])
+    mapped_refs   = {m.get("category_ref") for m in pcm_list if isinstance(m, dict)}
+    all_cat_refs  = [c.get("ref") for c in data.get("categories", []) if isinstance(c, dict) and c.get("ref")]
+    unmapped      = [r for r in all_cat_refs if r not in mapped_refs]
+
+    if unmapped and page_masters:
+        # pick the last page as fallback target
+        last_page_ref = None
+        for pm in reversed(page_masters):
+            if isinstance(pm, dict) and pm.get("ref"):
+                last_page_ref = pm["ref"]
+                break
+        if last_page_ref:
+            for cat_ref in unmapped:
+                pcm_list.append({
+                    "page_ref":    last_page_ref,
+                    "category_ref": cat_ref,
+                    "help_text":   None,
+                })
+                fixes.append(
+                    f"page_category_mappings: {cat_ref} was unmapped → auto-assigned to {last_page_ref}"
+                )
+            data["page_category_mappings"] = pcm_list
+
     return data, fixes
