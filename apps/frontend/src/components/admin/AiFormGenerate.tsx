@@ -60,7 +60,8 @@ interface ValidationResult {
 interface GenerateResponse {
   success:        boolean;
   generated_json: Record<string, unknown>;
-  checklist_json: Record<string, unknown>;
+  checklist_json: Record<string, unknown> | null;
+  checklist_error?: string | null;
   workflow_json?:  Record<string, unknown> | null;
   workflow_error?: string | null;
   version_info:   VersionInfo;
@@ -790,13 +791,23 @@ export function AiFormGenerate() {
                 {docjsonExpanded ? <><i className="bi bi-chevron-up" /> Collapse</> : <><i className="bi bi-chevron-down" /> Expand</>}
               </button>
             </div>
-            {docjsonExpanded && (
+            {genResult.checklist_error && (
+              <div style={{ background: '#fef2f2', border: '1px solid #fca5a5', borderRadius: 8, padding: 12, marginBottom: 12, fontSize: 12, color: '#b91c1c' }}>
+                <strong>Agent 2 Error:</strong> {genResult.checklist_error}
+              </div>
+            )}
+            {!genResult.checklist_json && !genResult.checklist_error && (
+              <div style={{ background: '#fff7ed', border: '1px solid #fdba74', borderRadius: 8, padding: 12, fontSize: 12, color: '#9a3412' }}>
+                Document checklist not generated (no FILE fields found or Agent 2 disabled).
+              </div>
+            )}
+            {genResult.checklist_json && docjsonExpanded && (
               <textarea
                 style={{ ...s.textarea, minHeight: 400, fontSize: 12, background: '#f8fafc' }}
                 defaultValue={JSON.stringify(genResult.checklist_json, null, 2)}
               />
             )}
-            {!docjsonExpanded && (
+            {genResult.checklist_json && !docjsonExpanded && (
               <div style={{ background: '#f8fafc', borderRadius: 8, padding: 12, fontSize: 12, color: '#64748b', fontFamily: 'monospace' }}>
                 {JSON.stringify(genResult.checklist_json).slice(0, 300)}…
               </div>

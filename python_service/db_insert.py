@@ -565,8 +565,8 @@ def insert_form(payload: dict, form_version: str = "v1") -> dict:
                 cur.execute(
                     """INSERT INTO m_fb_form_categories
                        (uid, category_name, name_in_hindi, category_code, parent_id, is_active,
-                        "createdAt", "updatedAt")
-                       VALUES (gen_random_uuid(), %s, %s, %s, %s, %s, NOW(), NOW())
+                        tenant_id, project_id, "createdAt", "updatedAt")
+                       VALUES (gen_random_uuid(), %s, %s, %s, %s, %s, %s, %s, NOW(), NOW())
                        RETURNING id""",
                     (
                         cat["category_name"],
@@ -574,6 +574,8 @@ def insert_form(payload: dict, form_version: str = "v1") -> dict:
                         code,
                         parent_id,
                         cat.get("is_active", True),
+                        tenant_id,
+                        project_id,
                     )
                 )
                 maps["cat_id_map"][ref] = cur.fetchone()["id"]
@@ -607,8 +609,8 @@ def insert_form(payload: dict, form_version: str = "v1") -> dict:
                 cur.execute(
                     """INSERT INTO m_fb_form_field
                        (uid, formchk_id, parent_id, category_id, name, name_in_hindi,
-                        is_editable, is_formvar_active, "createdAt", "updatedAt")
-                       VALUES (gen_random_uuid(), %s, %s, %s, %s, %s, %s, %s, NOW(), NOW())
+                        is_editable, is_formvar_active, tenant_id, project_id, "createdAt", "updatedAt")
+                       VALUES (gen_random_uuid(), %s, %s, %s, %s, %s, %s, %s, %s, %s, NOW(), NOW())
                        RETURNING id""",
                     (
                         code,
@@ -618,6 +620,8 @@ def insert_form(payload: dict, form_version: str = "v1") -> dict:
                         ff.get("name_in_hindi"),
                         ff.get("is_editable", "Y"),
                         ff.get("is_active", True),
+                        tenant_id,
+                        project_id,
                     )
                 )
                 new_id = cur.fetchone()["id"]
@@ -679,8 +683,11 @@ def insert_form(payload: dict, form_version: str = "v1") -> dict:
 
         # ── STEP 5: Page-Category Mappings ──────────────────────────────────
         for pcm in payload.get("page_category_mappings", []):
-            page_id = maps["page_id_map"].get(pcm["page_ref"])
-            cat_id  = maps["cat_id_map"].get(pcm["category_ref"])
+            page_id = maps["page_id_map"].get(pcm.get("page_ref"))
+            cat_id  = maps["cat_id_map"].get(pcm.get("category_ref"))
+            if page_id is None or cat_id is None:
+                print(f"[insert] WARNING: page_category_mapping skipped — unresolved page_ref='{pcm.get('page_ref')}' or category_ref='{pcm.get('category_ref')}'")
+                continue
             cur.execute(
                 """INSERT INTO m_fb_page_category_mapping
                    (page_id, category_id, preference, help_text, is_active)
@@ -691,16 +698,16 @@ def insert_form(payload: dict, form_version: str = "v1") -> dict:
         # ── STEP 6: Builder Fields ──────────────────────────────────────────
         for bf in payload.get("builder_fields", []):
             ref      = bf["ref"]
-            page_id  = maps["page_id_map"].get(bf["page_ref"])
-            cat_id   = maps["cat_id_map"].get(bf["category_ref"])
-            field_id = maps["field_id_map"].get(bf["field_ref"])
+            page_id  = maps["page_id_map"].get(bf.get("page_ref"))
+            cat_id   = maps["cat_id_map"].get(bf.get("category_ref"))
+            field_id = maps["field_id_map"].get(bf.get("field_ref"))
+            if page_id is None:
+                print(f"[insert] WARNING: builder_field '{ref}' unresolved page_ref='{bf.get('page_ref')}' — skipping")
+                continue
 
             if field_id is None:
-                raise ValueError(
-                    f"Builder field '{ref}' references field_ref='{bf['field_ref']}' "
-                    f"which was not resolved. Check form_fields section has a matching ref "
-                    f"with action USE_EXISTING (valid id) or CREATE."
-                )
+                print(f"[insert] WARNING: builder_field '{ref}' references unresolved field_ref='{bf.get('field_ref')}' — skipping")
+                continue
 
             val_rule = bf.get("validation_rule")
             if val_rule is not None:

@@ -906,14 +906,44 @@ async def generate_full_payload_async(req):
         print("[main] Agent 1 disabled; skipping Form JSON generation.")
 
     # ── Agent 2 — Document Checklist ──────────────────────────────────────────
+    # Extract FILE-type fields from Agent 1's output — pass them explicitly so
+    # Agent 2 doesn't need to re-parse the SRS for file uploads.
     checklist_json = None
+    checklist_error = None
     if 2 in _enabled:
+        # Collect FILE-type builder_fields from generated form for explicit context
+        file_fields_context = [
+            {
+                "field_ref":    bf.get("field_ref", ""),
+                "custom_label": bf.get("custom_label", ""),
+                "is_required":  bf.get("is_required", "N"),
+                "category_ref": bf.get("category_ref", ""),
+            }
+            for bf in form_json.get("builder_fields", [])
+            if (bf.get("input_type") or "").lower() == "file"
+        ]
+        print(f"[Agent 2] FILE fields from form_json: {len(file_fields_context)}")
+
+        # Merge DB field_data with form FILE fields for richer context
+        combined_field_data = list(existing_fields) + file_fields_context
+
+        # Smart SRS trimming for Agent 2:
+        # - If a dedicated document section was found by split → use only that (smaller)
+        # - If no dedicated section (split returned full SRS) → FILE fields already
+        #   extracted from Agent 1, so only first 5000 chars needed for any inline mentions
+        doc_section = sections.get("documents", "")
+        if len(doc_section) < len(req.srs_text):
+            srs_for_agent2 = doc_section   # dedicated section found
+        else:
+            srs_for_agent2 = req.srs_text[:5000]  # no dedicated section — truncate
+        print(f"[Agent 2] SRS chars: {len(srs_for_agent2)} / {len(req.srs_text)} total")
+
         try:
             checklist_json = await asyncio.to_thread(
                 srs_to_document_checklist_json,
-                srs_text=sections["documents"],
+                srs_text=srs_for_agent2,
                 service_id=req.service_id,
-                field_data=existing_fields,
+                field_data=combined_field_data,
                 document_master=document_master,
                 document_types=document_types,
                 file_bytes=None,
@@ -921,7 +951,9 @@ async def generate_full_payload_async(req):
             )
             _print_agent_response("Agent 2 — Document Checklist", checklist_json)
         except Exception as e:
-            raise RuntimeError(f"[Agent 2 — Document Checklist] Checklist generation failed: {e}")
+            checklist_error = str(e)
+            print(f"[Agent 2 — Document Checklist] WARNING: Checklist generation failed (non-fatal): {e}")
+            checklist_json = None
 
     # ── Agent 3 — Workflow ────────────────────────────────────────────────────
     workflow_json  = None
@@ -1023,16 +1055,16 @@ async def full_generate(req: GenerateRequest):
             generated = None
 
         return {
-            "success":        True,
-            "generated_json": generated,
-            "validation":     validation,
-            "version_info":   version_info,
-            "fixes_applied":  fixes_applied,
-            "summary":        validation["stats"],
-            "checklist_json": result.get("checklist_json"),
-            "workflow_json":  result.get("workflow_json"),
-            "workflow_error": result.get("workflow_error"),
-            "pipeline_metadata": result.get("pipeline_metadata") or {},
+            "success":         True,
+            "generated_json":  generated,
+            "validation":      validation,
+            "version_info":    version_info,
+            "fixes_applied":   fixes_applied,
+            "summary":         validation["stats"],
+            "checklist_json":  result["checklist_json"],
+            "checklist_error": result.get("checklist_error"),
+            "workflow_json":   result.get("workflow_json"),
+            "workflow_error":  result.get("workflow_error"),
         }
 
     except Exception as e:
