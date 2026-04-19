@@ -356,6 +356,7 @@ def _call_openai(system_prompt: str, user_message: str, agent_label: str = "Agen
             ],
             temperature=0.0,
             max_completion_tokens=16384,
+            max_completion_tokens=16384,
             response_format={"type": "json_object"},
         )
     except Exception as e:
@@ -368,6 +369,7 @@ def _call_openai(system_prompt: str, user_message: str, agent_label: str = "Agen
         raise RuntimeError(f"OpenAI API error ({agent_label}): {e}") from e
 
     return response.choices[0].message.content or "{}"
+
 
 
 def _openai_key_pool(preferred_env_names: list[str]) -> list[tuple[str, str]]:
@@ -653,6 +655,7 @@ def _FORM_SCHEMA():
                             },
                         },
                         "master_table_id":          {"type": "integer"},
+                        "master_ref":               {"type": "string"},
                         "parent_builder_field_ref": {"type": "string"},
                     },
                     "required": ["builder_field_ref", "source_type"],

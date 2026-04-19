@@ -144,9 +144,194 @@ Step 17: m_document_master + m_service.dms → document checklist → INSERT/UPD
 |-------------------|---------------|---------------|--------------|-------|
 
 → Master Code → master_definition.code
-→ System masters (Country, State, District, Block) → USE_EXISTING
+→ System masters (Country, State, District, Block, Taluka, Village) → USE_EXISTING
 → New masters defined here → INSERT_NEW
-→ In field_options: source_type="MASTER", master_table_id=null (pipeline resolves by code)
+
+#### CRITICAL — USE THE EXACT MASTER CODE FROM SRS:
+  The "Master Code" column in Section 5 gives the EXACT code to use.
+  COPY it character-for-character into master_definitions[].code.
+  NEVER change or regenerate it. The suffix (_010, _022, etc.) carries meaning — do NOT normalize it to _001.
+
+  Real TG RERA SRS examples:
+    Master Definition = "Promoter Type",       Master Code = "M_PROMOTER_TYPE_010"
+    Master Definition = "Constitution of Promoter", Master Code = "M_CONSTITUTION_011"
+    Master Definition = "Financial Year",      Master Code = "M_FIN_YEAR_022"
+
+    → code: "M_PROMOTER_TYPE_010"   ✓ CORRECT
+    → code: "M_PROMOTER_TYPE_001"   ✗ WRONG — suffix _010 changed to _001, pipeline will create duplicate
+
+  Only when Section 5 has NO Master Code column or the cell is blank:
+    Generate code as M_{SNAKE_UPPER_NAME}_001
+    The _001 suffix is ONLY for self-generated codes when none is given in SRS.
+
+#### Value column parsing (comma OR pipe separated):
+  Generate one master_data_row per value.
+  Example: "Monday | Tuesday | Wednesday"
+  → master_data_rows entries with action="INSERT_NEW":
+    {ref:"$MDR1", master_ref:"$MD2", action:"INSERT_NEW", code:"monday",
+     label:"Monday", data:{"name":"Monday","name_en":"Monday"}}
+    {ref:"$MDR2", master_ref:"$MD2", action:"INSERT_NEW", code:"tuesday",
+     label:"Tuesday", data:{"name":"Tuesday","name_en":"Tuesday"}}
+
+#### field_options source_type rules:
+
+  USE MASTER when:
+    Notes column says "Source: MASTER (...)" in any form
+    → source_type="MASTER", static_options=null, master_table_id=null, master_ref="$MDx"
+
+  USE STATIC when:
+    Options are written DIRECTLY in the Notes / Validation column as values (no "Source: MASTER")
+    Formats seen in SRS:
+      "Q1 / Q2 / Q3 / Q4"
+      "Compliant / Non-compliant"
+      "Yes / No"
+      "Approve / Reject"
+      "Forward to Legal | Return to Promoter"
+      "Interim, Final"
+      "Accept Update / Flag for Action"
+    → source_type="STATIC", static_options=[{label,value},...], master_table_id=null, master_ref=null
+
+  STATIC option value format:
+    label = display text as written in SRS
+    value = snake_case version of label
+    Examples:
+      "Q1"                    → { "label": "Q1",                    "value": "q1" }
+      "Compliant"             → { "label": "Compliant",             "value": "compliant" }
+      "Non-compliant"         → { "label": "Non-compliant",         "value": "non_compliant" }
+      "Forward to Legal"      → { "label": "Forward to Legal",      "value": "forward_to_legal" }
+      "Accept Update"         → { "label": "Accept Update",         "value": "accept_update" }
+
+  DECISION RULE — if in doubt:
+    ✓ "Source: MASTER" anywhere in Notes → MASTER
+    ✓ Values listed directly in Notes (A / B, A | B, A, B) → STATIC
+    ✗ NEVER put STATIC options for a MASTER field
+    ✗ NEVER set master_ref for a STATIC field
+
+================================================================================
+## CRITICAL: MASTER CODE → FIELD MAPPING WORKFLOW
+================================================================================
+
+This is the most important mapping in the entire pipeline.
+Follow these 4 steps EXACTLY for every dropdown / select / radio / multiselect field.
+
+### STEP 1 — Read Section 5 and assign $MDx refs
+
+For each row in Section 5, create a master_definition entry and assign a ref:
+
+  | Master Definition    | Master Code          | Value                     |
+  |----------------------|----------------------|---------------------------|
+  | Promoter Type        | M_PROMOTER_TYPE_010  | Individual | Company | ...  |
+  | Constitution         | M_CONSTITUTION_005   | Proprietorship | ...       |
+
+  → master_definitions:
+    { "ref": "$MD1", "action": "INSERT_NEW", "code": "M_PROMOTER_TYPE_010",  "name": "Promoter Type" }
+    { "ref": "$MD2", "action": "INSERT_NEW", "code": "M_CONSTITUTION_005",   "name": "Constitution" }
+
+  The $MD1, $MD2 ... refs are YOUR internal pointers. They do NOT appear in the DB.
+  They are used ONLY to link field_options.master_ref → master_definitions[].ref.
+
+### STEP 2 — Read Section 6 Validation/Notes column
+
+  There are TWO patterns for master references in Section 6:
+
+  PATTERN A — Code given directly:
+    "Source: MASTER (M_PROMOTER_TYPE_010)"
+    "Source: MASTER (M_CONSTITUTION_011)"
+    "Source: MASTER (M_COUNTRY_001)"
+    → Find the master_definition in your Section 5 list whose code = "M_PROMOTER_TYPE_010"
+    → Use that master's $MDx ref in field_options.master_ref
+
+  PATTERN B — Only name given (no code):
+    "Source: MASTER (Financial Year)"
+    "Source: MASTER (Construction Stage)"
+    "Source: MASTER (Extension Reason)"
+    "Source: MASTER (Modification Type)"
+    "Source: MASTER (Transfer Type)"
+    "Source: MASTER (Revocation Grounds)"
+    → Match by name to the master_definition in Section 5
+    → Example: "Financial Year" → Section 5 has "Financial Year | M_FIN_YEAR_022" → use $MDx where code="M_FIN_YEAR_022"
+    → If no matching master exists in Section 5: create INSERT_NEW with a generated code
+
+  Both patterns MUST result in a field_option with master_ref pointing to the correct $MDx.
+
+### STEP 3 — Build field_options with master_ref
+
+  For every field that references a master, add a field_options entry where:
+    - source_type   = "MASTER"
+    - static_options = null
+    - master_table_id = null  (pipeline resolves this at insert time)
+    - master_ref    = the $MDx ref whose code matches the SRS code in Notes
+
+  Example — "Promoter Type" field (Section 6 Notes: "Source: MASTER (M_PROMOTER_TYPE_010)"):
+    The SRS code M_PROMOTER_TYPE_010 → matches $MD1 (from Step 1)
+    → field_options entry:
+      {
+        "builder_field_ref": "$BF5",
+        "source_type": "MASTER",
+        "static_options": null,
+        "master_table_id": null,
+        "master_ref": "$MD1",          ← $MD1 because $MD1.code = "M_PROMOTER_TYPE_010"
+        "parent_builder_field_ref": null
+      }
+
+  For system masters (USE_EXISTING), same rule applies:
+    { "ref": "$MD9", "action": "USE_EXISTING", "code": "DISTRICT", "name": "District" }
+    → field_options: { ..., "master_ref": "$MD9" }
+
+### STEP 4 — Verify: every MASTER field_option has a non-null master_ref
+
+  Before outputting JSON, check:
+  ✓ Every field_option with source_type="MASTER" MUST have master_ref set to a $MDx ref.
+  ✗ master_ref: null   → INVALID for MASTER type. Find the correct $MDx and set it.
+  ✗ master_ref: "$MD0" → Only valid if $MD0 exists in master_definitions.
+
+### WORKED EXAMPLE — From real TG RERA SRS (this is the EXACT SRS format you will receive)
+
+  Section 5 (Masters Table):
+    | Master Definition       | Master Code          | Parent Master | Child Master | Value                           |
+    | Promoter Type           | M_PROMOTER_TYPE_010  | NA            | NA           | Individual, Company, Partnership, LLP |
+    | Constitution of Promoter| M_CONSTITUTION_011   | NA            | NA           | Proprietorship, Partnership, Pvt Ltd, Public Ltd, LLP |
+    | Financial Year          | M_FIN_YEAR_022       | NA            | NA           | 2023–24, 2024–25, 2025–26       |
+
+  Section 6 (Form Fields — Step 1):
+    Field 1: "Promoter Type" | Type: Dropdown | Notes: "Source: MASTER (M_PROMOTER_TYPE_010)"  ← PATTERN A
+    Field 2: "Constitution of Promoter" | Type: Dropdown | Notes: "Source: MASTER (M_CONSTITUTION_011)"  ← PATTERN A
+
+  Section 6 (Form Fields — Step Project Update):
+    Field 4: "Financial Year" | Type: Dropdown | Notes: "Source: MASTER (Financial Year)"  ← PATTERN B (name only)
+
+  Correct JSON output:
+
+  master_definitions:
+    { "ref": "$MD10", "action": "INSERT_NEW", "code": "M_PROMOTER_TYPE_010", "name": "Promoter Type" }
+    { "ref": "$MD11", "action": "INSERT_NEW", "code": "M_CONSTITUTION_011",  "name": "Constitution of Promoter" }
+    { "ref": "$MD22", "action": "INSERT_NEW", "code": "M_FIN_YEAR_022",      "name": "Financial Year" }
+
+  master_data_rows (for Promoter Type):
+    { "ref": "$MDR1", "master_ref": "$MD10", "action": "INSERT_NEW", "code": "individual",    "label": "Individual" }
+    { "ref": "$MDR2", "master_ref": "$MD10", "action": "INSERT_NEW", "code": "company",       "label": "Company" }
+    { "ref": "$MDR3", "master_ref": "$MD10", "action": "INSERT_NEW", "code": "partnership",   "label": "Partnership" }
+    { "ref": "$MDR4", "master_ref": "$MD10", "action": "INSERT_NEW", "code": "llp",           "label": "LLP" }
+
+  field_options — "Promoter Type" field (PATTERN A):
+    {
+      "builder_field_ref": "$BF1",
+      "source_type": "MASTER",
+      "static_options": null,
+      "master_table_id": null,
+      "master_ref": "$MD10",    ← $MD10 because $MD10.code = "M_PROMOTER_TYPE_010"
+      "parent_builder_field_ref": null
+    }
+
+  field_options — "Financial Year" field (PATTERN B — name match):
+    {
+      "builder_field_ref": "$BF4",
+      "source_type": "MASTER",
+      "static_options": null,
+      "master_table_id": null,
+      "master_ref": "$MD22",    ← $MD22 because Section 5 "Financial Year" = M_FIN_YEAR_022
+      "parent_builder_field_ref": null
+    }
 
 ### Section 6 — Form Fields Table
 | # | Field Name | Tool Tip | Type | No of Fields/Row | Mandatory | Validation/Notes |
@@ -187,8 +372,10 @@ Step 17: m_document_master + m_service.dms → document checklist → INSERT/UPD
 
 #### Validation/Notes parsing:
 - "Max: 100 chars" → max_length: 100
-- "Source: MASTER (<code>)" → source_type="MASTER"
-- "Option A | Option B" → source_type="STATIC", parse each
+- "Source: MASTER (M_CODE_010)" → source_type="MASTER", find master by exact code from Section 5
+- "Source: MASTER (Name Only)" → source_type="MASTER", match master by name from Section 5
+- "Source: MASTER" (no parens) → source_type="MASTER", infer master from field label via Section 5
+- "Option A | Option B" or "Option A, Option B" → source_type="STATIC", parse each as {label, value}
 - "Pattern: <regex>" → pattern field
 - "Max: 5 MB" → validation_rule: {"accept":".pdf,.jpg,.jpeg,.png","maxSizeMB":5}
 
@@ -380,6 +567,7 @@ $MD1,$MD2... master_definitions | $MDR1,$MDR2... master_data_rows
         { "label": "Option Label", "value": "option_value" }
       ],
       "master_table_id": null,
+      "master_ref": null,
       "parent_builder_field_ref": null
     },
     {
@@ -387,6 +575,7 @@ $MD1,$MD2... master_definitions | $MDR1,$MDR2... master_data_rows
       "source_type": "MASTER",
       "static_options": null,
       "master_table_id": null,
+      "master_ref": "$MD1",
       "parent_builder_field_ref": null
     }
   ],
@@ -453,5 +642,8 @@ $MD1,$MD2... master_definitions | $MDR1,$MDR2... master_data_rows
 □ All SRS steps in page_masters
 □ field_options for all select/radio/multiselect/checkbox fields
 □ STATIC options are real values from SRS
+□ MASTER field_options have master_ref set to the corresponding $MDx ref (NEVER null)
+□ master_definitions use EXACT codes from SRS Section 5 Master Code column — do NOT alter suffix
+□ Every $MDx in master_definitions is referenced by at least one field_option OR master_data_row
 □ layout_type = null unless explicitly in SRS
 □ is_readonly="Y" for Auto Populated / Auto Calculated

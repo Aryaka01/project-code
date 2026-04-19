@@ -22,8 +22,8 @@ from dotenv import load_dotenv
 from srs_reader        import extract_text
 from ai_service        import srs_text_to_json, check_ollama_connection, srs_to_document_checklist_json, srs_to_workflow_json, split_srs_sections, srs_to_pipeline_metadata
 from db_insert         import (
-    insert_form, insert_documents_only, insert_workflow, insert_workflow_v2,
-    get_existing_workflow, get_roles_for_context, insert_pipeline,
+    insert_form, insert_documents_only, insert_workflow,
+    get_existing_workflow, get_roles_for_context, insert_pipeline,insert_workflow_v2
 )
 from versioning        import check_version, deactivate_old_form, delete_old_form
 from db                import get_connection, get_cursor
@@ -824,12 +824,31 @@ async def generate_full_payload_async(req):
             )
             existing_fields = [dict(r) for r in cur.fetchall()]
 
-            cur.execute(
-                "select id,master_name,master_code,description from master_tables WHERE is_active='1' ORDER BY id ASC"
-            )
+            cur.execute("""
+                SELECT id, master_name, master_code, description
+                FROM master_tables
+                WHERE is_active='1'
+            """)
             existing_masters = [dict(r) for r in cur.fetchall()]
 
-            # Agent 2 context
+            # Also fetch tenant-scoped master_definitions so AI reuses existing ones
+            try:
+                md_where = "is_active = true"
+                md_params: list = []
+                if req.tenant_id:
+                    md_where += " AND tenant_id = %s"
+                    md_params.append(req.tenant_id)
+                cur.execute(
+                    f"SELECT id, name AS master_name, code AS master_code, description FROM master_definition WHERE {md_where} ORDER BY id",
+                    md_params,
+                )
+                for row in cur.fetchall():
+                    d = dict(row)
+                    d["description"] = d.get("description") or ""
+                    existing_masters.append(d)
+            except Exception:
+                pass
+
             cur.execute("SELECT * FROM m_documenttypes")
             document_types = [dict(r) for r in cur.fetchall()]
 
