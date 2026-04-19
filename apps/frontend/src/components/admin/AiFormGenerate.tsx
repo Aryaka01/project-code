@@ -794,12 +794,14 @@ export function AiFormGenerate() {
             {workflowJson && showWorkflow && (
               <>
                 <div style={{ marginBottom: 16, padding: 12, background: '#f8fafc', borderRadius: 10, border: '1px solid #e2e8f0' }}>
-                  <WorkflowDiagram workflowJson={workflowJson} />
+                  <WorkflowDiagram
+                    workflowJson={workflowJson}
+                  />
                 </div>
-                <div style={{ display: 'flex', gap: 16, marginBottom: 12, fontSize: 13, color: '#64748b' }}>
+                {/* <div style={{ display: 'flex', gap: 16, marginBottom: 12, fontSize: 13, color: '#64748b' }}>
                   <span><i className="bi bi-list-ol" style={{ marginRight: 4 }} />{workflowJson.workflow_steps?.length ?? 0} workflow steps</span>
                   <span><i className="bi bi-file-earmark-text" style={{ marginRight: 4 }} />{workflowJson.officer_forms?.length ?? 0} officer forms</span>
-                </div>
+                </div> */}
                 <button style={{ ...s.btnSec, marginBottom: 10 }} onClick={() => setWorkflowExpanded(x => !x)}>
                   {workflowExpanded ? 'Collapse JSON' : 'Expand JSON'}
                 </button>

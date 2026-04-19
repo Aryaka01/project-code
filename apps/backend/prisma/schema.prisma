@@ -3501,3 +3501,48 @@ model WorkflowFieldPermission {
   @@unique([workflowProcessId, fieldId, roleId])
   @@map("wf_field_permissions")
 }
+
+// ═══════════════════════════════════════════════════════════════════════════
+// WFE — New Workflow Engine (wfe_definition + wfe_tracking)
+// ═══════════════════════════════════════════════════════════════════════════
+
+model WfeDefinition {
+  id          Int      @id @default(autoincrement())
+  service_id  String   @db.VarChar(100)
+  name        String   @db.VarChar(200)
+  version     Int      @default(1)
+  config_json Json     @db.JsonB
+  is_active   Boolean  @default(true)
+  created_at  DateTime @default(now())
+  updated_at  DateTime @updatedAt
+
+  trackings WfeTracking[]
+
+  @@index([service_id])
+  @@map("wfe_definition")
+}
+
+model WfeTracking {
+  id               Int       @id @default(autoincrement())
+  application_id   Int
+  definition_id    Int?
+  node_id          String    @db.VarChar(100)
+  parent_id        Int?
+  role_id          Int?
+  assigned_user_id Int?
+  status           String    @default("PENDING") @db.VarChar(30)
+  action_taken     String?   @db.VarChar(100)
+  action_status    String?   @db.VarChar(10)
+  remarks          String?   @db.Text
+  wait_for         Json?     @db.JsonB
+  created_at       DateTime  @default(now())
+  completed_at     DateTime?
+
+  definition WfeDefinition? @relation(fields: [definition_id], references: [id])
+  parent     WfeTracking?   @relation("WfeChildren", fields: [parent_id], references: [id])
+  children   WfeTracking[]  @relation("WfeChildren")
+
+  @@index([application_id])
+  @@index([definition_id])
+  @@map("wfe_tracking")
+}
