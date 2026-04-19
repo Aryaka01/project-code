@@ -2402,6 +2402,9 @@ CREATE TABLE "t_workflow_forward_level" (
     "forward_level" INTEGER NOT NULL DEFAULT 1,
     "current_role_id" INTEGER,
     "active_process_ids" JSONB NOT NULL DEFAULT '[]',
+    "config_id" INTEGER,
+    "current_process_code" VARCHAR(20),
+    "current_process_name" VARCHAR(200),
     "status" VARCHAR(20) NOT NULL DEFAULT 'ACTIVE',
     "orphan_reason" VARCHAR(50),
     "started_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -2427,6 +2430,10 @@ CREATE TABLE "t_workflow_forward_audit" (
     "payload" JSONB,
     "ip_address" VARCHAR(45),
     "user_agent" VARCHAR(512),
+    "from_process_code" VARCHAR(20),
+    "from_process_name" VARCHAR(200),
+    "to_process_code" VARCHAR(20),
+    "to_process_name" VARCHAR(200),
     "condition_matched" VARCHAR(200),
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
@@ -2444,6 +2451,30 @@ CREATE TABLE "wf_field_permissions" (
     "updated_at" TIMESTAMP(3) NOT NULL,
 
     CONSTRAINT "wf_field_permissions_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "wf_configurations" (
+    "id" SERIAL NOT NULL,
+    "uid" VARCHAR(36) NOT NULL,
+    "tenant_id" INTEGER NOT NULL,
+    "department_id" INTEGER NOT NULL,
+    "sub_department_id" INTEGER,
+    "service_id" VARCHAR(20),
+    "project_id" INTEGER,
+    "module_id" INTEGER,
+    "code" VARCHAR(50) NOT NULL,
+    "name" VARCHAR(200) NOT NULL,
+    "description" TEXT,
+    "version" INTEGER NOT NULL DEFAULT 1,
+    "status" "WorkflowDefinitionStatus" NOT NULL DEFAULT 'DRAFT',
+    "configuration" JSONB NOT NULL,
+    "created_by" BIGINT,
+    "updated_by" BIGINT,
+    "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updated_at" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "wf_configurations_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateIndex
@@ -3077,6 +3108,9 @@ CREATE INDEX "t_workflow_forward_level_tenant_id_status_idx" ON "t_workflow_forw
 CREATE INDEX "t_workflow_forward_level_tenant_id_department_id_idx" ON "t_workflow_forward_level"("tenant_id", "department_id");
 
 -- CreateIndex
+CREATE INDEX "t_workflow_forward_level_config_id_idx" ON "t_workflow_forward_level"("config_id");
+
+-- CreateIndex
 CREATE UNIQUE INDEX "t_workflow_forward_audit_uid_key" ON "t_workflow_forward_audit"("uid");
 
 -- CreateIndex
@@ -3087,6 +3121,21 @@ CREATE INDEX "t_workflow_forward_audit_actor_user_id_idx" ON "t_workflow_forward
 
 -- CreateIndex
 CREATE UNIQUE INDEX "wf_field_permissions_workflow_process_id_field_id_role_id_key" ON "wf_field_permissions"("workflow_process_id", "field_id", "role_id");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "wf_configurations_uid_key" ON "wf_configurations"("uid");
+
+-- CreateIndex
+CREATE INDEX "wf_configurations_tenant_id_status_idx" ON "wf_configurations"("tenant_id", "status");
+
+-- CreateIndex
+CREATE INDEX "wf_configurations_tenant_id_department_id_idx" ON "wf_configurations"("tenant_id", "department_id");
+
+-- CreateIndex
+CREATE INDEX "wf_configurations_service_id_idx" ON "wf_configurations"("service_id");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "wf_configurations_tenant_id_department_id_code_version_key" ON "wf_configurations"("tenant_id", "department_id", "code", "version");
 
 -- AddForeignKey
 ALTER TABLE "users" ADD CONSTRAINT "users_role_id_fkey" FOREIGN KEY ("role_id") REFERENCES "roles"("id") ON DELETE SET NULL ON UPDATE CASCADE;
@@ -3548,6 +3597,9 @@ ALTER TABLE "wf_fork_join_branches" ADD CONSTRAINT "wf_fork_join_branches_branch
 ALTER TABLE "t_workflow_forward_level" ADD CONSTRAINT "t_workflow_forward_level_workflow_def_id_fkey" FOREIGN KEY ("workflow_def_id") REFERENCES "wf_definitions"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
+ALTER TABLE "t_workflow_forward_level" ADD CONSTRAINT "t_workflow_forward_level_config_id_fkey" FOREIGN KEY ("config_id") REFERENCES "wf_configurations"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
 ALTER TABLE "t_workflow_forward_level" ADD CONSTRAINT "t_workflow_forward_level_current_process_id_fkey" FOREIGN KEY ("current_process_id") REFERENCES "wf_processes"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
@@ -3564,3 +3616,9 @@ ALTER TABLE "wf_field_permissions" ADD CONSTRAINT "wf_field_permissions_field_id
 
 -- AddForeignKey
 ALTER TABLE "wf_field_permissions" ADD CONSTRAINT "wf_field_permissions_role_id_fkey" FOREIGN KEY ("role_id") REFERENCES "roles"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "wf_configurations" ADD CONSTRAINT "wf_configurations_tenant_id_fkey" FOREIGN KEY ("tenant_id") REFERENCES "tenants"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "wf_configurations" ADD CONSTRAINT "wf_configurations_department_id_fkey" FOREIGN KEY ("department_id") REFERENCES "m_departments"("id") ON DELETE RESTRICT ON UPDATE CASCADE;

@@ -358,7 +358,8 @@ model Department {
   subDepartments SubDepartment[]
   services       Service[]       @relation("ServiceToDepartment")
 
-  workflowDefinitions WorkflowDefinition[] @relation("WfDefDepartment")
+  workflowDefinitions   WorkflowDefinition[]    @relation("WfDefDepartment")
+  workflowConfigurations WorkflowConfiguration[] @relation("WfConfigDepartment")
 
   @@map("m_departments")
 }
@@ -914,7 +915,8 @@ model Tenant {
   users               users[]
   projects            TenantProject[]
   userAssignments     UserRoleAssignment[]
-  workflowDefinitions WorkflowDefinition[]
+  workflowDefinitions  WorkflowDefinition[]
+  workflowConfigurations WorkflowConfiguration[]
   formCategories      FormCategory[]
   formFields          FormField[]
   services            Service[]
@@ -3199,6 +3201,7 @@ enum AssigneeType {
   ROLE
   USER
   ROLE_AND_USER
+  APPLICANT
 }
 
 enum SlaBreach {
@@ -3427,19 +3430,24 @@ model WorkflowForkJoinBranch {
 model TWorkflowForwardLevel {
   id             BigInt @id @default(autoincrement())
   uid            String @unique @default(uuid()) @db.VarChar(36)
-  workflowDefId  Int    @map("workflow_def_id")
+  workflowDefId  Int?   @map("workflow_def_id")
   tenantId       Int    @map("tenant_id")
   departmentId   Int    @map("department_id")
   applicationId  BigInt @map("application_id")
 
-  currentProcessId Int  @map("current_process_id")
+  currentProcessId Int? @map("current_process_id")
   forwardLevel     Int  @map("forward_level") @default(1)
   currentRoleId    Int? @map("current_role_id")
 
-  activeProcessIds Json @default("[]") @map("active_process_ids") @db.JsonB // [3, 5] during fork
+  activeProcessIds Json @default("[]") @map("active_process_ids") @db.JsonB
 
-  status       String  @default("ACTIVE") @db.VarChar(20) // ACTIVE, COMPLETED, CANCELLED, WAITING_JOIN, ORPHANED
-  orphanReason String? @map("orphan_reason") @db.VarChar(50) // ROLE_REMOVED, etc.
+  // ── V3 Consolidated fields (for wf_configurations) ──
+  configId            Int?    @map("config_id")
+  currentProcessCode  String? @map("current_process_code") @db.VarChar(20)
+  currentProcessName  String? @map("current_process_name") @db.VarChar(200)
+
+  status       String  @default("ACTIVE") @db.VarChar(20)
+  orphanReason String? @map("orphan_reason") @db.VarChar(50)
 
   startedAt   DateTime  @default(now()) @map("started_at")
   completedAt DateTime? @map("completed_at")
@@ -3448,14 +3456,16 @@ model TWorkflowForwardLevel {
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
-  workflowDef WorkflowDefinition     @relation(fields: [workflowDefId], references: [id])
-  auditLogs   TWorkflowAudit[]
-  process     WorkflowProcess        @relation(fields: [currentProcessId], references: [id], onDelete: Cascade)
-  role        roles?                 @relation("WfForwardLevelRole", fields: [currentRoleId], references: [id])
+  workflowDef    WorkflowDefinition?     @relation(fields: [workflowDefId], references: [id])
+  configuration  WorkflowConfiguration?  @relation(fields: [configId], references: [id])
+  auditLogs      TWorkflowAudit[]
+  process        WorkflowProcess?        @relation(fields: [currentProcessId], references: [id], onDelete: Cascade)
+  role           roles?                  @relation("WfForwardLevelRole", fields: [currentRoleId], references: [id])
 
   @@index([applicationId])
   @@index([tenantId, status])
   @@index([tenantId, departmentId])
+  @@index([configId])
   @@map("t_workflow_forward_level")
 }
 
@@ -3473,6 +3483,12 @@ model TWorkflowAudit {
   payload          Json?  @db.JsonB
   ipAddress        String? @map("ip_address") @db.VarChar(45)
   userAgent        String? @map("user_agent") @db.VarChar(512)
+
+  // ── V3 Consolidated fields (processCode snapshots) ──
+  fromProcessCode  String? @map("from_process_code") @db.VarChar(20)
+  fromProcessName  String? @map("from_process_name") @db.VarChar(200)
+  toProcessCode    String? @map("to_process_code") @db.VarChar(20)
+  toProcessName    String? @map("to_process_name") @db.VarChar(200)
 
   // Condition evaluation result
   conditionMatched String? @map("condition_matched") @db.VarChar(200)
@@ -3502,4 +3518,48 @@ model WorkflowFieldPermission {
 
   @@unique([workflowProcessId, fieldId, roleId])
   @@map("wf_field_permissions")
+}
+
+// ─── 9. CONSOLIDATED WORKFLOW CONFIGURATION (V3) ────────
+// Stores the entire workflow graph (processes, actions,
+// transitions, field permissions) in a single JSONB column.
+model WorkflowConfiguration {
+  id              Int      @id @default(autoincrement())
+  uid             String   @unique @default(uuid()) @db.VarChar(36)
+
+  // ── Organizational mapping ──
+  tenantId        Int      @map("tenant_id")
+  departmentId    Int      @map("department_id")
+  subDepartmentId Int?     @map("sub_department_id")
+  serviceId       String?  @map("service_id") @db.VarChar(20)
+  projectId       Int?     @map("project_id")
+  moduleId        Int?     @map("module_id")
+
+  // ── Identification ──
+  code            String   @db.VarChar(50)  // "WF_CITIZEN_VERIFIER_APPROVER"
+  name            String   @db.VarChar(200) // "Citizen → Verifier → Approver Workflow"
+  description     String?  @db.Text
+  version         Int      @default(1)
+  status          WorkflowDefinitionStatus @default(DRAFT)
+
+  // ── THE ENTIRE GRAPH IN ONE COLUMN ──
+  // Schema: { processes: [...], fieldPermissions: [...] }
+  configuration   Json     @db.JsonB
+
+  // ── Metadata ──
+  createdBy       BigInt?  @map("created_by")
+  updatedBy       BigInt?  @map("updated_by")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  // ── Relations ──
+  tenant          Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  department      Department @relation("WfConfigDepartment", fields: [departmentId], references: [id])
+  forwardLevels   TWorkflowForwardLevel[]
+
+  @@unique([tenantId, departmentId, code, version])
+  @@index([tenantId, status])
+  @@index([tenantId, departmentId])
+  @@index([serviceId])
+  @@map("wf_configurations")
 }
