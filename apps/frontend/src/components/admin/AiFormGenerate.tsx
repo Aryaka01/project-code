@@ -362,44 +362,84 @@ export function AiFormGenerate() {
     }
   }
 
-  // ── Step 2: Insert into DB via Pipeline ─────────────────────────────────────
-  // AI automatically extracts tenant/project/dept/service/master info from SRS.
+  // // ── Step 2: Insert into DB via Pipeline ─────────────────────────────────────
+  // // AI automatically extracts tenant/project/dept/service/master info from SRS.
+  // async function handleInsert() {
+  //   if (!genResult || !genResult.generated_json) return;
+  //   setInserting(true);
+  //   setInsertErr('');
+  //   try {
+  //     const pipeline = (genResult.generated_json.pipeline ?? {}) as Record<string, unknown>;
+  //     // Override pipeline with user-selected dropdown IDs (more reliable than AI-extracted)
+  //     if (tenantId)     pipeline.tenant_id     = tenantId;
+  //     if (projectId)    pipeline.project_id    = projectId;
+  //     if (departmentId) pipeline.department_id = departmentId;
+  //     if (serviceId)    pipeline.service_id    = serviceId;
+
+  //     const resp = await fetch(`${PY_API}/api/pipeline/insert`, {
+  //       method: 'POST',
+  //       headers: { 'Content-Type': 'application/json' },
+  //       body: JSON.stringify({
+  //         pipeline,
+  //         form_payload:      genResult.generated_json,
+  //         checklist_payload: genResult.checklist_json,
+  //         workflow_payload:  workflowJson ?? undefined,
+  //         force_new_version: forceNew,
+  //       }),
+  //     });
+  //     const data = await resp.json() as Record<string, unknown> & { detail?: string | Record<string, unknown> };
+  //     if (!resp.ok) throw new Error(typeof data.detail === 'string' ? data.detail : JSON.stringify(data.detail));
+
+  //     // Normalize pipeline response to InsertResponse shape
+  //     const form = (data.form ?? {}) as Record<string, unknown>;
+  //     setInsertResult({
+  //       success:      Boolean(data.success),
+  //       action:       'INSERT_NEW',
+  //       form_version: String(form.form_version ?? 'v1'),
+  //       mapping_id:   Number(form.mapping_id ?? 0),
+  //       form_code:    String(form.form_code ?? ''),
+  //       message:      String(data.message ?? 'Inserted successfully.'),
+  //       changes:      [],
+  //       workflow:     (data.workflow ?? null) as Record<string, unknown> | null,
+  //     });
+  //     setStep('done');
+  //   } catch (e: unknown) {
+  //     setInsertErr(e instanceof Error ? e.message : String(e));
+  //   } finally {
+  //     setInserting(false);
+  //   }
+  // }
+
+
+  // ── Step 2: Insert into DB (workflow-only mode) ───────────────────────────────
   async function handleInsert() {
-    if (!genResult) return;
+    if (!genResult || (!genResult.generated_json && !genResult.workflow_json)) return;
     setInserting(true);
     setInsertErr('');
     try {
-      const pipeline = (genResult.generated_json.pipeline ?? {}) as Record<string, unknown>;
-      // Override pipeline with user-selected dropdown IDs (more reliable than AI-extracted)
-      if (tenantId)     pipeline.tenant_id     = tenantId;
-      if (projectId)    pipeline.project_id    = projectId;
-      if (departmentId) pipeline.department_id = departmentId;
-      if (serviceId)    pipeline.service_id    = serviceId;
-
-      const resp = await fetch(`${PY_API}/api/pipeline/insert`, {
+      const resp = await fetch(`${PY_API}/api/srs/insert-full`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          pipeline,
-          form_payload:      genResult.generated_json,
-          checklist_payload: genResult.checklist_json,
-          workflow_payload:  workflowJson ?? undefined,
+          generated_json:  genResult.generated_json ?? {},
+          checklist_json:  genResult.checklist_json ?? {},
+          workflow_json:   genResult.workflow_json ?? undefined,
+          tenant_id:       tenantId ?? undefined,
+          project_id:      projectId ?? undefined,
           force_new_version: forceNew,
         }),
       });
       const data = await resp.json() as Record<string, unknown> & { detail?: string | Record<string, unknown> };
       if (!resp.ok) throw new Error(typeof data.detail === 'string' ? data.detail : JSON.stringify(data.detail));
 
-      // Normalize pipeline response to InsertResponse shape
-      const form = (data.form ?? {}) as Record<string, unknown>;
       setInsertResult({
         success:      Boolean(data.success),
-        action:       'INSERT_NEW',
-        form_version: String(form.form_version ?? 'v1'),
-        mapping_id:   Number(form.mapping_id ?? 0),
-        form_code:    String(form.form_code ?? ''),
+        action:       String(data.action ?? 'WORKFLOW_ONLY'),
+        form_version: String(data.form_version ?? ''),
+        mapping_id:   Number(data.mapping_id ?? 0),
+        form_code:    String(data.form_code ?? ''),
         message:      String(data.message ?? 'Inserted successfully.'),
-        changes:      [],
+        changes:      Array.isArray(data.changes) ? (data.changes as string[]) : [],
         workflow:     (data.workflow ?? null) as Record<string, unknown> | null,
       });
       setStep('done');
@@ -409,6 +449,7 @@ export function AiFormGenerate() {
       setInserting(false);
     }
   }
+
 
   // ── Workflow: Generate ───────────────────────────────────────────────────────
   async function handleGenerateWorkflow() {
@@ -679,7 +720,9 @@ export function AiFormGenerate() {
             <SummaryCards s={genResult.summary} />
 
             {/* AI-extracted pipeline info */}
-            <PipelineInfoPanel pipeline={genResult.generated_json.pipeline as Record<string, unknown> | undefined} />
+            {genResult.generated_json && (
+              <PipelineInfoPanel pipeline={genResult.generated_json.pipeline as Record<string, unknown> | undefined} />
+            )}
 
             {/* Validation result */}
             {genResult.validation && <ValidationPanel v={genResult.validation} />}
@@ -692,7 +735,7 @@ export function AiFormGenerate() {
               </span>
             </div>
 
-            {genResult.version_info.changes.length > 0 && (
+            {(genResult.version_info.changes ?? []).length > 0 && (
               <div style={{ background: '#f8fafc', borderRadius: 8, padding: 12, border: '1px solid #e2e8f0', marginTop: 8 }}>
                 <div style={{ fontWeight: 600, fontSize: 13, marginBottom: 6 }}>Changes detected vs existing form:</div>
                 <ul style={{ margin: 0, paddingLeft: 20, fontSize: 13, color: '#374151' }}>
@@ -783,12 +826,14 @@ export function AiFormGenerate() {
             {workflowJson && showWorkflow && (
               <>
                 <div style={{ marginBottom: 16, padding: 12, background: '#f8fafc', borderRadius: 10, border: '1px solid #e2e8f0' }}>
-                  <WorkflowDiagram workflowJson={workflowJson} />
+                  <WorkflowDiagram
+                    workflowJson={workflowJson?.workflow_definition ?? workflowJson}
+                  />
                 </div>
-                <div style={{ display: 'flex', gap: 16, marginBottom: 12, fontSize: 13, color: '#64748b' }}>
+                {/* <div style={{ display: 'flex', gap: 16, marginBottom: 12, fontSize: 13, color: '#64748b' }}>
                   <span><i className="bi bi-list-ol" style={{ marginRight: 4 }} />{workflowJson.workflow_steps?.length ?? 0} workflow steps</span>
                   <span><i className="bi bi-file-earmark-text" style={{ marginRight: 4 }} />{workflowJson.officer_forms?.length ?? 0} officer forms</span>
-                </div>
+                </div> */}
                 <button style={{ ...s.btnSec, marginBottom: 10 }} onClick={() => setWorkflowExpanded(x => !x)}>
                   {workflowExpanded ? 'Collapse JSON' : 'Expand JSON'}
                 </button>
@@ -824,14 +869,29 @@ export function AiFormGenerate() {
               <button style={s.btnSec} onClick={() => setStep('upload')}>
                 <i className="bi bi-arrow-left" /> Edit SRS Text
               </button>
-              <button
+              {/* <button
                 style={{ ...s.btnPri, opacity: inserting ? 0.6 : 1 }}
-                disabled={inserting || (genResult.version_info.action === 'NO_CHANGE' && !forceNew) || (genResult.validation && !genResult.validation.is_valid)}
+                disabled={inserting || !genResult.generated_json || (genResult.version_info.action === 'NO_CHANGE' && !forceNew) || (genResult.validation && !genResult.validation.is_valid)}
                 onClick={handleInsert}
               >
                 {inserting
                   ? <><i className="bi bi-hourglass-split" /> Inserting…</>
                   : <><i className="bi bi-database-check" /> Finalize &amp; Insert into DB</>}
+              </button> */}
+
+              <button
+                style={{ ...s.btnPri, opacity: inserting ? 0.6 : 1 }}
+                disabled={
+                  inserting ||
+                  (!genResult.generated_json && !genResult.workflow_json) ||
+                  (genResult.generated_json && genResult.version_info.action === 'NO_CHANGE' && !forceNew) ||
+                  (genResult.generated_json && genResult.validation && !genResult.validation.is_valid)
+                }
+                onClick={handleInsert}
+              >
+                {inserting
+                  ? <><i className="bi bi-hourglass-split" /> Inserting…</>
+                  : <><i className="bi bi-database-check" />{(!genResult.generated_json && genResult.workflow_json) ? ' Insert Workflow Only' : ' Finalize & Insert into DB'}</>}
               </button>
             </div>
           </div>

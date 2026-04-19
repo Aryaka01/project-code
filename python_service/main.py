@@ -22,7 +22,7 @@ from dotenv import load_dotenv
 from srs_reader        import extract_text
 from ai_service        import srs_text_to_json, check_ollama_connection, srs_to_document_checklist_json, srs_to_workflow_json, split_srs_sections, srs_to_pipeline_metadata
 from db_insert         import (
-    insert_form, insert_documents_only, insert_workflow,
+    insert_form, insert_documents_only, insert_workflow, insert_workflow_v2,
     get_existing_workflow, get_roles_for_context, insert_pipeline,
 )
 from versioning        import check_version, deactivate_old_form, delete_old_form
@@ -933,8 +933,6 @@ async def generate_full_payload_async(req):
                 sections["workflow"],
                 req.department_id,
                 req.service_id,
-                roles,
-                form_types,
                 None,
                 None,
             )
@@ -1046,8 +1044,26 @@ async def full_generate(req: GenerateRequest):
 
 @app.post("/api/srs/insert-full")
 def insert_full_payload(req: InsertRequest):
-    payload = req.generated_json
-    checklist_payload = req.checklist_json
+    payload = req.generated_json or {}
+    checklist_payload = req.checklist_json or {}
+
+    # Temporary workflow-only mode: skip form and document insertions when only
+    # a V2 workflow payload is provided.
+    workflow_only_mode = (
+        bool(req.workflow_json and req.workflow_json.get("workflow_definition"))
+        and not payload.get("form_fields")
+        and not payload.get("builder_fields")
+    )
+    if workflow_only_mode:
+        try:
+            workflow_result = insert_workflow_v2(req.workflow_json)
+            return {
+                "success": True,
+                "workflow": workflow_result,
+                "message": "Workflow-only insert completed; form and document insertions were skipped.",
+            }
+        except Exception as e:
+            raise HTTPException(status_code=500, detail=f"Workflow-only insert failed: {str(e)}")
     
     # 1. METADATA VALIDATION (from insert_to_db)
     meta = payload.get("meta", {})
@@ -1129,7 +1145,11 @@ def insert_full_payload(req: InsertRequest):
         workflow_result = None
         if req.workflow_json:
             try:
-                workflow_result = insert_workflow(dept_id, service_id, req.workflow_json)
+                if req.workflow_json.get("workflow_definition") is not None:
+                    workflow_result = insert_workflow_v2(req.workflow_json)
+                else:
+                    workflow_result = insert_workflow(dept_id, service_id, req.workflow_json)
+
                 # Insert officer forms — meta already has department_id, service_id, form_type_id
                 for officer_form in req.workflow_json.get("officer_forms", []):
                     meta = officer_form.get("meta", {})
@@ -1273,7 +1293,10 @@ def insert_workflow_config(req: WorkflowInsertRequest):
             }
 
         # 1. Insert workflow steps
-        result = insert_workflow(req.department_id, req.service_id, req.workflow_json)
+        if req.workflow_json.get("workflow_definition") is not None:
+            result = insert_workflow_v2(req.workflow_json)
+        else:
+            result = insert_workflow(req.department_id, req.service_id, req.workflow_json)
 
         # 2. Insert officer forms (one per department step)
         officer_forms = req.workflow_json.get("officer_forms", [])

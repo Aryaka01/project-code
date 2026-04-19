@@ -945,6 +945,326 @@ def insert_documents_only(payload: dict, cur, tenant_id=None, project_id=None):
     return payload, dcl_map
 
 
+# ── Workflow V2 Insert (wf_definitions / wf_processes / wf_process_actions / wf_transitions) ──
+
+def insert_workflow_v2(payload: dict) -> dict:
+    """
+    Insert a complete workflow into the V2 workflow engine tables.
+
+    Expected JSON shape (from AI or manual config):
+    {
+      "workflow_definition": {
+        "tenantId": 5,
+        "departmentId": 2,
+        "serviceId": "967.0",
+        "code": "WF_CITIZEN_VERIFIER_APPROVER",
+        "name": "...",
+        "description": "...",
+        "version": 1,
+        "status": "PUBLISHED",
+        "processes": [
+          {
+            "processCode": "P_001",
+            "stepOrder": 1,
+            "name": "Citizen Submit",
+            "nodeType": "START",
+            "assigneeType": "ROLE",
+            "roleName": "Divisional-Verifier",   ← optional, resolved to role_id
+            "formTypeId": 1,                     ← optional
+            "slaHours": 72,                      ← optional, default 0
+            "canVerifyDocument": false,           ← optional
+            "canRevertToApplicant": false,        ← optional
+            "positionX": 100, "positionY": 200,  ← optional
+            "actions": [
+              {
+                "actionCode": "FORWARD",
+                "actionLabel": "Submit Application",
+                "displayOrder": 0,
+                "requiresComment": false,         ← optional
+                "requiresDocument": false,        ← optional
+                "requiresReason": false,          ← optional
+                "transitions": [
+                  {
+                    "targetProcessCode": "P_002",
+                    "label": "Submit",
+                    "priority": 0,
+                    "conditionJson": null,         ← optional
+                    "conditionLabel": null          ← optional
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+
+    Insertion order (respects foreign keys):
+      1. wf_definitions   → get wf_def_id
+      2. wf_processes      → get process_id (+ build processCode→ID map)
+      3. wf_process_actions → get action_id
+      4. wf_transitions    → resolve targetProcessCode via map
+
+    Returns:
+      {
+        "success": True,
+        "workflow_def_id": <int>,
+        "process_map": {"P_001": 12, "P_002": 13, ...},
+        "action_count": <int>,
+        "transition_count": <int>
+      }
+    """
+    import logging
+    logger = logging.getLogger("workflow_insert_v2")
+
+    wf_def_data = payload.get("workflow_definition")
+    if not wf_def_data:
+        raise ValueError("Missing 'workflow_definition' key in payload")
+
+    processes = wf_def_data.get("processes", [])
+    if not processes:
+        raise ValueError("'processes' array is empty — nothing to insert")
+
+    # ── Validate: no duplicate processCodes ──────────────────────────────────
+    codes = [p["processCode"] for p in processes]
+    duplicates = [c for c in codes if codes.count(c) > 1]
+    if duplicates:
+        raise ValueError(f"Duplicate processCodes found: {set(duplicates)}")
+
+    # ── Validate: all transition targets reference existing processCodes ─────
+    for proc in processes:
+        for action in proc.get("actions", []):
+            for trans in action.get("transitions", []):
+                target = trans.get("targetProcessCode")
+                if target and target not in codes:
+                    raise ValueError(
+                        f"Process '{proc['processCode']}' → action '{action['actionCode']}' "
+                        f"references targetProcessCode '{target}' which does not exist in processes"
+                    )
+
+    conn = get_connection()
+    cur  = get_cursor(conn)
+
+    process_map = {}     # processCode → DB id
+    action_count = 0
+    transition_count = 0
+    wf_def_id = None
+
+    try:
+        tenant_id     = wf_def_data["tenantId"]
+        department_id = wf_def_data["departmentId"]
+        service_id    = wf_def_data.get("serviceId")
+        code          = wf_def_data["code"]
+        version       = wf_def_data.get("version", 1)
+
+        # ── STEP 0: Clean up existing workflow for same (tenant, dept, code, version) ──
+        cur.execute(
+            """SELECT id FROM wf_definitions
+               WHERE tenant_id = %s AND department_id = %s
+                 AND code = %s AND version = %s""",
+            (tenant_id, department_id, code, version)
+        )
+        existing = cur.fetchone()
+        if existing:
+            old_id = existing["id"]
+            logger.info(f"[cleanup] Deleting existing workflow def id={old_id}")
+
+            # Delete runtime data first (foreign key safety)
+            cur.execute(
+                """SELECT id FROM t_workflow_forward_level WHERE workflow_def_id = %s""",
+                (old_id,)
+            )
+            fwd_rows = cur.fetchall()
+            if fwd_rows:
+                fwd_ids = [r["id"] for r in fwd_rows]
+                cur.execute(
+                    """DELETE FROM t_workflow_forward_audit
+                       WHERE forward_level_id = ANY(%s)""",
+                    (fwd_ids,)
+                )
+                cur.execute(
+                    """DELETE FROM t_workflow_forward_level
+                       WHERE workflow_def_id = %s""",
+                    (old_id,)
+                )
+                logger.info(f"[cleanup] Deleted {len(fwd_ids)} runtime instance(s)")
+
+            # Cascade deletes processes → actions → transitions
+            cur.execute("DELETE FROM wf_definitions WHERE id = %s", (old_id,))
+            logger.info(f"[cleanup] Deleted workflow definition id={old_id}")
+
+        # ── STEP 1: Insert wf_definitions ────────────────────────────────────
+        cur.execute(
+            """INSERT INTO wf_definitions
+               (uid, tenant_id, department_id, service_id, code, name, description,
+                version, status, created_at, updated_at)
+               VALUES (gen_random_uuid(), %s, %s, %s, %s, %s, %s, %s, %s::\"WorkflowDefinitionStatus\", NOW(), NOW())
+               RETURNING id""",
+            (
+                tenant_id,
+                department_id,
+                service_id,
+                code,
+                wf_def_data["name"],
+                wf_def_data.get("description"),
+                version,
+                wf_def_data.get("status", "DRAFT"),
+            )
+        )
+        wf_def_id = cur.fetchone()["id"]
+        logger.info(f"[step 1] Created wf_definitions id={wf_def_id}")
+
+        # ── STEP 2: Resolve role names → role IDs ────────────────────────────
+        role_name_map = {}   # roleName → DB id
+        role_names = list({
+            p["roleName"] for p in processes if p.get("roleName")
+        })
+        if role_names:
+            placeholders = ",".join(["%s"] * len(role_names))
+            cur.execute(
+                f"""SELECT id, name FROM roles
+                    WHERE name IN ({placeholders})
+                      AND tenant_id = %s""",
+                (*role_names, tenant_id)
+            )
+            for row in cur.fetchall():
+                role_name_map[row["name"]] = row["id"]
+
+            # Validate all role names were resolved
+            unresolved = [n for n in role_names if n not in role_name_map]
+            if unresolved:
+                raise ValueError(
+                    f"Could not resolve role names to IDs for tenant {tenant_id}: {unresolved}. "
+                    f"Ensure these roles exist in the 'roles' table."
+                )
+            logger.info(f"[step 2] Resolved {len(role_name_map)} role(s): {role_name_map}")
+
+        # ── STEP 3: Insert wf_processes (all nodes) ──────────────────────────
+        for proc in processes:
+            process_code = proc["processCode"]
+            role_id = None
+            if proc.get("roleName"):
+                role_id = role_name_map.get(proc["roleName"])
+
+            cur.execute(
+                """INSERT INTO wf_processes
+                   (uid, workflow_def_id, \"processCode\", step_order, name,
+                    \"nodeType\", \"assigneeType\", role_id, form_type_id,
+                    sla_hours, sla_breach_action,
+                    can_verify_document, can_revert_to_applicant,
+                    position_x, position_y,
+                    created_at, updated_at)
+                   VALUES (gen_random_uuid(), %s, %s, %s, %s,
+                           %s::\"ProcessNodeType\", %s::\"AssigneeType\", %s, %s,
+                           %s, %s::\"SlaBreach\",
+                           %s, %s,
+                           %s, %s,
+                           NOW(), NOW())
+                   RETURNING id""",
+                (
+                    wf_def_id,
+                    process_code,
+                    proc.get("stepOrder", 1),
+                    proc["name"],
+                    proc.get("nodeType", "STANDARD"),
+                    proc.get("assigneeType", "ROLE"),
+                    role_id,
+                    proc.get("formTypeId"),
+                    proc.get("slaHours", 0),
+                    proc.get("slaBreachAction", "NONE"),
+                    proc.get("canVerifyDocument", False),
+                    proc.get("canRevertToApplicant", False),
+                    proc.get("positionX", 0),
+                    proc.get("positionY", 0),
+                )
+            )
+            process_map[process_code] = cur.fetchone()["id"]
+
+        logger.info(f"[step 3] Created {len(process_map)} process(es): {process_map}")
+
+        # ── STEP 4: Insert wf_process_actions + wf_transitions ───────────────
+        for proc in processes:
+            source_process_id = process_map[proc["processCode"]]
+
+            for action in proc.get("actions", []):
+                cur.execute(
+                    """INSERT INTO wf_process_actions
+                       (uid, process_id, \"actionCode\", \"actionLabel\",
+                        requires_comment, requires_document, requires_reason,
+                        display_order, created_at)
+                       VALUES (gen_random_uuid(), %s, %s, %s, %s, %s, %s, %s, NOW())
+                       RETURNING id""",
+                    (
+                        source_process_id,
+                        action["actionCode"],
+                        action["actionLabel"],
+                        action.get("requiresComment", False),
+                        action.get("requiresDocument", False),
+                        action.get("requiresReason", False),
+                        action.get("displayOrder", 0),
+                    )
+                )
+                action_id = cur.fetchone()["id"]
+                action_count += 1
+
+                # ── Insert transitions for this action ───────────────────────
+                for trans in action.get("transitions", []):
+                    target_code = trans["targetProcessCode"]
+                    target_process_id = process_map.get(target_code)
+                    if target_process_id is None:
+                        raise ValueError(
+                            f"Transition target '{target_code}' not found in process_map. "
+                            f"Available: {list(process_map.keys())}"
+                        )
+
+                    condition_json = trans.get("conditionJson")
+                    if condition_json and isinstance(condition_json, (dict, list)):
+                        condition_json = json.dumps(condition_json)
+
+                    cur.execute(
+                        """INSERT INTO wf_transitions
+                           (uid, source_process_id, target_process_id, action_id,
+                            condition_json, condition_label, priority, label,
+                            created_at)
+                           VALUES (gen_random_uuid(), %s, %s, %s, %s, %s, %s, %s, NOW())""",
+                        (
+                            source_process_id,
+                            target_process_id,
+                            action_id,
+                            condition_json,
+                            trans.get("conditionLabel"),
+                            trans.get("priority", 0),
+                            trans.get("label"),
+                        )
+                    )
+                    transition_count += 1
+
+        logger.info(
+            f"[step 4] Created {action_count} action(s), {transition_count} transition(s)"
+        )
+
+        # ── COMMIT ───────────────────────────────────────────────────────────
+        conn.commit()
+        logger.info(f"[done] Workflow '{code}' v{version} inserted successfully (def_id={wf_def_id})")
+
+        return {
+            "success": True,
+            "workflow_def_id": wf_def_id,
+            "process_map": process_map,
+            "action_count": action_count,
+            "transition_count": transition_count,
+        }
+
+    except Exception as e:
+        conn.rollback()
+        logger.error(f"[error] Workflow insert failed — rolled back. Error: {e}")
+        raise
+    finally:
+        cur.close()
+        conn.close()
+
+
+
 # ── Workflow Insert ────────────────────────────────────────────────────────────
 
 def get_existing_workflow(department_id: int, service_id: str) -> list[dict]:

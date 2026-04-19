@@ -1626,8 +1626,6 @@ def srs_to_workflow_json(
     srs_text: str,
     department_id: int,
     service_id: str,
-    roles: list[dict],
-    form_types: list[dict],
     file_bytes: bytes = None,
     filename: str = None,
 ) -> dict:
@@ -1650,20 +1648,16 @@ def srs_to_workflow_json(
     prompt_path = Path(__file__).parent / "prompts" / "workflow_prompt.txt"
     system_prompt = prompt_path.read_text(encoding="utf-8") if prompt_path.exists() else ""
 
-    roles_context      = "\n".join(f"  id={r['id']}: {r['name']}" for r in roles)
-    form_types_context = "\n".join(f"  id={ft['id']}: {ft['type_name']}" for ft in form_types)
-
-    user_message = f"""Read the SRS document and generate the workflow configuration JSON including officer forms.
+    
+    user_message = f"""Read the SRS document and generate the workflow configuration JSON
 
 CONTEXT:
 - department_id: {department_id}
 - service_id: "{service_id}"
 
-ROLES LIST (use these exact IDs for role_id, current_role_id, next_role_id, etc.):
-{roles_context}
 
-FORM TYPES LIST (use these exact IDs for form_type_id in workflow_steps and officer_forms):
-{form_types_context}
+
+
 
 SRS DOCUMENT:
 ---
