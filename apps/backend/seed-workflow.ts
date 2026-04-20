@@ -5,27 +5,27 @@ const prisma = new PrismaClient();
 // Standard bcrypt hash (same as other dev users)
 const PASSWORD_HASH = '$2b$10$jDGAlAO1.K2xBD3CTLRE7uFffWc49Dn6mybMc/rWBDoPS3arGHze2';
 
-const TENANT_ID = 4;
-const DEPARTMENT_ID = 16; // matches m_service.department_id for service 12222.0
-const SERVICE_ID = '12222.0';
+const TENANT_ID = 5;
+const DEPARTMENT_ID = 2; // matches m_service.department_id for service 967.0
+const SERVICE_ID = '967.0';
 
 async function main() {
   console.log('==========================================================');
-  console.log(' SEEDING: 3-Step Workflow for Tenant 4');
+  console.log(` SEEDING: 3-Step Workflow for Tenant ${TENANT_ID}`);
   console.log('==========================================================\n');
 
   // ── Step 1: Create Roles ─────────────────────────────────────
   console.log('📋 Step 1: Creating roles...');
 
   const roleDefinitions = [
-    { name: 'Division_Clerk' },
-    { name: 'Division_Officer' },
+    { name: 'Divisional-Verifier' },
+    { name: 'Divisional-Approver' },
   ];
 
   const roleMap: Record<string, number> = {};
 
   for (const roleDef of roleDefinitions) {
-    let role = await prisma.roles.findFirst({ where: { name: roleDef.name } });
+    let role = await prisma.roles.findFirst({ where: { name: roleDef.name, tenant_id: TENANT_ID } });
     if (!role) {
       role = await prisma.roles.create({
         data: { name: roleDef.name, tenant_id: TENANT_ID },
@@ -41,8 +41,8 @@ async function main() {
   console.log('\n👤 Step 2: Creating users...');
 
   const userDefinitions = [
-    { email: 'division.clerk@test.com',   fullName: 'Division Clerk User',   roleName: 'Division_Clerk' },
-    { email: 'division.officer@test.com', fullName: 'Division Officer User', roleName: 'Division_Officer' },
+    { email: 'divisional.verifier@test.com', fullName: 'Divisional Verifier User', roleName: 'Divisional-Verifier' },
+    { email: 'divisional.approver@test.com', fullName: 'Divisional Approver User', roleName: 'Divisional-Approver' },
   ];
 
   for (const userDef of userDefinitions) {
@@ -107,9 +107,9 @@ async function main() {
       tenantId: TENANT_ID,
       departmentId: DEPARTMENT_ID,
       serviceId: SERVICE_ID,
-      code: 'WF_CITIZEN_CLERK_OFFICER',
-      name: 'Citizen → Clerk → Officer Workflow',
-      description: 'Citizen submits → Division Clerk reviews → Division Officer approves/rejects',
+      code: 'WF_CITIZEN_VERIFIER_APPROVER',
+      name: 'Citizen → Verifier → Approver Workflow',
+      description: 'Citizen submits → Divisional Verifier reviews → Divisional Approver approves/rejects',
       version: 1,
       status: 'PUBLISHED',
     },
@@ -128,27 +128,27 @@ async function main() {
   });
   console.log('  ✅ #1 Citizen Submit (START)');
 
-  const clerkNode = await prisma.workflowProcess.create({
+  const verifierNode = await prisma.workflowProcess.create({
     data: {
       workflowDefId: wfDef.id, processCode: 'P_002', stepOrder: 2,
-      name: 'Division Clerk', nodeType: 'STANDARD', assigneeType: 'ROLE',
-      roleId: roleMap['Division_Clerk'],
-      formTypeId: 2,
+      name: 'Divisional Verifier', nodeType: 'STANDARD', assigneeType: 'ROLE',
+      roleId: roleMap['Divisional-Verifier'],
+      formTypeId: 1,
       positionX: 450, positionY: 200,
     },
   });
-  console.log(`  ✅ #2 Division Clerk → Role: Division_Clerk (id: ${roleMap['Division_Clerk']})`);
+  console.log(`  ✅ #2 Divisional Verifier → Role: Divisional-Verifier (id: ${roleMap['Divisional-Verifier']})`);
 
-  const officerNode = await prisma.workflowProcess.create({
+  const approverNode = await prisma.workflowProcess.create({
     data: {
       workflowDefId: wfDef.id, processCode: 'P_003', stepOrder: 3,
-      name: 'Division Officer', nodeType: 'STANDARD', assigneeType: 'ROLE',
-      roleId: roleMap['Division_Officer'],
-      formTypeId: 2,
+      name: 'Divisional Approver', nodeType: 'STANDARD', assigneeType: 'ROLE',
+      roleId: roleMap['Divisional-Approver'],
+      formTypeId: 1,
       positionX: 800, positionY: 200,
     },
   });
-  console.log(`  ✅ #3 Division Officer → Role: Division_Officer (id: ${roleMap['Division_Officer']})`);
+  console.log(`  ✅ #3 Divisional Approver → Role: Divisional-Approver (id: ${roleMap['Divisional-Approver']})`);
 
   const endNode = await prisma.workflowProcess.create({
     data: {
@@ -167,67 +167,67 @@ async function main() {
     data: { processId: citizenNode.id, actionCode: 'FORWARD', actionLabel: 'Submit Application', displayOrder: 0 },
   });
 
-  // Clerk: Forward, Revert
-  const clerkForward = await prisma.workflowProcessAction.create({
-    data: { processId: clerkNode.id, actionCode: 'FORWARD', actionLabel: 'Forward to Division Officer', displayOrder: 0 },
+  // Verifier: Forward, Revert
+  const verifierForward = await prisma.workflowProcessAction.create({
+    data: { processId: verifierNode.id, actionCode: 'FORWARD', actionLabel: 'Forward to Divisional Approver', displayOrder: 0 },
   });
-  const clerkRevert = await prisma.workflowProcessAction.create({
-    data: { processId: clerkNode.id, actionCode: 'REVERT', actionLabel: 'Revert to Citizen', displayOrder: 1 },
+  const verifierRevert = await prisma.workflowProcessAction.create({
+    data: { processId: verifierNode.id, actionCode: 'REVERT', actionLabel: 'Revert to Citizen', displayOrder: 1 },
   });
 
-  // Officer: Approve, Reject, Revert
-  const officerApprove = await prisma.workflowProcessAction.create({
-    data: { processId: officerNode.id, actionCode: 'APPROVE', actionLabel: 'Approve', displayOrder: 0 },
+  // Approver: Approve, Reject, Revert
+  const approverApprove = await prisma.workflowProcessAction.create({
+    data: { processId: approverNode.id, actionCode: 'APPROVE', actionLabel: 'Approve', displayOrder: 0 },
   });
-  const officerReject = await prisma.workflowProcessAction.create({
-    data: { processId: officerNode.id, actionCode: 'REJECT', actionLabel: 'Reject', displayOrder: 1 },
+  const approverReject = await prisma.workflowProcessAction.create({
+    data: { processId: approverNode.id, actionCode: 'REJECT', actionLabel: 'Reject', displayOrder: 1 },
   });
-  const officerRevert = await prisma.workflowProcessAction.create({
-    data: { processId: officerNode.id, actionCode: 'REVERT', actionLabel: 'Revert to Clerk', displayOrder: 2 },
+  const approverRevert = await prisma.workflowProcessAction.create({
+    data: { processId: approverNode.id, actionCode: 'REVERT', actionLabel: 'Revert to Verifier', displayOrder: 2 },
   });
 
   console.log('  ✅ Citizen: Submit Application');
-  console.log('  ✅ Clerk: Forward to Division Officer, Revert to Citizen');
-  console.log('  ✅ Officer: Approve, Reject, Revert to Clerk');
+  console.log('  ✅ Verifier: Forward to Divisional Approver, Revert to Citizen');
+  console.log('  ✅ Approver: Approve, Reject, Revert to Verifier');
 
   // ── Step 6: Transitions ──────────────────────────────────────
   console.log('\n🔗 Step 6: Creating transitions...');
 
-  // Citizen Submit → Clerk
+  // Citizen Submit → Verifier
   await prisma.workflowTransition.create({
-    data: { sourceProcessId: citizenNode.id, targetProcessId: clerkNode.id, actionId: citizenSubmit.id, label: 'Submit', priority: 0 },
+    data: { sourceProcessId: citizenNode.id, targetProcessId: verifierNode.id, actionId: citizenSubmit.id, label: 'Submit', priority: 0 },
   });
-  console.log('  ✅ Citizen → [Submit] → Division Clerk');
+  console.log('  ✅ Citizen → [Submit] → Divisional Verifier');
 
-  // Clerk Forward → Officer
+  // Verifier Forward → Approver
   await prisma.workflowTransition.create({
-    data: { sourceProcessId: clerkNode.id, targetProcessId: officerNode.id, actionId: clerkForward.id, label: 'Forward', priority: 0 },
+    data: { sourceProcessId: verifierNode.id, targetProcessId: approverNode.id, actionId: verifierForward.id, label: 'Forward', priority: 0 },
   });
-  console.log('  ✅ Clerk → [Forward] → Division Officer');
+  console.log('  ✅ Verifier → [Forward] → Divisional Approver');
 
-  // Clerk Revert → Citizen
+  // Verifier Revert → Citizen
   await prisma.workflowTransition.create({
-    data: { sourceProcessId: clerkNode.id, targetProcessId: citizenNode.id, actionId: clerkRevert.id, label: 'Revert', priority: 0 },
+    data: { sourceProcessId: verifierNode.id, targetProcessId: citizenNode.id, actionId: verifierRevert.id, label: 'Revert', priority: 0 },
   });
-  console.log('  ✅ Clerk → [Revert] → Citizen (resubmit)');
+  console.log('  ✅ Verifier → [Revert] → Citizen (resubmit)');
 
-  // Officer Approve → End
+  // Approver Approve → End
   await prisma.workflowTransition.create({
-    data: { sourceProcessId: officerNode.id, targetProcessId: endNode.id, actionId: officerApprove.id, label: 'Approve', priority: 0 },
+    data: { sourceProcessId: approverNode.id, targetProcessId: endNode.id, actionId: approverApprove.id, label: 'Approve', priority: 0 },
   });
-  console.log('  ✅ Officer → [Approve] → End ✓');
+  console.log('  ✅ Approver → [Approve] → End ✓');
 
-  // Officer Reject → End
+  // Approver Reject → End
   await prisma.workflowTransition.create({
-    data: { sourceProcessId: officerNode.id, targetProcessId: endNode.id, actionId: officerReject.id, label: 'Reject', priority: 0 },
+    data: { sourceProcessId: approverNode.id, targetProcessId: endNode.id, actionId: approverReject.id, label: 'Reject', priority: 0 },
   });
-  console.log('  ✅ Officer → [Reject] → End ✗');
+  console.log('  ✅ Approver → [Reject] → End ✗');
 
-  // Officer Revert → Clerk
+  // Approver Revert → Verifier
   await prisma.workflowTransition.create({
-    data: { sourceProcessId: officerNode.id, targetProcessId: clerkNode.id, actionId: officerRevert.id, label: 'Revert', priority: 0 },
+    data: { sourceProcessId: approverNode.id, targetProcessId: verifierNode.id, actionId: approverRevert.id, label: 'Revert', priority: 0 },
   });
-  console.log('  ✅ Officer → [Revert] → Division Clerk');
+  console.log('  ✅ Approver → [Revert] → Divisional Verifier');
 
   printSummary();
 }
@@ -238,21 +238,21 @@ function printSummary() {
   console.log('==========================================================');
   console.log('');
   console.log(' Workflow:');
-  console.log(' ┌──────────────────┐     ┌──────────────────┐     ┌──────────────────┐');
-  console.log(' │  Citizen Submit  │────►│  Division Clerk  │────►│ Division Officer │───► END');
-  console.log(' │     (START)      │◄────│  Forward/Revert  │◄────│ Approve/Reject/  │');
-  console.log(' └──────────────────┘     └──────────────────┘     │ Revert to Clerk  │');
-  console.log('                                                   └──────────────────┘');
+  console.log(' ┌──────────────────┐     ┌─────────────────────┐     ┌─────────────────────┐');
+  console.log(' │  Citizen Submit  │────►│ Divisional Verifier │────►│ Divisional Approver │───► END');
+  console.log(' │     (START)      │◄────│   Forward/Revert    │◄────│ Approve/Reject/     │');
+  console.log(' └──────────────────┘     └─────────────────────┘     │ Revert to Verifier  │');
+  console.log('                                                      └─────────────────────┘');
   console.log('');
   console.log(' 🔑 Login Credentials:');
-  console.log(' ┌─────────────────────────────┬──────────────────┐');
-  console.log(' │ Email                       │ Role             │');
-  console.log(' ├─────────────────────────────┼──────────────────┤');
-  console.log(' │ division.clerk@test.com     │ Division Clerk   │');
-  console.log(' │ division.officer@test.com   │ Division Officer │');
-  console.log(' └─────────────────────────────┴──────────────────┘');
+  console.log(' ┌──────────────────────────────┬─────────────────────┐');
+  console.log(' │ Email                        │ Role                │');
+  console.log(' ├──────────────────────────────┼─────────────────────┤');
+  console.log(' │ divisional.verifier@test.com │ Divisional-Verifier │');
+  console.log(' │ divisional.approver@test.com │ Divisional-Approver │');
+  console.log(' └──────────────────────────────┴─────────────────────┘');
   console.log(' Password: same as your other dev users');
-  console.log(' Tenant: 4 | Service: 12222.0 | Status: PUBLISHED');
+  console.log(` Tenant: ${TENANT_ID} | Service: ${SERVICE_ID} | Status: PUBLISHED`);
   console.log('==========================================================');
 }
 

@@ -64,7 +64,7 @@ const plugin: ServiceFormPlugin = {
   onFieldChange(fieldCode, value, allValues) {
     // Auto-calculate Mother Age at Delivery = years between Mother DOB and Child Delivery Date
     if (['UK-FCL-03017_0', 'UK-FCL-03018_0'].includes(fieldCode)) {
-      const current = { ...allValues, [fieldCode]: value };
+      const current: Record<string, any> = { ...allValues, [fieldCode]: value };
       return {
         'UK-FCL-03019_0': yearsBetween(current['UK-FCL-03017_0'], current['UK-FCL-03018_0']),
       };
@@ -72,7 +72,7 @@ const plugin: ServiceFormPlugin = {
 
     // Auto-calculate Mothers Age at Marriage = years between Mothers DOB and Marriage Date
     if (['UK-FCL-03020_0', 'UK-FCL-03021_0'].includes(fieldCode)) {
-      const current = { ...allValues, [fieldCode]: value };
+      const current: Record<string, any> = { ...allValues, [fieldCode]: value };
       return {
         'UK-FCL-03022_0': yearsBetween(current['UK-FCL-03020_0'], current['UK-FCL-03021_0']),
       };

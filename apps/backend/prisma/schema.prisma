@@ -1408,8 +1408,6 @@ model Service {
   act_id Int?
   act    ActPolicyNotification? @relation("ActPolicyNotificationServices", fields: [act_id], references: [id])
 
-  srs_module_id String? @db.VarChar(100)
-
   // relations
   kyaServiceMappings KyaServiceMapping[]
 

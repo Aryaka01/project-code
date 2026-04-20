@@ -15,6 +15,14 @@ import json
 from db import get_connection, get_cursor
 
 
+def table_columns(cur, table_name: str) -> set[str]:
+    cur.execute(
+        "SELECT column_name FROM information_schema.columns WHERE table_name = %s",
+        (table_name,),
+    )
+    return {row["column_name"] for row in cur.fetchall()}
+
+
 # ── Code Generators ──────────────────────────────────────────────────────────
 
 def next_category_code(cur) -> str:
@@ -95,6 +103,8 @@ def insert_form(payload: dict, form_version: str = "v1") -> dict:
     service_id    = meta["service_id"]
     form_type_id  = meta["form_type_id"]
     form_name     = meta["form_name"]
+    tenant_id     = meta.get("tenant_id")
+    project_id    = meta.get("project_id")
 
     # Runtime ID maps
     maps = {
@@ -185,13 +195,27 @@ def insert_form(payload: dict, form_version: str = "v1") -> dict:
                 maps["field_code_map"][ref] = code
 
         # ── STEP 3: Form Mapping ────────────────────────────────────────────
+        form_mapping_cols = table_columns(cur, "m_fb_form_mapping")
+        mapping_columns = [
+            "department_id", "service_id", "form_type_id", "form_name",
+            "form_code", "form_version", "is_active",
+        ]
+        mapping_values = [
+            department_id, service_id, form_type_id, form_name,
+            "__TEMP__", form_version, "Y",
+        ]
+        if "tenant_id" in form_mapping_cols:
+            mapping_columns.append("tenant_id")
+            mapping_values.append(tenant_id)
+        if "project_id" in form_mapping_cols:
+            mapping_columns.append("project_id")
+            mapping_values.append(project_id)
         cur.execute(
-            """INSERT INTO m_fb_form_mapping
-               (department_id, service_id, form_type_id, form_name, form_code, form_version, is_active)
-               VALUES (%s, %s, %s, %s, %s, %s, %s)
+            f"""INSERT INTO m_fb_form_mapping
+               ({', '.join(mapping_columns)})
+               VALUES ({', '.join(['%s'] * len(mapping_columns))})
                RETURNING id""",
-            (department_id, service_id, form_type_id, form_name,
-             "__TEMP__", form_version, "Y")
+            mapping_values,
         )
         mapping_id = cur.fetchone()["id"]
         form_code  = generate_form_code(service_id, mapping_id, form_type_id)
@@ -205,8 +229,9 @@ def insert_form(payload: dict, form_version: str = "v1") -> dict:
             page_code = generate_page_code(service_id, seq)
             cur.execute(
                 """INSERT INTO m_fb_page_master
-                   (service_id, page_name, name_in_hindi, preference, form_id, form_code, is_active)
-                   VALUES (%s, %s, %s, %s, %s, %s, %s)
+                   (service_id, page_name, name_in_hindi, preference, form_id, form_code, is_active,
+                    tenant_id, project_id)
+                   VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
                    RETURNING id""",
                 (
                     service_id,
@@ -216,6 +241,8 @@ def insert_form(payload: dict, form_version: str = "v1") -> dict:
                     form_type_id,   # NestJS queries pages by form_type_id, not mapping_id
                     page_code,
                     "Y",
+                    tenant_id,
+                    project_id,
                 )
             )
             maps["page_id_map"][ref] = cur.fetchone()["id"]
@@ -407,7 +434,7 @@ def insert_form(payload: dict, form_version: str = "v1") -> dict:
         conn.close()
 
 
-def insert_documents_only(payload: dict, cur):
+def insert_documents_only(payload: dict, cur, tenant_id=None, project_id=None):
 
     dcl_map = {}
     document_types = payload.get("documentTypes", [])
@@ -451,8 +478,8 @@ def insert_documents_only(payload: dict, cur):
                     """INSERT INTO m_document_master
                     ("checklistId","stateId","issuerId","departmentId","documentTypeId","issuerById",
                      "checklistDocumentName","checklistDocumentExtension","checklistDocumentMaxSize",
-                     "isDocActive","createdAt","updatedAt")
-                    VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,true,NOW(),NOW())
+                     "isDocActive", tenant_id, tenant_project_id, "createdAt","updatedAt")
+                    VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,true,%s,%s,NOW(),NOW())
                     RETURNING id""",
                     (
                         "__TEMP__",
@@ -464,6 +491,8 @@ def insert_documents_only(payload: dict, cur):
                         chk.get("name"),
                         ext,
                         chk.get("maxSizeMb"),
+                        tenant_id,
+                        project_id,
                     )
                 )
 

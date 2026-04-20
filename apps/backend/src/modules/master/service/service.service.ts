@@ -266,10 +266,6 @@ export class ServiceService {
             : null,
 
 
-        srs_module_id:
-          dto.srs_module_id || null,
-
-
         isActive:
           dto.isActive ?? true,
 
@@ -338,10 +334,6 @@ export class ServiceService {
           dto.act_name && !isNaN(Number(dto.act_name))
             ? Number(dto.act_name)
             : undefined,
-
-        srs_module_id:
-          dto.srs_module_id,
-
 
         isActive:
           dto.isActive,
