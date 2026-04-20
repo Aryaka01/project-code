@@ -1992,10 +1992,8 @@ export function FormRenderer({
                         type="button"
                         onClick={onNext}
                         disabled={isSubmitting}
-                        className="px-4 py-2 border-0 rounded fw-medium text-sm d-flex align-items-center gap-2"
+                        className={`px-4 py-2 border-0 rounded fw-medium text-sm text-white d-flex align-items-center gap-2 ${isLastPage && !readOnly ? 'bg-success' : 'bg-primary'}`}
                         style={{
-                            background: isLastPage && !readOnly ? '#16a34a' : '#7A1E1C',
-                            color: '#fff',
                             opacity: isSubmitting ? 0.7 : 1,
                         }}
                     >

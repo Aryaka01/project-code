@@ -56,10 +56,10 @@ export default function Header() {
 
 
   return (
-    <header className="investor-bg investor-headerflex items-center justify-between shrink-0 d-flex flex-col">
+    <header className="investor-bg header-main investor-headerflex items-center justify-between shrink-0 d-flex flex-col">
       <div
       style={{ fontSize: `${fontScale}rem` }}
-      className="w-full bg-[#f6ede9] text-[#7a1c17] text-xs"
+      className="w-full text-xs top-bar"
     >
       <div className="flex items-center justify-between px-4 py-2">
         
