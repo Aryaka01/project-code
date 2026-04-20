@@ -23,8 +23,11 @@ Alerts / Notifications
 
 You MUST generate ONLY this:
 
-```json
 {
+  "setup_data": {
+    "roles": [],
+    "users": []
+  },
   "workflow_definition": {
     "tenantId": number,
     "departmentId": number,
@@ -37,11 +40,60 @@ You MUST generate ONLY this:
     "processes": []
   }
 }
-```
 
 No explanation. No extra text. Only JSON.
 
----
+
+STRICT : Roles Generation
+Extract ALL unique roles from SRS
+Include:
+Start Role
+Next Step Role
+DO NOT miss any role
+DO NOT hallucinate roles
+
+Each role must be:
+
+{
+  "name": "string",
+  "description": "string"
+}
+Description Rules:
+Keep generic and role-based
+Example:
+"Divisional-Verifier" → "Handles verification at divisional level"
+"Divisional-Approver" → "Handles approval at divisional level"
+
+
+Users Generation (STRICT)
+Create users ONLY for:
+Department roles
+DO NOT create users for:
+Citizen / Applicant
+
+Each user must be:
+
+{
+  "email": "string",
+  "fullName": "string",
+  "roleName": "string",
+  "departmentId": number,
+  "userType": "DEPARTMENT"
+}
+Rules:
+userType MUST be "DEPARTMENT"
+email format:
+<role-name-lowercase>@test.com
+fullName:
+" User"
+roleName:
+EXACT match from roles list
+3. Role Type Rule
+ALL department users:
+"userType": "DEPARTMENT"
+
+
+
 
 ## PROCESS TEMPLATE (MANDATORY FOR EACH STEP)
 
@@ -55,7 +107,7 @@ Each process MUST strictly follow this structure:
   "nodeType": "START | STANDARD | END",
   "assigneeType": "ROLE",
   "roleName": "string (MANDATORY for START and STANDARD only)",
-  "formTypeId": 1,
+  "formTypeId": 2,
   "positionX": number,
   "positionY": number,
   "actions": [
@@ -85,9 +137,11 @@ STRICT RULES:
 
   * REQUIRED for START and STANDARD
   * NOT allowed for END
-* `formTypeId`:
+* `formTypeId`: 2 for DEPARTMENT USERS
 
-  * ONLY for STANDARD nodes
+  * Apply ONLY to STANDARD nodes
+    DO NOT use 1 anymore
+
 * `actions`:
 
   * MUST NOT be empty except for END node
