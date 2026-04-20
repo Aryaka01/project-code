@@ -356,7 +356,6 @@ def _call_openai(system_prompt: str, user_message: str, agent_label: str = "Agen
             ],
             temperature=0.0,
             max_completion_tokens=16384,
-            max_completion_tokens=16384,
             response_format={"type": "json_object"},
         )
     except Exception as e:
@@ -1291,12 +1290,11 @@ def _call_gemini_documents(system_prompt: str, user_message: str) -> str:
 
 
 def _call_gemini_workflow(system_prompt: str, user_message: str) -> str:
-    """OpenAI call for Agent 3 — workflow config."""
-
+    """Gemini call for Agent 3 — workflow config. Uses GEMINI_API_KEY3."""
     try:
-        from openai import OpenAI
+        import google.generativeai as genai
     except ImportError:
-        raise RuntimeError("openai not installed. Install using: pip install openai")
+        raise RuntimeError("google-generativeai not installed.")
 
     def _call(key_name, key):
         genai.configure(api_key=key)
@@ -1711,7 +1709,6 @@ def srs_to_workflow_json(
 CONTEXT:
 - department_id: {department_id}
 - service_id: "{service_id}"
-
 
 SRS DOCUMENT:
 ---
