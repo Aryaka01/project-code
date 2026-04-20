@@ -1136,6 +1136,7 @@ async def migrate_excel_csv(
     pg_script: str = Form(...),
     mappings: str = Form(...),
     flag_column: str = Form(...),
+    common_key: str = Form(...),
     migrated_val: int = Form(1)
 ):
     """
@@ -1167,6 +1168,11 @@ async def migrate_excel_csv(
         raise HTTPException(
             status_code=400,
             detail="Flag column is required"
+        )
+    if not common_key.strip():
+        raise HTTPException(
+            status_code=400,
+            detail="Common key is required"
         )
 
     try:
@@ -1203,6 +1209,7 @@ async def migrate_excel_csv(
             mappings=parsed_mappings,
             flag_column=flag_column,
             migrated_value=migrated_val,
+            common_key=common_key,
             files=uploaded_files
         )
 

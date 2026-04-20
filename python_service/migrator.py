@@ -273,24 +273,38 @@ def convert_value(value, pg_type: str, max_length=None):
         return None
 
 
+def parse_source_reference(source_value: str):
+    """
+    source_value format:
+    filename||column_name
+    """
+    if not source_value:
+        return "", ""
+
+    if "||" not in source_value:
+        return "", source_value.strip()
+
+    file_name, column_name = source_value.split("||", 1)
+    return file_name.strip(), column_name.strip()
+
+
+def normalize_col(name: str):
+    return str(name).strip().lower()
+
+
 def run_excel_csv_migration(
     pg_url,
     pg_script,
     mappings,
     migrated_value,
     flag_column,
+    common_key,
     files
 ):
     """
     Excel/CSV -> PostgreSQL migration
-
-    files format:
-    [
-        {
-            "filename": "test.xlsx",
-            "content": b"..."
-        }
-    ]
+    Merge rows from multiple files using a common key
+    such as TRAN_no, then insert one row per common key.
     """
     dest = create_engine(pg_url)
 
@@ -298,10 +312,11 @@ def run_excel_csv_migration(
     flag_column = safe_identifier(flag_column)
 
     batch_id = str(uuid.uuid4())
-    # migrated_at = datetime.utcnow()
     ist = pytz.timezone("Asia/Kolkata")
     migrated_at = datetime.now(ist).replace(tzinfo=None)
     inserted_count = 0
+
+    common_key_norm = normalize_col(common_key)
 
     with dest.begin() as conn:
         if not flag_column.strip():
@@ -331,6 +346,9 @@ def run_excel_csv_migration(
         valid_target_columns = get_target_columns(conn, target_table)
         target_column_meta = get_target_column_meta(conn, target_table)
 
+        # Step 1: read all files into memory
+        file_data = {}
+
         for file_obj in files:
             filename = file_obj["filename"]
             content = file_obj["content"]
@@ -342,63 +360,126 @@ def run_excel_csv_migration(
 
             original_cols = list(df.columns)
             normalized_source_map = {
-                str(col).strip().lower(): col
+                normalize_col(col): col
                 for col in original_cols
             }
 
-            for row_index, row in df.iterrows():
-                data = {}
+            file_data[filename] = {
+                "df": df,
+                "normalized_source_map": normalized_source_map
+            }
 
-                for m in mappings:
-                    target = str(m.get("target", "")).strip()
-                    source = str(m.get("source", "")).strip()
+        if not file_data:
+            return {
+                "success": True,
+                "batch_id": batch_id,
+                "inserted_rows": 0,
+                "target_table": target_table
+            }
 
-                    if not target or target.lower() == "n/a":
-                        continue
+        # Step 2: build merged records by common key
+        merged_records = {}
 
-                    if not source or source.upper() == "N/A":
-                        continue
+        for filename, info in file_data.items():
+            df = info["df"]
+            normalized_source_map = info["normalized_source_map"]
 
-                    if target not in valid_target_columns:
-                        continue
+            original_common_key = normalized_source_map.get(common_key_norm)
 
-                    source_lookup = source.strip().lower()
-                    original_source_col = normalized_source_map.get(source_lookup)
-
-                    if not original_source_col:
-                        data[target] = None
-                        continue
-
-                    raw_value = row.get(original_source_col)
-                    meta = target_column_meta.get(target, {})
-                    pg_type = meta.get("data_type")
-                    max_length = meta.get("max_length")
-
-                    try:
-                        data[target] = convert_value(raw_value, pg_type, max_length)
-                    except ValueError as e:
-                        raise ValueError(
-                            f"File '{filename}', row {row_index + 2}, "
-                            f"source column '{source}', target column '{target}': {str(e)}"
-                        )
-
-                data[flag_column] = int(migrated_value)
-                data["migration_batch_id"] = batch_id
-                data["migrated_at"] = migrated_at
-
-                if not data:
-                    continue
-
-                cols = ", ".join(f'"{k}"' for k in data.keys())
-                vals = ", ".join(f":{k}" for k in data.keys())
-
-                query = text(
-                    f'INSERT INTO public."{target_table}" '
-                    f'({cols}) VALUES ({vals})'
+            if not original_common_key:
+                raise ValueError(
+                    f"Common key '{common_key}' not found in file '{filename}'"
                 )
 
-                conn.execute(query, data)
-                inserted_count += 1
+            for row_index, row in df.iterrows():
+                raw_key = row.get(original_common_key)
+
+                if pd.isna(raw_key) or str(raw_key).strip() == "":
+                    continue
+
+                if isinstance(raw_key, float) and raw_key.is_integer():
+                    merge_key = str(int(raw_key)).strip()
+                else:
+                    merge_key = str(raw_key).strip()
+
+                if merge_key not in merged_records:
+                    merged_records[merge_key] = {}
+
+                merged_records[merge_key][filename] = row
+
+        # Step 3: create one insert row per common key
+        for merge_key, per_file_rows in merged_records.items():
+            data = {}
+
+            for m in mappings:
+                target = str(m.get("target", "")).strip()
+                source = str(m.get("source", "")).strip()
+
+                if not target or target.lower() == "n/a":
+                    continue
+
+                if not source or source.upper() == "N/A":
+                    continue
+
+                if target not in valid_target_columns:
+                    continue
+
+                source_file, source_column = parse_source_reference(source)
+
+                if not source_file or not source_column:
+                    continue
+
+                source_row = per_file_rows.get(source_file)
+                source_info = file_data.get(source_file)
+
+                if source_row is None or source_info is None:
+                    data[target] = None
+                    continue
+
+                normalized_source_map = source_info["normalized_source_map"]
+                original_source_col = normalized_source_map.get(
+                    normalize_col(source_column)
+                )
+
+                if not original_source_col:
+                    data[target] = None
+                    continue
+
+                raw_value = source_row.get(original_source_col)
+                meta = target_column_meta.get(target, {})
+                pg_type = meta.get("data_type")
+                max_length = meta.get("max_length")
+
+                try:
+                    converted = convert_value(raw_value, pg_type, max_length)
+
+                    # keep first non-null value if duplicate target mapping happens
+                    if target not in data or data[target] in (None, ""):
+                        data[target] = converted
+
+                except ValueError as e:
+                    raise ValueError(
+                        f"Common key '{merge_key}', file '{source_file}', "
+                        f"source column '{source_column}', target column '{target}': {str(e)}"
+                    )
+
+            data[flag_column] = int(migrated_value)
+            data["migration_batch_id"] = batch_id
+            data["migrated_at"] = migrated_at
+
+            if not data:
+                continue
+
+            cols = ", ".join(f'"{k}"' for k in data.keys())
+            vals = ", ".join(f":{k}" for k in data.keys())
+
+            query = text(
+                f'INSERT INTO public."{target_table}" '
+                f'({cols}) VALUES ({vals})'
+            )
+
+            conn.execute(query, data)
+            inserted_count += 1
 
     return {
         "success": True,
@@ -406,7 +487,6 @@ def run_excel_csv_migration(
         "inserted_rows": inserted_count,
         "target_table": target_table
     }
-
 
 def rollback_migration_batch(pg_url, pg_script, batch_id):
     """

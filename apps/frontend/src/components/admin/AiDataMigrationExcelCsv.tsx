@@ -1,8 +1,9 @@
 "use client";
 
 import "./style.css";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import * as XLSX from "xlsx";
+import { Toast } from "primereact/toast";
 
 type PreviewItem = {
   fileName: string;
@@ -27,6 +28,8 @@ type SourceOption = {
 const SOURCE_SEPARATOR = "||";
 
 export default function AiDataMigrationCreateScript() {
+  const toast = useRef<Toast>(null);
+
   const [files, setFiles] = useState<File[]>([]);
   const [previewData, setPreviewData] = useState<PreviewItem[]>([]);
   const [pgScript, setPgScript] = useState("");
@@ -40,6 +43,7 @@ export default function AiDataMigrationCreateScript() {
   const [targetHeader, setTargetHeader] = useState("Target");
   const [flagColumn, setFlagColumn] = useState("");
   const [flagValue, setFlagValue] = useState(1);
+  const [commonKey, setCommonKey] = useState("TRAN_no");
   const [lastBatchId, setLastBatchId] = useState("");
   const [lastTargetTable, setLastTargetTable] = useState("");
 
@@ -76,9 +80,6 @@ export default function AiDataMigrationCreateScript() {
   const getHeaderFromSourceValue = (value: string) =>
     parseSourceValue(value).header;
 
-  const getFileNameFromSourceValue = (value: string) =>
-    parseSourceValue(value).fileName;
-
   const excelSourceOptions: SourceOption[] = previewData.flatMap((item) => {
     const headers = Array.isArray(item.rows[0]) ? item.rows[0] : [];
 
@@ -97,7 +98,8 @@ export default function AiDataMigrationCreateScript() {
   });
 
   const isValidFile = (file: File) =>
-    file.name.endsWith(".csv") || file.name.endsWith(".xlsx");
+    file.name.toLowerCase().endsWith(".csv") ||
+    file.name.toLowerCase().endsWith(".xlsx");
 
   const canAnalyze = files.length > 0 && pgScript.trim() !== "";
   const canMigrate = rows.length > 0;
@@ -173,43 +175,58 @@ export default function AiDataMigrationCreateScript() {
     .map((r) => r.target)
     .filter((x) => x && x !== "N/A");
 
-const handleFiles = (selected: File[]) => {
-  const valid = selected.filter(isValidFile);
+  const handleFiles = (selected: File[]) => {
+    const valid = selected.filter(isValidFile);
 
-  if (valid.length !== selected.length) {
-    alert("Only Excel/CSV files allowed");
-  }
+    if (valid.length !== selected.length) {
+      toast.current?.show({
+        severity: "warn",
+        summary: "Invalid File",
+        detail: "Only Excel/CSV files allowed",
+        life: 3000
+      });
+    }
 
-  const existingNames = new Set(
-    files.map((file) => file.name.toLowerCase())
-  );
-
-  const uniqueNewFiles = valid.filter(
-    (file) => !existingNames.has(file.name.toLowerCase())
-  );
-
-  const duplicateFiles = valid.filter((file) =>
-    existingNames.has(file.name.toLowerCase())
-  );
-
-  if (duplicateFiles.length > 0) {
-    alert(
-      `These file(s) are already uploaded: ${duplicateFiles
-        .map((f) => f.name)
-        .join(", ")}`
+    const existingNames = new Set(
+      files.map((file) => file.name.toLowerCase())
     );
-  }
 
-  if (uniqueNewFiles.length === 0) {
-    return;
-  }
+    const uniqueNewFiles = valid.filter(
+      (file) => !existingNames.has(file.name.toLowerCase())
+    );
 
-  setFiles((prev) => [...prev, ...uniqueNewFiles]);
+    const duplicateFiles = valid.filter((file) =>
+      existingNames.has(file.name.toLowerCase())
+    );
 
-  uniqueNewFiles.forEach((file) => {
-    previewFile(file);
-  });
-};
+    if (duplicateFiles.length > 0) {
+      toast.current?.show({
+        severity: "info",
+        summary: "Duplicate Files",
+        detail: `Already uploaded: ${duplicateFiles
+          .map((f) => f.name)
+          .join(", ")}`,
+        life: 4000
+      });
+    }
+
+    if (uniqueNewFiles.length === 0) {
+      return;
+    }
+
+    setFiles((prev) => [...prev, ...uniqueNewFiles]);
+
+    uniqueNewFiles.forEach((file) => {
+      previewFile(file);
+    });
+
+    toast.current?.show({
+      severity: "success",
+      summary: "Uploaded",
+      detail: `${uniqueNewFiles.length} file(s) added`,
+      life: 2500
+    });
+  };
 
   const removeFile = (index: number) => {
     const updated = [...files];
@@ -220,62 +237,65 @@ const handleFiles = (selected: File[]) => {
     setFiles(updated);
 
     setPreviewData((prev) =>
-      prev.filter((item) => item.fileName !== removed.name)
+      prev.filter(
+        (item) => item.fileName.toLowerCase() !== removed.name.toLowerCase()
+      )
     );
 
     setRows([]);
     setSourceColumns([]);
+    setSourceTypes({});
   };
 
- const previewFile = (file: File) => {
-  const reader = new FileReader();
-  const isCSV = file.name.endsWith(".csv");
+  const previewFile = (file: File) => {
+    const reader = new FileReader();
+    const isCSV = file.name.toLowerCase().endsWith(".csv");
 
-  reader.onload = (e) => {
-    let workbook;
+    reader.onload = (e) => {
+      let workbook;
 
-    if (isCSV) {
-      workbook = XLSX.read(e.target?.result, {
-        type: "string"
-      });
-    } else {
-      const data = new Uint8Array(e.target?.result as ArrayBuffer);
+      if (isCSV) {
+        workbook = XLSX.read(e.target?.result, {
+          type: "string"
+        });
+      } else {
+        const data = new Uint8Array(e.target?.result as ArrayBuffer);
 
-      workbook = XLSX.read(data, {
-        type: "array"
-      });
-    }
-
-    const sheet = workbook.Sheets[workbook.SheetNames[0]];
-
-    const json = XLSX.utils.sheet_to_json(sheet, {
-      header: 1
-    });
-
-    if (!json.length) return;
-
-    setPreviewData((prev) => {
-      const alreadyExists = prev.some(
-        (item) => item.fileName.toLowerCase() === file.name.toLowerCase()
-      );
-
-      if (alreadyExists) {
-        return prev;
+        workbook = XLSX.read(data, {
+          type: "array"
+        });
       }
 
-      return [
-        ...prev,
-        {
-          fileName: file.name,
-          rows: json.slice(0, 6)
-        }
-      ];
-    });
-  };
+      const sheet = workbook.Sheets[workbook.SheetNames[0]];
 
-  if (isCSV) reader.readAsText(file);
-  else reader.readAsArrayBuffer(file);
-};
+      const json = XLSX.utils.sheet_to_json(sheet, {
+        header: 1
+      });
+
+      if (!json.length) return;
+
+      setPreviewData((prev) => {
+        const alreadyExists = prev.some(
+          (item) => item.fileName.toLowerCase() === file.name.toLowerCase()
+        );
+
+        if (alreadyExists) {
+          return prev;
+        }
+
+        return [
+          ...prev,
+          {
+            fileName: file.name,
+            rows: json.slice(0, 6)
+          }
+        ];
+      });
+    };
+
+    if (isCSV) reader.readAsText(file);
+    else reader.readAsArrayBuffer(file);
+  };
 
   const analyze = async () => {
     try {
@@ -284,7 +304,6 @@ const handleFiles = (selected: File[]) => {
       const formData = new FormData();
 
       files.forEach((file) => formData.append("files[]", file));
-
       formData.append("pg_script", pgScript);
 
       const res = await fetch(`${BASE_URL}/analyze-excel-csv`, {
@@ -328,8 +347,7 @@ const handleFiles = (selected: File[]) => {
 
       srcCols.forEach((col: string) => {
         if (!mapped.has(normalize(col))) {
-          const optionValue =
-            sourceValueLookup.get(normalize(col)) || col;
+          const optionValue = sourceValueLookup.get(normalize(col)) || col;
 
           extraRows.push({
             source: optionValue,
@@ -394,18 +412,18 @@ const handleFiles = (selected: File[]) => {
         return;
       }
 
-      const finalMappings = rows
-        .filter(
-          (r) =>
-            r.source &&
-            r.source !== "N/A" &&
-            r.target &&
-            r.target !== "N/A"
-        )
-        .map((r) => ({
-          ...r,
-          source: getHeaderFromSourceValue(r.source)
-        }));
+      if (!commonKey.trim()) {
+        setStatus("❌ Common key is required");
+        return;
+      }
+
+      const finalMappings = rows.filter(
+        (r) =>
+          r.source &&
+          r.source !== "N/A" &&
+          r.target &&
+          r.target !== "N/A"
+      );
 
       if (finalMappings.length === 0) {
         setStatus("❌ No valid mappings selected");
@@ -421,6 +439,7 @@ const handleFiles = (selected: File[]) => {
       formData.append("pg_script", pgScript);
       formData.append("mappings", JSON.stringify(finalMappings));
       formData.append("flag_column", flagColumn);
+      formData.append("common_key", commonKey);
       formData.append("migrated_val", String(flagValue));
 
       const res = await fetch(`${BASE_URL}/migrate-excel-csv`, {
@@ -488,6 +507,8 @@ const handleFiles = (selected: File[]) => {
 
   return (
     <div className="migration-page">
+      <Toast ref={toast} position="top-right" />
+
       <main>
         <div className="upload-wrapper">
           <div className="upload-box">
@@ -497,21 +518,28 @@ const handleFiles = (selected: File[]) => {
               <span className="choose-btn">Choose Files</span>
 
               <span className="file-text">
-                {files.length > 0 ? `${files.length} file(s) chosen` : "No files chosen"}
+                {files.length > 0
+                  ? `${files.length} file(s) chosen`
+                  : "No files chosen"}
               </span>
 
               <input
                 type="file"
                 multiple
                 accept=".csv,.xlsx"
-                onChange={(e) => handleFiles(Array.from(e.target.files || []))}
+                onChange={(e) => {
+                  handleFiles(Array.from(e.target.files || []));
+                  e.target.value = "";
+                }}
               />
             </label>
 
-            {files.length > 0 && <p className="uploaded-label">Uploaded Files :-</p>}
+            {files.length > 0 && (
+              <p className="uploaded-label">Uploaded Files :-</p>
+            )}
 
             {files.map((file, i) => (
-              <div key={i} className="file-item">
+              <div key={`${file.name}-${i}`} className="file-item">
                 <span>{file.name}</span>
                 <button onClick={() => removeFile(i)}>X</button>
               </div>
@@ -575,6 +603,19 @@ const handleFiles = (selected: File[]) => {
             value={flagValue}
             onChange={(e) => setFlagValue(Number(e.target.value))}
           />
+
+          <label>
+            <b className="flag-label-color">
+              Common Key:
+              <span className="mandatory-migration"> *</span>
+            </b>
+          </label>
+
+          <input
+            value={commonKey}
+            placeholder="TRAN_no"
+            onChange={(e) => setCommonKey(e.target.value)}
+          />
         </div>
 
         <div className="status">{status}</div>
@@ -591,12 +632,8 @@ const handleFiles = (selected: File[]) => {
         )}
 
         {previewData.map((item, index) => (
-          <details
-            key={index}
-            className="preview-box"
-            open={index === 0}
-          >
-            <summary className="migration-page summary"            >
+          <details key={item.fileName} className="preview-box" open={index === 0}>
+            <summary className="migration-page summary">
               📊 {item.fileName}
             </summary>
 
@@ -604,16 +641,18 @@ const handleFiles = (selected: File[]) => {
               <thead>
                 <tr>
                   {item.rows[0]?.map((col: any, i: number) => (
-                    <th key={i}>{col}</th>
+                    <th key={`${item.fileName}-head-${i}`}>{col}</th>
                   ))}
                 </tr>
               </thead>
 
               <tbody>
                 {item.rows.slice(1).map((row, i) => (
-                  <tr key={i}>
+                  <tr key={`${item.fileName}-row-${i}`}>
                     {item.rows[0].map((_: any, j: number) => (
-                      <td key={j}>{row[j] ?? "NA"}</td>
+                      <td key={`${item.fileName}-cell-${i}-${j}`}>
+                        {row[j] ?? "NA"}
+                      </td>
                     ))}
                   </tr>
                 ))}
@@ -629,7 +668,7 @@ const handleFiles = (selected: File[]) => {
             </h2>
 
             <details className="preview-box" open>
-              <summary className="migration-page summary"              >
+              <summary className="migration-page summary">
                 📂 View Mappings
               </summary>
 
@@ -648,7 +687,7 @@ const handleFiles = (selected: File[]) => {
                     const tgtType = targetTypes[normalize(row.target)] || "";
 
                     return (
-                      <tr key={i}>
+                      <tr key={`map-row-${i}`}>
                         <td>
                           <div className="table-box-dropdown">
                             <select
@@ -694,8 +733,7 @@ const handleFiles = (selected: File[]) => {
                                   key={col}
                                   value={col}
                                   disabled={
-                                    usedTargets.includes(col) &&
-                                    row.target !== col
+                                    usedTargets.includes(col) && row.target !== col
                                   }
                                 >
                                   {col}
