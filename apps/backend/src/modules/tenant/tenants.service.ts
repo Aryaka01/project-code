@@ -69,4 +69,12 @@ export class TenantsService {
   async remove(id: number) {
     return this.prisma.tenant.delete({ where: { id } });
   }
+
+  async getThemes(id: number) {
+    const tenant = await this.prisma.tenant.findUnique({ where: { id } });
+    if (!tenant) {
+      throw new Error(`Tenant with id ${id} not found`);
+    }
+    return tenant.availableThemes || [];
+  }
 }

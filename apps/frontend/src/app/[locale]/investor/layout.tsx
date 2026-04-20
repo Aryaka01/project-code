@@ -10,6 +10,7 @@ import { SidebarProvider, useSidebar } from '@/context/SidebarContext';
 import { useAuth } from '@/hooks/useAuth';
 import { useRouter } from '@/navigation';
 import { useLoading } from '@/contexts/LoadingContext';
+import { useTheme } from '@/hooks/useTheme';
 import { backgroundImage } from 'html2canvas/dist/types/css/property-descriptors/background-image';
 
 function InvestorLayoutContent({ children }: { children: React.ReactNode }) {
@@ -18,6 +19,13 @@ function InvestorLayoutContent({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
   const { stopLoading } = useLoading();
+  const { theme } = useTheme();
+
+  // Initialize theme on mount
+  useEffect(() => {
+    const savedTheme = localStorage.getItem('theme') || 'light';
+    document.documentElement.setAttribute('data-theme', savedTheme);
+  }, []);
 
   useEffect(() => {
     if (loading) return;

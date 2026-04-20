@@ -1,0 +1,30 @@
+:root {
+  --primary-color: #2563eb;
+  --background-color: #ffffff;
+  --text-color: #111827;
+  --border-color: #e5e7eb;
+}
+
+/* Theme Name */
+[data-theme="dark"] {
+  --primary-color: #60a5fa;
+  --background-color: #111827;
+  --text-color: #f9fafb;
+  --border-color: #374151;
+}
+
+/* Theme Name */
+[data-theme="brand"] {
+  --primary-color: #7c3aed;
+  --background-color: #f5f3ff;
+  --text-color: #2e1065;
+  --border-color: #ddd6fe;
+}
+
+/* Theme Name */
+[data-theme="forest-green"] {
+  --primary-color: #1e6834;
+  --background-color: #f0fdf4;
+  --text-color: #15803d;
+  --border-color: #bbf7d0;
+}

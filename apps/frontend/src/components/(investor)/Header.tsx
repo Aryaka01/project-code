@@ -5,6 +5,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { Link } from '@/navigation';
 import { usePathname, useRouter } from "@/navigation";
 import { useLocale, useTranslations } from 'next-intl';
+import ThemeSelector from '@/components/ThemeSelector';
 export default function Header() {
   const [showNotifications, setShowNotifications] = useState(false);
   const [showProfile, setShowProfile] = useState(false);
@@ -131,6 +132,8 @@ export default function Header() {
             <option value="en">Eng</option>
             <option value="hi">Hin</option>
           </select>
+
+          <ThemeSelector />
 
           <button className="header-icon-btn">
             <svg className="header-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor">

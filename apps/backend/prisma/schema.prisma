@@ -895,17 +895,18 @@ model Tenant {
   id  Int     @id @default(autoincrement())
   uid String? @unique @default(uuid()) @db.VarChar(100)
 
-  name          String
-  slug          String     @unique
-  tenant_ID     String?    @map("tenant_id_code") // Format: TN_001, TN_002, etc.
-  domain        String?
-  logo_url      String?
-  primary_color String?
-  plan          TenantPlan @default(STANDARD)
-  settings      Json?
-  is_active     Boolean    @default(true)
-  created_at    DateTime   @default(now())
-  updated_at    DateTime   @updatedAt
+  name              String
+  slug              String     @unique
+  tenant_ID         String?    @map("tenant_id_code") // Format: TN_001, TN_002, etc.
+  domain            String?
+  logo_url          String?
+  primary_color     String?
+  plan              TenantPlan @default(STANDARD)
+  settings          Json?
+  availableThemes   Json?      @default("[{\"id\":\"light\",\"name\":\"Light\",\"label\":\"☀️ Light\"},{\"id\":\"dark\",\"name\":\"Dark\",\"label\":\"🌙 Dark\"},{\"id\":\"brand\",\"name\":\"Brand\",\"label\":\"🎨 Brand\"}]")
+  is_active         Boolean    @default(true)
+  created_at        DateTime   @default(now())
+  updated_at        DateTime   @updatedAt
 
   // Relations
   departments         Department[]
