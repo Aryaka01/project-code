@@ -27,6 +27,7 @@ import {
   YnFlag,
   useFormBuilderPreview,
 } from '@/hooks/master/useFormBuilderPreview';
+import { useServicePlugin } from '@/service-plugins/_loader';
 
 const BOOTSTRAP_SPANS: Record<number, string> = {
   1: "col-md-1", 2: "col-md-2", 3: "col-md-3", 4: "col-md-4",
@@ -336,6 +337,7 @@ export function FormPreview({ serviceId, formTypeId }: Props) {
   const locale = params?.locale ?? 'en';
   const toast = useRef<Toast>(null);
   const { data, isLoading, isError, refetch } = useFormBuilderPreview(serviceId, formTypeId, locale);
+  const plugin = useServicePlugin(serviceId);
 
   const [activePageIndex, setActivePageIndex] = useState(0);
   const [values, setValues] = useState<Record<string, any>>({});
@@ -585,14 +587,29 @@ export function FormPreview({ serviceId, formTypeId }: Props) {
         try { if (!new RegExp(pattern).test(value)) return rules.message || 'Invalid format'; } catch (e) { }
       }
     }
+    
+    // Check plugin's custom validation
+    if (plugin?.validateField) {
+      const pluginError = plugin.validateField(key, value, values);
+      if (pluginError) return pluginError;
+    }
+    
     return '';
-  }, []);
+  }, [plugin, values]);
 
   const onFieldChange = useCallback((field: PreviewField, nextValue: any) => {
     const key = field.field_code;
     setAddMoreGroupErrors({});
     setValues((prev) => {
       const next = { ...prev, [key]: nextValue };
+
+      // ── Apply plugin field changes (e.g., auto-copy address fields) ─────────
+      if (plugin?.onFieldChange) {
+        const pluginResult = plugin.onFieldChange(key, nextValue, next);
+        if (pluginResult && typeof pluginResult === 'object') {
+          Object.assign(next, pluginResult);
+        }
+      }
 
       // Clear cascading descendants when a parent field changes (e.g. Country -> State -> District).
       const queue = [key];
@@ -621,7 +638,7 @@ export function FormPreview({ serviceId, formTypeId }: Props) {
     const ov = computedOverrides[key];
     const err = validateField(field, nextValue, ov);
     setErrors((prev) => { const copy = { ...prev }; if (err) copy[key] = err; else delete copy[key]; return copy; });
-  }, [computedOverrides, validateField, allTopLevelFields, fieldIdToCode]);
+  }, [computedOverrides, validateField, allTopLevelFields, fieldIdToCode, plugin]);
 
   const onFieldBlur = useCallback((field: PreviewField) => {
     const key = field.field_code;
@@ -636,7 +653,16 @@ export function FormPreview({ serviceId, formTypeId }: Props) {
     const key = field.field_code;
     const value = values[key];
     const ov = computedOverrides[key];
-    const disabled = fieldDisabled(field.is_editable, field.is_readonly, ov);
+    let disabled = fieldDisabled(field.is_editable, field.is_readonly, ov);
+    
+    // Check plugin's isFieldReadonly override
+    if (plugin?.isFieldReadonly) {
+      const pluginReadonly = plugin.isFieldReadonly(key, values);
+      if (pluginReadonly === true) {
+        disabled = true;
+      }
+    }
+    
     const opts = normalizeOptions(field.options);
     const placeholder = (field as any).placeholder ?? 'Enter value';
     const showError = errors[key] && (touched.has(key) || touched.has('ALL_PAGE'));
@@ -769,7 +795,7 @@ export function FormPreview({ serviceId, formTypeId }: Props) {
         onFieldChange(field, next);
       }} onBlur={() => onFieldBlur(field)} disabled={disabled} placeholder={placeholder} />;
     }
-  }, [appendTo, computedOverrides, errors, onFieldBlur, onFieldChange, values, touched, fieldIdToCode]);
+  }, [appendTo, computedOverrides, errors, onFieldBlur, onFieldChange, values, touched, fieldIdToCode, plugin]);
 
   const addRow = useCallback((group: PreviewAddMoreGroup) => {
     setAddMoreValues((prev) => {
