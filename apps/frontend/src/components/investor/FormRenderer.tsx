@@ -1038,7 +1038,7 @@ export function FormRenderer({
                 c.fields.forEach((f: any) => {
                     if (f.input_type === 'addmore' && f.add_more_groups) {
                         f.add_more_groups.forEach((g: any) => {
-                            const min = typeof g.min_rows === 'number' && g.min_rows > 0 ? g.min_rows : 0;
+                            const min = typeof g.min_rows === 'number' && g.min_rows > 0 ? g.min_rows : 1;
                             initialAddMore[g.id] = Array.from({ length: min }).map(() => ({}));
                         });
                     }

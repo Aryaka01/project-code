@@ -96,7 +96,7 @@ export class AuthService {
     try {
       const user = await this.prisma.users.findFirst({
         where: { email: dto.email, deleted_at: null },
-        include: { investor_profile: true, department_user: true, role: true },
+        include: { investor_profile: true, department_user: true, role: true, tenant: true },
       });
 
       if (!user) {
@@ -181,7 +181,7 @@ export class AuthService {
   async getCurrentUser(userId: bigint) {
     const user = await this.prisma.users.findUnique({
       where: { id: userId },
-      include: { investor_profile: true, department_user: true, role: true },
+      include: { investor_profile: true, department_user: true, role: true, tenant: true },
     });
 
     if (!user || user.deleted_at) {
@@ -217,6 +217,8 @@ export class AuthService {
       lastLoginAt: user.last_login_at,
       roleId: user.role_id,
       roleName: user.role?.name,
+      tenantId: user.tenant_id ? Number(user.tenant_id) : null,
+      logoUrl: user.tenant?.logo_url ?? null,
     };
   }
 

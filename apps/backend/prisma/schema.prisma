@@ -24,6 +24,7 @@ enum user_type {
 enum user_token_type {
   EMAIL_VERIFICATION
   PASSWORD_RESET
+  SSO_EXTERNAL
 
   @@map("user_token_type")
 }

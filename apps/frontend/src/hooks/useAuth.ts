@@ -106,6 +106,8 @@ export function useAuth() {
         firstName: profileData.profile?.firstName || profileData.profile?.fullName || '',
         lastName: profileData.profile?.lastName || '',
         deptId: profileData.profile?.deptId,
+        tenantId: profileData.user.tenantId ?? null,
+        logoUrl: profileData.user.logoUrl ?? null,
       });
 
       if (profileData.resources) {

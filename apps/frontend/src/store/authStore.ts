@@ -11,6 +11,8 @@ interface User {
   firstName?: string;
   lastName?: string;
   deptId?: number;
+  tenantId?: number | null;
+  logoUrl?: string | null;
 }
 
 interface Role {
