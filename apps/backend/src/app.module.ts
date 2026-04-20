@@ -33,6 +33,7 @@ import { DocumentTypeRootModule } from './modules/master/documentType/document-t
 import { FormTypeModule } from './modules/master/formType/form-type.module';
 import { AiModule } from './ai/ai.module';
 import { WorkflowBuilderModule } from './modules/workflow-builder/workflow-builder.module';
+import { WorkflowEngineModule } from './modules/workflow_engine/workflow-engine.module';
 
 @Module({
   imports: [
@@ -78,6 +79,7 @@ import { WorkflowBuilderModule } from './modules/workflow-builder/workflow-build
     FbDashboardModule,
     AiModule,
     WorkflowBuilderModule,
+    WorkflowEngineModule,
   ],
   controllers: [AppController],
   providers: [

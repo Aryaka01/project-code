@@ -1,6 +1,7 @@
 'use client';
+/* eslint-disable @typescript-eslint/no-explicit-any */
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState, useRef } from 'react';
 import { Button } from 'primereact/button';
 import { InputText } from 'primereact/inputtext';
 import { InputTextarea } from 'primereact/inputtextarea';
@@ -114,7 +115,7 @@ function getFileExt(fileName?: string): string {
 }
 
 function safeParseJSON(input: any) {
-    if (typeof input === 'string') { try { return JSON.parse(input); } catch (e) { return null; } }
+    if (typeof input === 'string') { try { return JSON.parse(input); } catch { return null; } }
     return input;
 }
 
@@ -452,9 +453,13 @@ function buildAddMoreRowRules(
 // ✅ ISOLATED DYNAMIC DROPDOWN FOR ADD-MORE ROWS
 function AddMoreDynamicDropdown({ masterId, parentValue, value, onChange, disabled, placeholder, className, appendTo, isMulti }: any) {
     const [opts, setOpts] = useState<any[]>([]);
+    const shouldFetchRef = useRef(true);
 
     useEffect(() => {
         if (!masterId) return;
+        
+        shouldFetchRef.current = true;
+        
         if (parentValue !== undefined && isEmptyValue(parentValue)) {
             setOpts([]);
             return;
@@ -464,7 +469,15 @@ function AddMoreDynamicDropdown({ masterId, parentValue, value, onChange, disabl
 
         apiClient.get(`/investor/services/master-tables/${masterId}/options`, {
             params: { parentValue: parentValueParam, includeInactive: 1, take: 20000 }
-        }).then(res => setOpts(res.data || [])).catch(() => setOpts([]));
+        }).then(res => {
+            if (shouldFetchRef.current) setOpts(res.data || []);
+        }).catch(() => {
+            if (shouldFetchRef.current) setOpts([]);
+        });
+        
+        return () => {
+            shouldFetchRef.current = false;
+        };
 
     }, [masterId, parentValue]);
 
@@ -481,6 +494,7 @@ function MasterDropdown({ masterCode, parentValue, value, onChange, disabled, pl
     useEffect(() => {
         if (!masterCode) return;
         if (parentValue !== undefined && isEmptyValue(parentValue)) {
+            // eslint-disable-next-line
             setOpts([]);
             return;
         }
@@ -505,6 +519,7 @@ function DynamicFieldDropdown({ masterId, parentValue, value, onChange, disabled
     useEffect(() => {
         if (!masterId) return;
         if (parentValue !== undefined && isEmptyValue(parentValue)) {
+            // eslint-disable-next-line
             setOpts([]);
             return;
         }
@@ -555,8 +570,8 @@ export function FormRenderer({
     const autoFetchResponseCacheRef = React.useRef<Record<string, any>>({});
     const autoFetchPendingBySignatureRef = React.useRef<Record<string, Promise<any>>>({});
 
-    const pages = config?.pages ?? [];
-    const rules = Array.isArray(config?.rules) ? config.rules : [];
+    const pages = useMemo(() => config?.pages ?? [], [config?.pages]);
+    const rules = useMemo(() => Array.isArray(config?.rules) ? config.rules : [], [config?.rules]);
     const activePage = pages[activePageIndex];
     const isLastPage = activePageIndex === pages.length - 1;
 
@@ -852,7 +867,7 @@ export function FormRenderer({
 
                         mappings.forEach((m: any) => {
                             const byPath = m.responsePath ? getByPath(payload, m.responsePath) : payload;
-                            let picked = getByPath(byPath, m.valueKey);
+                            const picked = getByPath(byPath, m.valueKey);
                             if (picked === undefined || picked === null) return;
 
                             const normalized = typeof picked === 'string' ? picked : String(picked);
@@ -1069,7 +1084,7 @@ export function FormRenderer({
                     if (!new RegExp(numPattern).test(String(value))) {
                         return `${field.label || 'This field'} format is invalid`;
                     }
-                } catch (e) { /* invalid regex — skip */ }
+                } catch { /* invalid regex — skip */ }
             }
         }
 
@@ -1095,7 +1110,7 @@ export function FormRenderer({
                     if (!new RegExp(pattern).test(value)) {
                         return `${field.label || 'This field'} format is invalid`;
                     }
-                } catch (e) {
+                } catch {
                     console.error('Invalid regex pattern:', pattern);
                 }
             }
@@ -1574,59 +1589,7 @@ export function FormRenderer({
         }
     };
 
-    const renderAddMoreGroup = (group: any, parentFieldLabel: string) => {
-        const rows = addMoreValues[group.id] || [];
-
-        let displayLabel = group.label || 'Add Entry';
-        if (displayLabel.toLowerCase().includes('add more')) {
-            displayLabel = parentFieldLabel || 'Add Entry';
-        }
-
-        return (
-            // ✅ FIX: Added key={group.id} to satisfy React warning
-            <div key={group.id} className="card border border-primary-subtle shadow-sm mt-3 mb-4">
-                <div className="card-header bg-primary-subtle bg-opacity-10 d-flex justify-content-between align-items-center py-3">
-                    <h6 className="m-0 fw-bold text-primary"><i className="pi pi-list me-2"></i>{displayLabel}</h6>
-                    {!readOnly && (
-                        <Button type="button" label={`Add ${displayLabel}`} icon="pi pi-plus" size="small" severity="success" outlined onClick={() => addRow(group.id, group.max_rows)} disabled={group.max_rows > 0 ? rows.length >= group.max_rows : false} />
-                    )}
-                </div>
-
-                <div className="card-body d-flex flex-column gap-4 bg-light">
-                    {rows.length === 0 ? <p className="text-muted text-center m-0 py-3">No entries added.</p> : rows.map((row: any, rIdx: number) => (
-                        <div key={rIdx} className="bg-white border rounded p-4 position-relative shadow-sm">
-                            <div className="d-flex justify-content-between border-bottom pb-2 mb-3">
-                                <span className="fw-bold text-secondary text-uppercase" style={{ letterSpacing: '1px', fontSize: '0.8rem' }}>Entry #{rIdx + 1}</span>
-                                {!readOnly && (
-                                    <Button type="button" icon="pi pi-trash" severity="danger" text size="small" onClick={() => removeRow(group.id, rIdx, group.min_rows || 0)} disabled={rows.length <= (group.min_rows || 0)} />
-                                )}
-                            </div>
-                            <div className="row g-4">
-                                {group.columns.map((col: any) => {
-                                    const cSpan = BOOTSTRAP_SPANS[col.grid_span || 12];
-                                    return (
-                                        <div key={col.id} className={`col-12 ${cSpan}`}>
-                                            <label className="form-label fw-semibold d-flex align-items-center mb-2">
-                                                <span className="me-1">{col.label}</span>
-                                                {col.is_required === 'Y' && !readOnly && <span className="text-danger me-2">*</span>}
-                                                {col.help_text && (
-                                                    <>
-                                                        <i className="pi pi-question-circle text-primary cursor-pointer ms-1" id={`tt_col_${group.id}_${rIdx}_${col.field_code}`} data-pr-tooltip={col.help_text} data-pr-position="top" style={{ fontSize: '1.1rem' }} />
-                                                        <Tooltip target={`#tt_col_${group.id}_${rIdx}_${col.field_code}`} />
-                                                    </>
-                                                )}
-                                            </label>
-                                            {renderAddMoreColumnInput(group.id, rIdx, col, row, group.columns)}
-                                        </div>
-                                    )
-                                })}
-                            </div>
-                        </div>
-                    ))}
-                </div>
-            </div>
-        );
-    };
+    // NOTE: renderAddMoreGroup function removed (unused) - use renderAddMoreGroupCompact instead
 
     const renderAddMoreGroupCompact = (group: any, parentFieldLabel: string) => {
         const rows = addMoreValues[group.id] || [];
@@ -1884,13 +1847,13 @@ export function FormRenderer({
                             </div>
                         </div>
                         <div className="mb-2">
-                            <div className="fw-semibold text-dark">Application Pages</div>
+                            <div className="fw-semibold text-dark">Application Pages 1</div>
                             <small className="text-muted">Select a page to navigate the form</small>
                         </div>
                         {pages.length === 0 ? (
                             <div className="p-3 text-muted bg-white rounded-3 border">No pages configured.</div>
                         ) : (
-                            <div className="d-flex justify-content-between process-wrap">
+                            <div className="d-flex justify-content-between align-items-top process-wrap mt-5">
                                 {pages.map((p: any, idx: number) => {
                                     const isCurrent = idx === activePageIndex;
                                     const isCompleted = completedPages.has(idx);
@@ -1899,7 +1862,6 @@ export function FormRenderer({
                                     const circleColor = isCompleted ? '#fff' : isCurrent ? '#374151' : '#BBC3C8';
                                     const circleBorder = isCompleted ? '#2E7D32' : isCurrent ? '#9CA3AF' : '#BBC3C8';
                                     const labelColor = isCompleted ? '#2E7D32' : isCurrent ? '#374151' : '#BBC3C8';
-                                    const connectorBg = isCompleted ? '#2E7D32' : '#D1D5DB';
                                     return (
                                         <React.Fragment key={`page-nav-wrap:${p.id ?? idx}`}>
                                             <div className="flex-shrink-0">
@@ -1932,11 +1894,13 @@ export function FormRenderer({
                                                 <button
                                                     type="button"
                                                     onClick={() => setActivePageIndex(idx)}
-                                                    className="flex-grow-1 text-center border-0 bg-transparent p-0"
+                                                    className="text-center border-0 bg-transparent p-0"
                                                     style={{ cursor: 'pointer' }}
                                                 >
-                                                    <div className="rounded-3 px-3 py-2 mb-2">
-                                                        <div className="fw-semibold" style={{ color: labelColor, lineHeight: 1.25, transition: 'color 0.2s ease' }}>
+                                                    <div
+                                                        className="mt-2"
+                                                    >
+                                                        <div className="fw-semibold" style={{ color: isCurrent ? '#2E7D32' : '#BBC3C8', lineHeight: 1.25 }}>
                                                             {p.name || `Page ${idx + 1}`}
                                                         </div>
                                                         <small style={{ color: labelColor, transition: 'color 0.2s ease' }}>Step {idx + 1}</small>
@@ -1945,13 +1909,6 @@ export function FormRenderer({
                                             </div>
                                             {idx < pages.length - 1 && (
                                                 <div className="flex-shrink-0"
-                                                    style={{
-                                                        width: '100%',
-                                                        height: 2,
-                                                        marginTop: 18,
-                                                        background: '#d3b3b3',
-                                                        borderRadius: 999,
-                                                    }}
                                                 />
                                             )}
                                         </React.Fragment>
@@ -2005,14 +1962,14 @@ export function FormRenderer({
                 </div>
             </div>
 
-            <div className="d-flex justify-content-between align-items-center mt-4 pt-4" style={{ borderColor: '#e5e7eb' }}>
-                <div>
+            <div className="d-flex justify-content-end align-items-center mt-4 pt-4" style={{ borderColor: '#e5e7eb' }}>
+                <div className="me-3">
                     {activePageIndex > 0 ? (
                         <button
                             type="button"
                             onClick={() => setActivePageIndex(p => p - 1)}
                             disabled={isSubmitting}
-                            className="px-4 py-2 border-0 rounded fw-medium text-sm"
+                            className="px-4 py-2 border-1 rounded fw-medium text-sm"
                             style={{ background: '#f3f4f6', color: '#374151', opacity: isSubmitting ? 0.6 : 1 }}
                         >
                             Previous
@@ -2022,8 +1979,8 @@ export function FormRenderer({
                             type="button"
                             onClick={onCancel}
                             disabled={isSubmitting}
-                            className="px-4 py-2 border-0 rounded fw-medium text-sm"
-                            style={{ background: '#f3f4f6', color: '#374151', opacity: isSubmitting ? 0.6 : 1 }}
+                            className="px-4 py-2 border-1 rounded fw-medium text-sm"
+                            style={{ background: '#FFFFFF', color: '#374151', opacity: isSubmitting ? 0.6 : 1 }}
                         >
                             Cancel
                         </button>

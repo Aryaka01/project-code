@@ -20,8 +20,11 @@ from pydantic import BaseModel
 from dotenv import load_dotenv
 
 from srs_reader        import extract_text
-from ai_service        import srs_text_to_json, check_ollama_connection, srs_to_document_checklist_json, srs_to_workflow_json, split_srs_sections
-from db_insert         import insert_form, insert_documents_only, insert_workflow, get_existing_workflow, get_roles_for_context
+from ai_service        import srs_text_to_json, check_ollama_connection, srs_to_document_checklist_json, srs_to_workflow_json, split_srs_sections, srs_to_pipeline_metadata
+from db_insert         import (
+    insert_form, insert_documents_only, insert_workflow,
+    get_existing_workflow, get_roles_for_context, insert_pipeline,insert_workflow_v2
+)
 from versioning        import check_version, deactivate_old_form, delete_old_form
 from db                import get_connection, get_cursor
 from validate_json     import validate_generated_json
@@ -55,8 +58,8 @@ _file_cache: dict[str, bytes] = {}
 
 class GenerateRequest(BaseModel):
     srs_text:      str
-    department_id: int
-    service_id:    str
+    department_id: int  = 0      # 0 = auto-extract from SRS via AI
+    service_id:    str  = "NEW"  # "NEW" = auto-create from SRS via AI
     form_type_id:  int
     tenant_id:     int | None = None
     project_id:    int | None = None
@@ -73,6 +76,25 @@ class InsertRequest(BaseModel):
 
 
 # ── Debug ─────────────────────────────────────────────────────────────────────
+
+@app.get("/api/env-check")
+def env_check():
+    """Quick check — shows live AI_MODE and whether keys are set (values not exposed)."""
+    from dotenv import load_dotenv as _ld
+    _ld(override=True)
+    ai_mode = os.getenv("AI_MODE", "(not set)")
+    openai_key = os.getenv("OPENAI_API_KEY", "")
+    return {
+        "AI_MODE":            ai_mode,
+        "GEMINI_KEY1_set":    bool(os.getenv("GEMINI_API_KEY")),
+        "GEMINI_KEY2_set":    bool(os.getenv("GEMINI_API_KEY2")),
+        "GEMINI_KEY3_set":    bool(os.getenv("GEMINI_API_KEY3")),
+        "OPENAI_KEY_set":     bool(openai_key) and not openai_key.startswith("sk-paste"),
+        "OPENAI_MODEL":       os.getenv("OPENAI_MODEL", "gpt-4o"),
+        "PORT":               os.getenv("PORT", "8001"),
+        "active_provider":    ai_mode,
+    }
+
 
 @app.get("/api/debug")
 def debug_meta():
@@ -654,11 +676,29 @@ async def generate_full_payload_async(req):
             existing_fields = [dict(r) for r in cur.fetchall()]
 
             cur.execute("""
-                SELECT id, master_name, master_code, description 
-                FROM master_tables 
+                SELECT id, master_name, master_code, description
+                FROM master_tables
                 WHERE is_active='1'
             """)
             existing_masters = [dict(r) for r in cur.fetchall()]
+
+            # Also fetch tenant-scoped master_definitions so AI reuses existing ones
+            try:
+                md_where = "is_active = true"
+                md_params: list = []
+                if req.tenant_id:
+                    md_where += " AND tenant_id = %s"
+                    md_params.append(req.tenant_id)
+                cur.execute(
+                    f"SELECT id, name AS master_name, code AS master_code, description FROM master_definition WHERE {md_where} ORDER BY id",
+                    md_params,
+                )
+                for row in cur.fetchall():
+                    d = dict(row)
+                    d["description"] = d.get("description") or ""
+                    existing_masters.append(d)
+            except Exception:
+                pass
 
             cur.execute("SELECT * FROM m_documenttypes")
             document_types = [dict(r) for r in cur.fetchall()]
@@ -710,13 +750,22 @@ async def generate_full_payload_async(req):
     sections = split_srs_sections(req.srs_text)
 
     # ── Mock mode: simulate AI processing time (2.5 minutes) ─────────────────
-    if os.getenv("AI_MODE", "") == "mock":
+    from dotenv import load_dotenv as _reload_dotenv
+    _reload_dotenv(override=True)
+    _current_ai_mode = os.getenv("AI_MODE", "")
+    print(f"[main] AI_MODE={_current_ai_mode!r} (read fresh from .env)")
+    if _current_ai_mode == "mock":
         await asyncio.sleep(100)   # 150 seconds = 2.5 minutes
 
-    # ── 3 SEQUENTIAL AI CALLS (free tier: 250k tokens/min shared) ────────────
-    # Sequential prevents rate-limit collisions across 3 keys.
-    # Each call is wrapped to show WHICH agent/key failed.
+    # ── ENABLED AGENTS — controlled from .env ENABLED_AGENTS ─────────────────
+    # e.g. ENABLED_AGENTS=1       → sirf form
+    #      ENABLED_AGENTS=1,2     → form + documents
+    #      ENABLED_AGENTS=1,2,3,4 → sab
+    load_dotenv(override=True)
+    _enabled = {int(x.strip()) for x in os.getenv("ENABLED_AGENTS", "1,2,3,4").split(",") if x.strip().isdigit()}
+    print(f"[main] ENABLED_AGENTS={sorted(_enabled)}")
 
+    # ── Agent 1 — Form JSON (always required) ─────────────────────────────────
     try:
         form_json = await asyncio.to_thread(
             srs_text_to_json,
@@ -727,48 +776,94 @@ async def generate_full_payload_async(req):
             existing_categories=existing_cats,
             existing_fields=existing_fields,
             existing_masters=existing_masters,
-            file_bytes=file_bytes,          # Agent 1 keeps File API for quality
+            file_bytes=file_bytes,
             filename=req.filename or None,
         )
     except Exception as e:
-        raise RuntimeError(f"[Agent 1 — GEMINI_API_KEY1] Form generation failed: {e}")
+        raise RuntimeError(f"[Agent 1 — Form JSON] Form generation failed: {e}")
 
-    try:
-        checklist_json = await asyncio.to_thread(
-            srs_to_document_checklist_json,
-            srs_text=sections["documents"],
-            service_id=req.service_id,
-            field_data=existing_fields,
-            document_master=document_master,
-            document_types=document_types,
-            file_bytes=None,                # Agent 2: text-only, documents section only
-            filename=None,
-        )
-    except Exception as e:
-        raise RuntimeError(f"[Agent 2 — GEMINI_API_KEY2] Checklist generation failed: {e}")
+    # ── Agent 2 — Document Checklist ──────────────────────────────────────────
+    # Extract FILE-type fields from Agent 1's output — pass them explicitly so
+    # Agent 2 doesn't need to re-parse the SRS for file uploads.
+    checklist_json = None
+    checklist_error = None
+    if 2 in _enabled:
+        # Collect FILE-type builder_fields from generated form for explicit context
+        file_fields_context = [
+            {
+                "field_ref":    bf.get("field_ref", ""),
+                "custom_label": bf.get("custom_label", ""),
+                "is_required":  bf.get("is_required", "N"),
+                "category_ref": bf.get("category_ref", ""),
+            }
+            for bf in form_json.get("builder_fields", [])
+            if (bf.get("input_type") or "").lower() == "file"
+        ]
+        print(f"[Agent 2] FILE fields from form_json: {len(file_fields_context)}")
 
+        # Merge DB field_data with form FILE fields for richer context
+        combined_field_data = list(existing_fields) + file_fields_context
+
+        # Smart SRS trimming for Agent 2:
+        # - If a dedicated document section was found by split → use only that (smaller)
+        # - If no dedicated section (split returned full SRS) → FILE fields already
+        #   extracted from Agent 1, so only first 5000 chars needed for any inline mentions
+        doc_section = sections.get("documents", "")
+        if len(doc_section) < len(req.srs_text):
+            srs_for_agent2 = doc_section   # dedicated section found
+        else:
+            srs_for_agent2 = req.srs_text[:5000]  # no dedicated section — truncate
+        print(f"[Agent 2] SRS chars: {len(srs_for_agent2)} / {len(req.srs_text)} total")
+
+        try:
+            checklist_json = await asyncio.to_thread(
+                srs_to_document_checklist_json,
+                srs_text=srs_for_agent2,
+                service_id=req.service_id,
+                field_data=combined_field_data,
+                document_master=document_master,
+                document_types=document_types,
+                file_bytes=None,
+                filename=None,
+            )
+        except Exception as e:
+            checklist_error = str(e)
+            print(f"[Agent 2 — Document Checklist] WARNING: Checklist generation failed (non-fatal): {e}")
+            checklist_json = None
+
+    # ── Agent 3 — Workflow ────────────────────────────────────────────────────
     workflow_json  = None
     workflow_error = None
-    try:
-        workflow_json = await asyncio.to_thread(
-            srs_to_workflow_json,
-            sections["workflow"],           # Agent 3: text-only, workflow section only
-            req.department_id,
-            req.service_id,
-            roles,
-            form_types,
-            None,                           # no file upload for Agent 3
-            None,
-        )
-    except Exception as e:
-        workflow_error = f"[Agent 3 — GEMINI_API_KEY3] Workflow generation failed: {e}"
-        print(workflow_error)
+    if 3 in _enabled:
+        try:
+            workflow_json = await asyncio.to_thread(
+                srs_to_workflow_json,
+                sections["workflow"],
+                req.department_id,
+                req.service_id,
+                None,
+                None,
+            )
+        except Exception as e:
+            workflow_error = f"[Agent 3 — Workflow] Workflow generation failed: {e}"
+            print(workflow_error)
+
+    # ── Pipeline metadata — built from dropdown selections (no AI needed) ────────
+    # tenant/project/dept/service IDs come from UI dropdowns, not AI extraction
+    pipeline_metadata = {
+        "tenant_id":     req.tenant_id,
+        "project_id":    req.project_id,
+        "department_id": req.department_id,
+        "service_id":    req.service_id,
+    }
 
     return {
-        "form_json":      form_json,
-        "checklist_json": checklist_json,
-        "workflow_json":  workflow_json,
-        "workflow_error": workflow_error,
+        "form_json":         form_json,
+        "checklist_json":    checklist_json,
+        "checklist_error":   checklist_error,
+        "workflow_json":     workflow_json,
+        "workflow_error":    workflow_error,
+        "pipeline_metadata": pipeline_metadata,
     }
 
 
@@ -786,6 +881,9 @@ async def full_generate(req: GenerateRequest):
         generated.setdefault("meta", {})
         generated["meta"]["tenant_id"] = req.tenant_id
         generated["meta"]["project_id"] = req.project_id
+
+        # Pipeline metadata from dropdown selections — no AI extraction
+        generated["pipeline"] = result.get("pipeline_metadata") or {}
 
         try:
             validation = validate_generated_json(generated)
@@ -805,15 +903,16 @@ async def full_generate(req: GenerateRequest):
         )
 
         return {
-            "success":        True,
-            "generated_json": generated,
-            "validation":     validation,
-            "version_info":   version_info,
-            "fixes_applied":  fixes_applied,
-            "summary":        validation["stats"],
-            "checklist_json": result["checklist_json"],
-            "workflow_json":  result.get("workflow_json"),
-            "workflow_error": result.get("workflow_error"),
+            "success":         True,
+            "generated_json":  generated,
+            "validation":      validation,
+            "version_info":    version_info,
+            "fixes_applied":   fixes_applied,
+            "summary":         validation["stats"],
+            "checklist_json":  result["checklist_json"],
+            "checklist_error": result.get("checklist_error"),
+            "workflow_json":   result.get("workflow_json"),
+            "workflow_error":  result.get("workflow_error"),
         }
 
     except Exception as e:
@@ -841,8 +940,22 @@ def insert_full_payload(req: InsertRequest):
     if not all([dept_id, service_id, form_type_id]):
         raise HTTPException(status_code=400, detail="Metadata missing")
 
-    # 2. AUTO-FIX & VALIDATE (from insert_to_db)
+    # 2. AUTO-FIX & VALIDATE
     payload, _ = fix_generated_json(payload)
+
+    # If truncation detected, run OpenAI continuation pass before final validation
+    ff_count = len(payload.get("form_fields", []))
+    bf_count = len(payload.get("builder_fields", []))
+    if bf_count < ff_count:
+        ai_mode = os.getenv("AI_MODE", "")
+        print(f"[insert] Truncation detected ({bf_count}<{ff_count}), running continuation ({ai_mode})...")
+        if ai_mode == "openai":
+            from ai_service import _complete_builder_fields_openai
+            payload = _complete_builder_fields_openai(payload)
+        elif ai_mode == "gemini":
+            from ai_service import _complete_builder_fields
+            payload = _complete_builder_fields(payload)
+
     validation = validate_generated_json(payload)
     if not validation["is_valid"]:
         raise HTTPException(status_code=422, detail={"errors": validation["errors"]})
@@ -870,13 +983,15 @@ def insert_full_payload(req: InsertRequest):
         form_version = version_info["version"]
         form_res = insert_form(payload, form_version=form_version)
 
-        # Step C: Insert Documents (from insert_checklist)
-        dms_payload, dcl_map = insert_documents_only(
-            checklist_payload,
-            cur,
-            tenant_id=meta.get("tenant_id"),
-            project_id=meta.get("project_id"),
-        )
+        # Step C: Insert Documents (only if Agent 2 generated checklist)
+        dms_payload, dcl_map = None, {}
+        if checklist_payload and checklist_payload.get("documentTypes"):
+            dms_payload, dcl_map = insert_documents_only(
+                checklist_payload,
+                cur,
+                tenant_id=meta.get("tenant_id"),
+                project_id=meta.get("project_id"),
+            )
 
         # Step D: Update Service Table (from insert_checklist)
         if dms_payload:
@@ -892,7 +1007,11 @@ def insert_full_payload(req: InsertRequest):
         workflow_result = None
         if req.workflow_json:
             try:
-                workflow_result = insert_workflow(dept_id, service_id, req.workflow_json)
+                if req.workflow_json.get("workflow_definition") is not None:
+                    workflow_result = insert_workflow_v2(req.workflow_json)
+                else:
+                    workflow_result = insert_workflow(dept_id, service_id, req.workflow_json)
+
                 # Insert officer forms — meta already has department_id, service_id, form_type_id
                 for officer_form in req.workflow_json.get("officer_forms", []):
                     meta = officer_form.get("meta", {})
@@ -1104,6 +1223,124 @@ def get_workflow(service_id: str, department_id: int = 0):
         return {"success": True, "service_id": service_id, "steps": steps}
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
+
+
+# ── Pipeline: Full SRS → DB in one shot ──────────────────────────────────────
+
+class PipelineInsertRequest(BaseModel):
+    pipeline: dict[str, Any]           # tenant/project/dept/master/service info
+    form_payload: dict[str, Any]       # existing generated_json
+    checklist_payload: dict[str, Any] | None = None
+    workflow_payload:  dict[str, Any] | None = None
+    force_new_version: bool = False
+
+
+@app.post("/api/pipeline/insert")
+def pipeline_insert(req: PipelineInsertRequest):
+    """
+    Full pipeline insert — creates all prerequisites then inserts form.
+    Steps:
+      1. Tenant (find or create by name)
+      2. Project (find or create by name)
+      3. Department (find or create by name)
+      4. Master Definitions + Data
+      5. Service (find or create)
+      6-14. Form + Documents + Workflow
+    """
+    try:
+        payload = {
+            "pipeline":          req.pipeline,
+            "form_payload":      req.form_payload,
+            "checklist_payload": req.checklist_payload or {},
+            "workflow_payload":  req.workflow_payload,
+        }
+
+        # Versioning check before inserting form
+        meta         = req.form_payload.get("meta", {})
+        # dept_id: meta may have 0 (AI placeholder) — fall back to dropdown selection
+        dept_id      = meta.get("department_id") or req.pipeline.get("department_id")
+        # service_id: meta may have "NEW" (AI placeholder) — fall back to dropdown selection
+        service_id   = meta.get("service_id")
+        if not service_id or service_id == "NEW":
+            service_id = req.pipeline.get("service_id") or service_id
+        form_type_id = meta.get("form_type_id")
+
+        form_version = "v1"
+        if dept_id and service_id and form_type_id:
+            from versioning import check_version, delete_old_form
+            version_info = check_version(dept_id, service_id, form_type_id, req.form_payload)
+            if version_info["action"] == "NO_CHANGE" and not req.force_new_version:
+                return {
+                    "success": False,
+                    "action":  "NO_CHANGE",
+                    "message": "Form already exists with no changes. Pass force_new_version=true to override.",
+                }
+            if version_info["action"] == "NO_CHANGE" and req.force_new_version:
+                version_info["action"] = "NEW_VERSION"
+            if version_info["action"] == "NEW_VERSION":
+                delete_old_form(version_info["old_mapping_id"], service_id, form_type_id)
+            form_version = version_info["version"]
+
+        result = insert_pipeline(payload, form_version=form_version)
+
+        # Collect final service_id from result
+        svc_step = result["steps"].get("service", {})
+        resolved_service_id = svc_step.get("service_id") or service_id
+
+        return {
+            "success":    True,
+            "steps":      result["steps"],
+            "form":       result.get("form"),
+            "documents":  result.get("documents"),
+            "workflow":   result.get("workflow"),
+            "service_id": resolved_service_id,
+            "message":    "Pipeline completed successfully.",
+        }
+
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Pipeline insert failed: {str(e)}")
+
+
+@app.get("/api/pipeline/meta")
+def pipeline_meta():
+    """Extended meta for pipeline mode — includes master definitions."""
+    conn = get_connection()
+    conn.autocommit = True
+    cur  = get_cursor(conn)
+    try:
+        cur.execute("SELECT id, name, slug, tenant_id_code FROM tenants WHERE is_active = true ORDER BY name")
+        tenants = [dict(r) for r in cur.fetchall()]
+
+        cur.execute("SELECT id, tenant_id, name, code FROM tenant_projects WHERE is_active = true ORDER BY name")
+        projects = [dict(r) for r in cur.fetchall()]
+
+        cur.execute('SELECT id, name FROM m_departments WHERE "isActive" = true ORDER BY name')
+        departments = [dict(r) for r in cur.fetchall()]
+
+        cur.execute(
+            "SELECT id, name, code FROM master_definition WHERE is_active = true ORDER BY name"
+        )
+        master_definitions = [dict(r) for r in cur.fetchall()]
+
+        cur.execute(
+            'SELECT id, service_id, service_name AS name, department_id FROM m_service WHERE "isActive" = true ORDER BY id'
+        )
+        services = [dict(r) for r in cur.fetchall()]
+
+        cur.execute('SELECT id, name, abbr FROM m_fb_form_types WHERE "isActive" = true ORDER BY id')
+        form_types = [dict(r) for r in cur.fetchall()]
+
+        return {
+            "tenants":            tenants,
+            "projects":           projects,
+            "departments":        departments,
+            "master_definitions": master_definitions,
+            "services":           services,
+            "form_types":         form_types,
+        }
+    finally:
+        cur.close()
+        conn.close()
 
 
 # ── Entry point ───────────────────────────────────────────────────────────────
