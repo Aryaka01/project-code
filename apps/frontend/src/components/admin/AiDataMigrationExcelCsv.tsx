@@ -519,13 +519,14 @@ export default function AiDataMigrationCreateScript() {
         <div className="flag-box migration">
           <label>
             <b className="flag-label-color">
-              Column Name:
+              Flag Column Name:
               <span className="mandatory-migration"> *</span>
             </b>
           </label>
 
           <input
             value={flagColumn}
+            placeholder="migrated_flag"
             onChange={(e) => setFlagColumn(e.target.value)}
           />
 
