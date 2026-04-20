@@ -126,6 +126,7 @@ export default function AiDataMigrationCreateScript() {
 
   const extractColumnTypes = (sql: string): TypeMap => {
     const map: TypeMap = {};
+
     const match = sql.match(/\(([\s\S]*)\)/);
 
     if (!match) return map;
@@ -156,15 +157,21 @@ export default function AiDataMigrationCreateScript() {
 
     if (t.includes("bigint")) return "1001";
     if (t.includes("int")) return "1";
+
     if (t.includes("char") || t.includes("text") || t.includes("varchar")) {
       return "abcd";
     }
-    if (t.includes("date") || t.includes("time")) return "2026-04-13";
+
+    if (t.includes("date") || t.includes("time")) {
+      return "2026-04-13";
+    }
 
     return "val";
   };
 
-  const usedTargets = rows.map((r) => r.target).filter((x) => x && x !== "N/A");
+  const usedTargets = rows
+    .map((r) => r.target)
+    .filter((x) => x && x !== "N/A");
 
   const handleFiles = (selected: File[]) => {
     const valid = selected.filter(isValidFile);
@@ -174,6 +181,7 @@ export default function AiDataMigrationCreateScript() {
     }
 
     setFiles((prev) => [...prev, ...valid]);
+
     valid.forEach(previewFile);
   };
 
@@ -184,7 +192,11 @@ export default function AiDataMigrationCreateScript() {
     updated.splice(index, 1);
 
     setFiles(updated);
-    setPreviewData((prev) => prev.filter((item) => item.fileName !== removed.name));
+
+    setPreviewData((prev) =>
+      prev.filter((item) => item.fileName !== removed.name)
+    );
+
     setRows([]);
     setSourceColumns([]);
   };
@@ -197,14 +209,22 @@ export default function AiDataMigrationCreateScript() {
       let workbook;
 
       if (isCSV) {
-        workbook = XLSX.read(e.target?.result, { type: "string" });
+        workbook = XLSX.read(e.target?.result, {
+          type: "string"
+        });
       } else {
         const data = new Uint8Array(e.target?.result as ArrayBuffer);
-        workbook = XLSX.read(data, { type: "array" });
+
+        workbook = XLSX.read(data, {
+          type: "array"
+        });
       }
 
       const sheet = workbook.Sheets[workbook.SheetNames[0]];
-      const json = XLSX.utils.sheet_to_json(sheet, { header: 1 });
+
+      const json = XLSX.utils.sheet_to_json(sheet, {
+        header: 1
+      });
 
       if (!json.length) return;
 
@@ -226,7 +246,9 @@ export default function AiDataMigrationCreateScript() {
       setStatus("⏳ Analyzing...");
 
       const formData = new FormData();
+
       files.forEach((file) => formData.append("files[]", file));
+
       formData.append("pg_script", pgScript);
 
       const res = await fetch(`${BASE_URL}/analyze-excel-csv`, {
@@ -244,49 +266,37 @@ export default function AiDataMigrationCreateScript() {
       const srcCols = data.source_columns || [];
       const tgtCols = data.target_columns || [];
 
-      const availableOptions = previewData.flatMap((item) => {
-        const headers = Array.isArray(item.rows[0]) ? item.rows[0] : [];
+      const sourceValueLookup = new Map(
+        excelSourceOptions.map((option) => [normalize(option.header), option.value])
+      );
 
-        return headers
-          .filter((header) => String(header || "").trim())
-          .map((header) => {
-            const headerText = String(header).trim();
-            return {
-              header: headerText,
-              value: buildSourceValue(item.fileName, headerText)
-            };
-          });
-      });
-
-      const usedSourceValues = new Set<string>();
-
-      const cleanedMappings: MappingRow[] = mappings
+      const cleanedMappings = mappings
         .filter((m: MappingRow) => m.source && m.source !== "N/A")
         .map((m: MappingRow) => {
-          const matchedOption = availableOptions.find(
-            (option) =>
-              normalize(option.header) === normalize(m.source) &&
-              !usedSourceValues.has(option.value)
-          );
-
-          const sourceValue = matchedOption ? matchedOption.value : m.source;
-
-          if (matchedOption) {
-            usedSourceValues.add(matchedOption.value);
-          }
+          const mappedValue =
+            sourceValueLookup.get(normalize(m.source)) || m.source;
 
           return {
             ...m,
-            source: sourceValue
+            source: mappedValue
           };
         });
 
+      const mapped = new Set(
+        cleanedMappings.map((m: MappingRow) =>
+          normalize(getHeaderFromSourceValue(m.source))
+        )
+      );
+
       const extraRows: MappingRow[] = [];
 
-      availableOptions.forEach((option) => {
-        if (!usedSourceValues.has(option.value)) {
+      srcCols.forEach((col: string) => {
+        if (!mapped.has(normalize(col))) {
+          const optionValue =
+            sourceValueLookup.get(normalize(col)) || col;
+
           extraRows.push({
-            source: option.value,
+            source: optionValue,
             target: "",
             logic: ""
           });
@@ -304,14 +314,11 @@ export default function AiDataMigrationCreateScript() {
         const firstRow = item.rows[1] || [];
 
         headers.forEach((h: any, i: number) => {
-          const headerText = String(h || "").trim();
-
-          if (!headerText) return;
-
           const val = firstRow[i];
-          const key = buildSourceValue(item.fileName, headerText);
+          const sourceKey = buildSourceValue(item.fileName, String(h).trim());
 
-          excelTypes[normalize(key)] = typeof val === "number" ? "integer" : "varchar";
+          excelTypes[normalize(sourceKey)] =
+            typeof val === "number" ? "integer" : "varchar";
         });
       });
 
@@ -319,18 +326,24 @@ export default function AiDataMigrationCreateScript() {
       setTargetTypes(extractColumnTypes(pgScript));
       setSourceHeader("Source (Excel)");
       setTargetHeader("Target");
+
       setStatus(`✅ Accuracy: ${data.accuracy || 0}%`);
     } catch (err: any) {
       setStatus(`❌ ${err.message}`);
     }
   };
 
-  const updateRow = (index: number, field: keyof MappingRow, value: string) => {
+  const updateRow = (
+    index: number,
+    field: keyof MappingRow,
+    value: string
+  ) => {
     const updated = [...rows];
     updated[index][field] = value;
 
     if (field === "target") {
-      updated[index].logic = value && value !== "N/A" ? "Mapped by user" : "";
+      updated[index].logic =
+        value && value !== "N/A" ? "Mapped by user" : "";
     }
 
     setRows(updated);
@@ -347,12 +360,15 @@ export default function AiDataMigrationCreateScript() {
 
       const finalMappings = rows
         .filter(
-          (r) => r.source && r.source !== "N/A" && r.target && r.target !== "N/A"
+          (r) =>
+            r.source &&
+            r.source !== "N/A" &&
+            r.target &&
+            r.target !== "N/A"
         )
         .map((r) => ({
           ...r,
-          source: getHeaderFromSourceValue(r.source),
-          file_name: getFileNameFromSourceValue(r.source)
+          source: getHeaderFromSourceValue(r.source)
         }));
 
       if (finalMappings.length === 0) {
@@ -361,7 +377,10 @@ export default function AiDataMigrationCreateScript() {
       }
 
       const formData = new FormData();
-      files.forEach((file) => formData.append("files[]", file));
+
+      files.forEach((file) => {
+        formData.append("files[]", file);
+      });
 
       formData.append("pg_script", pgScript);
       formData.append("mappings", JSON.stringify(finalMappings));
@@ -458,7 +477,6 @@ export default function AiDataMigrationCreateScript() {
             {files.map((file, i) => (
               <div key={i} className="file-item">
                 <span>{file.name}</span>
-
                 <button onClick={() => removeFile(i)}>X</button>
               </div>
             ))}
@@ -473,7 +491,8 @@ export default function AiDataMigrationCreateScript() {
               value={pgScript}
               onInput={(e: any) => {
                 e.target.style.height = "320px";
-                e.target.style.height = Math.max(320, e.target.scrollHeight) + "px";
+                e.target.style.height =
+                  Math.max(320, e.target.scrollHeight) + "px";
               }}
               onChange={(e) => setPgScript(e.target.value)}
             />
@@ -505,7 +524,10 @@ export default function AiDataMigrationCreateScript() {
             </b>
           </label>
 
-          <input value={flagColumn} onChange={(e) => setFlagColumn(e.target.value)} />
+          <input
+            value={flagColumn}
+            onChange={(e) => setFlagColumn(e.target.value)}
+          />
 
           <label>
             <b className="flag-label-color">Migrated Value:</b>
@@ -520,7 +542,9 @@ export default function AiDataMigrationCreateScript() {
 
         <div className="status">{status}</div>
 
-        {previewData.length > 0 && <h2 className="section-heading">Preview of Excel/CSV Files</h2>}
+        {previewData.length > 0 && (
+          <h2 className="section-heading">Preview of Excel/CSV Files</h2>
+        )}
 
         {lastBatchId && (
           <div className="status">
@@ -530,8 +554,21 @@ export default function AiDataMigrationCreateScript() {
         )}
 
         {previewData.map((item, index) => (
-          <div key={index} className="preview-box">
-            <h3>📊 {item.fileName}</h3>
+          <details
+            key={index}
+            className="preview-box"
+            open={index === 0}
+          >
+            <summary
+              style={{
+                cursor: "pointer",
+                fontWeight: 700,
+                fontSize: "18px",
+                padding: "12px 0"
+              }}
+            >
+              📊 {item.fileName}
+            </summary>
 
             <table>
               <thead>
@@ -552,91 +589,123 @@ export default function AiDataMigrationCreateScript() {
                 ))}
               </tbody>
             </table>
-          </div>
+          </details>
         ))}
 
         {rows.length > 0 && (
           <>
-            <h2 className="section-heading mapping-heading">Source - Target Mappings</h2>
+            <h2 className="section-heading mapping-heading">
+              Source - Target Mappings
+            </h2>
 
-            <table className="table-UI">
-              <thead>
-                <tr>
-                  <th>{sourceHeader}</th>
-                  <th>{targetHeader}</th>
-                  <th>Logic</th>
-                </tr>
-              </thead>
+            <details className="preview-box" open>
+              <summary
+                style={{
+                  cursor: "pointer",
+                  fontWeight: 700,
+                  fontSize: "18px",
+                  padding: "12px 0"
+                }}
+              >
+                📂 View Mappings
+              </summary>
 
-              <tbody>
-                {rows.map((row, i) => {
-                  const srcType = sourceTypes[normalize(row.source)] || "";
-                  const tgtType = targetTypes[normalize(row.target)] || "";
+              <table className="table-UI">
+                <thead>
+                  <tr>
+                    <th>{sourceHeader}</th>
+                    <th>{targetHeader}</th>
+                    <th>Logic</th>
+                  </tr>
+                </thead>
 
-                  return (
-                    <tr key={i}>
-                      <td>
-                        <div className="table-box-dropdown">
-                          <select
-                            value={row.source}
-                            onChange={(e) => updateRow(i, "source", e.target.value)}
-                          >
-                            <option value="N/A">N/A</option>
+                <tbody>
+                  {rows.map((row, i) => {
+                    const srcType = sourceTypes[normalize(row.source)] || "";
+                    const tgtType = targetTypes[normalize(row.target)] || "";
 
-                            {excelSourceOptions.map((option) => (
-                              <option key={option.value} value={option.value}>
-                                {option.label}
-                              </option>
-                            ))}
-                          </select>
+                    return (
+                      <tr key={i}>
+                        <td>
+                          <div className="table-box-dropdown">
+                            <select
+                              value={row.source}
+                              onChange={(e) =>
+                                updateRow(i, "source", e.target.value)
+                              }
+                            >
+                              <option value="N/A">N/A</option>
 
+                              {excelSourceOptions.map((option) => (
+                                <option key={option.value} value={option.value}>
+                                  {option.label}
+                                </option>
+                              ))}
+                            </select>
+
+                            <input
+                              className="input-box"
+                              readOnly
+                              value={
+                                srcType
+                                  ? `${srcType} (eg. ${getSampleValue(srcType)})`
+                                  : ""
+                              }
+                            />
+                          </div>
+                        </td>
+
+                        <td>
+                          <div className="table-box-dropdown">
+                            <select
+                              value={row.target}
+                              onChange={(e) =>
+                                updateRow(i, "target", e.target.value)
+                              }
+                            >
+                              <option value="">-- Select --</option>
+                              <option value="N/A">N/A</option>
+
+                              {targetColumns.map((col) => (
+                                <option
+                                  key={col}
+                                  value={col}
+                                  disabled={
+                                    usedTargets.includes(col) &&
+                                    row.target !== col
+                                  }
+                                >
+                                  {col}
+                                </option>
+                              ))}
+                            </select>
+
+                            <input
+                              className="input-box"
+                              readOnly
+                              value={
+                                tgtType
+                                  ? `${tgtType} (eg. ${getSampleValue(tgtType)})`
+                                  : ""
+                              }
+                            />
+                          </div>
+                        </td>
+
+                        <td>
                           <input
-                            className="input-box"
-                            readOnly
-                            value={srcType ? `${srcType} (eg. ${getSampleValue(srcType)})` : ""}
+                            value={row.logic}
+                            onChange={(e) =>
+                              updateRow(i, "logic", e.target.value)
+                            }
                           />
-                        </div>
-                      </td>
-
-                      <td>
-                        <div className="table-box-dropdown">
-                          <select
-                            value={row.target}
-                            onChange={(e) => updateRow(i, "target", e.target.value)}
-                          >
-                            <option value="">-- Select --</option>
-                            <option value="N/A">N/A</option>
-
-                            {targetColumns.map((col) => (
-                              <option
-                                key={col}
-                                value={col}
-                                disabled={usedTargets.includes(col) && row.target !== col}
-                              >
-                                {col}
-                              </option>
-                            ))}
-                          </select>
-
-                          <input
-                            className="input-box"
-                            readOnly
-                            value={tgtType ? `${tgtType} (eg. ${getSampleValue(tgtType)})` : ""}
-                          />
-                        </div>
-                      </td>
-
-                      <td>
-                        <input
-                          value={row.logic}
-                          onChange={(e) => updateRow(i, "logic", e.target.value)}
-                        />
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </details>
           </>
         )}
       </main>
