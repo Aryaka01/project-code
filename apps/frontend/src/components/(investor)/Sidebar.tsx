@@ -574,7 +574,7 @@ export default function Sidebar() {
       {/* Logo + collapse button */}
       <div className="px-4 py-3 text-lg font-semibold flex items-center gap-2 border-b-1">
         <img
-          src="/img/logo.png"
+          src={user?.logoUrl || "/img/logo.png"}
           alt="Invest Uttarakhand"
           className={`logo-investuk transition-opacity ${isSidebarOpen ? "opacity-100" : "opacity-0 pointer-events-none"
             }`}

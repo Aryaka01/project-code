@@ -1,0 +1,1 @@
+ALTER TYPE "user_token_type" ADD VALUE IF NOT EXISTS 'SSO_EXTERNAL';
