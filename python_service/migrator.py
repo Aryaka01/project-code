@@ -298,7 +298,9 @@ def run_excel_csv_migration(
     flag_column = safe_identifier(flag_column)
 
     batch_id = str(uuid.uuid4())
-    migrated_at = datetime.utcnow()
+    # migrated_at = datetime.utcnow()
+    ist = pytz.timezone("Asia/Kolkata")
+    migrated_at = datetime.now(ist).replace(tzinfo=None)
     inserted_count = 0
 
     with dest.begin() as conn:
