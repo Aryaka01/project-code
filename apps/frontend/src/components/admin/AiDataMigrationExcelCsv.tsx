@@ -354,7 +354,7 @@ export default function AiDataMigrationCreateScript() {
       setStatus("⏳ Migrating...");
 
       if (!flagColumn.trim()) {
-        setStatus("❌ Flag column is required");
+        setStatus("❌ Flag column name is required");
         return;
       }
 
