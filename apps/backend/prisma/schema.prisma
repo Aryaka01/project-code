@@ -357,7 +357,6 @@ model Department {
 
   // ADD THIS LINE
   subDepartments SubDepartment[]
-  services       Service[]       @relation("ServiceToDepartment")
 
   workflowDefinitions WorkflowDefinition[] @relation("WfDefDepartment")
 
@@ -1354,9 +1353,8 @@ model Service {
   tenant    Tenant?        @relation(fields: [tenantId], references: [id])
   project   TenantProject? @relation(fields: [projectId], references: [id])
 
-  // Department
+  // Department (stores master_data.id — FK removed, uses master_definition scope)
   department_id Int?
-  department    Department? @relation("ServiceToDepartment", fields: [department_id], references: [id], onDelete: SetNull)
 
   // Sub Department (stores master_data.id — FK removed, uses master_definition scope)
   sub_department_id Int?
