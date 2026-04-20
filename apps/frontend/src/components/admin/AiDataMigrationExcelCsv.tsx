@@ -173,17 +173,43 @@ export default function AiDataMigrationCreateScript() {
     .map((r) => r.target)
     .filter((x) => x && x !== "N/A");
 
-  const handleFiles = (selected: File[]) => {
-    const valid = selected.filter(isValidFile);
+const handleFiles = (selected: File[]) => {
+  const valid = selected.filter(isValidFile);
 
-    if (valid.length !== selected.length) {
-      alert("Only Excel/CSV files allowed");
-    }
+  if (valid.length !== selected.length) {
+    alert("Only Excel/CSV files allowed");
+  }
 
-    setFiles((prev) => [...prev, ...valid]);
+  const existingNames = new Set(
+    files.map((file) => file.name.toLowerCase())
+  );
 
-    valid.forEach(previewFile);
-  };
+  const uniqueNewFiles = valid.filter(
+    (file) => !existingNames.has(file.name.toLowerCase())
+  );
+
+  const duplicateFiles = valid.filter((file) =>
+    existingNames.has(file.name.toLowerCase())
+  );
+
+  if (duplicateFiles.length > 0) {
+    alert(
+      `These file(s) are already uploaded: ${duplicateFiles
+        .map((f) => f.name)
+        .join(", ")}`
+    );
+  }
+
+  if (uniqueNewFiles.length === 0) {
+    return;
+  }
+
+  setFiles((prev) => [...prev, ...uniqueNewFiles]);
+
+  uniqueNewFiles.forEach((file) => {
+    previewFile(file);
+  });
+};
 
   const removeFile = (index: number) => {
     const updated = [...files];
@@ -201,45 +227,55 @@ export default function AiDataMigrationCreateScript() {
     setSourceColumns([]);
   };
 
-  const previewFile = (file: File) => {
-    const reader = new FileReader();
-    const isCSV = file.name.endsWith(".csv");
+ const previewFile = (file: File) => {
+  const reader = new FileReader();
+  const isCSV = file.name.endsWith(".csv");
 
-    reader.onload = (e) => {
-      let workbook;
+  reader.onload = (e) => {
+    let workbook;
 
-      if (isCSV) {
-        workbook = XLSX.read(e.target?.result, {
-          type: "string"
-        });
-      } else {
-        const data = new Uint8Array(e.target?.result as ArrayBuffer);
+    if (isCSV) {
+      workbook = XLSX.read(e.target?.result, {
+        type: "string"
+      });
+    } else {
+      const data = new Uint8Array(e.target?.result as ArrayBuffer);
 
-        workbook = XLSX.read(data, {
-          type: "array"
-        });
+      workbook = XLSX.read(data, {
+        type: "array"
+      });
+    }
+
+    const sheet = workbook.Sheets[workbook.SheetNames[0]];
+
+    const json = XLSX.utils.sheet_to_json(sheet, {
+      header: 1
+    });
+
+    if (!json.length) return;
+
+    setPreviewData((prev) => {
+      const alreadyExists = prev.some(
+        (item) => item.fileName.toLowerCase() === file.name.toLowerCase()
+      );
+
+      if (alreadyExists) {
+        return prev;
       }
 
-      const sheet = workbook.Sheets[workbook.SheetNames[0]];
-
-      const json = XLSX.utils.sheet_to_json(sheet, {
-        header: 1
-      });
-
-      if (!json.length) return;
-
-      setPreviewData((prev) => [
+      return [
         ...prev,
         {
           fileName: file.name,
           rows: json.slice(0, 6)
         }
-      ]);
-    };
-
-    if (isCSV) reader.readAsText(file);
-    else reader.readAsArrayBuffer(file);
+      ];
+    });
   };
+
+  if (isCSV) reader.readAsText(file);
+  else reader.readAsArrayBuffer(file);
+};
 
   const analyze = async () => {
     try {
@@ -569,7 +605,7 @@ export default function AiDataMigrationCreateScript() {
                 <tr>
                   {item.rows[0]?.map((col: any, i: number) => (
                     <th key={i}>{col}</th>
-                  ))}g
+                  ))}
                 </tr>
               </thead>
 
@@ -593,14 +629,7 @@ export default function AiDataMigrationCreateScript() {
             </h2>
 
             <details className="preview-box" open>
-              <summary
-                style={{
-                  cursor: "pointer",
-                  fontWeight: 700,
-                  fontSize: "18px",
-                  padding: "12px 0"
-                }}
-              >
+              <summary className="migration-page summary"              >
                 📂 View Mappings
               </summary>
 
