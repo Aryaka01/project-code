@@ -1717,6 +1717,7 @@ input[type="file"].hidden {
   font-weight: 700;
   font-size: 18px;
   padding: 12px 0px;
+  padding-left: 16px;
   background: var(--migration-primary);
 }
 

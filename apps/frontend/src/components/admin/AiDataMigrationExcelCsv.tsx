@@ -559,14 +559,7 @@ export default function AiDataMigrationCreateScript() {
             className="preview-box"
             open={index === 0}
           >
-            <summary
-              style={{
-                cursor: "pointer",
-                fontWeight: 700,
-                fontSize: "18px",
-                padding: "12px 0"
-              }}
-            >
+            <summary className="migration-page summary"            >
               📊 {item.fileName}
             </summary>
 
@@ -575,7 +568,7 @@ export default function AiDataMigrationCreateScript() {
                 <tr>
                   {item.rows[0]?.map((col: any, i: number) => (
                     <th key={i}>{col}</th>
-                  ))}
+                  ))}g
                 </tr>
               </thead>
 
