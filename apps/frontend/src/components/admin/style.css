@@ -1976,6 +1976,7 @@ input[type="file"].hidden {
   box-sizing: border-box;
   overflow: hidden;
   position: relative;
+  border: 3.5px solid #0a0a0a;
 }
 
 .migration-page .custom-file-upload input {
@@ -1984,9 +1985,9 @@ input[type="file"].hidden {
 
 .migration-page .choose-btn {
   background: #efefef;
-  border: 1px solid #aaa;
-  padding: 6px 14px;
-  border-radius: 6px;
+  border: 0.1px solid #050505;
+  padding: 4px 14px;
+  border-radius: 5px;
   font-size: 14px;
   color: #111;
   white-space: nowrap;
