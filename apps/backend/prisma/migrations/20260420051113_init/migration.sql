@@ -993,7 +993,6 @@ CREATE TABLE "m_service" (
     "service_go_live_date" TIMESTAMP(3),
     "service_end_date" TIMESTAMP(3),
     "act_id" INTEGER,
-    "srs_module_id" VARCHAR(100),
 
     CONSTRAINT "m_service_pkey" PRIMARY KEY ("id")
 );
@@ -2446,6 +2445,40 @@ CREATE TABLE "wf_field_permissions" (
     CONSTRAINT "wf_field_permissions_pkey" PRIMARY KEY ("id")
 );
 
+-- CreateTable
+CREATE TABLE "wfe_definition" (
+    "id" SERIAL NOT NULL,
+    "service_id" VARCHAR(100) NOT NULL,
+    "name" VARCHAR(200) NOT NULL,
+    "version" INTEGER NOT NULL DEFAULT 1,
+    "config_json" JSONB NOT NULL,
+    "is_active" BOOLEAN NOT NULL DEFAULT true,
+    "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updated_at" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "wfe_definition_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "wfe_tracking" (
+    "id" SERIAL NOT NULL,
+    "application_id" INTEGER NOT NULL,
+    "definition_id" INTEGER,
+    "node_id" VARCHAR(100) NOT NULL,
+    "parent_id" INTEGER,
+    "role_id" INTEGER,
+    "assigned_user_id" INTEGER,
+    "status" VARCHAR(30) NOT NULL DEFAULT 'PENDING',
+    "action_taken" VARCHAR(100),
+    "action_status" VARCHAR(10),
+    "remarks" TEXT,
+    "wait_for" JSONB,
+    "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "completed_at" TIMESTAMP(3),
+
+    CONSTRAINT "wfe_tracking_pkey" PRIMARY KEY ("id")
+);
+
 -- CreateIndex
 CREATE UNIQUE INDEX "users_uid_key" ON "users"("uid");
 
@@ -3088,6 +3121,15 @@ CREATE INDEX "t_workflow_forward_audit_actor_user_id_idx" ON "t_workflow_forward
 -- CreateIndex
 CREATE UNIQUE INDEX "wf_field_permissions_workflow_process_id_field_id_role_id_key" ON "wf_field_permissions"("workflow_process_id", "field_id", "role_id");
 
+-- CreateIndex
+CREATE INDEX "wfe_definition_service_id_idx" ON "wfe_definition"("service_id");
+
+-- CreateIndex
+CREATE INDEX "wfe_tracking_application_id_idx" ON "wfe_tracking"("application_id");
+
+-- CreateIndex
+CREATE INDEX "wfe_tracking_definition_id_idx" ON "wfe_tracking"("definition_id");
+
 -- AddForeignKey
 ALTER TABLE "users" ADD CONSTRAINT "users_role_id_fkey" FOREIGN KEY ("role_id") REFERENCES "roles"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
@@ -3564,3 +3606,9 @@ ALTER TABLE "wf_field_permissions" ADD CONSTRAINT "wf_field_permissions_field_id
 
 -- AddForeignKey
 ALTER TABLE "wf_field_permissions" ADD CONSTRAINT "wf_field_permissions_role_id_fkey" FOREIGN KEY ("role_id") REFERENCES "roles"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "wfe_tracking" ADD CONSTRAINT "wfe_tracking_definition_id_fkey" FOREIGN KEY ("definition_id") REFERENCES "wfe_definition"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "wfe_tracking" ADD CONSTRAINT "wfe_tracking_parent_id_fkey" FOREIGN KEY ("parent_id") REFERENCES "wfe_tracking"("id") ON DELETE SET NULL ON UPDATE CASCADE;

@@ -80,33 +80,33 @@ const plugin: ServiceFormPlugin = {
     // UK-FCL-03120_0 = "Select Same as Above" checkbox
     // When checked  → copy above-address fields into correspondence address fields
     // When unchecked → clear correspondence address fields
-    if (fieldCode === 'UK-FCL-03120_0') {
+    if (fieldCode === 'UK-FCL-03316_0') {
       const checked = value === true || value === 'Y' || value === 1 || value === '1';
 
       if (checked) {
         return {
-          'UK-FCL-03247_0': allValues['UK-FCL-03121_0'] ?? null,  // Address (Line 1)   ← UK-FCL-03121_0
-          'UK-FCL-03248_0': allValues['UK-FCL-03122_0'] ?? null,  // Address (Line 2)   ← UK-FCL-03122_0
-          'UK-FCL-03249_0': allValues['UK-FCL-03123_0'] ?? null,  // Any Landmark       ← UK-FCL-03123_0
-          'UK-FCL-03250_0': allValues['UK-FCL-03243_0'] ?? null,  // State              ← UK-FCL-03243_0
-          'UK-FCL-03251_0': allValues['UK-FCL-03124_0'] ?? null,  // District           ← UK-FCL-03124_0
-          'UK-FCL-03252_0': allValues['UK-FCL-03125_0'] ?? null,  // Village / Town Type← UK-FCL-03125_0
-          'UK-FCL-03253_0': allValues['UK-FCL-03114_0'] ?? null,  // Zone               ← UK-FCL-03114_0
-          'UK-FCL-03254_0': allValues['UK-FCL-03118_0'] ?? null,  // Prabhag            ← UK-FCL-03118_0
-          'UK-FCL-03255_0': allValues['UK-FCL-00017_0'] ?? null,  // Pin Code           ← UK-FCL-00017_0
+          'UK-FCL-03178_0': allValues['UK-FCL-03121_0'] ?? null,  // Address (Line 1)   ← UK-FCL-03121_0
+          'UK-FCL-03179_0': allValues['UK-FCL-03122_0'] ?? null,  // Address (Line 2)   ← UK-FCL-03122_0
+          'UK-FCL-03181_0': allValues['UK-FCL-03123_0'] ?? null,  // Any Landmark       ← UK-FCL-03123_0
+          'UK-FCL-03189_0': allValues['UK-FCL-03243_0'] ?? null,  // State              ← UK-FCL-03243_0
+          'UK-FCL-03188_0': allValues['UK-FCL-03124_0'] ?? null,  // District           ← UK-FCL-03124_0
+          'UK-FCL-03182_0': allValues['UK-FCL-03125_0'] ?? null,  // Village / Town Type← UK-FCL-03125_0
+          'UK-FCL-03186_0': allValues['UK-FCL-03114_0'] ?? null,  // Zone               ← UK-FCL-03114_0
+          'UK-FCL-03242_0': allValues['UK-FCL-03118_0'] ?? null,  // Prabhag            ← UK-FCL-03118_0
+          'UK-FCL-03187_0': allValues['UK-FCL-00017_0'] ?? null,  // Pin Code           ← UK-FCL-00017_0
         };
       } else {
         // Unchecked — clear the auto-filled fields
         return {
-          'UK-FCL-03247_0': null,
-          'UK-FCL-03248_0': null,
-          'UK-FCL-03249_0': null,
-          'UK-FCL-03250_0': null,
-          'UK-FCL-03251_0': null,
-          'UK-FCL-03252_0': null,
-          'UK-FCL-03253_0': null,
-          'UK-FCL-03254_0': null,
-          'UK-FCL-03255_0': null,
+          'UK-FCL-03178_0': null,
+          'UK-FCL-03179_0': null,
+          'UK-FCL-03181_0': null,
+          'UK-FCL-03189_0': null,
+          'UK-FCL-03188_0': null,
+          'UK-FCL-03182_0': null,
+          'UK-FCL-03186_0': null,
+          'UK-FCL-03242_0': null,
+          'UK-FCL-03187_0': null,
         };
       }
     }
