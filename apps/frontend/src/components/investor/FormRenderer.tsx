@@ -1240,6 +1240,9 @@ export function FormRenderer({
                         }
                     }
                     rows.forEach((row: any, rIdx: number) => {
+                        const isRowEmpty = g.columns.every((col: any) => isEmptyValue(row[col.field_code]));
+                        const isDefaultRow = rIdx === 0 && !g.min_rows && isRowEmpty;
+                        if (isDefaultRow) return;
                         g.columns.forEach((col: any) => {
                             const val = row[col.field_code];
                             if (col.is_required === 'Y' && isEmptyValue(val)) {
