@@ -1716,7 +1716,7 @@ input[type="file"].hidden {
   cursor: pointer;
   font-weight: 700;
   font-size: 18px;
-  padding: 12px 0px;
+  padding: 8px 0px;
   padding-left: 16px;
   background: var(--migration-primary);
 }
@@ -1733,11 +1733,12 @@ input[type="file"].hidden {
   min-width: 100%;
   border-collapse: separate;
   border-spacing: 0;
-  margin-top: 18px;
+  margin-top: 0px;
 
   background: #fff;
-  border-radius: 16px;
+  border-radius: 15px;
   overflow: hidden;
+  border: 1px solid #2a2a2a;
 
   box-shadow: 0 10px 24px rgba(0, 0, 0, 0.05);
 }
