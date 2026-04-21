@@ -634,7 +634,7 @@ export default function AiDataMigrationCreateScript() {
         {previewData.map((item, index) => (
           <details key={item.fileName} className="preview-box" open={index === 0}>
             <summary className="migration-page summary">
-              📊 {item.fileName}
+               {item.fileName}
             </summary>
 
             <table>
