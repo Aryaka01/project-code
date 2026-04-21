@@ -1667,6 +1667,32 @@ input[type="file"].hidden {
   display: flex;
 }
 
+/* EY Yellow for SUCCESS toast */
+.p-toast .p-toast-message.p-toast-message-success {
+  background: #ffe600 !important;   /* EY Yellow */
+  border-left: 6px solid #2e2e2e !important; /* EY dark grey */
+  color: #1a1a1a !important;
+}
+
+/* Icon color */
+.p-toast .p-toast-message-success .p-toast-message-icon {
+  color: #1a1a1a !important;
+}
+
+.p-toast .p-toast-message.p-toast-message-warn{
+  background: #ffe600 !important;   /* EY Yellow */
+  border-left: 6px solid #2e2e2e !important; /* EY dark grey */
+  color: #1a1a1a !important;
+}
+.p-toast .p-toast-message-warn .p-toast-message-icon {
+  color: #1a1a1a !important;
+}
+
+/* Text color */
+.p-toast .p-toast-message-success .p-toast-summary,
+.p-toast .p-toast-message-success .p-toast-detail {
+  color: #1a1a1a !important;
+}
 .migration-page .flag-label-color,
 .migration-page .flag-box label,
 .migration-page .flag-box b {

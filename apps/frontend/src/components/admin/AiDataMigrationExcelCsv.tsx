@@ -201,7 +201,7 @@ export default function AiDataMigrationCreateScript() {
 
     if (duplicateFiles.length > 0) {
       toast.current?.show({
-        severity: "info",
+        severity: "warn",
         summary: "Duplicate Files",
         detail: `Already uploaded: ${duplicateFiles
           .map((f) => f.name)
