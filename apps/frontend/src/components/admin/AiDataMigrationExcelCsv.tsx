@@ -636,29 +636,28 @@ export default function AiDataMigrationCreateScript() {
             <summary className="migration-page summary">
               📊 {item.fileName}
             </summary>
-            <div className="migration-page-table-scroll">
-              <table>
-                <thead>
-                  <tr>
-                    {item.rows[0]?.map((col: any, i: number) => (
-                      <th key={`${item.fileName}-head-${i}`}>{col}</th>
+
+            <table>
+              <thead>
+                <tr>
+                  {item.rows[0]?.map((col: any, i: number) => (
+                    <th key={`${item.fileName}-head-${i}`}>{col}</th>
+                  ))}
+                </tr>
+              </thead>
+
+              <tbody>
+                {item.rows.slice(1).map((row, i) => (
+                  <tr key={`${item.fileName}-row-${i}`}>
+                    {item.rows[0].map((_: any, j: number) => (
+                      <td key={`${item.fileName}-cell-${i}-${j}`}>
+                        {row[j] ?? "NA"}
+                      </td>
                     ))}
                   </tr>
-                </thead>
-
-                <tbody>
-                  {item.rows.slice(1).map((row, i) => (
-                    <tr key={`${item.fileName}-row-${i}`}>
-                      {item.rows[0].map((_: any, j: number) => (
-                        <td key={`${item.fileName}-cell-${i}-${j}`}>
-                          {row[j] ?? "NA"}
-                        </td>
-                      ))}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                ))}
+              </tbody>
+            </table>
           </details>
         ))}
 

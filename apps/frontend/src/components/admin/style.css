@@ -1705,6 +1705,7 @@ input[type="file"].hidden {
   animation: migration-spin 1s linear infinite;
 }
 
+
 /* summary{
   cursor: pointer;
   font-weight: 700;
@@ -1719,8 +1720,6 @@ input[type="file"].hidden {
   padding: 12px 0px;
   padding-left: 16px;
   background: var(--migration-primary);
-  display: block;
-  width: 100%;
 }
 
 @keyframes migration-spin {
@@ -1742,11 +1741,6 @@ input[type="file"].hidden {
   overflow: hidden;
 
   box-shadow: 0 10px 24px rgba(0, 0, 0, 0.05);
-}
-
-.migration-page-table-scroll {
-  overflow-x: auto;
-  width: 100%;
 }
 
 .migration-page th {
@@ -1928,8 +1922,7 @@ input[type="file"].hidden {
   }
 
   .migration-page table {
-    /* display: block; */
-    display: list-item;
+    display: block;
     overflow-x: auto;
     white-space: nowrap;
   }
