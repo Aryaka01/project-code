@@ -562,7 +562,7 @@ model FormBuilderField {
   modified DateTime?
 
   // Relations
-  formField FormField @relation(fields: [form_field_id], references: [id], onDelete: Restrict)
+  formField FormField @relation(fields: [form_field_id], references: [id], onDelete: Cascade)
 
   optionConfig          FormFieldOptionConfig?  @relation("BuilderFieldOptionConfig")
   optionConfigsAsParent FormFieldOptionConfig[] @relation("OptionParent")
