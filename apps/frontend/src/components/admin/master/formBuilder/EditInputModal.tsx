@@ -311,7 +311,11 @@ export function EditInputModal({
     const componentProps = safeParseJson(row.component_props);
     setMinLength(rules.min_length ?? null);
     setMaxLength(rules.max_length ?? null);
-    setRegex(rules.regex ?? '');
+    setRegex(
+      row.pattern !== undefined && row.pattern !== null
+        ? String(row.pattern)
+        : String(rules.regex ?? ''),
+    );
     setRegexTestValue('');
 
     const acceptStr = rules.accept ?? '';
@@ -360,6 +364,7 @@ export function EditInputModal({
     }
 
     const preservedRules = { ...rules };
+    delete preservedRules.regex;
     delete preservedRules.required_any_of;
     delete preservedRules.conditional_any_of;
     delete preservedRules.at_least_one_of;
@@ -580,12 +585,15 @@ export function EditInputModal({
           mappings: cleanedMappings,
         };
       }
+      const regexForSave = String(regex ?? '');
       const validationRule: any = {
-        regex: regex || undefined,
         ...extraAdvancedRules,
         ...generatedAdvancedRules,
         accept: fileMimeTypes.join(","),
       };
+      if (regexForSave.trim() !== '') {
+        validationRule.regex = regexForSave;
+      }
 
       if (typeof minLength === "number") {
         validationRule.min_length = minLength;
@@ -609,7 +617,7 @@ export function EditInputModal({
 
         minLength: typeof minLength === "number" ? minLength : null,
         maxLength: typeof maxLength === "number" ? maxLength : null,
-        pattern: regex,
+        pattern: regexForSave.trim() === '' ? null : regexForSave,
         validationRule,
         componentProps: generatedComponentProps,
       };
