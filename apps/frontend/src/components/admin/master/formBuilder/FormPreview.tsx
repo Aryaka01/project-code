@@ -486,8 +486,21 @@ export function FormPreview({ serviceId, formTypeId }: Props) {
         }
       } catch { }
     }
+
+    // ✅ Apply plugin-level visibility overrides
+    if (plugin?.isFieldVisible) {
+      for (const field of allTopLevelFields) {
+        const fieldCode = field.field_code;
+        const pluginVis = plugin.isFieldVisible(fieldCode, values);
+        if (pluginVis !== undefined) {
+          if (!out[fieldCode]) out[fieldCode] = {};
+          out[fieldCode].visible = pluginVis;
+        }
+      }
+    }
+
     return out;
-  }, [rules, values, resolveFieldCode]);
+  }, [rules, values, resolveFieldCode, plugin, allTopLevelFields]);
 
   const addMoreRowRules = useMemo(
     () => buildAddMoreRowRules(rules ?? [], resolveFieldCode),
@@ -617,13 +630,13 @@ export function FormPreview({ serviceId, formTypeId }: Props) {
         try { if (!new RegExp(pattern).test(value)) return rules.message || 'Invalid format'; } catch (e) { }
       }
     }
-    
+
     // Check plugin's custom validation
     if (plugin?.validateField) {
       const pluginError = plugin.validateField(key, value, values);
       if (pluginError) return pluginError;
     }
-    
+
     return '';
   }, [plugin, values]);
 
@@ -684,7 +697,7 @@ export function FormPreview({ serviceId, formTypeId }: Props) {
     const value = values[key];
     const ov = computedOverrides[key];
     let disabled = fieldDisabled(field.is_editable, field.is_readonly, ov);
-    
+
     // Check plugin's isFieldReadonly override
     if (plugin?.isFieldReadonly) {
       const pluginReadonly = plugin.isFieldReadonly(key, values);
@@ -692,7 +705,7 @@ export function FormPreview({ serviceId, formTypeId }: Props) {
         disabled = true;
       }
     }
-    
+
     const opts = normalizeOptions(field.options);
     const placeholder = (field as any).placeholder ?? 'Enter value';
     const showError = errors[key] && (touched.has(key) || touched.has('ALL_PAGE'));
