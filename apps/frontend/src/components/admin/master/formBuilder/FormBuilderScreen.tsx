@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useParams, useRouter } from 'next/navigation';
+import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { Toast } from 'primereact/toast';
 import { Dropdown } from 'primereact/dropdown';
 import { Button } from 'primereact/button';
@@ -35,6 +35,8 @@ type ParentCandidate = { id: number; field_code: string; label: string; input_ty
 export function FormBuilderScreen({ serviceId, formTypeId }: Props) {
   const toast = useRef<Toast>(null);
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const mappingId = searchParams.get('mappingId');
   const params = useParams<{ locale: string }>();
   const locale = params?.locale ?? 'en';
 
@@ -82,19 +84,21 @@ export function FormBuilderScreen({ serviceId, formTypeId }: Props) {
     try {
       const res = await apiClient.get(
         `/master/form-builder/services/${encodeURIComponent(serviceId)}/forms/${formTypeId}/pages`,
+        { params: { mappingId } }
       );
       setPages(Array.isArray(res.data) ? res.data : []);
     } catch { setPages([]); }
-  }, [serviceId, formTypeId]);
+  }, [serviceId, formTypeId, mappingId]);
 
   const loadMeta = useCallback(async () => {
     try {
       const res = await apiClient.get(
         `/master/form-builder/services/${encodeURIComponent(serviceId)}/forms/${formTypeId}/meta`,
+        { params: { mappingId } }
       );
       setBuilderMeta(res.data ?? null);
     } catch { setBuilderMeta(null); }
-  }, [serviceId, formTypeId]);
+  }, [serviceId, formTypeId, mappingId]);
 
   const loadPageCategories = useCallback(async (pageId: number) => {
     try {
@@ -118,7 +122,7 @@ export function FormBuilderScreen({ serviceId, formTypeId }: Props) {
   }, [selectedPageId, loadPageCategories]);
 
   const { data: builderRows = [], isLoading, refetch } = useFormBuilderFields({
-    serviceId, formTypeId, pageId: selectedPageId, categoryId: selectedCategoryId, locale,
+    serviceId, formTypeId, mappingId, pageId: selectedPageId, categoryId: selectedCategoryId, locale,
   });
 
   const { data: addMoreGroups = [], refetch: refetchAddMoreGroups } = useFormAddMoreGroups(
@@ -372,6 +376,9 @@ export function FormBuilderScreen({ serviceId, formTypeId }: Props) {
       <div className="d-flex gap-2 flex-wrap align-items-center">
         <code className="small text-muted">{serviceId}</code>
         <Tag value={builderMeta?.formTypeName || `Form Type ${formTypeId}`} severity="info" />
+        {builderMeta?.tenantName && <Tag value={`Tenant: ${builderMeta.tenantName}`} severity="success" icon="pi pi-building" />}
+        {builderMeta?.projectName && <Tag value={`Project: ${builderMeta.projectName}`} severity="info" icon="pi pi-folder" />}
+        {builderMeta?.roleName && <Tag value={`Role: ${builderMeta.roleName}`} severity="warning" icon="pi pi-users" />}
         <Tag value={`${builderRows.length} field${builderRows.length !== 1 ? 's' : ''}`} severity="secondary" />
         <Tag value={`${pages.length} page${pages.length !== 1 ? 's' : ''}`} severity="secondary" />
       </div>
@@ -472,7 +479,8 @@ export function FormBuilderScreen({ serviceId, formTypeId }: Props) {
           existingFormFieldIds={existingFormFieldIds}
           allServiceFieldIds={allServiceFieldIds}
           onCreated={() => { refetch(); }}
-          tenantId={builderMeta?.tenantId} projectId={builderMeta?.projectId} />
+          tenantId={builderMeta?.tenantId} projectId={builderMeta?.projectId}
+          mappingId={mappingId} />
       )}
 
       <EditInputModal open={editOpen} row={editRow} locale={locale}

@@ -46,24 +46,20 @@ export default function WorkflowFormRenderer({
         const procRes = await apiClient.get(`/workflow-engine/form/step/${forwardLevelId}`);
         setProcessingConfig(procRes.data);
 
-        // Fetch applicant form (need workflow def id from instance, assume we know it or fetch it)
-        // Since we have step detail, we can get applicationId to fetch submission data
+        // Fetch instance detail to get config ID and application ID
         const instRes = await apiClient.get(`/workflow-engine/instances/${forwardLevelId}`);
-        const wfDefId = instRes.data.workflowDef?.id;
+        
+        // In the consolidated schema, instance.configuration is the WorkflowConfiguration record
+        const configRecord = instRes.data.configuration;
         const appId = instRes.data.applicationId;
         
-        if (wfDefId) {
-          const appRes = await apiClient.get(`/workflow-engine/form/applicant/${wfDefId}`);
+        if (configRecord?.id) {
+          const appRes = await apiClient.get(`/workflow-engine/form/applicant/${configRecord.id}`);
           setApplicantConfig(appRes.data);
         }
 
-        // Fetch existing submission data if appId exists (mock endpoint for now, or assume we have it via API)
-        // For now, if we have submission data in instance or via another endpoint, we'd load it.
-        // Actually, we need an endpoint to GET submission data. I will assume it's available via submission API.
         if (appId) {
-          // Attempt to fetch submission data (this might require a new or existing endpoint)
-          // const subRes = await apiClient.get(`/workflow-engine/submission/${appId}`);
-          // setSubmissionData({ fields: subRes.data.fieldValue || {} });
+          // Submission data fetching handled by FormRenderer internally or via parent
         }
 
       } else if (workflowDefId) {

@@ -111,10 +111,12 @@ export function FormBuilderMaster() {
     );
   }, [rows, prefetchBuilder]);
 
-  async function deleteFormMapping(serviceId: string, formTypeId: number) {
+  async function deleteFormMapping(serviceId: string, formTypeId: number, mappingId?: number) {
     if (!window.confirm('Delete this Form Type mapping?')) return;
     try {
-      await apiClient.delete(`/master/form-builder/services/${serviceId}/forms/${formTypeId}`);
+      await apiClient.delete(`/master/form-builder/services/${serviceId}/forms/${formTypeId}`, {
+        params: { mappingId }
+      });
       toast.current?.show({ severity: 'success', summary: 'Deleted', detail: 'Form type mapping deleted.', life: 2500 });
       await refetch();
     } catch (e: any) {
@@ -208,6 +210,9 @@ export function FormBuilderMaster() {
                         <span className="badge bg-light text-secondary border small">Type {f.formTypeId}</span>
                         <span className="badge bg-light text-secondary border small">{f.pagesCount} page{f.pagesCount !== 1 ? 's' : ''}</span>
                         {f.formCode && <span className="badge bg-light text-secondary border small">{f.formCode}</span>}
+                        {f.tenant?.name && <span className="badge bg-primary-subtle text-primary border border-primary-subtle small"><i className="pi pi-building" style={{ fontSize: '10px', marginRight: '4px' }} />{f.tenant.name}</span>}
+                        {f.project?.name && <span className="badge bg-info-subtle text-info border border-info-subtle small"><i className="pi pi-folder" style={{ fontSize: '10px', marginRight: '4px' }} />{f.project.name}</span>}
+                        {f.role?.name && <span className="badge bg-warning-subtle text-warning border border-warning-subtle small"><i className="pi pi-users" style={{ fontSize: '10px', marginRight: '4px' }} />{f.role.name}</span>}
                       </div>
                     </div>
                     <div className="d-flex gap-1 flex-wrap">
@@ -228,14 +233,14 @@ export function FormBuilderMaster() {
                         size="small"
                         style={{ height: '28px', fontSize: '11px', whiteSpace: 'nowrap' }}
                         onMouseEnter={() => prefetchBuilder(row.serviceId, f.formTypeId)}
-                        onClick={() => router.push(getBuilderHref(row.serviceId, f.formTypeId))}
+                        onClick={() => router.push(`${getBuilderHref(row.serviceId, f.formTypeId)}?mappingId=${f.id}`)}
                       />
                       <Button
                         icon="pi pi-trash"
                         size="small"
                         severity="danger"
                         style={{ height: '28px', width: '28px' }}
-                        onClick={() => deleteFormMapping(row.serviceId, f.formTypeId)}
+                        onClick={() => deleteFormMapping(row.serviceId, f.formTypeId, f.id)}
                         tooltip="Delete"
                         tooltipOptions={{ position: 'top' }}
                       />
