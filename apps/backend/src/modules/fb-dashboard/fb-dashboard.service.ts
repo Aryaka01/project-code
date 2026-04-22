@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../database/prisma.service';
 import { WorkflowBuilderEngineService } from '../workflow-builder/workflow-builder-engine.service';
+import { YnFlag } from '@prisma/client';
 
 // Tab → { approvStatus, actionStatuses[] }
 // approvStatus: 'P' = pending action, 'V' = action taken
@@ -375,7 +376,8 @@ export class FbDashboardService {
     let totalApplicant = 0, totalDept = 0, totalLine = 0;
 
     // Build rows in ascending order (for time calc), latest will be shown first on frontend
-    const rows = history.map((item, idx) => {
+    const rows: any[] = [];
+    history.forEach((item, idx) => {
       const next = history[idx + 1] ?? null;
       const seconds = next
         ? Math.abs(item.addedDateTime.getTime() - next.addedDateTime.getTime()) / 1000
@@ -405,12 +407,9 @@ export class FbDashboardService {
       const actionType   = actionMap.get(statusCode) || this.friendlyStatus(item.applicationStatus);
 
       // Forwarded To: resolve nextRoleId to role name
-      const nextRoleId   = Number(item.nextRoleId || 0);
-      const forwardedTo  = nextRoleId > 0
-        ? (roleMap.get(nextRoleId) || `Role ${nextRoleId}`)
-        : '';
+      const forwardedTo = roleMap.get(Number(item.nextRoleId || 0)) || '—';
 
-      return {
+      rows.push({
         sequence:                         idx + 1,
         actionTakenBy:                    roleName,
         actionTakenOn:                    item.addedDateTime,
@@ -420,7 +419,7 @@ export class FbDashboardService {
         timeTakenByApplicantSeconds:      applicantSec,
         timeTakenByDepartmentSeconds:     deptSec,
         timeTakenByLineDepartmentSeconds: lineSec,
-      };
+      });
     });
 
     // Reverse so latest is first, re-number sequence
@@ -444,8 +443,14 @@ export class FbDashboardService {
   }
 
   // ── Officer Form (role-specific form from form builder) ─────────────────
-  async getOfficerForm(submissionId: number, roleId: number) {
-    console.log(`[OFFICER-FORM] Looking up: submissionId=${submissionId}, roleId=${roleId}`);
+  async getOfficerForm(submissionId: number, roleId: number, officerUserId?: number) {
+    console.log(`[OFFICER-FORM] Looking up: subId=${submissionId}, roleId=${roleId}, officerUid=${officerUserId}`);
+
+    // Fetch officer (user) context if available
+    const officer = officerUserId ? await this.prisma.users.findUnique({
+      where: { id: BigInt(officerUserId) },
+      select: { tenant_id: true, project_id: true }
+    }) : null;
 
     // 1. Check for V2 Workflow Task first
     const v2Task = await this.prisma.tWorkflowForwardLevel.findFirst({
@@ -460,96 +465,50 @@ export class FbDashboardService {
             id: true,
             formTypeId: true,
             name: true,
-            actions: {
-              orderBy: { displayOrder: 'asc' },
-            },
+            actions: { orderBy: { displayOrder: 'asc' } },
           },
         },
       },
     });
 
-    console.log(`[OFFICER-FORM] V2 task found:`, v2Task ? `processName=${v2Task.process?.name}, currentRoleId=${v2Task.currentRoleId}` : 'NONE');
+    if (v2Task && v2Task.process) {
+      const formTypeId = v2Task.process.formTypeId ?? 0;
+      // Fetch builderFields manually cast to avoid Prisma vs TS inference lag
+      const builderFields = (await this.prisma.formBuilderField.findMany({
+        where: {
+          service_id: String(v2Task.process.id),
+          form_id: formTypeId,
+          is_active: YnFlag.Y,
+          OR: [
+            { user_id: officerUserId ? Number(officerUserId) : null },
+            { role_id: roleId, user_id: null },
+            { tenant_id: officer?.tenant_id, project_id: officer?.project_id, role_id: null, user_id: null },
+            { tenant_id: officer?.tenant_id, project_id: null, role_id: null, user_id: null },
+            { tenant_id: null, project_id: null, role_id: null, user_id: null }
+          ]
+        },
+        orderBy: [
+          { user_id: { sort: 'desc', nulls: 'last' } as any },
+          { role_id: { sort: 'desc', nulls: 'last' } as any },
+          { project_id: { sort: 'desc', nulls: 'last' } as any },
+          { tenant_id: { sort: 'desc', nulls: 'last' } as any }
+        ],
+        include: { formField: true },
+      })) as any[];
 
-    // Also check: is there ANY forward level for this submission?
-    const anyV2 = await this.prisma.tWorkflowForwardLevel.findFirst({
-      where: { applicationId: BigInt(submissionId) },
-      select: { id: true, currentRoleId: true, status: true },
-    });
-    if (anyV2) {
-      console.log(`[OFFICER-FORM] Existing V2 forward level: id=${anyV2.id}, currentRoleId=${anyV2.currentRoleId}, status=${anyV2.status}`);
-    } else {
-      console.log(`[OFFICER-FORM] No V2 forward level exists for submission ${submissionId}`);
-    }
-
-    if (v2Task?.process) {
-      const processId = v2Task.process.id;
-      const formTypeId = v2Task.process.formTypeId;
-
-      const categoryMap = new Map<string, any>();
-
-      if (formTypeId) {
-        // Fetch dynamic fields for this form type
-        const submission = await this.prisma.applicationSubmission.findUnique({
-          where: { submissionId },
-          select: { serviceId: true },
-        });
-
-        const builderFields = await this.prisma.formBuilderField.findMany({
-          where: {
-            service_id: submission?.serviceId || '',
-            form_id: formTypeId,
-          },
-          include: { formField: true },
-          orderBy: [{ category_id: 'asc' }, { preference: 'asc' }],
-        });
-
-        // Fetch categories
-        const catIds = [...new Set(builderFields.map((f) => f.category_id).filter(Boolean))];
-        const formCategories = await this.prisma.formCategory.findMany({
-          where: { id: { in: catIds as number[] } },
-          select: { id: true, categoryCode: true, categoryName: true },
-        });
-        const catById = new Map(formCategories.map((c) => [c.id, c]));
-
-        for (const f of builderFields) {
-          const cat = catById.get(f.category_id);
-          const catCode = cat?.categoryCode ?? String(f.category_id ?? 'internal');
-          const catName = cat?.categoryName ?? 'Department Actions';
-
-          if (!categoryMap.has(catCode)) {
-            categoryMap.set(catCode, { categoryCode: catCode, categoryName: catName, fields: [] });
-          }
-
-          categoryMap.get(catCode).fields.push({
-            fieldCode: f.formField?.formCheckId ?? String(f.id),
-            label: f.custom_label || f.formField?.name || f.formField?.formCheckId || String(f.id),
-            inputType: f.input_type,
-            isRequired: f.is_required === 'Y',
-            isReadonly: f.is_readonly === 'Y',
-            placeholder: f.placeholder ?? null,
-            helpText: f.help_text ?? null,
-            gridSpan: f.gridSpan ?? 12,
-          });
+      const categoryMap = new Map<number, any>();
+      for (const bf of builderFields) {
+        if (!categoryMap.has(bf.category_id)) {
+          categoryMap.set(bf.category_id, { categoryId: bf.category_id, fields: [] });
         }
-      }
-
-      // Automatically inject the Workflow Designer actions as buttons
-      if (v2Task.process.actions && v2Task.process.actions.length > 0) {
-        if (!categoryMap.has('actions')) {
-          categoryMap.set('actions', { categoryCode: 'actions', categoryName: 'Workflow Actions', fields: [] });
-        }
-        for (const act of v2Task.process.actions) {
-          categoryMap.get('actions').fields.push({
-            fieldCode: act.actionCode,
-            label: act.actionLabel || act.actionCode,
-            inputType: 'button',
-            isRequired: false,
-            isReadonly: false,
-            placeholder: null,
-            helpText: null,
-            gridSpan: 12,
-          });
-        }
+        categoryMap.get(bf.category_id).fields.push({
+          ...bf.formField,
+          label: bf.custom_label || bf.formField?.name,
+          placeholder: bf.placeholder,
+          is_required: bf.is_required === YnFlag.Y,
+          is_readonly: bf.is_readonly === YnFlag.Y,
+          gridSpan: bf.gridSpan || 12,
+        });
       }
 
       return {
@@ -561,84 +520,98 @@ export class FbDashboardService {
     }
 
     // --- Fallback to V1 Logic ---
-    // 1. Get submission to find serviceId + deptId
     const submission = await this.prisma.applicationSubmission.findUnique({
       where: { submissionId },
-      select: { serviceId: true, deptId: true },
+      select: { serviceId: true },
     });
     if (!submission) throw new Error('Submission not found');
 
-    // 2. Find workflow config for this role + service
-    let wfConfig = await this.prisma.applicationWorkflowConfiguration.findFirst({
-      where: { serviceId: submission.serviceId, roleId },
-      select: { formTypeId: true, step: true },
-      orderBy: { step: 'asc' },
+    // Find Mapping (Type 2 preferred for officers)
+    const mapping = await this.prisma.formMapping.findFirst({
+      where: {
+        service_id: submission.serviceId,
+        form_type_id: 2,
+        is_active: YnFlag.Y,
+        OR: [
+          { user_id: officerUserId ? Number(officerUserId) : null },
+          { role_id: roleId, user_id: null },
+          { tenant_id: officer?.tenant_id, project_id: officer?.project_id, role_id: null, user_id: null },
+          { tenant_id: officer?.tenant_id, project_id: null, role_id: null, user_id: null },
+          { tenant_id: null, project_id: null, role_id: null, user_id: null }
+        ]
+      },
+      orderBy: [
+        { user_id: { sort: 'desc', nulls: 'last' } as any },
+        { role_id: { sort: 'desc', nulls: 'last' } as any },
+        { project_id: { sort: 'desc', nulls: 'last' } as any },
+        { tenant_id: { sort: 'desc', nulls: 'last' } as any }
+      ]
     });
 
-    if (!wfConfig) {
-      wfConfig = await this.prisma.applicationWorkflowConfiguration.findFirst({
+    let activeFormTypeId = mapping?.form_type_id ?? null;
+    let formName = mapping?.form_name ?? null;
+
+    if (!mapping) {
+      const wfConfig = await this.prisma.applicationWorkflowConfiguration.findFirst({
+        where: { serviceId: submission.serviceId, roleId },
+        select: { formTypeId: true },
+        orderBy: { step: 'asc' },
+      }) || await this.prisma.applicationWorkflowConfiguration.findFirst({
         where: { serviceId: submission.serviceId, currentRoleId: roleId },
-        select: { formTypeId: true, step: true },
+        select: { formTypeId: true },
         orderBy: { step: 'asc' },
       });
+      activeFormTypeId = wfConfig?.formTypeId ?? null;
     }
 
-    if (!wfConfig?.formTypeId) {
+    if (!activeFormTypeId) {
       return { formName: null, formTypeId: null, categories: [] };
     }
 
-    const resolvedFormId = wfConfig.formTypeId;
-
-    // 4. Fetch all builder fields for service + resolved form_id
-    const builderFields = await this.prisma.formBuilderField.findMany({
+    const builderFields = (await this.prisma.formBuilderField.findMany({
       where: {
         service_id: submission.serviceId,
-        form_id: resolvedFormId,
+        form_id: activeFormTypeId,
+        is_active: YnFlag.Y,
+        OR: [
+          { user_id: officerUserId ? Number(officerUserId) : null },
+          { role_id: roleId, user_id: null },
+          { tenant_id: officer?.tenant_id, project_id: officer?.project_id, role_id: null, user_id: null },
+          { tenant_id: officer?.tenant_id, project_id: null, role_id: null, user_id: null },
+          { tenant_id: null, project_id: null, role_id: null, user_id: null }
+        ]
       },
-      include: {
-        formField: true,
-      },
-      orderBy: [{ category_id: 'asc' }, { preference: 'asc' }],
-    });
+      orderBy: [
+        { user_id: { sort: 'desc', nulls: 'last' } as any },
+        { role_id: { sort: 'desc', nulls: 'last' } as any },
+        { project_id: { sort: 'desc', nulls: 'last' } as any },
+        { tenant_id: { sort: 'desc', nulls: 'last' } as any }
+      ],
+      include: { formField: true },
+    })) as any[];
 
-    // 5. Fetch categories
-    const catIds = [...new Set(builderFields.map((f) => f.category_id).filter(Boolean))];
-    const formCategories = await this.prisma.formCategory.findMany({
-      where: { id: { in: catIds as number[] } },
-      select: { id: true, categoryCode: true, categoryName: true },
-    });
-    const catById = new Map(formCategories.map((c) => [c.id, c]));
-
-    // 6. Group by category
-    const categoryMap = new Map<string, any>();
-
-    for (const f of builderFields) {
-      const cat = catById.get(f.category_id);
-      const catCode = cat?.categoryCode ?? String(f.category_id ?? 'general');
-      const catName = cat?.categoryName ?? 'General';
-
-      if (!categoryMap.has(catCode)) {
-        categoryMap.set(catCode, { categoryCode: catCode, categoryName: catName, fields: [] });
+    const categoryMap = new Map<number, any>();
+    for (const bf of builderFields) {
+      if (!categoryMap.has(bf.category_id)) {
+        categoryMap.set(bf.category_id, { categoryId: bf.category_id, fields: [] });
       }
-      categoryMap.get(catCode).fields.push({
-        fieldCode: f.formField?.formCheckId ?? String(f.id),
-        label: f.custom_label || f.formField?.name || f.formField?.formCheckId || String(f.id),
-        inputType: f.input_type,
-        isRequired: f.is_required === 'Y',
-        isReadonly: f.is_readonly === 'Y',
-        placeholder: f.placeholder ?? null,
-        helpText: f.help_text ?? null,
-        gridSpan: f.gridSpan ?? 12,
+      categoryMap.get(bf.category_id).fields.push({
+        ...bf.formField,
+        label: bf.custom_label || bf.formField?.name,
+        placeholder: bf.placeholder,
+        is_required: bf.is_required === YnFlag.Y,
+        is_readonly: bf.is_readonly === YnFlag.Y,
+        gridSpan: bf.gridSpan || 12,
       });
     }
 
     return {
-      formName: null,
-      formTypeId: wfConfig.formTypeId,
-      step: wfConfig.step,
+      formName,
+      formTypeId: activeFormTypeId,
       categories: Array.from(categoryMap.values()),
     };
   }
+
 
   // ── Document Verification ─────────────────────────────────────────────────
   async getDocumentVerification(submissionId: number, roleId: number) {

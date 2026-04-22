@@ -483,9 +483,19 @@ model FormMapping {
   created       DateTime?
   modified      DateTime?
 
+  // ✅ Context Fields
+  tenant_id  Int?
+  project_id Int?
+  role_id    Int?
+  user_id    Int?
+
+  tenant  Tenant?        @relation(fields: [tenant_id], references: [id])
+  project TenantProject? @relation(fields: [project_id], references: [id])
+  role    roles?         @relation(fields: [role_id], references: [id])
+
   service Service @relation("ServiceToFormMapping", fields: [service_id], references: [service_id])
 
-  @@unique([department_id, service_id, form_type_id], map: "uniq_formmapping_dept_service_formtype")
+  @@unique([department_id, service_id, form_type_id, tenant_id, project_id, role_id, user_id], name: "uniq_formmapping_context")
   @@index([department_id])
   @@map("m_fb_form_mapping")
 }
@@ -528,6 +538,16 @@ model FormBuilderField {
   form_id     Int
   page_id     Int
   category_id Int
+
+  // ✅ Context Fields
+  tenant_id  Int?
+  project_id Int?
+  role_id    Int?
+  user_id    Int?
+
+  tenant  Tenant?        @relation(fields: [tenant_id], references: [id])
+  project TenantProject? @relation(fields: [project_id], references: [id])
+  role    roles?         @relation(fields: [role_id], references: [id])
 
   // Identification
   form_field_id Int
@@ -836,6 +856,9 @@ model roles {
   level     Int  @default(0) // Hierarchy depth
 
   description String? // Role ka kaam kya hai
+
+  formMappings       FormMapping[]
+  formBuilderFields FormBuilderField[]
   is_system   Boolean @default(false) // true = cannot delete/rename
   is_active   Boolean @default(true)
 
@@ -923,6 +946,8 @@ model Tenant {
   documentTypes       DocumentType[]
   documentCheckpoints DocumentCheckpoint[]
   documentMasters     DocumentMaster[]
+  formMappings        FormMapping[]
+  formBuilderFields  FormBuilderField[]
 
   @@map("tenants")
 }
@@ -958,6 +983,8 @@ model TenantProject {
   documentTypes       DocumentType[]
   documentCheckpoints DocumentCheckpoint[]
   documentMasters     DocumentMaster[]
+  formMappings        FormMapping[]
+  formBuilderFields  FormBuilderField[]
 
   @@unique([tenant_id, code])
   @@map("tenant_projects")

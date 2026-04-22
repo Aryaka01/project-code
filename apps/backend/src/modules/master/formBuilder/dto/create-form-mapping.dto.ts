@@ -14,4 +14,16 @@ export class CreateFormMappingDto {
   @IsOptional()
   @IsString()
   formVersion?: string;
+
+  @IsOptional()
+  @IsInt()
+  tenant_id?: number;
+
+  @IsOptional()
+  @IsInt()
+  project_id?: number;
+
+  @IsOptional()
+  @IsInt()
+  role_id?: number;
 }

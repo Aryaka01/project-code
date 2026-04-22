@@ -95,7 +95,7 @@ CREATE TYPE "MasterColumnDataType" AS ENUM ('TEXT', 'NUMBER', 'BOOLEAN', 'DATE',
 CREATE TYPE "WorkflowDefinitionStatus" AS ENUM ('DRAFT', 'PUBLISHED', 'ARCHIVED');
 
 -- CreateEnum
-CREATE TYPE "AssigneeType" AS ENUM ('ROLE', 'USER', 'ROLE_AND_USER');
+CREATE TYPE "AssigneeType" AS ENUM ('ROLE', 'USER', 'ROLE_AND_USER', 'APPLICANT');
 
 -- CreateEnum
 CREATE TYPE "SlaBreach" AS ENUM ('ESCALATE', 'NOTIFY', 'AUTO_FORWARD', 'NONE');
@@ -353,6 +353,10 @@ CREATE TABLE "m_fb_form_mapping" (
     "is_active" "yn_flag" NOT NULL DEFAULT 'Y',
     "created" TIMESTAMP(3),
     "modified" TIMESTAMP(3),
+    "tenant_id" INTEGER,
+    "project_id" INTEGER,
+    "role_id" INTEGER,
+    "user_id" INTEGER,
 
     CONSTRAINT "m_fb_form_mapping_pkey" PRIMARY KEY ("id")
 );
@@ -396,6 +400,10 @@ CREATE TABLE "m_fb_form_builder_fields" (
     "form_id" INTEGER NOT NULL,
     "page_id" INTEGER NOT NULL,
     "category_id" INTEGER NOT NULL,
+    "tenant_id" INTEGER,
+    "project_id" INTEGER,
+    "role_id" INTEGER,
+    "user_id" INTEGER,
     "form_field_id" INTEGER NOT NULL,
     "preference" INTEGER NOT NULL,
     "input_type" TEXT NOT NULL,
@@ -2394,11 +2402,11 @@ CREATE TABLE "wf_fork_join_branches" (
 CREATE TABLE "t_workflow_forward_level" (
     "id" BIGSERIAL NOT NULL,
     "uid" VARCHAR(36) NOT NULL,
-    "workflow_def_id" INTEGER NOT NULL,
+    "workflow_def_id" INTEGER,
     "tenant_id" INTEGER NOT NULL,
     "department_id" INTEGER NOT NULL,
     "application_id" BIGINT NOT NULL,
-    "current_process_id" INTEGER NOT NULL,
+    "current_process_id" INTEGER,
     "forward_level" INTEGER NOT NULL DEFAULT 1,
     "current_role_id" INTEGER,
     "active_process_ids" JSONB NOT NULL DEFAULT '[]',
@@ -2538,7 +2546,7 @@ CREATE INDEX "m_fb_form_field_project_id_idx" ON "m_fb_form_field"("project_id")
 CREATE INDEX "m_fb_form_mapping_department_id_idx" ON "m_fb_form_mapping"("department_id");
 
 -- CreateIndex
-CREATE UNIQUE INDEX "uniq_formmapping_dept_service_formtype" ON "m_fb_form_mapping"("department_id", "service_id", "form_type_id");
+CREATE UNIQUE INDEX "uniq_formmapping_context" ON "m_fb_form_mapping"("department_id", "service_id", "form_type_id", "tenant_id", "project_id", "role_id", "user_id");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "m_fb_page_master_uid_key" ON "m_fb_page_master"("uid");
@@ -3210,7 +3218,7 @@ ALTER TABLE "m_fb_form_field" ADD CONSTRAINT "m_fb_form_field_project_id_fkey" F
 ALTER TABLE "m_fb_form_mapping" ADD CONSTRAINT "m_fb_form_mapping_service_id_fkey" FOREIGN KEY ("service_id") REFERENCES "m_service"("service_id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "m_fb_form_builder_fields" ADD CONSTRAINT "m_fb_form_builder_fields_form_field_id_fkey" FOREIGN KEY ("form_field_id") REFERENCES "m_fb_form_field"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "m_fb_form_builder_fields" ADD CONSTRAINT "m_fb_form_builder_fields_form_field_id_fkey" FOREIGN KEY ("form_field_id") REFERENCES "m_fb_form_field"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "m_fb_formfield_options" ADD CONSTRAINT "m_fb_formfield_options_builder_field_id_fkey" FOREIGN KEY ("builder_field_id") REFERENCES "m_fb_form_builder_fields"("id") ON DELETE CASCADE ON UPDATE CASCADE;
@@ -3594,7 +3602,7 @@ ALTER TABLE "wf_fork_join_branches" ADD CONSTRAINT "wf_fork_join_branches_fork_j
 ALTER TABLE "wf_fork_join_branches" ADD CONSTRAINT "wf_fork_join_branches_branch_process_id_fkey" FOREIGN KEY ("branch_process_id") REFERENCES "wf_processes"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "t_workflow_forward_level" ADD CONSTRAINT "t_workflow_forward_level_workflow_def_id_fkey" FOREIGN KEY ("workflow_def_id") REFERENCES "wf_definitions"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "t_workflow_forward_level" ADD CONSTRAINT "t_workflow_forward_level_workflow_def_id_fkey" FOREIGN KEY ("workflow_def_id") REFERENCES "wf_definitions"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "t_workflow_forward_level" ADD CONSTRAINT "t_workflow_forward_level_config_id_fkey" FOREIGN KEY ("config_id") REFERENCES "wf_configurations"("id") ON DELETE SET NULL ON UPDATE CASCADE;
