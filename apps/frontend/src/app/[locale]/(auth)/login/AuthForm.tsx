@@ -3,6 +3,7 @@
 import "./style.css";
 import React, { FormEvent, useRef, useState } from "react";
 import { useRouter } from "@/navigation";
+import { useSearchParams } from "next/navigation";
 import HCaptcha from "@hcaptcha/react-hcaptcha";
 import { useAuth } from "@/hooks/useAuth";
 import { useQueryClient } from "@tanstack/react-query";
@@ -14,6 +15,7 @@ const API_URL = (process.env.NEXT_PUBLIC_API_URL || "").replace(/\/$/, "");
 // Environment flags
 const ENVIRONMENT = process.env.NEXT_PUBLIC_ENVIRONMENT || "development";
 const IS_PROD = ENVIRONMENT === "production";
+const TENANT_LOGIN_THEMES = ["trera", "nmc", "cpcb"] as const;
 
 function useDynamicHelp(value: string) {
   const [focused, setFocused] = useState(false);
@@ -38,6 +40,11 @@ export default function AuthForm() {
   const t = useTranslations("LoginPage");
   const { setUser, setResources, fetchRoles } = useAuth();
   const queryClient = useQueryClient();
+  const searchParams = useSearchParams();
+  const tenantParam = String(searchParams.get("tenant") || "").toLowerCase().trim();
+  const tenantTheme = TENANT_LOGIN_THEMES.includes(tenantParam as typeof TENANT_LOGIN_THEMES[number])
+    ? tenantParam
+    : "default";
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -278,7 +285,7 @@ export default function AuthForm() {
   };
 
   return (
-    <div className="login-wrapper">
+    <div className={`login-wrapper tenant-${tenantTheme}`} data-login-tenant={tenantTheme}>
 
       <div className="login-card">
 
@@ -410,18 +417,7 @@ export default function AuthForm() {
         {/* RIGHT SIDE IMAGE */}
         <div className="login-right">
           <div className="overlay">
-            <div className="quote-icon">“</div>
-            <p style={{ color: "#ffffff" }}>
-              Investing is not about timing the market,
-              it's about time in the market.
-            </p>
-            <span>- Anonymous</span>
 
-            <div className="dots">
-              <span className="active"></span>
-              <span></span>
-              <span></span>
-            </div>
           </div>
         </div>
 
