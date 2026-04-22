@@ -6,6 +6,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { useTranslations } from "next-intl";
 import { useSchemes } from "@/hooks/master/useSchemes";
 import { useIncentiveApplicationSubmissions } from "@/hooks/master/useIncentiveApplicationSubmissions";
+import { useTenant } from "@/hooks/common/useTenants";
 
 /* -------------------------
    Your existing Icons object
@@ -293,6 +294,15 @@ type MenuItem = {
   children?: Child[];
 };
 
+const normalizeLogoUrl = (value?: string | null) => {
+  const logoUrl = String(value || "").trim();
+  if (!logoUrl) return "";
+  if (/^(https?:)?\/\//i.test(logoUrl) || logoUrl.startsWith("/") || logoUrl.startsWith("data:")) {
+    return logoUrl;
+  }
+  return `/${logoUrl.replace(/^\/+/, "")}`;
+};
+
 export default function Sidebar() {
   const { logout } = useAuth();
   const pathname = usePathname();
@@ -302,10 +312,13 @@ export default function Sidebar() {
   const { data, isLoading } = useSchemes();
 
   const { user } = useAuth();
+  const { data: tenant } = useTenant(user?.tenantId);
   const { data: applications } = useIncentiveApplicationSubmissions({
     applicationStatus: "APPROVED",
     userId: user?.id ? Number(user.id) : undefined,
   });
+  const tenantLogoUrl = normalizeLogoUrl(tenant?.logo_url || user?.logoUrl) || "/img/logo.png";
+  const tenantLogoAlt = tenant?.name?.trim() || user?.tenantName?.trim() || "Invest Uttarakhand";
 
   const withLocale = (href: string) => {
     return href;
@@ -574,8 +587,12 @@ export default function Sidebar() {
       {/* Logo + collapse button */}
       <div className="px-4 py-3 text-lg font-semibold flex items-center gap-2 border-b-1">
         <img
-          src={user?.logoUrl || "/img/logo.png"}
-          alt="Invest Uttarakhand"
+          src={tenantLogoUrl}
+          alt={tenantLogoAlt}
+          data-tenant-id={tenant?.id ?? user?.tenantId ?? ""}
+          data-tenant-source={user?.tenantSource ?? ""}
+          data-user-tenant-id={user?.userTenantId ?? ""}
+          data-assignment-tenant-id={user?.assignmentTenantId ?? ""}
           className={`logo-investuk transition-opacity ${isSidebarOpen ? "opacity-100" : "opacity-0 pointer-events-none"
             }`}
         />

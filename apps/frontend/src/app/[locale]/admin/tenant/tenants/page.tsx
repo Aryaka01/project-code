@@ -8,7 +8,7 @@ import { Toolbar } from "primereact/toolbar";
 import { InputText } from "primereact/inputtext";
 import { Tag } from "primereact/tag";
 import { AxiosError } from "axios";
-import { Hash, Shield, Crown, CheckCircle, XCircle, Edit2, Trash2, ToggleRight, ToggleLeft } from "lucide-react";
+import { Hash, CheckCircle, XCircle, Edit2, Trash2, ToggleRight, ToggleLeft, Crop } from "lucide-react";
 import "primereact/resources/themes/lara-light-blue/theme.css";
 import "primereact/resources/primereact.min.css";
 import "primeicons/primeicons.css";
@@ -40,10 +40,33 @@ const tenantPlans = [
   { value: "ENTERPRISE", label: "Enterprise" },
 ];
 
+type LogoCropArea = {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+};
+
+const defaultLogoCrop: LogoCropArea = {
+  x: 0,
+  y: 0,
+  width: 100,
+  height: 100,
+};
+
+const clamp = (value: number, min: number, max: number) =>
+  Math.min(Math.max(value, min), max);
+
 export default function TenantsPage() {
   const toastRef = useRef<Toast>(null);
+  const logoFileInputRef = useRef<HTMLInputElement>(null);
+  const logoImageRef = useRef<HTMLImageElement>(null);
   const [tenants, setTenants] = useState<Tenant[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [isLogoUploading, setIsLogoUploading] = useState(false);
+  const [logoFile, setLogoFile] = useState<File | null>(null);
+  const [logoPreviewUrl, setLogoPreviewUrl] = useState<string | null>(null);
+  const [logoCrop, setLogoCrop] = useState<LogoCropArea>(defaultLogoCrop);
   const [showDialog, setShowDialog] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [formData, setFormData] = useState({
@@ -81,6 +104,14 @@ export default function TenantsPage() {
     fetchData();
   }, [fetchData]);
 
+  useEffect(() => {
+    return () => {
+      if (logoPreviewUrl) {
+        URL.revokeObjectURL(logoPreviewUrl);
+      }
+    };
+  }, [logoPreviewUrl]);
+
   const {
     data: tableData,
     selectedRows,
@@ -105,6 +136,12 @@ export default function TenantsPage() {
       plan: "FREE",
       is_active: true,
     });
+    setLogoFile(null);
+    setLogoPreviewUrl(null);
+    setLogoCrop(defaultLogoCrop);
+    if (logoFileInputRef.current) {
+      logoFileInputRef.current.value = "";
+    }
     setEditingId(null);
   }, []);
 
@@ -160,6 +197,128 @@ export default function TenantsPage() {
     [editingId, generateAbbreviatedName],
   );
 
+  const handleLogoFileChange = useCallback(
+    (e: React.ChangeEvent<HTMLInputElement>) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+
+      if (file.type !== "image/png") {
+        toastRef.current?.show({
+          severity: "warn",
+          summary: "PNG required",
+          detail: "Please upload only a PNG logo.",
+        });
+        e.target.value = "";
+        return;
+      }
+
+      if (file.size > 5 * 1024 * 1024) {
+        toastRef.current?.show({
+          severity: "warn",
+          summary: "File too large",
+          detail: "Logo PNG must be 5 MB or smaller.",
+        });
+        e.target.value = "";
+        return;
+      }
+
+      setLogoFile(file);
+      setLogoPreviewUrl(URL.createObjectURL(file));
+      setLogoCrop(defaultLogoCrop);
+    },
+    [],
+  );
+
+  const updateLogoCrop = useCallback(
+    (key: keyof LogoCropArea, value: number) => {
+      setLogoCrop((prev) => {
+        const next = { ...prev, [key]: value };
+
+        next.width = clamp(next.width, 10, 100);
+        next.height = clamp(next.height, 10, 100);
+        next.x = clamp(next.x, 0, 100 - next.width);
+        next.y = clamp(next.y, 0, 100 - next.height);
+
+        return next;
+      });
+    },
+    [],
+  );
+
+  const uploadCroppedLogo = useCallback(async () => {
+    const image = logoImageRef.current;
+    if (!logoFile || !image) {
+      return formData.logo_url;
+    }
+
+    setIsLogoUploading(true);
+    try {
+      const sourceX = Math.round((image.naturalWidth * logoCrop.x) / 100);
+      const sourceY = Math.round((image.naturalHeight * logoCrop.y) / 100);
+      const sourceWidth = Math.round((image.naturalWidth * logoCrop.width) / 100);
+      const sourceHeight = Math.round((image.naturalHeight * logoCrop.height) / 100);
+      const outputScale = Math.min(1, 600 / sourceWidth);
+
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round(sourceWidth * outputScale));
+      canvas.height = Math.max(1, Math.round(sourceHeight * outputScale));
+
+      const context = canvas.getContext("2d");
+      if (!context) {
+        throw new Error("Unable to crop selected logo.");
+      }
+
+      context.clearRect(0, 0, canvas.width, canvas.height);
+      context.drawImage(
+        image,
+        sourceX,
+        sourceY,
+        sourceWidth,
+        sourceHeight,
+        0,
+        0,
+        canvas.width,
+        canvas.height,
+      );
+
+      const blob = await new Promise<Blob>((resolve, reject) => {
+        canvas.toBlob((result) => {
+          if (result) {
+            resolve(result);
+          } else {
+            reject(new Error("Unable to export cropped PNG."));
+          }
+        }, "image/png");
+      });
+
+      const safeBaseName =
+        (formData.slug || formData.name || logoFile.name)
+          .toLowerCase()
+          .replace(/[^a-z0-9-]+/g, "-")
+          .replace(/^-+|-+$/g, "")
+          .substring(0, 50) || "tenant-logo";
+      const form = new FormData();
+      form.append("file", blob, `${safeBaseName}.png`);
+
+      const response = await apiClient.post("/upload/tenant-logo", form);
+      const path = response.data?.path;
+      if (!path) {
+        throw new Error("Logo upload response did not include a path.");
+      }
+
+      setFormData((prev) => ({ ...prev, logo_url: path }));
+      setLogoFile(null);
+      setLogoPreviewUrl(null);
+      if (logoFileInputRef.current) {
+        logoFileInputRef.current.value = "";
+      }
+
+      return path as string;
+    } finally {
+      setIsLogoUploading(false);
+    }
+  }, [formData.logo_url, formData.name, formData.slug, logoCrop, logoFile]);
+
   const handleEdit = useCallback((tenant: Tenant) => {
     setFormData({
       id: tenant.id.toString(),
@@ -172,6 +331,12 @@ export default function TenantsPage() {
       plan: tenant.plan,
       is_active: tenant.is_active,
     });
+    setLogoFile(null);
+    setLogoPreviewUrl(null);
+    setLogoCrop(defaultLogoCrop);
+    if (logoFileInputRef.current) {
+      logoFileInputRef.current.value = "";
+    }
     setEditingId(tenant.id);
     setShowDialog(true);
   }, []);
@@ -241,12 +406,14 @@ export default function TenantsPage() {
     async (e: React.FormEvent) => {
       e.preventDefault();
       try {
+        const logoUrl = logoFile ? await uploadCroppedLogo() : formData.logo_url;
+
         // Don't send the id field - only send the data fields
         const submitData = {
           name: formData.name,
           slug: formData.slug,
           domain: formData.domain || null,
-          logo_url: formData.logo_url || null,
+          logo_url: logoUrl || null,
           primary_color: formData.primary_color || null,
           plan: formData.plan,
           is_active: formData.is_active,
@@ -287,7 +454,7 @@ export default function TenantsPage() {
         });
       }
     },
-    [formData, editingId, resetForm, fetchData],
+    [formData, logoFile, uploadCroppedLogo, editingId, resetForm, fetchData],
   );
 
   // Memoized table config
@@ -589,17 +756,152 @@ export default function TenantsPage() {
 
           <div className="row">
             <div className="col-md-6 mb-3">
-              <label htmlFor="logo_url" className="form-label">
-                Logo URL
+              <label htmlFor="logo_file" className="form-label">
+                Logo Upload
               </label>
-              <InputText
-                id="logo_url"
-                name="logo_url"
-                value={formData.logo_url}
-                onChange={handleInputChange}
-                placeholder="https://example.com/logo.png"
-                className="w-100"
+              <input
+                ref={logoFileInputRef}
+                id="logo_file"
+                type="file"
+                accept="image/png"
+                className="form-control"
+                onChange={handleLogoFileChange}
               />
+              <small className="text-muted">
+                Only PNG is allowed. Crop will be uploaded as a PNG and saved as
+                a public /img path.
+              </small>
+
+              {formData.logo_url && !logoPreviewUrl && (
+                <div className="mt-2 d-flex align-items-center gap-2">
+                  <img
+                    src={formData.logo_url}
+                    alt="Current tenant logo"
+                    style={{
+                      maxWidth: 120,
+                      maxHeight: 52,
+                      objectFit: "contain",
+                      border: "1px solid #dee2e6",
+                      borderRadius: 6,
+                      padding: 6,
+                      background: "#fff",
+                    }}
+                  />
+                  <small className="text-muted">{formData.logo_url}</small>
+                </div>
+              )}
+
+              {logoPreviewUrl && (
+                <div className="mt-3 rounded border p-3 bg-light">
+                  <div className="d-flex align-items-center gap-2 mb-2">
+                    <Crop size={16} />
+                    <strong>Crop logo before upload</strong>
+                  </div>
+                  <div
+                    className="position-relative d-inline-block bg-white border rounded overflow-hidden"
+                    style={{ maxWidth: 360 }}
+                  >
+                    <img
+                      ref={logoImageRef}
+                      src={logoPreviewUrl}
+                      alt="Logo crop preview"
+                      style={{
+                        display: "block",
+                        width: "100%",
+                        height: "auto",
+                        maxHeight: 220,
+                        objectFit: "contain",
+                      }}
+                    />
+                    <div
+                      className="position-absolute border border-2 border-primary"
+                      style={{
+                        left: `${logoCrop.x}%`,
+                        top: `${logoCrop.y}%`,
+                        width: `${logoCrop.width}%`,
+                        height: `${logoCrop.height}%`,
+                        boxShadow: "0 0 0 999px rgba(0,0,0,.35)",
+                        pointerEvents: "none",
+                      }}
+                    />
+                  </div>
+
+                  <div className="row g-2 mt-2">
+                    <div className="col-6">
+                      <label className="form-label mb-1">Crop width</label>
+                      <input
+                        type="range"
+                        min="10"
+                        max="100"
+                        value={logoCrop.width}
+                        onChange={(e) => updateLogoCrop("width", Number(e.target.value))}
+                        className="form-range"
+                      />
+                    </div>
+                    <div className="col-6">
+                      <label className="form-label mb-1">Crop height</label>
+                      <input
+                        type="range"
+                        min="10"
+                        max="100"
+                        value={logoCrop.height}
+                        onChange={(e) => updateLogoCrop("height", Number(e.target.value))}
+                        className="form-range"
+                      />
+                    </div>
+                    <div className="col-6">
+                      <label className="form-label mb-1">Move X</label>
+                      <input
+                        type="range"
+                        min="0"
+                        max={100 - logoCrop.width}
+                        value={logoCrop.x}
+                        onChange={(e) => updateLogoCrop("x", Number(e.target.value))}
+                        className="form-range"
+                      />
+                    </div>
+                    <div className="col-6">
+                      <label className="form-label mb-1">Move Y</label>
+                      <input
+                        type="range"
+                        min="0"
+                        max={100 - logoCrop.height}
+                        value={logoCrop.y}
+                        onChange={(e) => updateLogoCrop("y", Number(e.target.value))}
+                        className="form-range"
+                      />
+                    </div>
+                  </div>
+
+                  <Button
+                    type="button"
+                    label="Crop & Upload Logo"
+                    icon="pi pi-upload"
+                    loading={isLogoUploading}
+                    className="mt-2"
+                    onClick={async () => {
+                      try {
+                        await uploadCroppedLogo();
+                        toastRef.current?.show({
+                          severity: "success",
+                          summary: "Uploaded",
+                          detail: "Logo cropped and uploaded successfully.",
+                        });
+                      } catch (error: unknown) {
+                        const axiosError = error as AxiosError<{ message: string }>;
+                        toastRef.current?.show({
+                          severity: "error",
+                          summary: "Upload failed",
+                          detail:
+                            axiosError.response?.data?.message ||
+                            axiosError.message ||
+                            "Unable to upload logo",
+                        });
+                      }
+                    }}
+                  />
+                </div>
+              )}
             </div>
             <div className="col-md-6 mb-3">
               <label htmlFor="primary_color" className="form-label">

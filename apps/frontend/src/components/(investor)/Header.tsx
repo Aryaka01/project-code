@@ -6,6 +6,7 @@ import { Link } from '@/navigation';
 import { usePathname, useRouter } from "@/navigation";
 import { useLocale, useTranslations } from 'next-intl';
 import ThemeSelector from '@/components/ThemeSelector';
+import { useTenant } from '@/hooks/common/useTenants';
 export default function Header() {
   const [showNotifications, setShowNotifications] = useState(false);
   const [showProfile, setShowProfile] = useState(false);
@@ -14,6 +15,7 @@ export default function Header() {
   const locale = useLocale();
   const router = useRouter();
   const pathname = usePathname();
+  const { data: tenant } = useTenant(user?.tenantId);
 
   const changeLanguage = (lang: string) => {
     router.replace(pathname, { locale: lang });
@@ -133,7 +135,7 @@ export default function Header() {
             <option value="hi">Hin</option>
           </select>
 
-          <ThemeSelector />
+          <ThemeSelector tenantId={tenant?.id ?? user?.tenantId ?? 1} />
 
           <button className="header-icon-btn">
             <svg className="header-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor">

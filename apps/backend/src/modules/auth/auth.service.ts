@@ -96,7 +96,18 @@ export class AuthService {
     try {
       const user = await this.prisma.users.findFirst({
         where: { email: dto.email, deleted_at: null },
-        include: { investor_profile: true, department_user: true, role: true, tenant: true },
+        include: {
+          investor_profile: true,
+          department_user: true,
+          role: true,
+          tenant: true,
+          assignments: {
+            where: { is_active: true },
+            orderBy: { valid_from: 'desc' },
+            take: 1,
+            include: { tenant: true },
+          },
+        },
       });
 
       if (!user) {
@@ -181,7 +192,18 @@ export class AuthService {
   async getCurrentUser(userId: bigint) {
     const user = await this.prisma.users.findUnique({
       where: { id: userId },
-      include: { investor_profile: true, department_user: true, role: true, tenant: true },
+      include: {
+        investor_profile: true,
+        department_user: true,
+        role: true,
+        tenant: true,
+        assignments: {
+          where: { is_active: true },
+          orderBy: { valid_from: 'desc' },
+          take: 1,
+          include: { tenant: true },
+        },
+      },
     });
 
     if (!user || user.deleted_at) {
@@ -209,6 +231,11 @@ export class AuthService {
   }
 
   private mapUserResponse(user: any) {
+    const activeAssignment = Array.isArray(user.assignments) ? user.assignments[0] : null;
+    const tenant = activeAssignment?.tenant ?? user.tenant ?? null;
+    const tenantId = activeAssignment?.tenant_id ?? user.tenant_id ?? null;
+    const tenantSource = activeAssignment?.tenant_id ? 'assignment' : user.tenant_id ? 'user' : null;
+
     return {
       id: user.id.toString(),
       email: user.email,
@@ -217,8 +244,12 @@ export class AuthService {
       lastLoginAt: user.last_login_at,
       roleId: user.role_id,
       roleName: user.role?.name,
-      tenantId: user.tenant_id ? Number(user.tenant_id) : null,
-      logoUrl: user.tenant?.logo_url ?? null,
+      tenantId: tenantId ? Number(tenantId) : null,
+      tenantName: tenant?.name ?? null,
+      logoUrl: tenant?.logo_url ?? null,
+      tenantSource,
+      userTenantId: user.tenant_id ? Number(user.tenant_id) : null,
+      assignmentTenantId: activeAssignment?.tenant_id ? Number(activeAssignment.tenant_id) : null,
     };
   }
 

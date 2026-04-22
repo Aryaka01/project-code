@@ -16,6 +16,7 @@ import { join, extname, dirname } from 'path';
 import { existsSync, mkdirSync, renameSync } from 'fs';
 import { JwtGuard } from '../auth/guards/jwt.guard';
 import { Resource } from '../../common/resource.decorator';
+import { SkipResourceCheck } from '../../common/skip-resource-check.decorator';
 import { PrismaService } from '../database/prisma.service';
 import { InvestorDocumentUploadService } from './services/investor-document-upload.service';
 
@@ -121,6 +122,83 @@ export class UploadController {
     return {
       success: true,
       path: relativePath,
+      filename: uploadedFile.filename,
+      originalName: uploadedFile.originalname,
+      size: uploadedFile.size,
+      mimetype: uploadedFile.mimetype,
+    };
+  }
+
+  /**
+   * Tenant logo upload
+   * POST /upload/tenant-logo
+   *
+   * Stores cropped PNG logos in the frontend public img folder and returns
+   * a path that can be saved directly in tenants.logo_url, e.g. /img/logo.png.
+   */
+  @Resource('TENANT_MANAGE')
+  @SkipResourceCheck()
+  @Post('tenant-logo')
+  @HttpCode(HttpStatus.OK)
+  @UseInterceptors(
+    FileInterceptor('file', {
+      storage: diskStorage({
+        destination: (_req, _file, cb) => {
+          try {
+            const candidates = [
+              join(process.cwd(), '..', 'frontend', 'public', 'img'),
+              join(process.cwd(), 'apps', 'frontend', 'public', 'img'),
+              join(process.cwd(), 'public', 'img'),
+            ];
+            const uploadPath =
+              candidates.find((candidate) => existsSync(candidate)) ??
+              candidates[0];
+
+            if (!existsSync(uploadPath)) {
+              mkdirSync(uploadPath, { recursive: true });
+            }
+            cb(null, uploadPath);
+          } catch (error) {
+            cb(error, '');
+          }
+        },
+        filename: (_req, file, cb) => {
+          const uniqueSuffix =
+            Date.now() + '-' + Math.round(Math.random() * 1e9);
+          const rawName = file.originalname.replace(/\.[^.]+$/, '');
+          const safeName =
+            rawName
+              .toLowerCase()
+              .replace(/[^a-z0-9-]+/g, '-')
+              .replace(/^-+|-+$/g, '')
+              .substring(0, 50) || 'tenant-logo';
+
+          cb(null, `${safeName}-${uniqueSuffix}.png`);
+        },
+      }),
+      fileFilter: (_req, file, cb) => {
+        if (file.mimetype === 'image/png') {
+          cb(null, true);
+          return;
+        }
+
+        cb(new BadRequestException('Only PNG logo upload is allowed'), false);
+      },
+      limits: { fileSize: 5 * 1024 * 1024 },
+    }),
+  )
+  uploadTenantLogo(@UploadedFile() file: any, @Req() req: any) {
+    const uploadedFile = file || req.file;
+
+    if (!uploadedFile) {
+      throw new BadRequestException(
+        'No file uploaded. Ensure form field is named "file"',
+      );
+    }
+
+    return {
+      success: true,
+      path: `/img/${uploadedFile.filename}`,
       filename: uploadedFile.filename,
       originalName: uploadedFile.originalname,
       size: uploadedFile.size,

@@ -61,6 +61,30 @@ function isEmptyValue(v: any) {
   return false;
 }
 
+function allowsFutureDate(rules: unknown) {
+  const ruleMap = rules && typeof rules === 'object' ? rules as Record<string, unknown> : {};
+  const raw = ruleMap.allow_future_date ?? ruleMap.allowFutureDate;
+  if (raw === undefined || raw === null || raw === '') return true;
+  if (typeof raw === 'boolean') return raw;
+  if (typeof raw === 'number') return raw !== 0;
+  return !['false', '0', 'n', 'no'].includes(String(raw).trim().toLowerCase());
+}
+
+function isFutureDateValue(value: unknown, inputType: string) {
+  if (isEmptyValue(value)) return false;
+  if (!(value instanceof Date) && typeof value !== 'string' && typeof value !== 'number') return false;
+  const date = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(date.getTime())) return false;
+
+  if (inputType === 'date') {
+    const today = new Date();
+    today.setHours(23, 59, 59, 999);
+    return date.getTime() > today.getTime();
+  }
+
+  return date.getTime() > Date.now();
+}
+
 function normalizeAllowedFormats(allowedFormats: any): string[] {
   const raw = Array.isArray(allowedFormats) ? allowedFormats : [];
   return raw
@@ -560,6 +584,12 @@ export function FormPreview({ serviceId, formTypeId }: Props) {
 
     const inputType = String((field as any).input_type || (field as any).type || '').toLowerCase();
 
+    if (['date', 'datetime-local'].includes(inputType) && !allowsFutureDate(rules) && isFutureDateValue(value, inputType)) {
+      return inputType === 'date'
+        ? `${field.label || key} cannot be a future date`
+        : `${field.label || key} cannot be a future date/time`;
+    }
+
     // Number field: digit-count based min/max + regex
     if (inputType === 'number' && value !== '' && value !== null && value !== undefined) {
       // Value may be string (InputText digit mode) or number — always use digit count
@@ -741,8 +771,16 @@ export function FormPreview({ serviceId, formTypeId }: Props) {
         if (opts.length > 0) { const arr: any[] = Array.isArray(value) ? value : []; return <div className="d-flex flex-column gap-2">{opts.map((o) => <label key={`${key}:${String(o.value)}`} className="d-flex align-items-center gap-2"><Checkbox inputId={`${key}:${String(o.value)}`} checked={arr.includes(o.value)} onChange={(e) => { const checked = e.checked; const next = checked ? [...arr, o.value] : arr.filter((x) => x !== o.value); onFieldChange(field, next); }} disabled={disabled || Boolean(o.disabled)} /><span>{o.label}</span></label>)}</div>; }
         return <div className="d-flex align-items-center gap-2"><Checkbox inputId={key} checked={Boolean(value)} onChange={(e) => onFieldChange(field, e.checked)} disabled={disabled} /><label htmlFor={key} className="m-0">{field.label}</label></div>;
       }
-      case 'date': return <Calendar className={commonClass} value={value ? new Date(value) : null} onChange={(e) => onFieldChange(field, e.value)} showIcon dateFormat="dd/mm/yy" disabled={disabled} placeholder={placeholder} />;
-      case 'datetime-local': return <Calendar className={commonClass} value={value ? new Date(value) : null} onChange={(e) => onFieldChange(field, e.value)} showIcon showTime disabled={disabled} placeholder={placeholder} />;
+      case 'date': {
+        const rules = safeParseJSON((field as any).validation_rule) || {};
+        const maxDate = allowsFutureDate(rules) ? undefined : new Date();
+        return <Calendar className={commonClass} value={value ? new Date(value) : null} onChange={(e) => onFieldChange(field, e.value)} showIcon dateFormat="dd/mm/yy" disabled={disabled} placeholder={placeholder} maxDate={maxDate} />;
+      }
+      case 'datetime-local': {
+        const rules = safeParseJSON((field as any).validation_rule) || {};
+        const maxDate = allowsFutureDate(rules) ? undefined : new Date();
+        return <Calendar className={commonClass} value={value ? new Date(value) : null} onChange={(e) => onFieldChange(field, e.value)} showIcon showTime disabled={disabled} placeholder={placeholder} maxDate={maxDate} />;
+      }
 
       // ✅ FIX: File Upload logic safely isolated. NO 'value' property is set!
       case 'file': {
@@ -934,8 +972,16 @@ export function FormPreview({ serviceId, formTypeId }: Props) {
       switch (col.input_type) {
         case 'textarea': return <InputTextarea {...inputProps} value={value ?? ''} onChange={(e) => onAddMoreCellChange(groupId, rowIndex, col, e.target.value, groupColumns)} rows={3} autoResize />;
         case 'number': return <InputNumber {...inputProps} value={typeof value === 'number' ? value : value ?? null} onValueChange={(e) => onAddMoreCellChange(groupId, rowIndex, col, e.value, groupColumns)} useGrouping={false} step={col.step ? Number(col.step) : undefined} />;
-        case 'date': return <Calendar {...inputProps} value={value ? new Date(value) : null} onChange={(e) => onAddMoreCellChange(groupId, rowIndex, col, e.value, groupColumns)} showIcon dateFormat="dd/mm/yy" />;
-        case 'datetime-local': return <Calendar {...inputProps} value={value ? new Date(value) : null} onChange={(e) => onAddMoreCellChange(groupId, rowIndex, col, e.value, groupColumns)} showIcon showTime />;
+        case 'date': {
+          const rules = safeParseJSON(colAny.validation_rule) || {};
+          const maxDate = allowsFutureDate(rules) ? undefined : new Date();
+          return <Calendar {...inputProps} value={value ? new Date(value) : null} onChange={(e) => onAddMoreCellChange(groupId, rowIndex, col, e.value, groupColumns)} showIcon dateFormat="dd/mm/yy" maxDate={maxDate} />;
+        }
+        case 'datetime-local': {
+          const rules = safeParseJSON(colAny.validation_rule) || {};
+          const maxDate = allowsFutureDate(rules) ? undefined : new Date();
+          return <Calendar {...inputProps} value={value ? new Date(value) : null} onChange={(e) => onAddMoreCellChange(groupId, rowIndex, col, e.value, groupColumns)} showIcon showTime maxDate={maxDate} />;
+        }
         case 'select': return <Dropdown {...inputProps} value={value ? String(value) : null} options={opts} onChange={(e) => onAddMoreCellChange(groupId, rowIndex, col, e.value, groupColumns)} placeholder={colAny.placeholder || "Select"} appendTo={appendTo} showClear filter />;
         case 'multiselect': return <MultiSelect {...inputProps} value={value ?? []} options={opts} onChange={(e) => onAddMoreCellChange(groupId, rowIndex, col, e.value, groupColumns)} placeholder={colAny.placeholder || "Select"} filter display="chip" />;
         case 'checkbox': return <Checkbox checked={Boolean(value)} onChange={(e) => onAddMoreCellChange(groupId, rowIndex, col, e.checked, groupColumns)} disabled={disabled} />;
