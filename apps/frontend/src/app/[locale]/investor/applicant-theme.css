@@ -6,6 +6,13 @@
   --border-color: #e5e7eb;
 }
 
+/* Default Theme */
+[data-theme="default"] {
+  --primary-color:#FFDB00;
+  --primary-light-color:#333333;
+  --font-family:'Montserrat', sans-serif;
+}
+
 /* NMC Theme */
 [data-theme="nmc"] {
     --primary-color:#7a1e1c;
@@ -20,9 +27,9 @@
   --font-family:'Montserrat', sans-serif;
 }
 
-/* Theme Name */
-[data-theme="default"] {
-  --primary-color:#FFDB00;
-  --primary-light-color:#333333;
+/* CPCB Theme */
+[data-theme="cpcb"] {
+  --primary-color:#047857;
+  --primary-light-color:#ECFDF5;
   --font-family:'Montserrat', sans-serif;
 }
