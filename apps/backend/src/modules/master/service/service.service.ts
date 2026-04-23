@@ -209,9 +209,8 @@ export class ServiceService {
   // ================= CREATE =================
 
   async create(dto: CreateServiceDto) {
-
     // Auto-generate service_id as "{maxBase + 1}.0" if not supplied by frontend
-    let serviceId = dto.service_id || null;
+    let serviceId = dto.serviceId || null;
     if (!serviceId) {
       const rows = await this.prisma.$queryRawUnsafe<{ max_base: number }[]>(
         `SELECT MAX(CAST(SPLIT_PART(service_id, '.', 1) AS INTEGER)) AS max_base
@@ -223,54 +222,35 @@ export class ServiceService {
     }
 
     const created = await this.prisma.service.create({
-
       data: {
-
         service_id: serviceId,
-
-        department_id: dto.department_id,
-
+        department_id: dto.departmentId,
         sub_department_id:
-          dto.sub_department
-            ? Number(dto.sub_department)
+          dto.subDepartment
+            ? Number(dto.subDepartment)
             : null,
-
-        issuer_id: dto.issuer_id,
-
-        service_level: dto.service_level,
-
+        issuer_id: dto.issuerId,
+        service_level: dto.serviceLevel,
         comments: dto.comments,
-
-
-        service_name: dto.service_name || null,
-
+        service_name: dto.serviceName || null,
         nameInHindi: dto.nameInHindi || null,
-
         service_status:
-          dto.service_status?.toUpperCase() as any,
-
+          dto.serviceStatus?.toUpperCase() as any,
         service_go_live_date:
-          dto.service_go_live_date
-            ? new Date(dto.service_go_live_date)
+          dto.serviceGoLiveDate
+            ? new Date(dto.serviceGoLiveDate)
             : null,
-
         service_end_date:
-          dto.service_end_date
-            ? new Date(dto.service_end_date)
+          dto.serviceEndDate
+            ? new Date(dto.serviceEndDate)
             : null,
-
-
         act_id:
-          dto.act_name && !isNaN(Number(dto.act_name))
-            ? Number(dto.act_name)
+          dto.actName && !isNaN(Number(dto.actName))
+            ? Number(dto.actName)
             : null,
-
-
         isActive:
           dto.isActive ?? true,
-
       },
-
     });
 
     // Raw SQL for tenant/project (Prisma client may not have regenerated yet)
@@ -289,55 +269,36 @@ export class ServiceService {
   // ================= UPDATE =================
 
   async update(id: number, dto: UpdateServiceDto) {
-
     await this.prisma.service.update({
-
       where: { id },
-
       data: {
-
-        service_id: dto.service_id,
-
-        department_id: dto.department_id,
-
+        service_id: dto.serviceId,
+        department_id: dto.departmentId,
         sub_department_id:
-          dto.sub_department
-            ? Number(dto.sub_department)
+          dto.subDepartment
+            ? Number(dto.subDepartment)
             : undefined,
-
-        issuer_id: dto.issuer_id,
-
-        service_level: dto.service_level,
-
+        issuer_id: dto.issuerId,
+        service_level: dto.serviceLevel,
         comments: dto.comments,
-
-
-        service_name: dto.service_name || undefined,
-
+        service_name: dto.serviceName || undefined,
         nameInHindi: dto.nameInHindi || undefined,
-
         service_status:
-          dto.service_status?.toUpperCase() as any,
-
+          dto.serviceStatus?.toUpperCase() as any,
         service_go_live_date:
-          dto.service_go_live_date
-            ? new Date(dto.service_go_live_date)
+          dto.serviceGoLiveDate
+            ? new Date(dto.serviceGoLiveDate)
             : undefined,
-
         service_end_date:
-          dto.service_end_date
-            ? new Date(dto.service_end_date)
+          dto.serviceEndDate
+            ? new Date(dto.serviceEndDate)
             : undefined,
-
-
         act_id:
-          dto.act_name && !isNaN(Number(dto.act_name))
-            ? Number(dto.act_name)
+          dto.actName && !isNaN(Number(dto.actName))
+            ? Number(dto.actName)
             : undefined,
-
         isActive:
           dto.isActive,
-
       },
 
       // Select only stable columns — excludes tenantId/projectId which may differ

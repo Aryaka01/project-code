@@ -233,7 +233,11 @@ export function FormBuilderMaster() {
                         size="small"
                         style={{ height: '28px', fontSize: '11px', whiteSpace: 'nowrap' }}
                         onMouseEnter={() => prefetchBuilder(row.serviceId, f.formTypeId)}
-                        onClick={() => router.push(`${getBuilderHref(row.serviceId, f.formTypeId)}?mappingId=${f.id}`)}
+                        onClick={() => {
+                          const href = getBuilderHref(row.serviceId, f.formTypeId);
+                          const qs = f.id ? `?mappingId=${f.id}` : '';
+                          router.push(href + qs);
+                        }}
                       />
                       <Button
                         icon="pi pi-trash"

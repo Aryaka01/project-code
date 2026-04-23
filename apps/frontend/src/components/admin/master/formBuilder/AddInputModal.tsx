@@ -183,7 +183,7 @@ export function AddInputModal({
       await apiClient.post(`/master/form-builder/pages/${pageId}/categories/${categoryId}/fields`, {
         serviceId,
         formTypeId,
-        mappingId,
+        mappingId: (mappingId === 'undefined' || mappingId === 'null') ? undefined : mappingId,
         locale,
         formFieldId: selectedFieldId,
         inputType,

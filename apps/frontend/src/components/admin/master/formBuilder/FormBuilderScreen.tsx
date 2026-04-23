@@ -36,7 +36,8 @@ export function FormBuilderScreen({ serviceId, formTypeId }: Props) {
   const toast = useRef<Toast>(null);
   const router = useRouter();
   const searchParams = useSearchParams();
-  const mappingId = searchParams.get('mappingId');
+  const mappingIdRaw = searchParams.get('mappingId');
+  const mappingId = (mappingIdRaw === 'undefined' || mappingIdRaw === 'null') ? null : mappingIdRaw;
   const params = useParams<{ locale: string }>();
   const locale = params?.locale ?? 'en';
 
@@ -47,6 +48,10 @@ export function FormBuilderScreen({ serviceId, formTypeId }: Props) {
     formTypeName: string;
     tenantId?: number | null;
     projectId?: number | null;
+    roleId?: number | null;
+    tenantName?: string | null;
+    projectName?: string | null;
+    roleName?: string | null;
   } | null>(null);
 
   const [pages, setPages] = useState<FbPage[]>([]);

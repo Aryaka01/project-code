@@ -36,7 +36,7 @@ export class AuthController {
     if (result.success && result.data) {
       res.cookie('accessToken', result.data.accessToken, {
         httpOnly: true,
-        secure: process.env.NODE_ENV === 'production',
+        secure: false,
         sameSite: 'lax',
         maxAge: 3600000,
         path: '/',
@@ -81,7 +81,7 @@ export class AuthController {
 
     res.cookie('accessToken', result.data.accessToken, {
       httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
+      secure: false,
       sameSite: 'lax',
       maxAge: 3600000,
       path: '/',
@@ -120,7 +120,7 @@ export class AuthController {
   async logout(@Res({ passthrough: true }) res: Response) {
     res.cookie('accessToken', '', {
       httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
+      secure: false,
       sameSite: 'lax',
       maxAge: 0,
       path: '/',

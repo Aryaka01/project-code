@@ -836,14 +836,24 @@ async def generate_full_payload_async(req):
     workflow_error = None
     if 3 in _enabled:
         try:
+            # workflow_json = await asyncio.to_thread(
+            #     srs_to_workflow_json,
+            #     sections["workflow"],
+            #     req.department_id,
+            #     req.service_id,
+            #     None,
+            #     None,
+            # )
             workflow_json = await asyncio.to_thread(
                 srs_to_workflow_json,
                 sections["workflow"],
                 req.department_id,
+                req.tenant_id,
                 req.service_id,
                 None,
                 None,
             )
+
         except Exception as e:
             workflow_error = f"[Agent 3 — Workflow] Workflow generation failed: {e}"
             print(workflow_error)

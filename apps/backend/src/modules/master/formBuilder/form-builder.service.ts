@@ -239,21 +239,37 @@ export class FormBuilderService {
   }
 
   async createFormMapping(serviceId: string, dto: CreateFormMappingDto) {
+    // Normalize and validate serviceId
+    const normalizedServiceId = String(serviceId ?? '').trim();
+    if (!normalizedServiceId) {
+      throw new BadRequestException('Service ID is required');
+    }
+
+    // Verify service exists and get department_id
     const service = await this.prisma.service.findFirst({
-      where: { service_id: serviceId },
-      select: { department_id: true },
+      where: { service_id: normalizedServiceId },
+      select: { id: true, service_id: true, department_id: true, isActive: true },
     });
 
-    if (!service || !service.department_id) {
-      throw new NotFoundException(`Service not found or department missing for serviceId: ${serviceId}`);
+    if (!service) {
+      throw new NotFoundException(`Service not found for serviceId: ${normalizedServiceId}`);
+    }
+
+    if (!service.department_id) {
+      throw new BadRequestException(`Service found but department is missing for serviceId: ${normalizedServiceId}`);
+    }
+
+    if (!service.isActive) {
+      throw new BadRequestException(`Service is inactive for serviceId: ${normalizedServiceId}`);
     }
 
     const departmentId = service.department_id;
 
+    // Check for existing mapping
     const exists = await this.prisma.formMapping.findFirst({
       where: {
         department_id: departmentId,
-        service_id: serviceId,
+        service_id: normalizedServiceId,
         form_type_id: dto.formTypeId,
         tenant_id: dto.tenant_id ?? null,
         project_id: dto.project_id ?? null,
@@ -264,21 +280,32 @@ export class FormBuilderService {
 
     if (exists) throw new BadRequestException('This Form Mapping already exists for the given context.');
 
-    return this.prisma.formMapping.create({
-      data: {
-        department_id: departmentId,
-        service_id: serviceId,
-        form_type_id: dto.formTypeId,
-        form_name: dto.formName,
-        form_code: dto.formCode,
-        form_version: dto.formVersion ?? null,
-        tenant_id: dto.tenant_id ?? null,
-        project_id: dto.project_id ?? null,
-        role_id: dto.role_id ?? null,
-        is_active: YnFlag.Y,
-        created: new Date(),
-      },
-    });
+    try {
+      return await this.prisma.formMapping.create({
+        data: {
+          department_id: departmentId,
+          service_id: normalizedServiceId,
+          form_type_id: dto.formTypeId,
+          form_name: dto.formName,
+          form_code: dto.formCode,
+          form_version: dto.formVersion ?? null,
+          tenant_id: dto.tenant_id ?? null,
+          project_id: dto.project_id ?? null,
+          role_id: dto.role_id ?? null,
+          is_active: YnFlag.Y,
+          created: new Date(),
+        },
+      });
+    } catch (error: any) {
+      // Catch FK constraint violations and provide better error message
+      if (error.code === 'P2003') {
+        throw new BadRequestException(
+          `Foreign key constraint violation. Ensure service (${normalizedServiceId}), ` +
+          `tenant (${dto.tenant_id}), project (${dto.project_id}), and role (${dto.role_id}) exist in the system.`
+        );
+      }
+      throw error;
+    }
   }
 
   async softDeleteFormMapping(serviceId: string, formTypeId: number, mappingId?: number) {

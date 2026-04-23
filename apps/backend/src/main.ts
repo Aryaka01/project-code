@@ -26,6 +26,36 @@ async function bootstrap() {
   app.use(express.json({ limit: '50mb' }));
   app.use(express.urlencoded({ limit: '50mb', extended: true }));
 
+  // Convert incoming snake_case request body keys to camelCase
+  const toCamel = (s: string) => s.replace(/_([a-z])/g, (_, c) => c.toUpperCase());
+  const convertKeysToCamel = (input: any): any => {
+    if (input === null || input === undefined) return input;
+    if (Array.isArray(input)) return input.map(convertKeysToCamel);
+    if (typeof input !== 'object') return input;
+    const out: any = {};
+    for (const key of Object.keys(input)) {
+      const val = input[key];
+      const camelKey = toCamel(key);
+      out[camelKey] = convertKeysToCamel(val);
+      // ✅ Preserve the original key as well so DTOs can use either casing
+      if (camelKey !== key) {
+        out[key] = convertKeysToCamel(val);
+      }
+    }
+    return out;
+  };
+
+  app.use((req, _res, next) => {
+    try {
+      if (req.body && typeof req.body === 'object') {
+        req.body = convertKeysToCamel(req.body);
+      }
+    } catch (err) {
+      // ignore conversion errors and proceed
+    }
+    next();
+  });
+
   app.useGlobalPipes(new ValidationPipe({ transform: true, whitelist: true }));
 
   const configuredOrigins = (process.env.FRONTEND_URL || 'http://localhost:3000')

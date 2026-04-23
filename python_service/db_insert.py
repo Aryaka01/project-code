@@ -52,9 +52,9 @@ def pipeline_find_or_create_tenant(cur, name: str) -> dict:
     tenant_id_code = f"TN_{str(n).zfill(3)}"
 
     cur.execute(
-        """INSERT INTO tenants (name, slug, tenant_id_code, is_active, created_at, updated_at)
-           VALUES (%s, %s, %s, true, NOW(), NOW()) RETURNING id, name""",
-        (name, slug, tenant_id_code),
+        """INSERT INTO tenants (uid, name, slug, tenant_id_code, is_active, created_at, updated_at)
+           VALUES (%s, %s, %s, %s, true, NOW(), NOW()) RETURNING id, name""",
+        (str(uuid_lib.uuid4()), name, slug, tenant_id_code),
     )
     row = cur.fetchone()
     return {"id": row["id"], "name": row["name"], "created": True}
@@ -86,9 +86,9 @@ def pipeline_find_or_create_project(cur, tenant_id: int, name: str, code: str | 
     project_id_code = f"PR_{str(n).zfill(3)}"
 
     cur.execute(
-        """INSERT INTO tenant_projects (tenant_id, name, code, project_id_code, is_active, created_at, updated_at)
-           VALUES (%s, %s, %s, %s, true, NOW(), NOW()) RETURNING id, name""",
-        (tenant_id, name, code, project_id_code),
+        """INSERT INTO tenant_projects (uid, tenant_id, name, code, project_id_code, is_active, created_at, updated_at)
+           VALUES (%s, %s, %s, %s, %s, true, NOW(), NOW()) RETURNING id, name""",
+        (str(uuid_lib.uuid4()), tenant_id, name, code, project_id_code),
     )
     row = cur.fetchone()
     return {"id": row["id"], "name": row["name"], "created": True}
@@ -195,9 +195,9 @@ def pipeline_find_or_create_master_definition(
         """INSERT INTO master_definition
            (uid, tenant_id, project_id, department_id, name, code, description, is_active, is_system,
             allow_import, display_order, parent_master_code, created_by, created_at, updated_at)
-           VALUES (gen_random_uuid(),%s,%s,%s,%s,%s,%s,true,false,true,0,%s,%s,NOW(),NOW())
+           VALUES (%s,%s,%s,%s,%s,%s,%s,true,false,true,0,%s,%s,NOW(),NOW())
            RETURNING id, name, code""",
-        (tenant_id, project_id, department_id, name, code, f"{name} master", parent_master_code, created_by),
+        (str(uuid_lib.uuid4()), tenant_id, project_id, department_id, name, code, f"{name} master", parent_master_code, created_by),
     )
     row = cur.fetchone()
     master_id = row["id"]
@@ -249,8 +249,8 @@ def pipeline_upsert_master_data(cur, master_id: int, data_list: list, tenant_id:
             data_json = {"name": str(data_json)}
         cur.execute(
             """INSERT INTO master_data (uid, code, master_id, tenant_id, data, is_active, created_at, updated_at)
-               VALUES (gen_random_uuid(),%s,%s,%s,%s,true,NOW(),NOW()) RETURNING id""",
-            (code, master_id, tenant_id, json.dumps(data_json)),
+               VALUES (%s,%s,%s,%s,%s,true,NOW(),NOW()) RETURNING id""",
+            (str(uuid_lib.uuid4()), code, master_id, tenant_id, json.dumps(data_json)),
         )
         new_id = cur.fetchone()["id"]
         results.append({"id": new_id, "code": code, "created": True})
@@ -291,9 +291,9 @@ def pipeline_find_or_create_service(
         """INSERT INTO m_service
            (uid, service_id, service_name, name_in_hindi, department_id,
             tenant_id, project_id, "isActive", "createdAt", "updatedAt")
-           VALUES (gen_random_uuid(),%s,%s,%s,%s,%s,%s,true,NOW(),NOW())
+           VALUES (%s,%s,%s,%s,%s,%s,%s,true,NOW(),NOW())
            RETURNING id, service_id, service_name""",
-        (new_service_id, service_name, name_in_hindi, department_id, tenant_id, project_id),
+        (str(uuid_lib.uuid4()), new_service_id, service_name, name_in_hindi, department_id, tenant_id, project_id),
     )
     row = cur.fetchone()
     return {"id": row["id"], "service_id": row["service_id"], "service_name": row["service_name"], "created": True}
@@ -704,9 +704,10 @@ def insert_form(payload: dict, form_version: str = "v1") -> dict:
                     """INSERT INTO m_fb_form_categories
                        (uid, category_name, name_in_hindi, category_code, parent_id, is_active,
                         tenant_id, project_id, "createdAt", "updatedAt")
-                       VALUES (gen_random_uuid(), %s, %s, %s, %s, %s, %s, %s, NOW(), NOW())
+                       VALUES (%s, %s, %s, %s, %s, %s, %s, %s, NOW(), NOW())
                        RETURNING id""",
                     (
+                        str(uuid_lib.uuid4()),
                         cat["category_name"],
                         cat.get("name_in_hindi"),
                         code,
@@ -748,9 +749,10 @@ def insert_form(payload: dict, form_version: str = "v1") -> dict:
                     """INSERT INTO m_fb_form_field
                        (uid, formchk_id, parent_id, category_id, name, name_in_hindi,
                         is_editable, is_formvar_active, tenant_id, project_id, "createdAt", "updatedAt")
-                       VALUES (gen_random_uuid(), %s, %s, %s, %s, %s, %s, %s, %s, %s, NOW(), NOW())
+                       VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, NOW(), NOW())
                        RETURNING id""",
                     (
+                        str(uuid_lib.uuid4()),
                         code,
                         field_parent_id,
                         cat_id,
@@ -1279,10 +1281,10 @@ def ensure_role(cur, role_data: dict, tenant_id: int = None) -> int:
         
     print(f"Creating role: {role_name}")
     cur.execute(
-        """INSERT INTO roles (name, description, tenant_id, "createdAt", "updatedAt")
-           VALUES (%s, %s, %s, NOW(), NOW())
+        """INSERT INTO roles (uid, name, description, tenant_id, "createdAt", "updatedAt")
+           VALUES (%s, %s, %s, %s, NOW(), NOW())
            RETURNING id""",
-        (role_name, role_data.get("description"), tenant_id)
+        (str(uuid_lib.uuid4()), role_name, role_data.get("description"), tenant_id)
     )
     return cur.fetchone()["id"]
 
@@ -1302,10 +1304,11 @@ def ensure_user(cur, user_data: dict, roles_map: dict) -> int:
     print(f"Creating user: {email}")
     # Insert into users table
     cur.execute(
-        """INSERT INTO users (email, user_type, role_id, tenant_id, department_id, is_active, "created_at", "updated_at")
-           VALUES (%s, %s, %s, %s, %s, true, NOW(), NOW())
+        """INSERT INTO users (uid, email, user_type, role_id, tenant_id, department_id, is_active, "created_at", "updated_at")
+           VALUES (%s, %s, %s, %s, %s, %s, true, NOW(), NOW())
            RETURNING id""",
         (
+            str(uuid_lib.uuid4()),
             email, 
             user_data.get("userType", "DEPARTMENT"),
             role_id,
@@ -1361,14 +1364,6 @@ def insert_workflow_v2(payload: dict) -> dict:
             role_id = ensure_role(cur, role_data, tenant_id)
             roles_map[role_data["name"]] = role_id
             
-        users_map = {}
-        for user_data in setup_data.get("users", []):
-            # Inject tenant info if missing from user_data but present in wf_def
-            if "tenantId" not in user_data:
-                user_data["tenantId"] = tenant_id
-            user_id = ensure_user(cur, user_data, roles_map)
-            users_map[user_data["email"]] = user_id
-            
         # ── STEP 2: Workflow Definition ───────────────────────────────────
         # Cleanup existing to allow re-seeding
         cur.execute(
@@ -1380,11 +1375,12 @@ def insert_workflow_v2(payload: dict) -> dict:
         print(f"Inserting Workflow Definition: {wf_code} v{wf_version}")
         cur.execute(
             """INSERT INTO wf_definitions (
-                tenant_id, department_id, service_id, code, name, description, 
+                uid, tenant_id, department_id, service_id, code, name, description, 
                 version, status, created_at, updated_at
-               ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, NOW(), NOW())
+               ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, NOW(), NOW())
                RETURNING id""",
             (
+                str(uuid_lib.uuid4()),
                 tenant_id, department_id, service_id, wf_code, 
                 wf_def.get("name"), wf_def.get("description"),
                 wf_version, wf_def.get("status", "DRAFT")
@@ -1407,12 +1403,13 @@ def insert_workflow_v2(payload: dict) -> dict:
             
             cur.execute(
                 """INSERT INTO wf_processes (
-                    workflow_def_id, process_code, step_order, name, description,
-                    node_type, assignee_type, role_id, form_type_id,
+                    uid, workflow_def_id, "processCode", step_order, name, description,
+                    "nodeType", "assigneeType", role_id, form_type_id,
                     position_x, position_y, created_at, updated_at
-                   ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, NOW(), NOW())
+                   ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, NOW(), NOW())
                    RETURNING id""",
                 (
+                    str(uuid_lib.uuid4()),
                     wf_id, proc_code, proc["stepOrder"], proc["name"], proc.get("description"),
                     proc.get("nodeType", "STANDARD"), proc.get("assigneeType", "ROLE"),
                     role_id, proc.get("formTypeId"),
@@ -1431,10 +1428,11 @@ def insert_workflow_v2(payload: dict) -> dict:
                 act_code = action["actionCode"]
                 cur.execute(
                     """INSERT INTO wf_process_actions (
-                        process_id, action_code, action_label, display_order, created_at
-                       ) VALUES (%s, %s, %s, %s, NOW())
+                        uid, process_id, "actionCode", "actionLabel", display_order, created_at
+                       ) VALUES (%s, %s, %s, %s, %s, NOW())
                        RETURNING id""",
                     (
+                        str(uuid_lib.uuid4()),
                         proc_id, act_code, action["actionLabel"],
                         action.get("displayOrder", 0)
                     )
@@ -1458,10 +1456,11 @@ def insert_workflow_v2(payload: dict) -> dict:
                         
                     cur.execute(
                         """INSERT INTO wf_transitions (
-                            source_process_id, target_process_id, action_id,
+                            uid, source_process_id, target_process_id, action_id,
                             label, priority, created_at
-                           ) VALUES (%s, %s, %s, %s, %s, NOW())""",
+                           ) VALUES (%s, %s, %s, %s, %s, %s, NOW())""",
                         (
+                            str(uuid_lib.uuid4()),
                             proc_id, target_id, act_id,
                             trans.get("label"), trans.get("priority", 0)
                         )

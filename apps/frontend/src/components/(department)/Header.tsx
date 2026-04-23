@@ -4,6 +4,8 @@ import { useState } from 'react';
 import { useAuth } from '@/hooks/useAuth';
 import { usePathname, useRouter, Link } from "@/navigation";
 import { useLocale, useTranslations } from 'next-intl';
+import ThemeSelector from '@/components/ThemeSelector';
+import { useTenant } from '@/hooks/common/useTenants';
 
 export default function DepartmentHeader() {
     const [showNotifications, setShowNotifications] = useState(false);
@@ -13,6 +15,7 @@ export default function DepartmentHeader() {
     const locale = useLocale();
     const router = useRouter();
     const pathname = usePathname();
+    const { data: tenant } = useTenant(user?.tenantId);
 
     const changeLanguage = (lang: string) => {
         router.replace(pathname, { locale: lang });
@@ -63,6 +66,8 @@ export default function DepartmentHeader() {
                         <option value="en">Eng</option>
                         <option value="hi">Hin</option>
                     </select>
+
+                    <ThemeSelector tenantId={tenant?.id ?? user?.tenantId ?? 1} />
 
                     <button className="header-icon-btn">
                         <svg className="header-icon" width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">

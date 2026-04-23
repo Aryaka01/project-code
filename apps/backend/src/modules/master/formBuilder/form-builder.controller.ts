@@ -261,8 +261,11 @@ export class FormBuilderController {
 
   @Post('rules')
   createRuleShort(@Body() body: any) {
-    // LogicBuilderModal sends IDs in body (snake_case), extracting them to call service
-    const { service_id, form_id, ...dto } = body;
+    // LogicBuilderModal sends IDs in body, handle both snake_case and camelCase
+    const service_id = body.service_id || body.serviceId;
+    const form_id    = body.form_id    || body.formId;
+    const { service_id: _, form_id: __, serviceId: ___, formId: ____, ...dto } = body;
+    
     return this.service.createRule(service_id, Number(form_id), dto as CreateRuleDto);
   }
 

@@ -1,8 +1,12 @@
 export type FbFormSummary = {
+  id: number;
   formTypeId: number;
   formName: string;
   formCode: string;
   pagesCount: number;
+  tenant?: { name: string } | null;
+  project?: { name: string } | null;
+  role?: { name: string } | null;
 };
 
 export type FbServiceRow = {

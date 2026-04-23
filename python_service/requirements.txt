@@ -7,4 +7,6 @@ pdfplumber
 python-docx
 requests
 # Optional — only needed when AI_MODE=gemini:
-# google-generativeai
+google-generativeai
+openai
+json-repair
