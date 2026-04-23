@@ -56,11 +56,8 @@ export default function WorkflowCanvas({ definition }: { definition: any }) {
   // Initialize from DB
   useEffect(() => {
     if (definition?.processes) {
-      const processCodeToId = new Map<number, string>();
-
       const initialNodes = definition.processes.map((p: any) => {
         const nodeId = p.processCode || String(p.id);
-        processCodeToId.set(p.id, nodeId);
         return {
           id: nodeId,
           type: 'processNode',
@@ -68,7 +65,7 @@ export default function WorkflowCanvas({ definition }: { definition: any }) {
           data: {
             ...p,
             label: p.name,
-            roleName: p.role?.name,
+            roleName: p.roleName || p.role?.name,
           },
         };
       });
@@ -76,11 +73,15 @@ export default function WorkflowCanvas({ definition }: { definition: any }) {
 
       const initialEdges: Edge[] = [];
       definition.processes.forEach((p: any) => {
-        const sourceId = processCodeToId.get(p.id) || String(p.id);
-        p.outgoingTransitions?.forEach((t: any) => {
-          const targetId = processCodeToId.get(t.targetProcessId) || String(t.targetProcessId);
+        const sourceId = p.processCode || String(p.id);
+        
+        // Transitions are now mapped in the backend to a compatibility shape
+        const transitions = p.outgoingTransitions || [];
+        
+        transitions.forEach((t: any) => {
+          const targetId = t.targetProcessCode || String(t.targetProcessId);
           initialEdges.push({
-            id: `e-${sourceId}-${targetId}-${t.id}`,
+            id: `e-${sourceId}-${targetId}-${t.id || Math.random()}`,
             source: sourceId,
             target: targetId,
             label: t.label || t.conditionLabel || undefined,
@@ -165,11 +166,13 @@ export default function WorkflowCanvas({ definition }: { definition: any }) {
 
   const onAddNode = () => {
     const isFirst = nodes.length === 0;
+    const processCode = `P_${Date.now()}`;
     const newNode: Node = {
-      id: `node-${Date.now()}`,
+      id: processCode,
       type: 'processNode',
       position: { x: 250, y: nodes.length * 150 + 50 },
       data: {
+        processCode,
         stepOrder: nodes.length + 1,
         label: isFirst ? 'Applicant Submit' : `Step ${nodes.length + 1}`,
         nodeType: isFirst ? 'START' : 'STANDARD',
@@ -191,11 +194,13 @@ export default function WorkflowCanvas({ definition }: { definition: any }) {
   };
 
   const onAddEndNode = () => {
+    const processCode = `END_${Date.now()}`;
     const newNode: Node = {
-      id: `node-end-${Date.now()}`,
+      id: processCode,
       type: 'processNode',
       position: { x: 250, y: nodes.length * 150 + 50 },
       data: {
+        processCode,
         stepOrder: nodes.length + 1,
         label: 'End',
         nodeType: 'END',

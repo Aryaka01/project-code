@@ -358,7 +358,8 @@ model Department {
   // ADD THIS LINE
   subDepartments SubDepartment[]
 
-  workflowDefinitions WorkflowDefinition[] @relation("WfDefDepartment")
+  workflowDefinitions   WorkflowDefinition[]    @relation("WfDefDepartment")
+  workflowConfigurations WorkflowConfiguration[] @relation("WfConfigDepartment")
 
   @@map("m_departments")
 }
@@ -482,9 +483,19 @@ model FormMapping {
   created       DateTime?
   modified      DateTime?
 
+  // ✅ Context Fields
+  tenant_id  Int?
+  project_id Int?
+  role_id    Int?
+  user_id    Int?
+
+  tenant  Tenant?        @relation(fields: [tenant_id], references: [id])
+  project TenantProject? @relation(fields: [project_id], references: [id])
+  role    roles?         @relation(fields: [role_id], references: [id])
+
   service Service @relation("ServiceToFormMapping", fields: [service_id], references: [service_id])
 
-  @@unique([department_id, service_id, form_type_id], map: "uniq_formmapping_dept_service_formtype")
+  @@unique([department_id, service_id, form_type_id, tenant_id, project_id, role_id, user_id], name: "uniq_formmapping_context")
   @@index([department_id])
   @@map("m_fb_form_mapping")
 }
@@ -528,6 +539,16 @@ model FormBuilderField {
   page_id     Int
   category_id Int
 
+  // ✅ Context Fields
+  tenant_id  Int?
+  project_id Int?
+  role_id    Int?
+  user_id    Int?
+
+  tenant  Tenant?        @relation(fields: [tenant_id], references: [id])
+  project TenantProject? @relation(fields: [project_id], references: [id])
+  role    roles?         @relation(fields: [role_id], references: [id])
+
   // Identification
   form_field_id Int
   preference    Int
@@ -561,7 +582,7 @@ model FormBuilderField {
   modified DateTime?
 
   // Relations
-  formField FormField @relation(fields: [form_field_id], references: [id], onDelete: Restrict)
+  formField FormField @relation(fields: [form_field_id], references: [id], onDelete: Cascade)
 
   optionConfig          FormFieldOptionConfig?  @relation("BuilderFieldOptionConfig")
   optionConfigsAsParent FormFieldOptionConfig[] @relation("OptionParent")
@@ -835,6 +856,9 @@ model roles {
   level     Int  @default(0) // Hierarchy depth
 
   description String? // Role ka kaam kya hai
+
+  formMappings       FormMapping[]
+  formBuilderFields FormBuilderField[]
   is_system   Boolean @default(false) // true = cannot delete/rename
   is_active   Boolean @default(true)
 
@@ -915,13 +939,16 @@ model Tenant {
   users               users[]
   projects            TenantProject[]
   userAssignments     UserRoleAssignment[]
-  workflowDefinitions WorkflowDefinition[]
+  workflowDefinitions  WorkflowDefinition[]
+  workflowConfigurations WorkflowConfiguration[]
   formCategories      FormCategory[]
   formFields          FormField[]
   services            Service[]
   documentTypes       DocumentType[]
   documentCheckpoints DocumentCheckpoint[]
   documentMasters     DocumentMaster[]
+  formMappings        FormMapping[]
+  formBuilderFields  FormBuilderField[]
 
   @@map("tenants")
 }
@@ -957,6 +984,8 @@ model TenantProject {
   documentTypes       DocumentType[]
   documentCheckpoints DocumentCheckpoint[]
   documentMasters     DocumentMaster[]
+  formMappings        FormMapping[]
+  formBuilderFields  FormBuilderField[]
 
   @@unique([tenant_id, code])
   @@map("tenant_projects")
@@ -3197,6 +3226,7 @@ enum AssigneeType {
   ROLE
   USER
   ROLE_AND_USER
+  APPLICANT
 }
 
 enum SlaBreach {
@@ -3425,19 +3455,24 @@ model WorkflowForkJoinBranch {
 model TWorkflowForwardLevel {
   id             BigInt @id @default(autoincrement())
   uid            String @unique @default(uuid()) @db.VarChar(36)
-  workflowDefId  Int    @map("workflow_def_id")
+  workflowDefId  Int?   @map("workflow_def_id")
   tenantId       Int    @map("tenant_id")
   departmentId   Int    @map("department_id")
   applicationId  BigInt @map("application_id")
 
-  currentProcessId Int  @map("current_process_id")
+  currentProcessId Int? @map("current_process_id")
   forwardLevel     Int  @map("forward_level") @default(1)
   currentRoleId    Int? @map("current_role_id")
 
-  activeProcessIds Json @default("[]") @map("active_process_ids") @db.JsonB // [3, 5] during fork
+  activeProcessIds Json @default("[]") @map("active_process_ids") @db.JsonB
 
-  status       String  @default("ACTIVE") @db.VarChar(20) // ACTIVE, COMPLETED, CANCELLED, WAITING_JOIN, ORPHANED
-  orphanReason String? @map("orphan_reason") @db.VarChar(50) // ROLE_REMOVED, etc.
+  // ── V3 Consolidated fields (for wf_configurations) ──
+  configId            Int?    @map("config_id")
+  currentProcessCode  String? @map("current_process_code") @db.VarChar(20)
+  currentProcessName  String? @map("current_process_name") @db.VarChar(200)
+
+  status       String  @default("ACTIVE") @db.VarChar(20)
+  orphanReason String? @map("orphan_reason") @db.VarChar(50)
 
   startedAt   DateTime  @default(now()) @map("started_at")
   completedAt DateTime? @map("completed_at")
@@ -3446,14 +3481,16 @@ model TWorkflowForwardLevel {
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
-  workflowDef WorkflowDefinition     @relation(fields: [workflowDefId], references: [id])
-  auditLogs   TWorkflowAudit[]
-  process     WorkflowProcess        @relation(fields: [currentProcessId], references: [id], onDelete: Cascade)
-  role        roles?                 @relation("WfForwardLevelRole", fields: [currentRoleId], references: [id])
+  workflowDef    WorkflowDefinition?     @relation(fields: [workflowDefId], references: [id])
+  configuration  WorkflowConfiguration?  @relation(fields: [configId], references: [id])
+  auditLogs      TWorkflowAudit[]
+  process        WorkflowProcess?        @relation(fields: [currentProcessId], references: [id], onDelete: Cascade)
+  role           roles?                  @relation("WfForwardLevelRole", fields: [currentRoleId], references: [id])
 
   @@index([applicationId])
   @@index([tenantId, status])
   @@index([tenantId, departmentId])
+  @@index([configId])
   @@map("t_workflow_forward_level")
 }
 
@@ -3471,6 +3508,12 @@ model TWorkflowAudit {
   payload          Json?  @db.JsonB
   ipAddress        String? @map("ip_address") @db.VarChar(45)
   userAgent        String? @map("user_agent") @db.VarChar(512)
+
+  // ── V3 Consolidated fields (processCode snapshots) ──
+  fromProcessCode  String? @map("from_process_code") @db.VarChar(20)
+  fromProcessName  String? @map("from_process_name") @db.VarChar(200)
+  toProcessCode    String? @map("to_process_code") @db.VarChar(20)
+  toProcessName    String? @map("to_process_name") @db.VarChar(200)
 
   // Condition evaluation result
   conditionMatched String? @map("condition_matched") @db.VarChar(200)
@@ -3502,47 +3545,46 @@ model WorkflowFieldPermission {
   @@map("wf_field_permissions")
 }
 
-// ═══════════════════════════════════════════════════════════════════════════
-// WFE — New Workflow Engine (wfe_definition + wfe_tracking)
-// ═══════════════════════════════════════════════════════════════════════════
+// ─── 9. CONSOLIDATED WORKFLOW CONFIGURATION (V3) ────────
+// Stores the entire workflow graph (processes, actions,
+// transitions, field permissions) in a single JSONB column.
+model WorkflowConfiguration {
+  id              Int      @id @default(autoincrement())
+  uid             String   @unique @default(uuid()) @db.VarChar(36)
 
-model WfeDefinition {
-  id          Int      @id @default(autoincrement())
-  service_id  String   @db.VarChar(100)
-  name        String   @db.VarChar(200)
-  version     Int      @default(1)
-  config_json Json     @db.JsonB
-  is_active   Boolean  @default(true)
-  created_at  DateTime @default(now())
-  updated_at  DateTime @updatedAt
+  // ── Organizational mapping ──
+  tenantId        Int      @map("tenant_id")
+  departmentId    Int      @map("department_id")
+  subDepartmentId Int?     @map("sub_department_id")
+  serviceId       String?  @map("service_id") @db.VarChar(20)
+  projectId       Int?     @map("project_id")
+  moduleId        Int?     @map("module_id")
 
-  trackings WfeTracking[]
+  // ── Identification ──
+  code            String   @db.VarChar(50)  // "WF_CITIZEN_VERIFIER_APPROVER"
+  name            String   @db.VarChar(200) // "Citizen → Verifier → Approver Workflow"
+  description     String?  @db.Text
+  version         Int      @default(1)
+  status          WorkflowDefinitionStatus @default(DRAFT)
 
-  @@index([service_id])
-  @@map("wfe_definition")
-}
+  // ── THE ENTIRE GRAPH IN ONE COLUMN ──
+  // Schema: { processes: [...], fieldPermissions: [...] }
+  configuration   Json     @db.JsonB
 
-model WfeTracking {
-  id               Int       @id @default(autoincrement())
-  application_id   Int
-  definition_id    Int?
-  node_id          String    @db.VarChar(100)
-  parent_id        Int?
-  role_id          Int?
-  assigned_user_id Int?
-  status           String    @default("PENDING") @db.VarChar(30)
-  action_taken     String?   @db.VarChar(100)
-  action_status    String?   @db.VarChar(10)
-  remarks          String?   @db.Text
-  wait_for         Json?     @db.JsonB
-  created_at       DateTime  @default(now())
-  completed_at     DateTime?
+  // ── Metadata ──
+  createdBy       BigInt?  @map("created_by")
+  updatedBy       BigInt?  @map("updated_by")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
 
-  definition WfeDefinition? @relation(fields: [definition_id], references: [id])
-  parent     WfeTracking?   @relation("WfeChildren", fields: [parent_id], references: [id])
-  children   WfeTracking[]  @relation("WfeChildren")
+  // ── Relations ──
+  tenant          Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  department      Department @relation("WfConfigDepartment", fields: [departmentId], references: [id])
+  forwardLevels   TWorkflowForwardLevel[]
 
-  @@index([application_id])
-  @@index([definition_id])
-  @@map("wfe_tracking")
+  @@unique([tenantId, departmentId, code, version])
+  @@index([tenantId, status])
+  @@index([tenantId, departmentId])
+  @@index([serviceId])
+  @@map("wf_configurations")
 }

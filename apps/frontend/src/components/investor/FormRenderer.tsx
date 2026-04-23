@@ -482,9 +482,9 @@ function AddMoreDynamicDropdown({ masterId, parentValue, value, onChange, disabl
 
     useEffect(() => {
         if (!masterId) return;
-        
+
         shouldFetchRef.current = true;
-        
+
         if (parentValue !== undefined && isEmptyValue(parentValue)) {
             setOpts([]);
             return;
@@ -499,7 +499,7 @@ function AddMoreDynamicDropdown({ masterId, parentValue, value, onChange, disabl
         }).catch(() => {
             if (shouldFetchRef.current) setOpts([]);
         });
-        
+
         return () => {
             shouldFetchRef.current = false;
         };
@@ -741,8 +741,20 @@ export function FormRenderer({
             }
         }
 
+        // ✅ Apply plugin-level visibility overrides
+        if (plugin?.isFieldVisible) {
+            for (const field of allFields) {
+                const fieldCode = field.field_code;
+                const pluginVis = plugin.isFieldVisible(fieldCode, values);
+                if (pluginVis !== undefined) {
+                    if (!out[fieldCode]) out[fieldCode] = {};
+                    out[fieldCode].visible = pluginVis;
+                }
+            }
+        }
+
         return out;
-    }, [rules, values, resolveFieldCode]);
+    }, [rules, values, resolveFieldCode, plugin, allFields]);
 
     const conditionalAnyOfRules = useMemo(
         () => buildConditionalAnyOfRules(allFields, resolveFieldCode),
@@ -1333,7 +1345,7 @@ export function FormRenderer({
         const ov = computedOverrides[field.field_code] || {};
         const isFormulaField = !!formulaFields[field.field_code];
         let disabled = readOnly || isFormulaField || ov.readonly === true || ov.editable === false || field.is_readonly === 'Y';
-        
+
         // Check plugin's isFieldReadonly override
         if (plugin?.isFieldReadonly) {
             const pluginReadonly = plugin.isFieldReadonly(field.field_code, values);
@@ -1341,7 +1353,7 @@ export function FormRenderer({
                 disabled = true;
             }
         }
-        
+
         const placeholder = field.placeholder || '';
         const opts = Array.isArray(field.options) ? field.options : [];
         const inputType = String(field.input_type || 'text').toLowerCase().trim();

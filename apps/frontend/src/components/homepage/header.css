@@ -1,197 +1,197 @@
 /* HEADER BASE */
 .header {
-    width: 100% !important;
-    background: #f3f4f6 !important;
+    width: 100%;
+    background: #f3f4f6;
     /* 👈 gray like your image */
-    border-bottom: 1px solid #e5e7eb !important;
-    font-family: "Segoe UI", sans-serif !important;
+    border-bottom: 1px solid #e5e7eb;
+    font-family: "Segoe UI", sans-serif;
 
-    position: sticky !important;
+    position: sticky;
     /* 👈 FIXED HEADER */
-    top: 0 !important;
-    z-index: 999 !important;
+    top: 0;
+    z-index: 999;
 }
 
 
 /* TOP BAR */
 .topbar {
-    display: flex !important;
-    justify-content: space-between !important;
-    align-items: center !important;
-    padding: 6px 30px !important;
-    font-size: 16px !important;
-    color: #000000 !important;
-    background: #f3f4f6 !important;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 6px 30px;
+    font-size: 16px;
+    color: #000000;
+    background: #f3f4f6;
 
 }
 
 .top-right {
-    display: flex !important;
-    align-items: center !important;
-    gap: 12px !important;
+    display: flex;
+    align-items: center;
+    gap: 12px;
 }
 
 /* LOGIN BUTTON */
 .login-btn {
-    margin-left: 10px !important;
-    padding: 8px 18px !important;
-    border-radius: 25px !important;
-    border: none !important;
-    font-weight: 500 !important;
-    background: linear-gradient(90deg, #ffd000, #d4a900) !important;
-    cursor: pointer !important;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1) !important;
+    margin-left: 10px;
+    padding: 8px 18px;
+    border-radius: 25px;
+    border: none;
+    font-weight: 500;
+    background: linear-gradient(90deg, #ffd000, #d4a900);
+    cursor: pointer;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
 }
 
 /* NAVBAR */
 .navbar {
-    display: flex !important;
-    align-items: center !important;
-    padding: 14px 30px !important;
-    background: #797878 !important;
+    display: flex;
+    align-items: center;
+    padding: 14px 30px;
+    background: #797878;
     font-color: black;
-    border-top: 1px solid #e5e7eb !important;
+    border-top: 1px solid #e5e7eb;
 
 }
 
 /* LOGO */
 .logo {
-    display: flex !important;
-    align-items: center !important;
-    font-weight: 700 !important;
-    font-size: 24px !important;
-    margin-right: 40px !important;
+    display: flex;
+    align-items: center;
+    font-weight: 700;
+    font-size: 24px;
+    margin-right: 40px;
 }
 
 .ey-mark {
-    width: 40px !important;
-    height: 6px !important;
-    background: #f5c400 !important;
-    transform: skewX(-25deg) !important;
-    margin-right: 8px !important;
+    width: 40px;
+    height: 6px;
+    background: #f5c400;
+    transform: skewX(-25deg);
+    margin-right: 8px;
 }
 
 /* NAV LINKS */
 .nav-links {
-    display: flex !important;
-    gap: 26px !important;
-    list-style: none !important;
-    font-size: 18px !important;
-    color: #010101 !important;
+    display: flex;
+    gap: 26px;
+    list-style: none;
+    font-size: 18px;
+    color: #010101;
 }
 
 .nav-links li {
-    cursor: pointer !important;
-    position: relative !important;
-    transition: 0.2s !important;
+    cursor: pointer;
+    position: relative;
+    transition: 0.2s;
 }
 
 .nav-links li:hover {
-    color: #000 !important;
+    color: #000;
 }
 
 /* UNDERLINE EFFECT */
 .nav-links li::after {
-    content: "" !important;
-    position: absolute !important;
-    bottom: -6px !important;
-    left: 0 !important;
-    width: 0% !important;
-    height: 2px !important;
-    background: #f5c400 !important;
-    transition: 0.3s !important;
+    content: "";
+    position: absolute;
+    bottom: -6px;
+    left: 0;
+    width: 0%;
+    height: 2px;
+    background: #f5c400;
+    transition: 0.3s;
 }
 
 .nav-links li:hover::after {
-    width: 100% !important;
+    width: 100%;
 }
 .logo {
-  display: flex !important;
-  align-items: center !important;
-  margin-right: 20px !important;
+  display: flex;
+  align-items: center;
+  margin-right: 20px;
 }
 
 .header {
-  backdrop-filter: blur(6px) !important;
+  backdrop-filter: blur(6px);
 }
 /* DROPDOWN WRAPPER */
 .login-dropdown {
-  position: relative !important;
-  display: inline-block !important;
+  position: relative;
+  display: inline-block;
 }
 
 /* BUTTON */
 .login-btn {
-  padding: 8px 18px !important;
-  border-radius: 25px !important;
-  border: none !important;
-  font-weight: 500 !important;
-  background: linear-gradient(90deg, #FFDB00, #e6c800) !important;
-  color: #000 !important;
-  cursor: pointer !important;
-  transition: 0.3s !important;
+  padding: 8px 18px;
+  border-radius: 25px;
+  border: none;
+  font-weight: 500;
+  background: linear-gradient(90deg, #FFDB00, #e6c800);
+  color: #000;
+  cursor: pointer;
+  transition: 0.3s;
 }
 
 /* HOVER EFFECT */
 .login-btn:hover {
-  background: linear-gradient(90deg, #ffe34d, #ffd000) !important;
-  box-shadow: 0 4px 12px rgba(255, 219, 0, 0.4) !important;
+  background: linear-gradient(90deg, #ffe34d, #ffd000);
+  box-shadow: 0 4px 12px rgba(255, 219, 0, 0.4);
 }
 
 /* DROPDOWN MENU */
 .dropdown-menu {
-  position: absolute !important;
-  top: 100% !important;
-  right: 0 !important;
+  position: absolute;
+  top: 100%;
+  right: 0;
 
-  background: #fff !important;
-  min-width: 160px !important;
-  border-radius: 10px !important;
+  background: #fff;
+  min-width: 160px;
+  border-radius: 10px;
 
-  box-shadow: 0 10px 25px rgba(0,0,0,0.15) !important;
+  box-shadow: 0 10px 25px rgba(0,0,0,0.15);
 
-  opacity: 0 !important;
-  visibility: hidden !important;
+  opacity: 0;
+  visibility: hidden;
 
-  transform: translateY(10px) !important;
-  transition: all 0.25s ease !important;
+  transform: translateY(10px);
+  transition: all 0.25s ease;
 
-  z-index: 9999 !important; /* VERY IMPORTANT */
+  z-index: 9999; /* VERY IMPORTANT */
 }
 
 /* SHOW ON HOVER */
 .login-dropdown:hover .dropdown-menu {
-  opacity: 1 !important;
-  visibility: visible !important;
-  transform: translateY(0) !important;
+  opacity: 1;
+  visibility: visible;
+  transform: translateY(0);
 }
 
 /* SHOW ON CLICK */
 .dropdown-menu.show {
-  opacity: 1 !important;
-  visibility: visible !important;
-  transform: translateY(0) !important;
+  opacity: 1;
+  visibility: visible;
+  transform: translateY(0);
 }
 
 /* ITEMS */
 .dropdown-item {
-  display: block !important;
-  padding: 10px 14px !important;
-  font-size: 14px !important;
-  color: #797878 !important;
-  text-decoration: none !important;
-  transition: 0.2s !important;
+  display: block;
+  padding: 10px 14px;
+  font-size: 14px;
+  color: #797878;
+  text-decoration: none;
+  transition: 0.2s;
 }
 
 /* ITEM HOVER */
 .dropdown-item:hover {
-  background: #797878 !important;
-  color: #FFDB00 !important;
-  padding-left: 18px !important;
+  background: #797878;
+  color: #FFDB00;
+  padding-left: 18px;
 }
 .topbar,
 .header {
-  overflow: visible !important;
+  overflow: visible;
 }
 /* CENTER ALIGNMENT */
 .top-center {
@@ -231,4 +231,202 @@
 .premium-title:hover {
   letter-spacing: 1.5px;
   transition: 0.3s ease;
+}
+
+/* TENANT HEADER THEMES */
+.header .tenant-header-logo {
+  display: none;
+}
+
+.header .dropdown-menu {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  left: auto;
+  display: block;
+  min-width: 160px;
+  padding: 0;
+  background: #fff;
+  border: 0;
+  border-radius: 10px;
+  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.15);
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(10px);
+  transition: all 0.25s ease;
+  z-index: 9999;
+}
+
+.header .dropdown-menu.show,
+.header .login-dropdown:hover .dropdown-menu {
+  opacity: 1;
+  visibility: visible;
+  transform: translateY(0);
+}
+
+.header.tenant-trera {
+  background: #ffffff;
+  border-bottom: 1px solid #d7dee8;
+  box-shadow: 0 8px 22px rgba(0, 18, 37, 0.08);
+}
+
+.header.tenant-trera::before {
+  content: "GOVERNMENT OF TELANGANA | DEPARTMENT OF HOUSING";
+  display: block;
+  padding: 7px 24px;
+  background: #001225;
+  color: #ffffff;
+  font-size: 12px;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+}
+
+.header.tenant-trera .topbar {
+  min-height: 84px;
+  padding: 10px 32px;
+  background: #ffffff;
+  color: #001b35;
+}
+
+.header.tenant-trera .logo img {
+  display: none;
+}
+
+.header.tenant-trera .tenant-header-logo {
+  display: block;
+  width: 142px;
+  height: 58px;
+  background: url("/img/trera.png") left center / contain no-repeat;
+}
+
+.header.tenant-trera .premium-title {
+  font-size: 0;
+  letter-spacing: 0;
+}
+
+.header.tenant-trera .premium-title::before {
+  content: "Telangana Real Estate Regulatory Authority";
+  position: static;
+  display: inline-block;
+  width: auto;
+  height: auto;
+  background: transparent;
+  color: #001b35;
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+}
+
+.header.tenant-trera .premium-title strong {
+  display: none;
+}
+
+.header.tenant-trera .login-btn {
+  background: #001b35;
+  color: #ffffff;
+  border-radius: 7px;
+  box-shadow: none;
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+}
+
+.header.tenant-trera .login-btn:hover {
+  background: #c92824;
+  box-shadow: 0 8px 18px rgba(201, 40, 36, 0.22);
+}
+
+.header.tenant-trera .dropdown-item:hover {
+  background: #001b35;
+  color: #ffffff;
+}
+
+@media (max-width: 768px) {
+  .header.tenant-trera .topbar {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .header.tenant-trera .top-center {
+    justify-content: flex-start;
+  }
+}
+
+.header.tenant-cpcb {
+  background: #f7fbf0;
+  border-bottom: 1px solid #dfead8;
+  box-shadow: 0 8px 22px rgba(6, 77, 23, 0.08);
+}
+
+.header.tenant-cpcb .topbar {
+  min-height: 92px;
+  padding: 14px 32px;
+  background: #f7fbf0;
+  color: #064d17;
+}
+
+.header.tenant-cpcb .logo img {
+  display: none;
+}
+
+.header.tenant-cpcb .tenant-header-logo {
+  display: block;
+  width: 190px;
+  height: 62px;
+  background: url("/img/cpcb.png") left center / contain no-repeat;
+}
+
+.header.tenant-cpcb .premium-title {
+  font-size: 0;
+  letter-spacing: 0;
+}
+
+.header.tenant-cpcb .premium-title::before {
+  content: "Central Pollution Control Board";
+  position: static;
+  display: inline-block;
+  width: auto;
+  height: auto;
+  background: transparent;
+  color: #064d17;
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+}
+
+.header.tenant-cpcb .premium-title strong {
+  display: none;
+}
+
+.header.tenant-cpcb .login-btn {
+  background: #064d17;
+  color: #ffffff;
+  border-radius: 7px;
+  box-shadow: none;
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+}
+
+.header.tenant-cpcb .login-btn:hover {
+  background: #0f7a2b;
+  box-shadow: 0 8px 18px rgba(6, 77, 23, 0.20);
+}
+
+.header.tenant-cpcb .dropdown-item:hover {
+  background: #064d17;
+  color: #ffffff;
+}
+
+@media (max-width: 768px) {
+  .header.tenant-cpcb .topbar {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .header.tenant-cpcb .top-center {
+    justify-content: flex-start;
+  }
 }

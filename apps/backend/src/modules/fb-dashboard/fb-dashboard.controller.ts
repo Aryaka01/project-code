@@ -135,10 +135,11 @@ export class FbDashboardController {
   @Get('officer-form')
   async getOfficerForm(@Req() req: AuthReq, @Query('submissionId') submissionId?: string) {
     const id     = Number(submissionId);
+    const userId = Number(req.user?.id || 0);
     const roleId = Number(req.user?.roleId || req.user?.role?.id || 0);
     if (!id || !Number.isFinite(id)) throw new BadRequestException('submissionId is required');
     if (!roleId) throw new BadRequestException('User not authenticated');
-    return this.service.getOfficerForm(id, roleId);
+    return this.service.getOfficerForm(id, roleId, userId);
   }
 
   @Get('document-verification')
