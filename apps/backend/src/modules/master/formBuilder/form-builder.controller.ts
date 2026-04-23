@@ -55,8 +55,9 @@ export class FormBuilderController {
   deleteFormMapping(
     @Param('serviceId') serviceId: string,
     @Param('formTypeId', ParseIntPipe) formTypeId: number,
+    @Query('mappingId') mappingId?: string,
   ) {
-    return this.service.softDeleteFormMapping(serviceId, formTypeId);
+    return this.service.softDeleteFormMapping(serviceId, formTypeId, mappingId ? Number(mappingId) : undefined);
   }
 
   @Get('services/:serviceId/forms/:formTypeId/pages')
@@ -103,8 +104,9 @@ export class FormBuilderController {
   getBuilderMeta(
     @Param('serviceId') serviceId: string,
     @Param('formTypeId', ParseIntPipe) formTypeId: number,
+    @Query('mappingId') mappingId?: string,
   ) {
-    return this.service.getBuilderMeta(serviceId, formTypeId);
+    return this.service.getBuilderMeta(serviceId, formTypeId, mappingId ? Number(mappingId) : undefined);
   }
 
   // =========================================================
@@ -128,9 +130,10 @@ export class FormBuilderController {
     @Param('categoryId', ParseIntPipe) categoryId: number,
     @Query('serviceId') serviceId: string,
     @Query('formTypeId', ParseIntPipe) formTypeId: number,
+    @Query('mappingId') mappingId?: string,
     @Query('locale') locale?: string,
   ) {
-    return this.service.getBuilderFields(serviceId, formTypeId, pageId, categoryId, locale);
+    return this.service.getBuilderFields(serviceId, formTypeId, pageId, categoryId, locale, mappingId ? Number(mappingId) : undefined);
   }
 
   // =========================================================

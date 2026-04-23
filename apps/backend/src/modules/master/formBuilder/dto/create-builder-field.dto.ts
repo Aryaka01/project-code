@@ -10,6 +10,11 @@ export class CreateBuilderFieldDto {
   @IsInt()
   formTypeId!: number;
 
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  mappingId?: number;
+
   @Type(() => Number)
   @IsInt()
   formFieldId!: number;

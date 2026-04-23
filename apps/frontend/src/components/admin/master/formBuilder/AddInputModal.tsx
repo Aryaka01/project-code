@@ -39,6 +39,7 @@ type Props = {
   onCreated: () => void;
   tenantId?: number | null;
   projectId?: number | null;
+  mappingId?: string | null;
 };
 
 const ui = {
@@ -119,6 +120,7 @@ export function AddInputModal({
   onCreated,
   tenantId,
   projectId,
+  mappingId,
 }: Props) {
   const editingLang = String(locale || 'en').toLowerCase().startsWith('hi') ? 'HI' : 'EN';
   const [loading, setLoading] = useState(false);
@@ -181,6 +183,7 @@ export function AddInputModal({
       await apiClient.post(`/master/form-builder/pages/${pageId}/categories/${categoryId}/fields`, {
         serviceId,
         formTypeId,
+        mappingId,
         locale,
         formFieldId: selectedFieldId,
         inputType,
