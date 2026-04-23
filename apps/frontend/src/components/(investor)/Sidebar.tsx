@@ -4,43 +4,13 @@ import React, { useEffect, useMemo, useState } from "react";
 import { Link, usePathname } from "@/navigation";
 import { useAuth } from "@/hooks/useAuth";
 import { useTranslations } from "next-intl";
-import { useSchemes } from "@/hooks/master/useSchemes";
-import { useIncentiveApplicationSubmissions } from "@/hooks/master/useIncentiveApplicationSubmissions";
 import { useTenant } from "@/hooks/common/useTenants";
+import { useServices } from "@/hooks/master/useServices";
 
 /* -------------------------
    Your existing Icons object
    (KEEP IT EXACTLY AS YOU POSTED)
 ------------------------- */
-interface SchemeData {
-  id: number;
-  policy_id: number;
-  scheme_name: string;
-  scheme_code: string;
-  cascading_config: any[];
-  pop_message_config: {
-    enabled: boolean;
-    title?: string;
-    sections?: any[];
-    acknowledgement_text?: string;
-  } | null;
-  form_structure_json: any[];
-  required_documents: any;
-  workflow_config?: {
-    submit_url?: string;
-    draft_url?: string;
-    is_multi_step?: boolean;
-    stages?: any[];
-  };
-  version: number;
-  is_current_version: boolean;
-  valid_from: string;
-  valid_to: string;
-  policy?: {
-    policy_code: string;
-    policy_name: string;
-  };
-}
 const Icons = {
   M1: (
     <svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -293,6 +263,14 @@ type MenuItem = {
   href?: string;
   children?: Child[];
 };
+type TenantServiceRow = {
+  tenantId?: number | null;
+  tenant_id?: number | null;
+  service_id?: string | number | null;
+  serviceCode?: string | number | null;
+  service_name?: string | null;
+  name?: string | null;
+};
 
 const normalizeLogoUrl = (value?: string | null) => {
   const logoUrl = String(value || "").trim();
@@ -309,202 +287,76 @@ export default function Sidebar() {
   const t = useTranslations("InvestorDashboard");
   const [openDropdown, setOpenDropdown] = useState<string | null>(null);
 
-  const { data, isLoading } = useSchemes();
-
   const { user } = useAuth();
   const { data: tenant } = useTenant(user?.tenantId);
-  const { data: applications } = useIncentiveApplicationSubmissions({
-    applicationStatus: "APPROVED",
-    userId: user?.id ? Number(user.id) : undefined,
-  });
+  const { data: services = [], isLoading: isServicesLoading } = useServices({ isActive: true });
   const tenantLogoUrl = normalizeLogoUrl(tenant?.logo_url || user?.logoUrl) || "/img/logo.png";
   const tenantLogoAlt = tenant?.name?.trim() || user?.tenantName?.trim() || "Invest Uttarakhand";
+  const tenantSlug = String(tenant?.slug || "").trim().toLowerCase();
+  const tenantName = String(tenant?.name || user?.tenantName || "").trim().toLowerCase();
+  const isCpcbTenant = tenantSlug === "cpcb" || tenantName.includes("central pollution control board");
 
   const withLocale = (href: string) => {
     return href;
   };
-  const matchPostData = (postData: any, condition: any): boolean => {
-    if (!postData) return false;
 
-    const fieldValue = postData?.[condition.field_code];
-    const conditionValue = condition?.value;
-
-    switch (condition.operator) {
-      case "equals":
-        return fieldValue == conditionValue;
-
-      case "not_equals":
-        return fieldValue != conditionValue;
-
-      case "in":
-        return Array.isArray(conditionValue)
-          ? conditionValue.includes(fieldValue)
-          : false;
-
-      case "not_in":
-        return Array.isArray(conditionValue)
-          ? !conditionValue.includes(fieldValue)
-          : false;
-
-      case "greater_than":
-        return Number(fieldValue) > Number(conditionValue);
-
-      case "less_than":
-        return Number(fieldValue) < Number(conditionValue);
-
-      case "contains":
-        return typeof fieldValue === "string" &&
-          typeof conditionValue === "string"
-          ? fieldValue.includes(conditionValue)
-          : false;
-
-      case "is_empty":
-        return (
-          fieldValue === undefined ||
-          fieldValue === null ||
-          fieldValue === "" ||
-          (typeof fieldValue === "string" && fieldValue.trim() === "")
-        );
-
-      case "is_not_empty":
-        return !(
-          fieldValue === undefined ||
-          fieldValue === null ||
-          fieldValue === "" ||
-          (typeof fieldValue === "string" && fieldValue.trim() === "")
-        );
-
-      default:
-        return true; // fallback safe behavior
-    }
-  };
-
-  const checkCondition = (config: any) => {
-    if (!config?.groups || !applications?.length) {
-      return false;
+  const applyServiceChildren: Child[] = useMemo(() => {
+    if (isServicesLoading) {
+      return [{ name: "Loading services...", href: "#", icon: Icons.dot }];
     }
 
-    const groupResults = config.groups.map((group: any) => {
-      if (!group.conditions?.length) {
-        return false;
-      }
+    const currentTenantId = Number(tenant?.id ?? user?.tenantId ?? 0);
+    const serviceRows: TenantServiceRow[] = Array.isArray(services) ? services : [];
 
-      const conditionResults = group.conditions.map((condition: any) => {
-        const schemeCode = Number(condition.scheme_code);
-
-        const application = applications.find(
-          (app: any) =>
-            Number(app.incentiveId) === schemeCode &&
-            app.applicationStatus === "APPROVED",
-        );
-
-        if (!application) {
-          return false;
-        }
-
-        return matchPostData(application.postData, condition);
-      });
-
-      if (group.logicalOperator === "OR") {
-        return conditionResults.some(Boolean);
-      }
-      return conditionResults.every(Boolean);
-    });
-
-    let finalResult = groupResults[0] ?? false;
-
-    for (let i = 1; i < groupResults.length; i++) {
-      const joinOperator = config.groups[i].joinOperator;
-
-      if (joinOperator === "OR") {
-        finalResult = finalResult || groupResults[i];
-      } else {
-        finalResult = finalResult && groupResults[i];
-      }
-    }
-
-    return finalResult;
-  };
-
-  const incentiveChildrenFinal: Child[] = useMemo(() => {
-    if (isLoading) return [{ name: "Loading schemes...", href: "#", icon: Icons.dot }];
-
-    const schemesData = (data ?? []) as SchemeData[];
-
-    const grouped = schemesData.reduce(
-      (acc: Record<string, SchemeData[]>, scheme) => {
-        const policyName = scheme.policy?.policy_name || "Other Policies";
-
-        if (!acc[policyName]) acc[policyName] = [];
-        acc[policyName].push(scheme);
-
-        return acc;
-      },
-      {},
-    );
-
-    return Object.entries(grouped)
-      .map(([policyName, schemes]) => ({
-        name: policyName,
-        icon: Icons.dot,
-        children: schemes
-          .filter((scheme) => {
-            if (!scheme.cascading_config) return true;
-
-            if (Array.isArray(scheme.cascading_config)) {
-              if (scheme.cascading_config.length === 0) return true;
-              return checkCondition(scheme.cascading_config);
-            }
-
-            try {
-              const parsed =
-                typeof scheme.cascading_config === "string"
-                  ? JSON.parse(scheme.cascading_config)
-                  : scheme.cascading_config;
-
-              const isEmpty =
-                !parsed ||
-                Object.keys(parsed).length === 0 ||
-                !parsed.groups ||
-                parsed.groups.length === 0;
-
-              if (isEmpty) return true;
-              return checkCondition(parsed);
-            } catch {
-              return false;
-            }
-          })
-          .map((scheme) => ({
-            name: scheme.scheme_name,
-            href: `/investor/apply/${scheme.policy?.policy_code}/${scheme.scheme_code}/${scheme.version}`,
-            icon: Icons.dot,
-          })),
-      }))
-      .filter((policy) => policy.children.length > 0);
-  }, [isLoading, data, applications]);
+    return serviceRows
+      .filter((service) => {
+        const serviceTenantId = Number(service?.tenantId ?? service?.tenant_id ?? 0);
+        return currentTenantId > 0 && serviceTenantId === currentTenantId;
+      })
+      .map((service) => {
+        const serviceId = String(service?.service_id ?? service?.serviceCode ?? "").trim();
+        const serviceName = String(service?.service_name ?? service?.name ?? serviceId).trim();
+        if (!serviceId) return null;
+        return {
+          name: serviceName || serviceId,
+          href: `/investor/services/${serviceId}/apply/1`,
+          icon: Icons.dot,
+        };
+      })
+      .filter(Boolean) as Child[];
+  }, [isServicesLoading, services, tenant?.id, user?.tenantId]);
 
   /* Menu definition */
   const menuItems: MenuItem[] = [
-    { name: "Home", icon: Icons.M1, href: "/investor/dashboard" },
-    { name: "Grievance Redressal", icon: Icons.M2, href: "/investor/applications" },
-    { name: "Marriage Registration", icon: Icons.M3, href: "/investor/services/968.0/apply/1?pageId=1" },
+    { name: "Dashboard", icon: Icons.M1, href: "/investor/dashboard" },
     { name: "My Documents", icon: Icons.M4, href: "/investor/documents" },
-    { name: "Hoarding Permission", icon: Icons.M5, href: "" },
-    { name: "Tree Cutting Permission", icon: Icons.M6, href: "/investor/services/969.0/apply/1?pageId=1" },
-    { name: "NOC Issuance", icon: Icons.M7, href: "/investor/incentive" },
-    { name: "Water & Sewerage Connection", icon: Icons.M8, href: "/investor/apply" },
-    { 
-      name: "Birth & Death Registration", icon: Icons.M9, href: "", 
-      children: [
-        { name: "Birth Registration", icon: Icons.dot, href: "/investor/services/967.0/apply/1?pageId=1" },
-        { name: "Still-Birth Registration", icon: Icons.dot, href: "/investor/services/970.0/apply/1?pageId=1" },
-        { name: "Death Registration", icon: Icons.dot, href: "/investor/services/971.0/apply/1?pageId=1" }
-      ] 
+    { name: "Grievance Redressal", icon: Icons.M2, href: "#" },
+    { name: "My Applications", icon: Icons.M3, href: "/investor/applications" },
+    {
+      name: "Apply Services",
+      icon: Icons.M5,
+      href: "#",
+      children:
+        applyServiceChildren.length > 0
+          ? applyServiceChildren
+          : [{ name: "No services available", href: "#", icon: Icons.dot }],
     },
-    { name: "Accounting & Finance", icon: Icons.M10, href: "" },
-    { name: "Miscellaneous Collections", icon: Icons.M11, href: "" },
-    { name: "Health Facility Registration", icon: Icons.M12, href: "" },
-    { name: "Property Tax", icon: Icons.M13, href: "" },
+    ...(isCpcbTenant
+      ? [
+        {
+          name: "Verification & Inspection",
+          icon: Icons.M7,
+          href: "#",
+          children: [
+            { name: "BWG Physical Verification", icon: Icons.dot, href: "#" },
+            { name: "Inspection Assignment", icon: Icons.dot, href: "#" },
+            { name: "Inspection Reports", icon: Icons.dot, href: "#" },
+            { name: "Weighment Entry", icon: Icons.dot, href: "#" },
+          ],
+        },
+        { name: "Reporting", icon: Icons.M10, href: "#" },
+      ]
+      : []),
   ];
 
   const isValidMenuHref = (href?: string) => {
@@ -761,4 +613,5 @@ export default function Sidebar() {
     </aside>
   );
 }
+
 
