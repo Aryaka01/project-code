@@ -1,17 +1,35 @@
 "use client";
-import './investor.css';
-import React from 'react';
-import { useEffect } from 'react';
-import { usePathname } from 'next/navigation';
-import Header from '@/components/(investor)/Header';
-import Sidebar from '@/components/(investor)/Sidebar';
-import Footer from '@/components/(investor)/Footer';
-import { SidebarProvider, useSidebar } from '@/context/SidebarContext';
-import { useAuth } from '@/hooks/useAuth';
-import { useRouter } from '@/navigation';
-import { useLoading } from '@/contexts/LoadingContext';
-import { useTheme } from '@/hooks/useTheme';
-import { backgroundImage } from 'html2canvas/dist/types/css/property-descriptors/background-image';
+
+import "./investor.css";
+import React, { useEffect } from "react";
+import { usePathname } from "next/navigation";
+import Image from "next/image";
+
+import Header from "@/components/(investor)/Header";
+import Sidebar from "@/components/(investor)/Sidebar";
+import Footer from "@/components/(investor)/Footer";
+
+import { SidebarProvider, useSidebar } from "@/context/SidebarContext";
+import { useAuth } from "@/hooks/useAuth";
+import { useRouter } from "@/navigation";
+import { useLoading } from "@/contexts/LoadingContext";
+import { useTheme } from "@/hooks/useTheme";
+
+/* ✅ Bottom images map */
+const bottomImages: Record<string, string> = {
+  cpcb: "/img/img-bottom/cpcb.png",
+  rera: "/img/img-bottom/rera.png",
+  nmc: "/img/img-bottom/nmc.png",
+  default: "/img/img-bottom/default.png",
+};
+
+/* ✅ Map actual theme values → image keys */
+const themeToImageKey: Record<string, string> = {
+  default: "default",
+  cpcb: "cpcb",
+  rera: "rera",
+  nmc: "nmc",
+};
 
 function InvestorLayoutContent({ children }: { children: React.ReactNode }) {
   const { collapsed } = useSidebar();
@@ -21,129 +39,146 @@ function InvestorLayoutContent({ children }: { children: React.ReactNode }) {
   const { stopLoading } = useLoading();
   const { theme } = useTheme();
 
-  // Initialize theme on mount
+  /* ✅ Debug theme & image resolution */
   useEffect(() => {
-    const savedTheme = localStorage.getItem('theme') || 'light';
-    document.documentElement.setAttribute('data-theme', savedTheme);
+    const imageKey = themeToImageKey[theme] ?? "default";
+    console.log("Theme from useTheme():", theme);
+    console.log("Resolved image key:", imageKey);
+    console.log("Resolved image path:", bottomImages[imageKey]);
+  }, [theme]);
+
+  /* ✅ Initialize theme from localStorage */
+  useEffect(() => {
+    const savedTheme = localStorage.getItem("theme") || "light";
+    document.documentElement.setAttribute("data-theme", savedTheme);
   }, []);
 
+  /* ✅ Auth guard */
   useEffect(() => {
     if (loading) return;
 
     const isInvestorUser =
-      String(user?.userType || '').toUpperCase() === 'INVESTOR' ||
-      String(user?.roleName || '').toLowerCase() === 'investor';
+      String(user?.userType || "").toUpperCase() === "INVESTOR" ||
+      String(user?.roleName || "").toLowerCase() === "investor";
 
     if (!user || !isInvestorUser) {
-      if (pathname?.includes('/investor')) {
-        router.replace('/login');
+      if (pathname?.includes("/investor")) {
+        router.replace("/login");
       }
     }
   }, [loading, user, router, pathname]);
 
+  /* ✅ Cleanup orphan modals / overlays */
   useEffect(() => {
-    // Stop any persisting global loader from the login transition
     stopLoading();
 
-    // Defensive cleanup for orphan overlays that can block investor pages
-    if (typeof document === 'undefined') return;
+    if (typeof document === "undefined") return;
+
     const hideOverlay = (el: Element) => {
       if (!(el instanceof HTMLElement)) return;
-      el.style.display = 'none';
-      el.style.pointerEvents = 'none';
+      el.style.display = "none";
+      el.style.pointerEvents = "none";
     };
 
     const cleanupOrphanBackdrops = () => {
-      const hasBootstrapModal = !!document.querySelector('.modal.show, .modal.d-block');
+      const hasBootstrapModal = !!document.querySelector(
+        ".modal.show, .modal.d-block"
+      );
+
       if (!hasBootstrapModal) {
-        // Hide orphan backdrops instead of removing React/portal-owned nodes.
-        document.querySelectorAll('.modal-backdrop').forEach(hideOverlay);
-        document.body.classList.remove('modal-open');
-        if (document.body.style.overflow === 'hidden') document.body.style.overflow = '';
-        if (document.body.style.paddingRight) document.body.style.paddingRight = '';
+        document.querySelectorAll(".modal-backdrop").forEach(hideOverlay);
+        document.body.classList.remove("modal-open");
+        document.body.style.overflow = "";
+        document.body.style.paddingRight = "";
       }
 
-      // Remove orphan PrimeReact overlay masks (left behind after admin dialog navigation)
-      document.querySelectorAll('.p-dialog-mask, .p-sidebar-mask, .p-component-overlay').forEach((el) => {
-        const hasActiveDialog = el.querySelector('.p-dialog, .p-sidebar');
-        if (!hasActiveDialog) {
-          hideOverlay(el);
-        }
-      });
+      document
+        .querySelectorAll(
+          ".p-dialog-mask, .p-sidebar-mask, .p-component-overlay"
+        )
+        .forEach((el) => {
+          const hasActiveDialog = el.querySelector(".p-dialog, .p-sidebar");
+          if (!hasActiveDialog) hideOverlay(el);
+        });
 
-      // PrimeReact also sets overflow:hidden on body when dialogs open
-      if (document.body.classList.contains('p-overflow-hidden')) {
-        document.body.classList.remove('p-overflow-hidden');
-        document.body.style.overflow = '';
+      if (document.body.classList.contains("p-overflow-hidden")) {
+        document.body.classList.remove("p-overflow-hidden");
+        document.body.style.overflow = "";
       }
     };
 
     cleanupOrphanBackdrops();
 
     let rafId: number | null = null;
-    const scheduleCleanup = () => {
-      if (rafId !== null) {
-        cancelAnimationFrame(rafId);
-      }
-      rafId = requestAnimationFrame(() => {
-        rafId = null;
-        cleanupOrphanBackdrops();
-      });
-    };
-
     const observer = new MutationObserver(() => {
-      // Throttle repeated DOM mutations to avoid UI lag on clicks/navigation.
-      scheduleCleanup();
+      if (rafId) cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(cleanupOrphanBackdrops);
     });
-    // Modal backdrops are direct body children; avoid subtree observation for performance.
-    observer.observe(document.body, { childList: true, subtree: false });
+
+    observer.observe(document.body, { childList: true });
 
     return () => {
       observer.disconnect();
-      if (rafId !== null) {
-        cancelAnimationFrame(rafId);
-      }
+      if (rafId) cancelAnimationFrame(rafId);
     };
   }, [pathname, stopLoading]);
 
+  /* ✅ Loader */
   if (loading) {
     return (
-      <div className="d-flex justify-content-center align-items-center" style={{ minHeight: '100vh' }}>
+      <div
+        className="d-flex justify-content-center align-items-center"
+        style={{ minHeight: "100vh" }}
+      >
         <div className="spinner-border text-primary" role="status" />
       </div>
     );
   }
 
   const isInvestorUser =
-    String(user?.userType || '').toUpperCase() === 'INVESTOR' ||
-    String(user?.roleName || '').toLowerCase() === 'investor';
+    String(user?.userType || "").toUpperCase() === "INVESTOR" ||
+    String(user?.roleName || "").toLowerCase() === "investor";
 
-  if (!user || !isInvestorUser) {
-    return null;
-  }
+  if (!user || !isInvestorUser) return null;
+
+  /* ✅ Resolve final image */
+  const imageKey = themeToImageKey[theme] ?? "default";
+  const bottomImage = bottomImages[imageKey];
 
   return (
-    <div className="tailwind-scope" style={{ minHeight: '100vh' }}>
-      {/* Sidebar - hidden on mobile, visible on desktop */}
+    <div className="tailwind-scope" style={{ minHeight: "100vh" }}>
       <Sidebar />
 
-      {/* Main Content - margin adjusts based on sidebar state */}
       <div
+        className={`investor-main-content ${
+          collapsed ? "sidebar-collapsed" : ""
+        }`}
         style={{
-          display: 'flex',
-          flexDirection: 'column',
-          minHeight: '100vh',
-          transition: 'margin-left 0.3s ease-in-out',
+          display: "flex",
+          flexDirection: "column",
+          minHeight: "100vh",
+          transition: "margin-left 0.3s ease-in-out",
         }}
-        className={`investor-main-content ${collapsed ? 'sidebar-collapsed' : ''}`}
       >
         <Header />
 
-        <main className="inner-main-wrap" style={{ flex: 1, padding: 24, overflow: 'auto' }}>
+        <main
+          className="inner-main-wrap"
+          style={{ flex: 1, padding: 24, overflow: "auto" }}
+        >
           {children}
         </main>
 
-        <img src="/img/img-bottom.png" alt="Dotted Background" className="w-full h-auto pt-5" />
+        {/* ✅ Theme-based bottom image */}
+        <Image
+          key={imageKey}
+          src={bottomImage}
+          alt="Bottom Decoration"
+          width={1920}
+          height={200}
+          className="w-full h-auto pt-5"
+          priority={false}
+        />
 
         <Footer />
       </div>
