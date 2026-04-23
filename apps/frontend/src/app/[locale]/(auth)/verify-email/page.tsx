@@ -56,6 +56,13 @@ export default function VerifyEmailPage() {
                     lastLoginAt: user.lastLoginAt,
                     firstName: profile?.firstName || profile?.fullName || '',
                     lastName: profile?.lastName || '',
+                    deptId: profile?.deptId,
+                    tenantId: user.tenantId ?? null,
+                    tenantName: user.tenantName ?? null,
+                    logoUrl: user.logoUrl ?? null,
+                    tenantSource: user.tenantSource ?? null,
+                    userTenantId: user.userTenantId ?? null,
+                    assignmentTenantId: user.assignmentTenantId ?? null,
                 });
 
                 if (resources) {

@@ -20,7 +20,14 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
 
     const user = await this.prisma.users.findUnique({
       where: { id: userId },
-      include: { role: true },
+      include: {
+        role: true,
+        assignments: {
+          where: { is_active: true },
+          orderBy: { valid_from: 'desc' },
+          take: 1,
+        },
+      },
     });
 
     if (!user || user.deleted_at) {
@@ -43,13 +50,16 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       deptId = deptProfile?.dept_id ?? null;
     }
 
+    const activeAssignment = Array.isArray(user.assignments) ? user.assignments[0] : null;
+    const tenantId = activeAssignment?.tenant_id ?? user.tenant_id ?? null;
+
     return {
       id: user.id,
       email: user.email,
       userType: user.user_type,
       roleId: user.role_id,
       roleName: user.role?.name || '',
-      tenant_id: user.tenant_id, // 👈 Required for workflow builder
+      tenant_id: tenantId,
       isEmailVerified: user.is_email_verified,
       lastLoginAt: user.last_login_at,
       investorProfileUid: profile?.uid ?? null, // 👈 crucial

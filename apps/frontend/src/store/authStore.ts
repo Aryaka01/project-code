@@ -12,7 +12,11 @@ interface User {
   lastName?: string;
   deptId?: number;
   tenantId?: number | null;
+  tenantName?: string | null;
   logoUrl?: string | null;
+  tenantSource?: string | null;
+  userTenantId?: number | null;
+  assignmentTenantId?: number | null;
 }
 
 interface Role {

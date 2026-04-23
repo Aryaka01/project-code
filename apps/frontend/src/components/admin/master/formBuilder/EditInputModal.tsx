@@ -37,6 +37,21 @@ const INPUT_TYPES = [
   { label: 'Button', value: 'button' },
 ];
 
+const DATE_INPUT_TYPES = ['date', 'datetime-local'];
+
+const isDateInputType = (value: string) =>
+  DATE_INPUT_TYPES.includes(String(value || '').toLowerCase().trim());
+
+const parseBooleanRule = (value: unknown, fallback: boolean) => {
+  if (value === undefined || value === null || value === '') return fallback;
+  if (typeof value === 'boolean') return value;
+  if (typeof value === 'number') return value !== 0;
+  const normalized = String(value).trim().toLowerCase();
+  if (['false', '0', 'n', 'no'].includes(normalized)) return false;
+  if (['true', '1', 'y', 'yes'].includes(normalized)) return true;
+  return fallback;
+};
+
 const GRID_OPTIONS = [
   { label: 'Full Width (12/12)', value: 12 },
   { label: 'Half Width (6/12)', value: 6 },
@@ -174,6 +189,7 @@ export function EditInputModal({
   const [maxLength, setMaxLength] = useState<number | null>(null);
   const [regex, setRegex] = useState('');
   const [regexTestValue, setRegexTestValue] = useState('');
+  const [allowFutureDate, setAllowFutureDate] = useState(true);
   const [fileMimeTypes, setFileMimeTypes] = useState<string[]>([]);
 
   const [enableRequiredAnyOfRule, setEnableRequiredAnyOfRule] = useState(false);
@@ -311,8 +327,13 @@ export function EditInputModal({
     const componentProps = safeParseJson(row.component_props);
     setMinLength(rules.min_length ?? null);
     setMaxLength(rules.max_length ?? null);
-    setRegex(rules.regex ?? '');
+    setRegex(
+      row.pattern !== undefined && row.pattern !== null
+        ? String(row.pattern)
+        : String(rules.regex ?? ''),
+    );
     setRegexTestValue('');
+    setAllowFutureDate(parseBooleanRule(rules.allow_future_date ?? rules.allowFutureDate, true));
 
     const acceptStr = rules.accept ?? '';
     setFileMimeTypes(
@@ -360,9 +381,12 @@ export function EditInputModal({
     }
 
     const preservedRules = { ...rules };
+    delete preservedRules.regex;
     delete preservedRules.required_any_of;
     delete preservedRules.conditional_any_of;
     delete preservedRules.at_least_one_of;
+    delete preservedRules.allow_future_date;
+    delete preservedRules.allowFutureDate;
     setExtraAdvancedRules(preservedRules);
 
     const textApi =
@@ -580,12 +604,15 @@ export function EditInputModal({
           mappings: cleanedMappings,
         };
       }
+      const regexForSave = String(regex ?? '');
       const validationRule: any = {
-        regex: regex || undefined,
         ...extraAdvancedRules,
         ...generatedAdvancedRules,
         accept: fileMimeTypes.join(","),
       };
+      if (regexForSave.trim() !== '') {
+        validationRule.regex = regexForSave;
+      }
 
       if (typeof minLength === "number") {
         validationRule.min_length = minLength;
@@ -593,6 +620,10 @@ export function EditInputModal({
 
       if (typeof maxLength === "number") {
         validationRule.max_length = maxLength;
+      }
+
+      if (isDateInputType(inputType)) {
+        validationRule.allow_future_date = allowFutureDate;
       }
 
       const payload = {
@@ -609,7 +640,7 @@ export function EditInputModal({
 
         minLength: typeof minLength === "number" ? minLength : null,
         maxLength: typeof maxLength === "number" ? maxLength : null,
-        pattern: regex,
+        pattern: regexForSave.trim() === '' ? null : regexForSave,
         validationRule,
         componentProps: generatedComponentProps,
       };
@@ -780,6 +811,25 @@ export function EditInputModal({
                 className="w-100"
               />
             </div>
+            {isDateInputType(inputType) && (
+              <div className="col-12">
+                <div className="d-flex align-items-start p-2 rounded border bg-white">
+                  <Checkbox
+                    inputId="allowFutureDate"
+                    checked={allowFutureDate}
+                    onChange={(e) => setAllowFutureDate(e.checked ?? false)}
+                  />
+                  <div className="ms-2">
+                    <label htmlFor="allowFutureDate" className="form-label fw-bold small mb-1 cursor-pointer">
+                      Accept future date / time
+                    </label>
+                    <small className="text-muted d-block">
+                      Uncheck this to block dates after today for Date Picker, or future date-time values for Date & Time Picker.
+                    </small>
+                  </div>
+                </div>
+              </div>
+            )}
             <div className="col-12">
               <label className="form-label fw-bold small">Regex Pattern</label>
               <InputText

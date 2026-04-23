@@ -6,8 +6,8 @@ const prisma = new PrismaClient();
 const PASSWORD_HASH = '$2b$10$jDGAlAO1.K2xBD3CTLRE7uFffWc49Dn6mybMc/rWBDoPS3arGHze2';
 
 const TENANT_ID = 5;
-const DEPARTMENT_ID = 2; // matches m_service.department_id for service 967.0
-const SERVICE_ID = '967.0';
+const DEPARTMENT_ID = 2; // matches m_service.department_id for service 12222.0
+const SERVICE_ID = '968.0';
 
 async function main() {
   console.log('==========================================================');
@@ -107,9 +107,9 @@ async function main() {
       tenantId: TENANT_ID,
       departmentId: DEPARTMENT_ID,
       serviceId: SERVICE_ID,
-      code: 'WF_CITIZEN_VERIFIER_APPROVER',
-      name: 'Citizen → Verifier → Approver Workflow',
-      description: 'Citizen submits → Divisional Verifier reviews → Divisional Approver approves/rejects',
+      code: 'WF_MR_CITIZEN_CLERK_OFFICER',
+      name: ' Marriage Registration Workflow',
+      description: 'Citizen submits → Division Clerk reviews → Division Officer approves/rejects',
       version: 1,
       status: 'PUBLISHED',
     },

@@ -1281,6 +1281,7 @@ def pipeline_insert(req: PipelineInsertRequest):
                 delete_old_form(version_info["old_mapping_id"], service_id, form_type_id)
             form_version = version_info["version"]
 
+       # insert_pipeline delegates workflow insertion to insert_workflow_v2
         result = insert_pipeline(payload, form_version=form_version)
 
         # Collect final service_id from result
