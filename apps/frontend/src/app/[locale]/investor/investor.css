@@ -135,7 +135,7 @@ body { font-family:var(--font-family);background-color:#FFFFFF;padding-top:0;}
       &.active { 
         background-color:var(--primary-light-color);color:var(--primary-color);
         span { 
-          color:var(--primary-color);
+          color:var(--primary-color);font-weight:600;
           svg {
             * { fill:var(--primary-color);}
           }
