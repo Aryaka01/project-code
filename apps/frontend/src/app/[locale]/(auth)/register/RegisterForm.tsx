@@ -1,15 +1,78 @@
 'use client';
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from '@/navigation';
 import apiClient from '@/lib/api-client';
 import { useTranslations } from "next-intl";
+import { useSearchParams } from 'next/navigation';
+import styles from './RegisterForm.module.css';
 
 const COMMON_DOMAINS = ['gmail.com', 'yahoo.com', 'outlook.com', 'hotmail.com', 'icloud.com'];
+const TENANT_REGISTER_THEMES = ['trera', 'nmc', 'cpcb'] as const;
+const INVESTOR_ROLE_ID = 2;
+
+type TenantRegisterTheme = (typeof TENANT_REGISTER_THEMES)[number] | 'default';
+
+type StakeholderOption = {
+    key: string;
+    label: string;
+    roleId: number;
+};
+
+const STAKEHOLDER_OPTIONS: Record<TenantRegisterTheme, StakeholderOption[]> = {
+    default: [{ key: 'applicant', label: 'Applicant', roleId: INVESTOR_ROLE_ID }],
+    nmc: [{ key: 'applicant', label: 'Applicant', roleId: INVESTOR_ROLE_ID }],
+    trera: [
+        { key: 'promoter', label: 'Promoter', roleId: INVESTOR_ROLE_ID },
+        { key: 'agent', label: 'Agent', roleId: INVESTOR_ROLE_ID },
+    ],
+    cpcb: [
+        { key: 'ulb', label: 'ULB', roleId: INVESTOR_ROLE_ID },
+        { key: 'bwg', label: 'BWG', roleId: INVESTOR_ROLE_ID },
+        { key: 'landfill', label: 'Landfill', roleId: INVESTOR_ROLE_ID },
+        { key: 'mrf', label: 'MRF', roleId: INVESTOR_ROLE_ID },
+        { key: 'processing-facility', label: 'Processing Facility', roleId: INVESTOR_ROLE_ID },
+    ],
+};
+
+const THEME_CLASS_MAP: Record<TenantRegisterTheme, string> = {
+    default: styles.themeDefault,
+    nmc: styles.themeNmc,
+    trera: styles.themeTrera,
+    cpcb: styles.themeCpcb,
+};
+
+const THEME_COPY: Record<TenantRegisterTheme, { badge: string; summary: string }> = {
+    default: {
+        badge: 'Public Registration',
+        summary: 'Create an applicant account to continue with the portal onboarding flow.',
+    },
+    nmc: {
+        badge: 'Citizen Registration',
+        summary: 'Create an applicant account to continue with the municipal portal onboarding flow.',
+    },
+    trera: {
+        badge: 'TRERA Registration',
+        summary: 'Choose whether you are registering as a promoter or an agent under the TRERA portal.',
+    },
+    cpcb: {
+        badge: 'CPCB Registration',
+        summary: 'Choose the stakeholder type for CPCB onboarding. ULB and BWG registrations use dedicated roles; others continue under the applicant role.',
+    },
+};
 
 export default function RegisterForm() {
     const router = useRouter();
-    const [registerAs, setRegisterAs] = useState('Investor');
+    const searchParams = useSearchParams();
+    const tenantParam = String(searchParams.get('tenant') || '').toLowerCase().trim();
+    const tenantTheme: TenantRegisterTheme = TENANT_REGISTER_THEMES.includes(tenantParam as (typeof TENANT_REGISTER_THEMES)[number])
+        ? (tenantParam as TenantRegisterTheme)
+        : 'default';
+    const stakeholderOptions = useMemo(
+        () => STAKEHOLDER_OPTIONS[tenantTheme] || STAKEHOLDER_OPTIONS.default,
+        [tenantTheme],
+    );
+    const [registerAs, setRegisterAs] = useState(stakeholderOptions[0]?.key || 'applicant');
     const [showPassword, setShowPassword] = useState(false);
     const t = useTranslations("RegisterPage");
     // Refs for file inputs
@@ -24,9 +87,6 @@ export default function RegisterForm() {
         legalEntityName: '',
         mobile: '',
         address: '',
-        country: '',
-        state: '',
-        district: '',
         email: '',
         password: '',
         confirmPassword: '',
@@ -35,12 +95,7 @@ export default function RegisterForm() {
         cons_mobile: '',
         cons_fullName: '',
         cons_email: '',
-        cons_country: '',
-        cons_state: '',
     });
-
-    const [countries, setCountries] = useState<any[]>([]);
-    const [states, setStates] = useState<any[]>([]);
 
     // Email suggestion state
     const [emailSuggestions, setEmailSuggestions] = useState<string[]>([]);
@@ -61,22 +116,12 @@ export default function RegisterForm() {
     const [isCheckingEmail, setIsCheckingEmail] = useState(false);
     const [isCheckingPan, setIsCheckingPan] = useState(false);
 
-    // Fetch Countries on mount
     useEffect(() => {
-        apiClient.get('/master/countries?isActive=true').then(res => {
-            setCountries(res.data || []);
-        }).catch(console.error);
-    }, []);
-
-    useEffect(() => {
-        if (formData.country) {
-            apiClient.get(`/master/states?countryId=${formData.country}&isActive=true`).then(res => {
-                setStates(res.data || []);
-            }).catch(console.error);
-        } else {
-            setStates([]);
+        const firstAllowedOption = stakeholderOptions[0]?.key || 'applicant';
+        if (!stakeholderOptions.some((option) => option.key === registerAs)) {
+            setRegisterAs(firstAllowedOption);
         }
-    }, [formData.country]);
+    }, [registerAs, stakeholderOptions]);
 
     // Check Email Status
     useEffect(() => {
@@ -235,6 +280,51 @@ export default function RegisterForm() {
 
     const passwordCriteria = validatePassword(formData.password);
     const isPasswordValid = Object.values(passwordCriteria).every(Boolean);
+    const activeStakeholder = stakeholderOptions.find((option) => option.key === registerAs) || stakeholderOptions[0];
+    const themeCopy = THEME_COPY[tenantTheme];
+    const loginHref = tenantTheme === 'default' ? '/login' : `/login?tenant=${tenantTheme}`;
+    const verifyEmailHref = tenantTheme === 'default'
+        ? '/verify-email?registered=true'
+        : `/verify-email?registered=true&tenant=${tenantTheme}`;
+
+    const getErrorMessage = (err: any) => {
+        const responseData = err?.response?.data;
+        const message = responseData?.message;
+
+        if (Array.isArray(message)) {
+            return message[0];
+        }
+
+        if (typeof message === 'string' && message.trim()) {
+            return message;
+        }
+
+        if (typeof responseData?.error === 'string' && responseData.error.trim()) {
+            return responseData.error;
+        }
+
+        return "Registration failed. Please try again.";
+    };
+
+    const resolveVerificationHref = (verificationUrl?: string) => {
+        if (!verificationUrl) {
+            return verifyEmailHref;
+        }
+
+        try {
+            const parsedUrl = new URL(verificationUrl);
+            const params = new URLSearchParams(parsedUrl.search);
+            params.set('registered', 'true');
+
+            if (tenantTheme !== 'default' && !params.has('tenant')) {
+                params.set('tenant', tenantTheme);
+            }
+
+            return `${parsedUrl.pathname}?${params.toString()}`;
+        } catch {
+            return verificationUrl;
+        }
+    };
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -266,32 +356,32 @@ export default function RegisterForm() {
                 mobile: formData.mobile,
                 legalEntityName: formData.legalEntityName,
                 address: formData.address,
-                country: countries.find(c => c.id.toString() === formData.country)?.name,
-                state: states.find(s => s.id.toString() === formData.state)?.name,
-                district: formData.district, // Now sending text directly
-                roleId: 2, // Default Investor Role
+                stakeholderType: registerAs,
+                roleId: activeStakeholder?.roleId ?? INVESTOR_ROLE_ID,
             };
 
             // Add Applicant Info if "On Behalf of Investor"
-            if (registerAs === 'On Behalf of Investor') {
+            if (registerAs === 'onBehalf') {
                 payload.cons_pan = formData.cons_pan;
                 payload.cons_mobile = formData.cons_mobile;
                 payload.cons_fullName = formData.cons_fullName;
                 payload.cons_email = formData.cons_email;
-                payload.cons_country = formData.cons_country; // Assuming text input for now or same dropdown logic
-                payload.cons_state = formData.cons_state;
             }
 
-            await apiClient.post('/auth/register', payload);
+            const response = await apiClient.post('/auth/register', payload);
+            const verificationUrl =
+                response?.data?.verificationUrl ||
+                response?.data?.data?.verificationUrl;
 
-            // Redirect to verify email page instead of login
-            router.push('/verify-email?registered=true');
+            // Redirect to verify email page instead of login.
+            // In local/dev without SMTP, backend may return a preview verification URL.
+            router.push(resolveVerificationHref(verificationUrl));
         } catch (err: any) {
-            const message = err.response?.data?.message;
+            const message = err?.response?.data?.message;
             if (message === 'EMAIL_EXISTS_UNVERIFIED') {
                 setError("EMAIL_EXISTS_UNVERIFIED");
             } else {
-                setError(message || "Registration failed. Please try again.");
+                setError(getErrorMessage(err));
             }
         } finally {
             setSubmitting(false);
@@ -300,56 +390,71 @@ export default function RegisterForm() {
 
     const handleResendVerification = async () => {
         try {
-            await apiClient.post('/auth/resend-verification', { email: formData.email });
+            const response = await apiClient.post('/auth/resend-verification', { email: formData.email });
+            const verificationUrl =
+                response?.data?.verificationUrl ||
+                response?.data?.data?.verificationUrl;
+
+            if (verificationUrl) {
+                router.push(resolveVerificationHref(verificationUrl));
+                return;
+            }
+
             alert('Verification email sent successfully!');
             setError(null);
         } catch (err: any) {
             alert(err.response?.data?.message || 'Failed to send verification email.');
         }
     };
-    const roles = [
-        { key: 'investor', label: t('Investor') },
-        { key: 'onBehalf', label: t('On Behalf of Investor') },
-        { key: 'exhibitor', label: t('Exhibitor') },
-        { key: 'organisor', label: t('Organisor') }
-    ];
+
     return (
-        <div className="register-form">
-            <h4 className="mb-4">{t("Register as")}</h4>
+        <div className={`${styles.registerShell} ${THEME_CLASS_MAP[tenantTheme]}`}>
+            <div className={styles.heroBand}>
+                <span className={styles.kicker}>{themeCopy.badge}</span>
+                <h4 className="mb-2">{t("Register as")}</h4>
+                <p className={styles.summary}>{themeCopy.summary}</p>
+            </div>
 
             {/* Role Selection - Radio Buttons */}
-            <div className="mb-4">
-                <div className="d-flex flex-wrap gap-4">
-                    {roles.map(({ key, label }) => (
-                        <div key={key} className="form-check">
+            <div className="mb-4" style={{ marginTop: '3rem' }}>
+                <div className={styles.optionGrid}>
+                    {stakeholderOptions.map(({ key, label }) => (
+                        <label
+                            key={key}
+                            className={`${styles.optionCard} ${registerAs === key ? styles.optionCardActive : ''}`}
+                            htmlFor={`role-${key}`}
+                        >
                             <input
-                                className="form-check-input"
+                                className={styles.optionInput}
                                 type="radio"
                                 name="registerAs"
                                 id={`role-${key}`}
-                                value={key}                // Use key as value
-                                checked={registerAs === key} // Compare using key
+                                value={key}
+                                checked={registerAs === key}
                                 onChange={() => setRegisterAs(key)}
                             />
-                            <label className="form-check-label" htmlFor={`role-${key}`}>
-                                {label} 
-                            </label>
-                        </div>
+                            <span className={styles.optionLabel}>{label}</span>
+                        </label>
                     ))}
                 </div>
+                {tenantTheme === 'cpcb' && (
+                    <div className={styles.helperNote}>
+                        ULB and BWG registrations create or reuse dedicated roles during registration. Other CPCB stakeholder options currently use the applicant role.
+                    </div>
+                )}
             </div>
 
             {error && error !== 'EMAIL_EXISTS_UNVERIFIED' && <div className="alert alert-danger">{error}</div>}
 
-            <form onSubmit={handleSubmit}>
+            <form onSubmit={handleSubmit} className={styles.formBody}>
                 {/* Applicant Information Section (Conditional) */}
                 {registerAs === 'onBehalf' && (
-                    <div className="mb-4 p-3 border rounded bg-light">
+                    <div className={`mb-4 p-3 border rounded ${styles.consultantCard}`}>
                         <div className="d-flex justify-content-between align-items-center mb-3">
                             <h5 className="mb-0">{t("Consultant Information")}</h5>
                             <div>
                                 <button
-                                    className="btn btn-sm btn-outline-primary"
+                                    className={`btn btn-sm ${styles.secondaryAction}`}
                                     type="button"
                                     onClick={() => consultantPanRef.current?.click()}
                                     disabled={isUploadingConsultantPan}
@@ -386,23 +491,17 @@ export default function RegisterForm() {
                                 <label className="form-label">{t("PAN")}</label>
                                 <input type="text" className="form-control" name="cons_pan" value={formData.cons_pan} onChange={handleChange} required />
                             </div>
-                            <div className="col-md-6">
-                                <label className="form-label">{t("Country")}</label>
-                                <input type="text" className="form-control" name="cons_country" value={formData.cons_country} onChange={handleChange} required />
-                            </div>
-                            <div className="col-md-6">
-                                <label className="form-label">{t("State")}</label>
-                                <input type="text" className="form-control" name="cons_state" value={formData.cons_state} onChange={handleChange} required />
-                            </div>
                         </div>
                     </div>
                 )}
 
                 <div className="d-flex justify-content-between align-items-center mb-3">
-                    <h5 className="mb-0">{t("Investor Information")}</h5>
+                    <h5 className={`mb-0 ${styles.sectionTitle}`}>
+                        {activeStakeholder?.label || t("Investor")} Information
+                    </h5>
                     <div>
                         <button
-                            className="btn btn-sm btn-outline-primary"
+                            className={`btn btn-sm ${styles.secondaryAction}`}
                             type="button"
                             onClick={() => investorPanRef.current?.click()}
                             disabled={isUploadingInvestorPan}
@@ -494,55 +593,6 @@ export default function RegisterForm() {
                             value={formData.address}
                             onChange={handleChange}
                             placeholder="Enter your address"
-                        />
-                    </div>
-
-                    {/* Country */}
-                    <div className="col-md-4">
-                        <label className="form-label">{t("Country")}</label>
-                        <select
-                            className="form-select"
-                            name="country"
-                            value={formData.country}
-                            onChange={handleChange}
-                            required
-                        >
-                            <option value="">Select Country</option>
-                            {countries.map(c => (
-                                <option key={c.id} value={c.id}>{c.name}</option>
-                            ))}
-                        </select>
-                    </div>
-
-                    {/* State */}
-                    <div className="col-md-4">
-                        <label className="form-label">{t("State")}</label>
-                        <select
-                            className="form-select"
-                            name="state"
-                            value={formData.state}
-                            onChange={handleChange}
-                            disabled={!formData.country}
-                            required
-                        >
-                            <option value="">Select State</option>
-                            {states.map(s => (
-                                <option key={s.id} value={s.id}>{s.name}</option>
-                            ))}
-                        </select>
-                    </div>
-
-                    {/* District */}
-                    <div className="col-md-4">
-                        <label className="form-label">{t("District")}</label>
-                        <input
-                            type="text"
-                            className="form-control"
-                            name="district"
-                            value={formData.district}
-                            onChange={handleChange}
-                            placeholder="Enter District"
-                            required
                         />
                     </div>
 
@@ -663,14 +713,14 @@ export default function RegisterForm() {
                         </div>
                     </div>
 
-                    <div className="col-12 mt-4">
-                        <button type="submit" className="btn btn-primary w-100" disabled={submitting}>
+                    <div className={`col-12 mt-4 ${styles.actionsRow}`}>
+                        <button type="submit" className={`btn ${styles.primaryAction}`} disabled={submitting}>
                             {submitting ? t('Registering') : t('Register')}
                         </button>
 
                         <div className="text-center mt-3">
                             <p>
-                                {t("Already have an account")}? <a href="/login">{t("Log In")}</a>
+                                {t("Already have an account")}? <a href={loginHref} className={styles.loginLink}>{t("Log In")}</a>
                             </p>
                         </div>
                     </div>

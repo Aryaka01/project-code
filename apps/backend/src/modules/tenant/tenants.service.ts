@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { ConflictException, Injectable } from '@nestjs/common';
 import { PrismaService } from '../database/prisma.service';
 import { PrismaClient } from '@prisma/client';
 import { generateTenantId } from './id-generator.utility';
@@ -19,6 +19,58 @@ type TenantUpdateData = Parameters<
 export class TenantsService {
   constructor(private prisma: PrismaService) {}
 
+  private normalizeTenantName(rawName: string | null | undefined) {
+    return String(rawName || '').trim();
+  }
+
+  private async ensureUniqueTenantName(rawName: string | null | undefined, excludeId?: number) {
+    const normalizedName = this.normalizeTenantName(rawName);
+
+    if (!normalizedName) {
+      return normalizedName;
+    }
+
+    const existing = await this.prisma.tenant.findFirst({
+      where: {
+        name: { equals: normalizedName, mode: 'insensitive' },
+      },
+      select: { id: true, name: true },
+    });
+
+    if (existing && existing.id !== excludeId) {
+      throw new ConflictException('Tenant name already exists');
+    }
+
+    return normalizedName;
+  }
+
+  private async resolveUniqueSlug(rawSlug: string | null | undefined, excludeId?: number) {
+    const baseSlug = String(rawSlug || '')
+      .trim()
+      .toLowerCase();
+
+    if (!baseSlug) {
+      return '';
+    }
+
+    let slug = baseSlug;
+    let counter = 1;
+
+    while (true) {
+      const existing = await this.prisma.tenant.findUnique({
+        where: { slug },
+        select: { id: true },
+      });
+
+      if (!existing || existing.id === excludeId) {
+        return slug;
+      }
+
+      slug = `${baseSlug}-${counter}`;
+      counter += 1;
+    }
+  }
+
   async create(data: TenantCreateData) {
     // Get the max ID to calculate the next ID
     const maxTenant = await this.prisma.tenant.findFirst({
@@ -28,26 +80,14 @@ export class TenantsService {
 
     const nextId = (maxTenant?.id ?? 0) + 1;
     const tenantId = generateTenantId(nextId);
-
-    // Check if slug already exists and make it unique
-    let slug = data.slug;
-    let counter = 1;
-    let slugExists = await this.prisma.tenant.findUnique({
-      where: { slug },
-    });
-
-    while (slugExists) {
-      slug = `${data.slug}-${counter}`;
-      slugExists = await this.prisma.tenant.findUnique({
-        where: { slug },
-      });
-      counter++;
-    }
+    const normalizedName = await this.ensureUniqueTenantName(data.name);
+    const slug = await this.resolveUniqueSlug(data.slug);
 
     // Create tenant with the ID already set
     return this.prisma.tenant.create({
       data: {
         ...data,
+        name: normalizedName,
         slug,
         tenant_ID: tenantId,
       },
@@ -63,7 +103,17 @@ export class TenantsService {
   }
 
   async update(id: number, data: TenantUpdateData) {
-    return this.prisma.tenant.update({ where: { id }, data });
+    const updateData: TenantUpdateData = { ...data };
+
+    if (typeof data.name === 'string') {
+      updateData.name = await this.ensureUniqueTenantName(data.name, id);
+    }
+
+    if (typeof data.slug === 'string') {
+      updateData.slug = await this.resolveUniqueSlug(data.slug, id);
+    }
+
+    return this.prisma.tenant.update({ where: { id }, data: updateData });
   }
 
   async remove(id: number) {

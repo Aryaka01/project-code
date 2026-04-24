@@ -47,6 +47,9 @@ export function FormBuilderScreen({ serviceId, formTypeId }: Props) {
     formTypeName: string;
     tenantId?: number | null;
     projectId?: number | null;
+    tenantName?: string | null;
+    projectName?: string | null;
+    roleName?: string | null;
   } | null>(null);
 
   const [pages, setPages] = useState<FbPage[]>([]);
