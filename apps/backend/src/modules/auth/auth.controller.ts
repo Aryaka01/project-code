@@ -48,6 +48,7 @@ export class AuthController {
   }
 
   @Public()
+  @Post('resend-verification')
   async resendVerification(@Body('email') email: string) {
     return this.authService.resendVerificationEmail(email);
   }

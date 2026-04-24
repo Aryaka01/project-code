@@ -476,8 +476,8 @@ export function FormBuilderScreen({ serviceId, formTypeId }: Props) {
             emptyMessage: !selectedPageId
               ? 'Select a page to view fields.'
               : !selectedCategoryId
-              ? 'Select a category to view fields.'
-              : 'No fields found. Click Add Field to get started.',
+                ? 'Select a category to view fields.'
+                : 'No fields found. Click Add Field to get started.',
           }}
         />
       </div>
