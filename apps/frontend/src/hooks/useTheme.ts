@@ -1,15 +1,15 @@
 'use client';
 import { useEffect, useState } from 'react';
 
-type Theme = 'light' | 'dark' | 'brand';
+type Theme = 'default' | 'cpcb' | 'rera' | 'nmc';
 
 export function useTheme() {
-  const [theme, setTheme] = useState<Theme>('light');
+  const [theme, setTheme] = useState<Theme>('default');
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
     setMounted(true);
-    const savedTheme = (localStorage.getItem('theme') as Theme) || 'light';
+    const savedTheme = (localStorage.getItem('theme') as Theme) || 'default';
     setTheme(savedTheme);
     document.documentElement.setAttribute('data-theme', savedTheme);
   }, []);

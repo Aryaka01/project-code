@@ -23,6 +23,8 @@ const bottomImages: Record<string, string> = {
   default: "/img/img-bottom/default.png",
 };
 
+console.log("Bottom images map:", bottomImages);
+
 /* ✅ Map actual theme values → image keys */
 const themeToImageKey: Record<string, string> = {
   default: "default",
@@ -47,11 +49,14 @@ function InvestorLayoutContent({ children }: { children: React.ReactNode }) {
     console.log("Resolved image path:", bottomImages[imageKey]);
   }, [theme]);
 
-  /* ✅ Initialize theme from localStorage */
+  /* ✅ Initialize and sync theme from database */
   useEffect(() => {
-    const savedTheme = localStorage.getItem("theme") || "light";
-    document.documentElement.setAttribute("data-theme", savedTheme);
-  }, []);
+    const validTheme = theme && themeToImageKey[theme] ? theme : "default";
+    document.documentElement.setAttribute("data-theme", validTheme);
+    console.log("Current theme:", validTheme);
+  }, [theme]);
+
+  
 
   /* ✅ Auth guard */
   useEffect(() => {
@@ -144,6 +149,9 @@ function InvestorLayoutContent({ children }: { children: React.ReactNode }) {
   /* ✅ Resolve final image */
   const imageKey = themeToImageKey[theme] ?? "default";
   const bottomImage = bottomImages[imageKey];
+
+  console.log("Final resolved image key:", imageKey);
+  console.log("Final resolved image path:", bottomImage);
 
   return (
     <div className="tailwind-scope" style={{ minHeight: "100vh" }}>
