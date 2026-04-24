@@ -33,6 +33,23 @@ const themeToImageKey: Record<string, string> = {
   nmc: "nmc",
 };
 
+const normalizeRoleKey = (value?: string | null) =>
+  String(value || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[_\s]+/g, '-');
+
+const isInvestorPortalRole = (roleName?: string | null) => {
+  const normalizedRoleName = normalizeRoleKey(roleName);
+  return (
+    normalizedRoleName === 'investor' ||
+    normalizedRoleName.includes('bwg') ||
+    normalizedRoleName.includes('mrf') ||
+    normalizedRoleName.includes('landfill') ||
+    normalizedRoleName.includes('facility')
+  );
+};
+
 function InvestorLayoutContent({ children }: { children: React.ReactNode }) {
   const { collapsed } = useSidebar();
   const { user, loading } = useAuth();
@@ -63,8 +80,13 @@ function InvestorLayoutContent({ children }: { children: React.ReactNode }) {
     if (loading) return;
 
     const isInvestorUser =
+<<<<<<< HEAD
       String(user?.userType || "").toUpperCase() === "INVESTOR" ||
       String(user?.roleName || "").toLowerCase() === "investor";
+=======
+      String(user?.userType || '').toUpperCase() === 'INVESTOR' ||
+      isInvestorPortalRole(user?.roleName);
+>>>>>>> origin/main
 
     if (!user || !isInvestorUser) {
       if (pathname?.includes("/investor")) {
@@ -141,8 +163,13 @@ function InvestorLayoutContent({ children }: { children: React.ReactNode }) {
   }
 
   const isInvestorUser =
+<<<<<<< HEAD
     String(user?.userType || "").toUpperCase() === "INVESTOR" ||
     String(user?.roleName || "").toLowerCase() === "investor";
+=======
+    String(user?.userType || '').toUpperCase() === 'INVESTOR' ||
+    isInvestorPortalRole(user?.roleName);
+>>>>>>> origin/main
 
   if (!user || !isInvestorUser) return null;
 

@@ -1,9 +1,11 @@
 import {
+  BadRequestException,
   ConflictException,
   Injectable,
   UnauthorizedException,
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
+import { user_type } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
 import { PrismaService } from '../database/prisma.service';
 import { LoginDto } from './dto/login.dto';
@@ -50,20 +52,36 @@ export class AuthService {
     }
 
     const passwordHash = await bcrypt.hash(dto.password, 10);
+    const roleId = await this.resolveRegistrationRoleId(dto);
+    const registrationUserType = this.resolveRegistrationUserType(dto);
+
+    if (registrationUserType === 'DEPARTMENT') {
+      this.validateDepartmentRegistrationData(dto);
+    }
 
     const user = await this.prisma.users.create({
       data: {
         email: dto.email,
         password_hash: passwordHash,
         password_algo: 'argon2',
-        user_type: 'INVESTOR',
+        user_type: registrationUserType,
         is_email_verified: 0,
-        role_id: dto.roleId, // Role ID added here
+        role_id: roleId,
       },
     });
 
-    await this.createInvestorProfileIfMissing(user.id, dto);
-    await this.logUserEvent(user.id, user.email, 'REGISTER', 'User registered');
+    if (registrationUserType === 'DEPARTMENT') {
+      await this.createDepartmentUserIfMissing(user.id, dto);
+    } else {
+      await this.createInvestorProfileIfMissing(user.id, dto);
+    }
+    await this.logUserEvent(
+      user.id,
+      user.email,
+      'REGISTER',
+      'User registered',
+      registrationUserType,
+    );
 
     // Generate and send verification token
     const token = uuidv4();
@@ -76,19 +94,26 @@ export class AuthService {
       },
     });
 
+    let verificationUrl: string | undefined;
+
     if (user.email) {
-      await this.mailService.sendVerificationEmail(user.email, token);
+      const mailResult = await this.mailService.sendVerificationEmail(user.email, token);
+      verificationUrl = mailResult.previewUrl;
       await this.logUserEvent(
         user.id,
         user.email,
         'EMAIL_VERIFICATION_SENT',
-        'Verification email sent',
+        mailResult.delivered
+          ? 'Verification email sent'
+          : 'Verification email preview generated',
+        user.user_type,
       );
     }
 
     return {
       accessToken: this.generateToken(user),
       user: this.mapUserResponse(user),
+      ...(verificationUrl ? { verificationUrl } : {}),
     };
   }
 
@@ -319,16 +344,66 @@ export class AuthService {
     });
   }
 
+  private async createDepartmentUserIfMissing(
+    userId: bigint,
+    dto: RegisterDto,
+  ) {
+    const existing = await this.prisma.department_users.findUnique({
+      where: { user_id: userId },
+    });
+    if (existing) return;
+
+    await this.prisma.department_users.create({
+      data: {
+        user_id: userId,
+        full_name: `${dto.firstName} ${dto.lastName}`.trim(),
+        email: dto.email,
+        mobile: dto.mobile || null,
+        dept_id: 1,
+        district_id: null,
+        tahsil_id: 0,
+        circle_id: null,
+        block_id: 0,
+        office_id: 0,
+        division_id: 0,
+        status: 1,
+      },
+    });
+  }
+
+  private validateDepartmentRegistrationData(dto: RegisterDto) {
+    const fullName = `${dto.firstName} ${dto.lastName}`.trim();
+
+    if (fullName.length > 60) {
+      throw new BadRequestException(
+        'ULB full name must be 60 characters or fewer.',
+      );
+    }
+
+    if (dto.email.length > 128) {
+      throw new BadRequestException(
+        'ULB email must be 128 characters or fewer.',
+      );
+    }
+
+    if ((dto.mobile?.length ?? 0) > 16) {
+      throw new BadRequestException(
+        'ULB mobile number must be 16 characters or fewer.',
+      );
+    }
+  }
+
   private async logUserEvent(
     userId: bigint | null,
     email: string | null,
     logType: UserLogType,
     description?: string,
+    userType: user_type = 'INVESTOR',
   ) {
     await this.prisma.user_logs.create({
       data: {
         user_id: userId ?? undefined,
-        user_type: 'INVESTOR',
+        user_type: userType,
         email: email ?? undefined,
         log_type: logType,
         description: description ?? null,
@@ -346,6 +421,53 @@ export class AuthService {
       select: { id: true, name: true },
       orderBy: { name: 'asc' },
     });
+  }
+
+  private async resolveRegistrationRoleId(dto: RegisterDto) {
+    const stakeholderType = dto.stakeholderType?.toLowerCase();
+    const autoCreateRoleName =
+      stakeholderType === 'bwg'
+        ? 'BWG'
+        : stakeholderType === 'ulb'
+          ? 'ULB'
+          : null;
+
+    if (autoCreateRoleName) {
+      const existingRole = await this.prisma.roles.findFirst({
+        where: {
+          name: {
+            equals: autoCreateRoleName,
+            mode: 'insensitive',
+          },
+        },
+      });
+
+      if (existingRole) {
+        return existingRole.id;
+      }
+
+      const createdRole = await this.prisma.roles.create({
+        data: {
+          name: autoCreateRoleName,
+          description: `Created automatically for ${autoCreateRoleName} self-registration.`,
+          is_system: false,
+          is_active: true,
+          level: 0,
+        },
+      });
+
+      return createdRole.id;
+    }
+
+    return dto.roleId;
+  }
+
+  private resolveRegistrationUserType(dto: RegisterDto): user_type {
+    if (dto.stakeholderType?.toLowerCase() === 'ulb') {
+      return 'DEPARTMENT';
+    }
+
+    return 'INVESTOR';
   }
 
   private async getResourcesForRole(
@@ -437,17 +559,27 @@ export class AuthService {
       },
     });
 
+    let verificationUrl: string | undefined;
+
     if (user.email) {
-      await this.mailService.sendVerificationEmail(user.email, token);
+      const mailResult = await this.mailService.sendVerificationEmail(user.email, token);
+      verificationUrl = mailResult.previewUrl;
       await this.logUserEvent(
         user.id,
         user.email,
         'EMAIL_VERIFICATION_SENT',
-        'Verification email resent',
+        mailResult.delivered
+          ? 'Verification email resent'
+          : 'Verification email preview generated',
+        user.user_type,
       );
     }
 
-    return { success: true, message: 'Verification email sent' };
+    return {
+      success: true,
+      message: 'Verification email sent',
+      ...(verificationUrl ? { verificationUrl } : {}),
+    };
   }
 
   async forgotPassword(email: string) {
@@ -474,13 +606,19 @@ export class AuthService {
       },
     });
 
+    let resetUrl: string | undefined;
+
     if (user.email) {
-      await this.mailService.sendPasswordResetEmail(user.email, token);
+      const mailResult = await this.mailService.sendPasswordResetEmail(user.email, token);
+      resetUrl = mailResult.previewUrl;
       await this.logUserEvent(
         user.id,
         user.email,
         'PASSWORD_RESET_REQUESTED',
-        'Password reset requested',
+        mailResult.delivered
+          ? 'Password reset requested'
+          : 'Password reset preview generated',
+        user.user_type,
       );
     }
 
@@ -488,6 +626,7 @@ export class AuthService {
       success: true,
       message:
         'If your email is registered, you will receive a password reset link.',
+      ...(resetUrl ? { resetUrl } : {}),
     };
   }
 

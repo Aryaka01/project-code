@@ -19,6 +19,9 @@ export class RegisterDto {
   roleId?: number;
 
   @IsOptional()
+  stakeholderType?: string;
+
+  @IsOptional()
   pan?: string;
 
   @IsOptional()

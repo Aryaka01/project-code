@@ -186,8 +186,8 @@ export default function TenantsPage() {
           [name]: type === "checkbox" ? checked : value,
         };
 
-        // Auto-generate slug from name (abbreviated tenant name)
-        if (name === "name" && !editingId) {
+        // Keep abbreviated tenant code synced with tenant name on create and edit.
+        if (name === "name") {
           updated.slug = generateAbbreviatedName(value);
         }
 
