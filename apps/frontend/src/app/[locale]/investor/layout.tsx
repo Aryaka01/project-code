@@ -80,13 +80,8 @@ function InvestorLayoutContent({ children }: { children: React.ReactNode }) {
     if (loading) return;
 
     const isInvestorUser =
-<<<<<<< HEAD
       String(user?.userType || "").toUpperCase() === "INVESTOR" ||
       String(user?.roleName || "").toLowerCase() === "investor";
-=======
-      String(user?.userType || '').toUpperCase() === 'INVESTOR' ||
-      isInvestorPortalRole(user?.roleName);
->>>>>>> origin/main
 
     if (!user || !isInvestorUser) {
       if (pathname?.includes("/investor")) {
@@ -163,13 +158,8 @@ function InvestorLayoutContent({ children }: { children: React.ReactNode }) {
   }
 
   const isInvestorUser =
-<<<<<<< HEAD
     String(user?.userType || "").toUpperCase() === "INVESTOR" ||
     String(user?.roleName || "").toLowerCase() === "investor";
-=======
-    String(user?.userType || '').toUpperCase() === 'INVESTOR' ||
-    isInvestorPortalRole(user?.roleName);
->>>>>>> origin/main
 
   if (!user || !isInvestorUser) return null;
 
