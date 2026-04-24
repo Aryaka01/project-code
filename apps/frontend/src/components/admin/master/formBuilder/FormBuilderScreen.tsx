@@ -341,6 +341,12 @@ export function FormBuilderScreen({ serviceId, formTypeId }: Props) {
         : <Tag value="Optional" severity="secondary" />,
     },
     {
+      field: 'user_email', header: 'User', filterType: 'text', width: '12%',
+      body: (row: any) => row.user_email
+        ? <Tag value={row.user_email} severity="warning" icon="pi pi-user" style={{ fontSize: '0.7rem', maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis' }} />
+        : <span style={{ color: '#9ca3af', fontSize: '0.75rem' }}>All Users</span>,
+    },
+    {
       field: 'actions', header: 'Actions', filterType: 'none', width: '11%',
       body: (row: any) => {
         const canOptions = OPTION_CAPABLE_TYPES.includes(row.input_type);
@@ -491,6 +497,7 @@ export function FormBuilderScreen({ serviceId, formTypeId }: Props) {
       <EditInputModal open={editOpen} row={editRow} locale={locale}
         availableRuleFields={editRuleFieldOptions}
         currentRuleFieldCode={resolveFieldCode(editRow)}
+        tenantId={builderMeta?.tenantId} projectId={builderMeta?.projectId}
         onClose={() => { setEditOpen(false); setEditRow(null); }}
         onSaved={async () => { toast.current?.show({ severity: 'success', summary: 'Saved' }); await refetch(); }} />
 

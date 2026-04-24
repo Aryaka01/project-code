@@ -188,9 +188,18 @@ export class UserService {
   }
 
   // ---------------- GET ALL ----------------
-  async findAll() {
+  async findAll(query?: any) {
     try {
+      const where: any = {};
+      if (query?.tenant_id) {
+        where.tenant_id = Number(query.tenant_id);
+      }
+      if (query?.user_type) {
+        where.user_type = query.user_type;
+      }
+
       return await this.prisma.users.findMany({
+        where,
         include: {
           role: true,
           tenant: true,

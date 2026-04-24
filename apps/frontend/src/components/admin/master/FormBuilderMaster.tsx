@@ -71,6 +71,7 @@ export function FormBuilderMaster() {
     formName: string;
     tenantId?: number | null;
     projectId?: number | null;
+    roleId?: number | null;
     tenantName?: string | null;
     tenantCode?: string | null;
     projectName?: string | null;
@@ -200,7 +201,7 @@ export function FormBuilderMaster() {
               <div className="d-flex flex-column gap-2">
                 {forms.map((f) => (
                   <div
-                    key={`${row.serviceId}-${f.formTypeId}`}
+                    key={`${row.serviceId}-${f.formTypeId}-${f.id}`}
                     className="d-flex align-items-center justify-content-between gap-2 flex-wrap rounded px-3 py-2"
                     style={{ background: '#f8f9fa', border: '1px solid #e9ecef' }}
                   >
@@ -223,7 +224,18 @@ export function FormBuilderMaster() {
                         severity="info"
                         style={{ height: '28px', fontSize: '11px', whiteSpace: 'nowrap' }}
                         onClick={() => {
-                          setActiveService({ serviceId: row.serviceId, formTypeId: f.formTypeId, formName: f.formName, tenantId: row.tenantId, projectId: row.projectId, tenantName: row.tenantName, tenantCode: row.tenantCode, projectName: row.projectName, projectCode: row.projectCode });
+                          setActiveService({
+                            serviceId: row.serviceId,
+                            formTypeId: f.formTypeId,
+                            formName: f.formName,
+                            tenantId: f.tenantId,
+                            projectId: f.projectId,
+                            roleId: f.role_id,
+                            tenantName: f.tenant?.name ?? row.tenantName,
+                            tenantCode: f.tenant?.tenant_ID ?? row.tenantCode,
+                            projectName: f.project?.name ?? row.projectName,
+                            projectCode: f.project?.project_ID ?? row.projectCode,
+                          });
                           setModalOpen(true);
                         }}
                       />
@@ -294,6 +306,7 @@ export function FormBuilderMaster() {
           formName={activeService.formName}
           tenantId={activeService.tenantId}
           projectId={activeService.projectId}
+          roleId={activeService.roleId}
           tenantName={activeService.tenantName}
           tenantCode={activeService.tenantCode}
           projectName={activeService.projectName}

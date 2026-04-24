@@ -7,6 +7,7 @@ import {
   Param,
   Delete,
   ParseIntPipe,
+  Query,
 } from '@nestjs/common';
 
 import {CreateUserDto, UpdateUserDto } from './dto';
@@ -26,8 +27,8 @@ export class UserController{
 
     // GET ALL
     @Get()
-    findAll(){
-        return this.userService.findAll();
+    findAll(@Query() query: any){
+        return this.userService.findAll(query);
     }
 
     // GET ONE

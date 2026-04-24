@@ -4,8 +4,11 @@ export type FbFormSummary = {
   formName: string;
   formCode: string;
   pagesCount: number;
-  tenant?: { name: string } | null;
-  project?: { name: string } | null;
+  tenantId?: number | null;
+  projectId?: number | null;
+  role_id?: number | null;
+  tenant?: { name: string; tenant_ID?: string } | null;
+  project?: { name: string; project_ID?: string } | null;
   role?: { name: string } | null;
 };
 

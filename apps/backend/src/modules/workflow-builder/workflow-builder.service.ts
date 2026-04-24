@@ -144,9 +144,6 @@ export class WorkflowBuilderService {
 
     const definitions = await this.prisma.workflowConfiguration.findMany({
       where,
-      include: {
-        department: true,
-      },
       orderBy: { updatedAt: 'desc' }
     });
 
@@ -176,8 +173,7 @@ export class WorkflowBuilderService {
       return {
         ...def,
         department: {
-          ...(def.department || {}),
-          name: deptDataMap.get(Number(def.departmentId)) || (def.department as any)?.name || 'Unknown Department'
+          name: deptDataMap.get(Number(def.departmentId)) || 'Unknown Department'
         },
         processes: config.processes || []
       };

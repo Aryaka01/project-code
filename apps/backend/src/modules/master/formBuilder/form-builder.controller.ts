@@ -64,8 +64,19 @@ export class FormBuilderController {
   getPages(
     @Param('serviceId') serviceId: string,
     @Param('formTypeId', ParseIntPipe) formTypeId: number,
+    @Query('tenantId') tenantId?: string,
+    @Query('projectId') projectId?: string,
+    @Query('roleId') roleId?: string,
+    @Query('mappingId') mappingId?: string,
   ) {
-    return this.service.getPages(serviceId, formTypeId);
+    return this.service.getPages(
+      serviceId, 
+      formTypeId, 
+      tenantId ? Number(tenantId) : undefined,
+      projectId ? Number(projectId) : undefined,
+      roleId ? Number(roleId) : undefined,
+      mappingId ? Number(mappingId) : undefined
+    );
   }
 
   @Post('services/:serviceId/forms/:formTypeId/pages')

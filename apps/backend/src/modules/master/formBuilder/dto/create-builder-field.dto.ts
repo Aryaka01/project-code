@@ -107,4 +107,9 @@ export class CreateBuilderFieldDto {
   @IsInt()
   @Min(1)
   preference?: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  userId?: number | null;
 }

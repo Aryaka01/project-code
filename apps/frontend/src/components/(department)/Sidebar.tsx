@@ -5,6 +5,7 @@ import { Link } from '@/navigation';
 import { usePathname } from 'next/navigation';
 import { useAuth } from '@/hooks/useAuth';
 import { useTranslations } from 'next-intl';
+import { useTenant } from '@/hooks/common/useTenants';
 import {
     getDepartmentMenuByRole,
     DepartmentSidebarIconKey,
@@ -70,12 +71,21 @@ const Icons = {
 /* -------------------------
    Component
    ------------------------- */
+const normalizeLogoUrl = (value?: string | null) => {
+    const logoUrl = String(value || '').trim();
+    if (!logoUrl) return '';
+    if (/^(https?:)?\/\//i.test(logoUrl) || logoUrl.startsWith('/') || logoUrl.startsWith('data:')) {
+        return logoUrl;
+    }
+    return `/${logoUrl.replace(/^\/+/, '')}`;
+};
+
 export default function DepartmentSidebar() {
     const { logout, user } = useAuth();
     const pathname = usePathname();
-    // We can use a translation key, e.g. 'DepartmentDashboard', if applicable.
-    // For now using pure strings or fallback to verify layout.
-    // const t = useTranslations('DepartmentDashboard'); 
+    const { data: tenant } = useTenant(user?.tenantId);
+    const tenantLogoUrl = normalizeLogoUrl(tenant?.logo_url || user?.logoUrl) || '/img/logo.png';
+    const tenantLogoAlt = tenant?.name?.trim() || user?.tenantName?.trim() || 'Invest Uttarakhand';
 
     const withLocale = (href: string) => {
         return href;
@@ -153,8 +163,8 @@ export default function DepartmentSidebar() {
             {/* Logo Section */}
             <div className="px-4 py-3 text-lg font-semibold flex items-center gap-2 border-b-1">
                 <img
-                src="/img/logo.png"
-                alt="Invest Uttarakhand"
+                src={tenantLogoUrl}
+                alt={tenantLogoAlt}
                 className={`logo-investuk transition-opacity ${isSidebarOpen ? "opacity-100" : "opacity-0 pointer-events-none"
                     }`}
                 />

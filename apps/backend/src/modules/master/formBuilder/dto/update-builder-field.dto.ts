@@ -91,4 +91,10 @@ export class UpdateBuilderFieldDto {
   @IsOptional()
   @IsEnum(YnFlag)
   isActive?: YnFlag;
+
+  // ✅ User-specific field assignment
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  userId?: number | null;
 }

@@ -95,6 +95,7 @@ export class FbDashboardService {
                 currentProcessCode: true,
                 currentProcessName: true,
                 auditLogs: {
+                    where: v2Status === 'COMPLETED' ? { actorUserId: options.userId } : undefined,
                     select: { actionCode: true },
                     orderBy: { createdAt: 'desc' },
                     take: 1,
@@ -106,7 +107,10 @@ export class FbDashboardService {
         // If completed, filter by last action code to match the tab
         if (v2Status === 'COMPLETED') {
             v2Rows = v2Rows.filter(row => {
-                const lastAction = row.auditLogs?.[0]?.actionCode || '';
+                const lastAction = row.auditLogs?.[0]?.actionCode;
+                // If they have no audit logs for this workflow step, they didn't act on it.
+                if (!lastAction) return false;
+
                 if (tab === 'approved') return lastAction === 'APPROVE';
                 if (tab === 'rejected') return lastAction === 'REJECT';
                 if (tab === 'reverted') return ['REVERT', 'RETURN', 'RBI'].includes(lastAction);
@@ -510,31 +514,74 @@ export class FbDashboardService {
       const formTypeId = processJson?.formTypeId ?? v2Task.process?.formTypeId ?? 0;
       const processName = processJson?.name ?? v2Task.currentProcessName ?? v2Task.process?.name ?? 'Action';
 
-      // Fetch builderFields manually cast to avoid Prisma vs TS inference lag
-      const builderFields = (await this.prisma.formBuilderField.findMany({
-        where: {
-          service_id: submission.serviceId,
-          form_id: formTypeId,
-          is_active: YnFlag.Y,
-          OR: [
-            { user_id: officerUserId ? Number(officerUserId) : null },
-            { role_id: roleId, user_id: null },
-            { tenant_id: officer?.tenant_id, project_id: officer?.project_id, role_id: null, user_id: null },
-            { tenant_id: officer?.tenant_id, project_id: null, role_id: null, user_id: null },
-            { tenant_id: null, project_id: null, role_id: null, user_id: null }
-          ]
-        },
-        orderBy: [
-          { user_id: { sort: 'desc', nulls: 'last' } as any },
-          { role_id: { sort: 'desc', nulls: 'last' } as any },
-          { project_id: { sort: 'desc', nulls: 'last' } as any },
-          { tenant_id: { sort: 'desc', nulls: 'last' } as any }
-        ],
-        include: { formField: true },
-      })) as any[];
+      // 1. Specificity Ladder: User > Role > Tenant > Global (within current service)
+      let builderFields: any[] = [];
+      const commonWhere = {
+        service_id: submission.serviceId,
+        form_id: formTypeId,
+        is_active: YnFlag.Y,
+      };
+
+      // Try User Specific
+      if (officerUserId) {
+        builderFields = await this.prisma.formBuilderField.findMany({
+          where: { ...commonWhere, user_id: Number(officerUserId) },
+          include: { formField: true }, orderBy: { preference: 'asc' }
+        });
+      }
+
+      // Try Role Specific
+      if (builderFields.length === 0 && roleId) {
+        builderFields = await this.prisma.formBuilderField.findMany({
+          where: { ...commonWhere, role_id: Number(roleId) },
+          include: { formField: true }, orderBy: { preference: 'asc' }
+        });
+      }
+
+      // Try Tenant/Global Fallback (in current service)
+      if (builderFields.length === 0) {
+        builderFields = await this.prisma.formBuilderField.findMany({
+          where: {
+            ...commonWhere,
+            role_id: null,
+            OR: [
+              { tenant_id: officer?.tenant_id ? Number(officer?.tenant_id) : undefined },
+              { tenant_id: null }
+            ]
+          },
+          include: { formField: true }, orderBy: { preference: 'asc' }
+        });
+      }
+
+      // 2. Cross-Service Fallback: Only if the current service has NO configuration at all
+      if (builderFields.length === 0) {
+        // Try to find ANY service that has a Role-specific form for this role
+        builderFields = await this.prisma.formBuilderField.findMany({
+          where: {
+            form_id: formTypeId,
+            role_id: Number(roleId),
+            is_active: YnFlag.Y,
+          },
+          include: { formField: true }, orderBy: { preference: 'asc' },
+          take: 100
+        });
+
+        if (builderFields.length > 0) {
+           // Group and pick the first alternative service found
+           const serviceGroups = new Map<string, any[]>();
+           for (const f of builderFields) {
+             if (!serviceGroups.has(f.service_id)) serviceGroups.set(f.service_id, []);
+             serviceGroups.get(f.service_id)!.push(f);
+           }
+           const firstAltService = Array.from(serviceGroups.keys())[0];
+           builderFields = serviceGroups.get(firstAltService) || [];
+        }
+      }
+
+      const finalFields = builderFields.sort((a, b) => (a.preference || 0) - (b.preference || 0));
 
       const categoryMap = new Map<number, any>();
-      for (const bf of builderFields) {
+      for (const bf of finalFields) {
         if (!categoryMap.has(bf.category_id)) {
           categoryMap.set(bf.category_id, { categoryCode: String(bf.category_id), categoryName: `Section ${bf.category_id}`, fields: [] });
         }
@@ -620,30 +667,66 @@ export class FbDashboardService {
       return { formName: null, formTypeId: null, categories: [] };
     }
 
-    const builderFields = (await this.prisma.formBuilderField.findMany({
-      where: {
-        service_id: submission.serviceId,
-        form_id: activeFormTypeId,
-        is_active: YnFlag.Y,
-        OR: [
-          { user_id: officerUserId ? Number(officerUserId) : null },
-          { role_id: roleId, user_id: null },
-          { tenant_id: officer?.tenant_id, project_id: officer?.project_id, role_id: null, user_id: null },
-          { tenant_id: officer?.tenant_id, project_id: null, role_id: null, user_id: null },
-          { tenant_id: null, project_id: null, role_id: null, user_id: null }
-        ]
-      },
-      orderBy: [
-        { user_id: { sort: 'desc', nulls: 'last' } as any },
-        { role_id: { sort: 'desc', nulls: 'last' } as any },
-        { project_id: { sort: 'desc', nulls: 'last' } as any },
-        { tenant_id: { sort: 'desc', nulls: 'last' } as any }
-      ],
-      include: { formField: true },
-    })) as any[];
+    // 1. Try Current Service (Specificity Ladder)
+    let builderFields: any[] = [];
+    const commonWhere = {
+      service_id: submission.serviceId,
+      form_id: activeFormTypeId,
+      is_active: YnFlag.Y,
+    };
+
+    if (officerUserId) {
+      builderFields = await this.prisma.formBuilderField.findMany({
+        where: { ...commonWhere, user_id: Number(officerUserId) },
+        include: { formField: true }, orderBy: { preference: 'asc' }
+      });
+    }
+
+    if (builderFields.length === 0 && roleId) {
+      builderFields = await this.prisma.formBuilderField.findMany({
+        where: { ...commonWhere, role_id: Number(roleId) },
+        include: { formField: true }, orderBy: { preference: 'asc' }
+      });
+    }
+
+    if (builderFields.length === 0) {
+      builderFields = await this.prisma.formBuilderField.findMany({
+        where: {
+          ...commonWhere,
+          role_id: null,
+          OR: [
+            { tenant_id: officer?.tenant_id ? Number(officer?.tenant_id) : undefined },
+            { tenant_id: null }
+          ]
+        },
+        include: { formField: true }, orderBy: { preference: 'asc' }
+      });
+    }
+
+    // 2. Cross-Service Fallback
+    if (builderFields.length === 0) {
+      builderFields = await this.prisma.formBuilderField.findMany({
+        where: {
+          form_id: activeFormTypeId,
+        },
+        include: { formField: true },
+        orderBy: { preference: 'asc' },
+        take: 100,
+      });
+
+      const serviceGroups = new Map<string, any[]>();
+      for (const f of builderFields) {
+        if (!serviceGroups.has(f.service_id)) serviceGroups.set(f.service_id, []);
+        serviceGroups.get(f.service_id)!.push(f);
+      }
+      const firstAltService = Array.from(serviceGroups.keys())[0];
+      builderFields = serviceGroups.get(firstAltService) || [];
+    }
+
+    const finalFields = builderFields.sort((a, b) => (a.preference || 0) - (b.preference || 0));
 
     const categoryMap = new Map<number, any>();
-    for (const bf of builderFields) {
+    for (const bf of finalFields) {
       if (!categoryMap.has(bf.category_id)) {
         categoryMap.set(bf.category_id, { categoryId: bf.category_id, fields: [] });
       }

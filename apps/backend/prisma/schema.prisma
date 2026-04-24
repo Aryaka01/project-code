@@ -514,6 +514,7 @@ model FormPageMaster {
   uid           String?   @unique @default(uuid()) @db.VarChar(100)
   tenantId      Int?      @map("tenant_id")
   projectId     Int?      @map("project_id")
+  role_id       Int?
 
   @@index([form_id])
   @@map("m_fb_page_master")

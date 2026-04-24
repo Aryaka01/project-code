@@ -94,6 +94,8 @@ type Props = {
   onSaved: () => void;
   availableRuleFields?: RuleFieldOption[];
   currentRuleFieldCode?: string;
+  tenantId?: number | null;
+  projectId?: number | null;
 };
 
 const safeParseJson = (input: any) => {
@@ -171,10 +173,16 @@ export function EditInputModal({
   onSaved,
   availableRuleFields = [],
   currentRuleFieldCode,
+  tenantId,
 }: Props) {
   const editingLang = String(locale || 'en').toLowerCase().startsWith('hi') ? 'HI' : 'EN';
   const [loading, setLoading] = useState(false);
   const { data: allFields = [] } = useFormFields();
+
+  // ✅ User assignment state
+  const [assignedUserId, setAssignedUserId] = useState<number | null>(null);
+  const [tenantUsers, setTenantUsers] = useState<{ id: number; email: string }[]>([]);
+  const [loadingUsers, setLoadingUsers] = useState(false);
 
   const [formFieldId, setFormFieldId] = useState<number | null>(null);
   const [customLabel, setCustomLabel] = useState('');
@@ -310,8 +318,24 @@ export function EditInputModal({
   // Pre-load mathjs so evaluateFormulaSync works synchronously
   useEffect(() => { preloadMathjs(); }, []);
 
+  // ✅ Fetch tenant users for user assignment dropdown
+  useEffect(() => {
+    if (!open || !tenantId) { setTenantUsers([]); return; }
+    setLoadingUsers(true);
+    apiClient.get('/users', { params: { tenant_id: tenantId, user_type: 'DEPARTMENT' } })
+      .then((res) => {
+        const users = Array.isArray(res.data) ? res.data : (res.data?.data ?? []);
+        setTenantUsers(users.map((u: any) => ({ id: Number(u.id), email: u.email || '' })).filter((u: any) => u.email));
+      })
+      .catch(() => setTenantUsers([]))
+      .finally(() => setLoadingUsers(false));
+  }, [open, tenantId]);
+
   useEffect(() => {
     if (!open || !row) return;
+
+    // ✅ Initialize user assignment
+    setAssignedUserId(row.user_id || null);
 
     setFormFieldId(row.form_field_id);
     setCustomLabel(row.custom_label || '');
@@ -643,6 +667,8 @@ export function EditInputModal({
         pattern: regexForSave.trim() === '' ? null : regexForSave,
         validationRule,
         componentProps: generatedComponentProps,
+        // ✅ User assignment
+        userId: assignedUserId ?? null,
       };
 
 
@@ -787,6 +813,32 @@ export function EditInputModal({
                 <label htmlFor="read" className="ms-2 cursor-pointer fw-bold text-muted">
                   Read Only
                 </label>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* ✅ User Assignment Section */}
+        <div className="border rounded p-3 shadow-sm" style={{ background: '#fffbeb', borderColor: '#fde68a' }}>
+          <h6 className="fw-bold mb-3 border-bottom pb-2" style={{ color: '#92400e' }}>
+            <i className="pi pi-user me-2" style={{ fontSize: 12 }} />
+            Assign to Specific User (Optional)
+          </h6>
+          <div className="row g-3">
+            <div className="col-12">
+              <label className="form-label fw-bold small">User</label>
+              <Dropdown
+                value={assignedUserId}
+                options={tenantUsers.map(u => ({ label: u.email, value: u.id }))}
+                onChange={(e) => setAssignedUserId(e.value)}
+                placeholder={loadingUsers ? 'Loading users...' : tenantId ? '-- All Users (no override) --' : 'Select a tenant first'}
+                className="w-100"
+                filter
+                showClear
+                disabled={loadingUsers || !tenantId}
+              />
+              <div style={{ marginTop: 6, fontSize: 11, color: '#78716c', fontStyle: 'italic' }}>
+                Leave empty → this field shows for <strong>all</strong> users with the mapped role. Select a user → this field shows <strong>only</strong> for that user.
               </div>
             </div>
           </div>
