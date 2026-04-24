@@ -272,6 +272,12 @@ type TenantServiceRow = {
   name?: string | null;
 };
 
+const normalizeRoleKey = (value?: string | null) =>
+  String(value || "")
+    .trim()
+    .toLowerCase()
+    .replace(/[_\s]+/g, "-");
+
 const normalizeLogoUrl = (value?: string | null) => {
   const logoUrl = String(value || "").trim();
   if (!logoUrl) return "";
@@ -295,6 +301,7 @@ export default function Sidebar() {
   const tenantSlug = String(tenant?.slug || "").trim().toLowerCase();
   const tenantName = String(tenant?.name || user?.tenantName || "").trim().toLowerCase();
   const isCpcbTenant = tenantSlug === "cpcb" || tenantName.includes("central pollution control board");
+  const normalizedRoleName = normalizeRoleKey(user?.roleName);
 
   const withLocale = (href: string) => {
     return href;
@@ -325,6 +332,82 @@ export default function Sidebar() {
       })
       .filter(Boolean) as Child[];
   }, [isServicesLoading, services, tenant?.id, user?.tenantId]);
+
+  const cpcbRoleBasedMenuItems: MenuItem[] = useMemo(() => {
+    if (!isCpcbTenant) return [];
+
+    if (normalizedRoleName === "bwg" || normalizedRoleName === "bulk-waste-generator") {
+      return [
+        {
+          name: "BWG (Bulk Waste Generator) Operation",
+          icon: Icons.M6,
+          href: "#",
+          children: [
+            { name: "BWG registration", icon: Icons.dot, href: "/investor/services/12245.0/apply/1" },
+            { name: "Waste details", icon: Icons.dot, href: "#" },
+            { name: "Payment", icon: Icons.dot, href: "#" },
+            { name: "Compliance returns", icon: Icons.dot, href: "/investor/services/12278.0/apply/1" },
+            { name: "EBWGR forms", icon: Icons.dot, href: "#" },
+            { name: "Grievance", icon: Icons.dot, href: "/investor/services/12235.0/apply/1" },
+            { name: "Appeal", icon: Icons.dot, href: "/investor/services/12234.0/apply/1" },
+          ],
+        },
+      ];
+    }
+
+    if (
+      normalizedRoleName === "mrf" ||
+      normalizedRoleName === "mrf-(material-recovery-facility)" ||
+      normalizedRoleName === "material-recovery-facility"
+    ) {
+      return [
+        {
+          name: "MRP (Material Recovery Facility) Operation",
+          icon: Icons.M5,
+          href: "#",
+          children: [
+            { name: "MRP registration", icon: Icons.dot, href: "/investor/services/12270.0/apply/1" },
+          ],
+        },
+      ];
+    }
+
+    if (normalizedRoleName === "landfill" || normalizedRoleName === "landfill-facility") {
+      return [
+        {
+          name: "Landfill Facility Operation",
+          icon: Icons.M8,
+          href: "#",
+          children: [
+            { name: "Landfill registration", icon: Icons.dot, href: "/investor/services/12247.0/apply/1" },
+          ],
+        },
+      ];
+    }
+
+    if (
+      normalizedRoleName === "processing-facility" ||
+      normalizedRoleName === "facility-operator" ||
+      normalizedRoleName === "processing-facility-operator"
+    ) {
+      return [
+        {
+          name: "Facility Operator Operation",
+          icon: Icons.M7,
+          href: "#",
+          children: [
+            { name: "Facility registration", icon: Icons.dot, href: "/investor/services/12256.0/apply/1" },
+            { name: "Capacity / location / operational forms", icon: Icons.dot, href: "#" },
+            { name: "Returns", icon: Icons.dot, href: "/investor/services/12276.0/apply/1" },
+            { name: "Audit", icon: Icons.dot, href: "/investor/services/12246.0/apply/1" },
+            { name: "Inspection Response", icon: Icons.dot, href: "#" },
+          ],
+        },
+      ];
+    }
+
+    return [];
+  }, [isCpcbTenant, normalizedRoleName]);
 
   /* Menu definition */
   const menuItems: MenuItem[] = [
@@ -357,6 +440,7 @@ export default function Sidebar() {
         { name: "Reporting", icon: Icons.M10, href: "#" },
       ]
       : []),
+    ...cpcbRoleBasedMenuItems,
   ];
 
   const isValidMenuHref = (href?: string) => {
@@ -613,5 +697,3 @@ export default function Sidebar() {
     </aside>
   );
 }
-
-
