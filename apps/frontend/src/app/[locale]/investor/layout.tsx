@@ -13,6 +13,23 @@ import { useLoading } from '@/contexts/LoadingContext';
 import { useTheme } from '@/hooks/useTheme';
 import { backgroundImage } from 'html2canvas/dist/types/css/property-descriptors/background-image';
 
+const normalizeRoleKey = (value?: string | null) =>
+  String(value || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[_\s]+/g, '-');
+
+const isInvestorPortalRole = (roleName?: string | null) => {
+  const normalizedRoleName = normalizeRoleKey(roleName);
+  return (
+    normalizedRoleName === 'investor' ||
+    normalizedRoleName.includes('bwg') ||
+    normalizedRoleName.includes('mrf') ||
+    normalizedRoleName.includes('landfill') ||
+    normalizedRoleName.includes('facility')
+  );
+};
+
 function InvestorLayoutContent({ children }: { children: React.ReactNode }) {
   const { collapsed } = useSidebar();
   const { user, loading } = useAuth();
@@ -32,7 +49,7 @@ function InvestorLayoutContent({ children }: { children: React.ReactNode }) {
 
     const isInvestorUser =
       String(user?.userType || '').toUpperCase() === 'INVESTOR' ||
-      String(user?.roleName || '').toLowerCase() === 'investor';
+      isInvestorPortalRole(user?.roleName);
 
     if (!user || !isInvestorUser) {
       if (pathname?.includes('/investor')) {
@@ -116,7 +133,7 @@ function InvestorLayoutContent({ children }: { children: React.ReactNode }) {
 
   const isInvestorUser =
     String(user?.userType || '').toUpperCase() === 'INVESTOR' ||
-    String(user?.roleName || '').toLowerCase() === 'investor';
+    isInvestorPortalRole(user?.roleName);
 
   if (!user || !isInvestorUser) {
     return null;

@@ -17,6 +17,24 @@ const ENVIRONMENT = process.env.NEXT_PUBLIC_ENVIRONMENT || "development";
 const IS_PROD = ENVIRONMENT === "production";
 const TENANT_LOGIN_THEMES = ["trera", "nmc", "cpcb"] as const;
 
+function normalizeRoleKey(value?: string | null): string {
+  return String(value || "")
+    .trim()
+    .toLowerCase()
+    .replace(/[_\s]+/g, "-");
+}
+
+function isInvestorPortalRole(roleName?: string | null): boolean {
+  const normalizedRoleName = normalizeRoleKey(roleName);
+  return (
+    normalizedRoleName === "investor" ||
+    normalizedRoleName.includes("bwg") ||
+    normalizedRoleName.includes("mrf") ||
+    normalizedRoleName.includes("landfill") ||
+    normalizedRoleName.includes("facility")
+  );
+}
+
 function useDynamicHelp(value: string) {
   const [focused, setFocused] = useState(false);
   const show = focused || value.length > 0;
@@ -156,6 +174,8 @@ export default function AuthForm() {
       // Primary User Type Checks (Most Specific - Based on user_type enum)
       const normalizedUserType = String(user.userType || "").toUpperCase();
       const numericRoleId = Number(user.roleId || 0);
+      const isInvestorPortalUser =
+        normalizedUserType === "INVESTOR" || isInvestorPortalRole(user.roleName);
 
       if (normalizedUserType === "CIS_USER") {
         console.log("CIS User detected, redirecting to Department Dashboard");
@@ -219,7 +239,7 @@ export default function AuthForm() {
 
       // Match dashboard resource to user type to avoid conflicts
       if (resources && resources.length > 0) {
-        if (user.userType === "INVESTOR") {
+        if (isInvestorPortalUser) {
           // Investors get INVESTOR_DASHBOARD
           dashboardResource = resources.find(
             (r: any) => r.code === "INVESTOR_DASHBOARD",
@@ -258,7 +278,7 @@ export default function AuthForm() {
           "No specific dashboard resource found. Using fallback logic.",
         );
         // Fallback logic if no dashboard resource is assigned
-        if (user.userType === "INVESTOR") {
+        if (isInvestorPortalUser) {
           redirectPath = "/investor/dashboard";
         } else if (user.roleName === "admin" || user.roleId === 9) {
           redirectPath = "/admin/dashboard";

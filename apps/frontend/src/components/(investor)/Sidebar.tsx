@@ -278,6 +278,11 @@ const normalizeRoleKey = (value?: string | null) =>
     .toLowerCase()
     .replace(/[_\s]+/g, "-");
 
+const hasRoleToken = (roleName: string, token: string) => {
+  if (!roleName || !token) return false;
+  return roleName === token || roleName.includes(token);
+};
+
 const normalizeLogoUrl = (value?: string | null) => {
   const logoUrl = String(value || "").trim();
   if (!logoUrl) return "";
@@ -302,20 +307,17 @@ export default function Sidebar() {
   const tenantName = String(tenant?.name || user?.tenantName || "").trim().toLowerCase();
   const isCpcbTenant = tenantSlug === "cpcb" || tenantName.includes("central pollution control board");
   const normalizedRoleName = normalizeRoleKey(user?.roleName);
-  const isBwgRole = ["bwg", "bulk-waste-generator"].includes(normalizedRoleName);
-  const isMrfRole = [
-    "mrf",
-    "mrf-facility",
-    "mrf-(material-recovery-facility)",
-    "material-recovery-facility",
-  ].includes(normalizedRoleName);
-  const isLandfillRole = ["landfill", "landfill-facility"].includes(normalizedRoleName);
-  const isFacilityRole = [
-    "facility",
-    "processing-facility",
-    "facility-operator",
-    "processing-facility-operator",
-  ].includes(normalizedRoleName);
+  const isBwgRole =
+    hasRoleToken(normalizedRoleName, "bwg") ||
+    hasRoleToken(normalizedRoleName, "bulk-waste-generator");
+  const isMrfRole =
+    hasRoleToken(normalizedRoleName, "mrf") ||
+    hasRoleToken(normalizedRoleName, "material-recovery-facility");
+  const isLandfillRole = hasRoleToken(normalizedRoleName, "landfill");
+  const isFacilityRole =
+    hasRoleToken(normalizedRoleName, "facility") ||
+    hasRoleToken(normalizedRoleName, "facility-operator") ||
+    hasRoleToken(normalizedRoleName, "processing-facility");
 
   const withLocale = (href: string) => {
     return href;
