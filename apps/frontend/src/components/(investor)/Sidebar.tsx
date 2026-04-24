@@ -278,6 +278,11 @@ const normalizeRoleKey = (value?: string | null) =>
     .toLowerCase()
     .replace(/[_\s]+/g, "-");
 
+const hasRoleToken = (roleName: string, token: string) => {
+  if (!roleName || !token) return false;
+  return roleName === token || roleName.includes(token);
+};
+
 const normalizeLogoUrl = (value?: string | null) => {
   const logoUrl = String(value || "").trim();
   if (!logoUrl) return "";
@@ -302,6 +307,17 @@ export default function Sidebar() {
   const tenantName = String(tenant?.name || user?.tenantName || "").trim().toLowerCase();
   const isCpcbTenant = tenantSlug === "cpcb" || tenantName.includes("central pollution control board");
   const normalizedRoleName = normalizeRoleKey(user?.roleName);
+  const isBwgRole =
+    hasRoleToken(normalizedRoleName, "bwg") ||
+    hasRoleToken(normalizedRoleName, "bulk-waste-generator");
+  const isMrfRole =
+    hasRoleToken(normalizedRoleName, "mrf") ||
+    hasRoleToken(normalizedRoleName, "material-recovery-facility");
+  const isLandfillRole = hasRoleToken(normalizedRoleName, "landfill");
+  const isFacilityRole =
+    hasRoleToken(normalizedRoleName, "facility") ||
+    hasRoleToken(normalizedRoleName, "facility-operator") ||
+    hasRoleToken(normalizedRoleName, "processing-facility");
 
   const withLocale = (href: string) => {
     return href;
@@ -333,10 +349,8 @@ export default function Sidebar() {
       .filter(Boolean) as Child[];
   }, [isServicesLoading, services, tenant?.id, user?.tenantId]);
 
-  const cpcbRoleBasedMenuItems: MenuItem[] = useMemo(() => {
-    if (!isCpcbTenant) return [];
-
-    if (normalizedRoleName === "bwg" || normalizedRoleName === "bulk-waste-generator") {
+  const roleBasedMenuItems: MenuItem[] = useMemo(() => {
+    if (isBwgRole) {
       return [
         {
           name: "BWG (Bulk Waste Generator) Operation",
@@ -355,24 +369,20 @@ export default function Sidebar() {
       ];
     }
 
-    if (
-      normalizedRoleName === "mrf" ||
-      normalizedRoleName === "mrf-(material-recovery-facility)" ||
-      normalizedRoleName === "material-recovery-facility"
-    ) {
+    if (isMrfRole) {
       return [
         {
-          name: "MRP (Material Recovery Facility) Operation",
+          name: "MRF (Material Recovery Facility) Operation",
           icon: Icons.M5,
           href: "#",
           children: [
-            { name: "MRP registration", icon: Icons.dot, href: "/investor/services/12270.0/apply/1" },
+            { name: "MRF registration", icon: Icons.dot, href: "/investor/services/12270.0/apply/1" },
           ],
         },
       ];
     }
 
-    if (normalizedRoleName === "landfill" || normalizedRoleName === "landfill-facility") {
+    if (isLandfillRole) {
       return [
         {
           name: "Landfill Facility Operation",
@@ -385,11 +395,7 @@ export default function Sidebar() {
       ];
     }
 
-    if (
-      normalizedRoleName === "processing-facility" ||
-      normalizedRoleName === "facility-operator" ||
-      normalizedRoleName === "processing-facility-operator"
-    ) {
+    if (isFacilityRole) {
       return [
         {
           name: "Facility Operator Operation",
@@ -407,7 +413,7 @@ export default function Sidebar() {
     }
 
     return [];
-  }, [isCpcbTenant, normalizedRoleName]);
+  }, [isBwgRole, isFacilityRole, isLandfillRole, isMrfRole]);
 
   /* Menu definition */
   const menuItems: MenuItem[] = [
@@ -440,7 +446,7 @@ export default function Sidebar() {
         { name: "Reporting", icon: Icons.M10, href: "#" },
       ]
       : []),
-    ...cpcbRoleBasedMenuItems,
+    ...roleBasedMenuItems,
   ];
 
   const isValidMenuHref = (href?: string) => {
