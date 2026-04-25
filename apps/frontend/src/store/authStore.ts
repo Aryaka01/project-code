@@ -12,6 +12,7 @@ interface User {
   lastName?: string;
   deptId?: number;
   tenantId?: number | null;
+  tenantSlug?: string | null;
   tenantName?: string | null;
   logoUrl?: string | null;
   tenantSource?: string | null;
