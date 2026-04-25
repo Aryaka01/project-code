@@ -181,8 +181,8 @@ export default function ProjectPage() {
           }
         }
 
-        // Auto-generate code when name or start_date changes (only for new projects)
-        if (!editingId && (name === 'name' || name === 'start_date')) {
+        // Keep abbreviated project code synced with project name/start date on create and edit.
+        if (name === 'name' || name === 'start_date') {
           const newName = name === 'name' ? value : updated.name;
           const newStartDate = name === 'start_date' ? value : updated.start_date;
 
@@ -194,7 +194,7 @@ export default function ProjectPage() {
         return updated;
       });
     },
-    [editingId, generateProjectCode, subDepartments],
+    [generateProjectCode, subDepartments],
   );
 
   const handleEdit = useCallback((project: TenantProject) => {
