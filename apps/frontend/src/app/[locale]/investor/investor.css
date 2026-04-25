@@ -133,11 +133,11 @@ body { font-family:var(--font-family);background-color:#FFFFFF;padding-top:0;}
       span { text-align:left;}
       &:hover,
       &.active { 
-        background-color:var(--primary-light-color);color:var(--primary-color);
+        background-color:var(--primary-color);color:var(--primary-light-color);
         span { 
-          color:var(--primary-color);font-weight:600;
+          color:var(--primary-light-color);font-weight:600;
           svg {
-            * { fill:var(--primary-color);}
+            * { fill:var(--primary-light-color);}
           }
         }
       }
@@ -304,8 +304,8 @@ body { font-family:var(--font-family);background-color:#FFFFFF;padding-top:0;}
   }
 }
 
-.investor-main-content { background-image:url("/img/bg-inner-main.png");background-repeat:no-repeat;background-size:cover;}
+.investor-main-content { background-image:var(--bg-pattern);background-repeat:no-repeat;background-size:cover;}
 .footer-main { 
-  background-color:#F2E9E8;
+  background-color:var(--primary-light-color);
   p, a { font-size: 0.75rem;}
 }

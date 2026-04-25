@@ -11,6 +11,7 @@
   --primary-color:#FFDB00;
   --primary-light-color:#333333;
   --font-family:'Montserrat', sans-serif;
+  --bg-pattern: url("/img/bg-pattern/default.png");
 }
 
 /* NMC Theme */
@@ -18,6 +19,7 @@
     --primary-color:#7a1e1c;
     --primary-light-color:#F6EDE9;
     --font-family:'Montserrat', sans-serif;
+    --bg-pattern: url("/img/bg-pattern/nmc.png");
 }
 
 /* RERA Theme */
@@ -25,11 +27,13 @@
   --primary-color:#8F1F74;
   --primary-light-color:#FAF0F6;
   --font-family:'Montserrat', sans-serif;
+  --bg-pattern: url("/img/bg-pattern/rera.png");
 }
 
 /* CPCB Theme */
 [data-theme="cpcb"] {
   --primary-color:#047857;
-  --primary-light-color:#ECFDF5;
+  --primary-light-color:#EFF6E7;
   --font-family:'Montserrat', sans-serif;
+  --bg-pattern: url("/img/bg-pattern/cpcb.png");
 }
