@@ -72,6 +72,13 @@ export function useAuth() {
 
   const isActuallyUnauthorized = profileData?.unauthenticated || (profileAuthError as any)?.response?.status === 401;
 
+  const getTenantAwareLoginPath = useCallback((tenantSlug?: string | null) => {
+    const normalizedTenantSlug = String(tenantSlug || "").trim().toLowerCase();
+    return normalizedTenantSlug
+      ? `/${locale}/login?tenant=${encodeURIComponent(normalizedTenantSlug)}`
+      : `/${locale}/login`;
+  }, [locale]);
+
   // Fetch Roles Query
   const { data: rolesData, refetch: fetchRolesQuery } = useQuery({
     queryKey: ['auth', 'roles'],
@@ -107,6 +114,7 @@ export function useAuth() {
         lastName: profileData.profile?.lastName || '',
         deptId: profileData.profile?.deptId,
         tenantId: profileData.user.tenantId ?? null,
+        tenantSlug: profileData.user.tenantSlug ?? null,
         tenantName: profileData.user.tenantName ?? null,
         logoUrl: profileData.user.logoUrl ?? null,
         tenantSource: profileData.user.tenantSource ?? null,
@@ -142,13 +150,15 @@ export function useAuth() {
       setError(isActuallyUnauthorized ? 'Not authenticated' : 'Access denied');
 
       if (isActuallyUnauthorized && !isPublicRoute) {
-        router.replace('/login');
+        router.replace(getTenantAwareLoginPath(existingUser?.tenantSlug));
       }
     }
-  }, [isProfileError, isActuallyUnauthorized, profileData, setUser, setResources, setError, isPublicRoute, router, queryClient]);
+  }, [getTenantAwareLoginPath, isProfileError, isActuallyUnauthorized, profileData, setUser, setResources, setError, isPublicRoute, router, queryClient]);
 
   // Logout Function
   const logout = useCallback(async () => {
+    const currentUser = useAuthStore.getState().user;
+    const loginPath = getTenantAwareLoginPath(currentUser?.tenantSlug);
     try {
       await apiClient.post('/auth/logout');
     } catch (error) {
@@ -163,12 +173,12 @@ export function useAuth() {
       setLoading(false);
 
       if (typeof window !== 'undefined') {
-        window.location.href = `/${locale}/login`;
+        window.location.href = loginPath;
         return;
       }
-      router.replace('/login');
+      router.replace(loginPath);
     }
-  }, [queryClient, setUser, setRoles, setResources, setError, setLoading, setHasFetched, router, locale]);
+  }, [getTenantAwareLoginPath, queryClient, setUser, setRoles, setResources, setError, setLoading, setHasFetched, router]);
 
   // Handle Auto-Logout
   // Guard: skip auto-logout if the Zustand store already holds a valid user.
