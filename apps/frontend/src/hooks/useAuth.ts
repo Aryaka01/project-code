@@ -150,7 +150,7 @@ export function useAuth() {
       setError(isActuallyUnauthorized ? 'Not authenticated' : 'Access denied');
 
       if (isActuallyUnauthorized && !isPublicRoute) {
-        router.replace(getTenantAwareLoginPath(existingUser?.tenantSlug));
+        router.replace(getTenantAwareLoginPath());
       }
     }
   }, [getTenantAwareLoginPath, isProfileError, isActuallyUnauthorized, profileData, setUser, setResources, setError, isPublicRoute, router, queryClient]);
