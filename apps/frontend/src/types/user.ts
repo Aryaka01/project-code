@@ -29,4 +29,5 @@ export interface User {
   createdAt?: string | null;
   updatedAt?: string | null;
   tenantSlug?: string | null;
+  availableThemes?: unknown;
 }

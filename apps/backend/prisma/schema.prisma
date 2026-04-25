@@ -174,34 +174,31 @@ model Village {
 }
 
 model Department {
-  id                     Int                                @id @default(autoincrement())
-  name                   String
-  uniqueTag              String                             @unique
-  ip                     String
-  secretKey              String
-  baseUrl                String
-  publicKey              String
-  abbreviation           String
-  boDeptId               Int?
-  order                  Int?
-  icon                   String?
-  deptType               Int                                @default(2)
-  tenant_id              Int?
-  isActive               Boolean                            @default(true)
-  createdAt              DateTime                           @default(now())
-  updatedAt              DateTime                           @updatedAt
-  issuerId               Int?
-  investorDocuments      InvestorDocument[]
-  workflowConfigs        ApplicationWorkflowConfiguration[]
-  actMappings            ActPolicyNotificationDepartment[]
-  issuer                 Issuer?                            @relation(fields: [issuerId], references: [id])
-  tenant                 Tenant?                            @relation(fields: [tenant_id], references: [id])
-  documentMasters        DocumentMaster[]
-  kyiIcCalculators       KyiIcCalculator[]
-  policies               policy_master[]
-  subDepartments         SubDepartment[]
-  workflowConfigurations WorkflowConfiguration[]            @relation("WfConfigDepartment")
-  workflowDefinitions    WorkflowDefinition[]               @relation("WfDefDepartment")
+  id               Int                                @id @default(autoincrement())
+  name             String
+  uniqueTag        String                             @unique
+  ip               String
+  secretKey        String
+  baseUrl          String
+  publicKey        String
+  abbreviation     String
+  boDeptId         Int?
+  order            Int?
+  icon             String?
+  deptType         Int                                @default(2)
+  tenant_id        Int?
+  isActive         Boolean                            @default(true)
+  createdAt        DateTime                           @default(now())
+  updatedAt        DateTime                           @updatedAt
+  issuerId         Int?
+  workflowConfigs  ApplicationWorkflowConfiguration[]
+  actMappings      ActPolicyNotificationDepartment[]
+  issuer           Issuer?                            @relation(fields: [issuerId], references: [id])
+  tenant           Tenant?                            @relation(fields: [tenant_id], references: [id])
+  documentMasters  DocumentMaster[]
+  kyiIcCalculators KyiIcCalculator[]
+  policies         policy_master[]
+  subDepartments   SubDepartment[]
 
   @@map("m_departments")
 }
@@ -316,9 +313,9 @@ model FormMapping {
   is_active     YnFlag         @default(Y)
   created       DateTime?
   modified      DateTime?
-  tenant_id     Int?
   project_id    Int?
   role_id       Int?
+  tenant_id     Int?
   user_id       Int?
   project       TenantProject? @relation(fields: [project_id], references: [id])
   role          roles?         @relation(fields: [role_id], references: [id])
@@ -344,6 +341,7 @@ model FormPageMaster {
   uid           String?   @unique @default(uuid()) @db.VarChar(100)
   tenantId      Int?      @map("tenant_id")
   projectId     Int?      @map("project_id")
+  role_id       Int?
 
   @@index([form_id])
   @@map("m_fb_page_master")
@@ -368,10 +366,6 @@ model FormBuilderField {
   form_id               Int
   page_id               Int
   category_id           Int
-  tenant_id             Int?
-  project_id            Int?
-  role_id               Int?
-  user_id               Int?
   form_field_id         Int
   preference            Int
   input_type            String
@@ -393,6 +387,10 @@ model FormBuilderField {
   validation_rule       Json?
   created               DateTime                  @default(now())
   modified              DateTime?
+  project_id            Int?
+  role_id               Int?
+  tenant_id             Int?
+  user_id               Int?
   formAddMoreColumns    FormAddMoreColumn[]
   addMoreGroups         FormAddMoreGroup[]        @relation("TriggerBuilderField")
   formField             FormField                 @relation(fields: [form_field_id], references: [id], onDelete: Cascade)
@@ -689,10 +687,10 @@ model Tenant {
   primary_color          String?
   plan                   TenantPlan              @default(STANDARD)
   settings               Json?
-  availableThemes        Json?                   @default("[{\"id\": \"light\", \"name\": \"Light\", \"label\": \"☀️ Light\"}, {\"id\": \"dark\", \"name\": \"Dark\", \"label\": \"🌙 Dark\"}, {\"id\": \"brand\", \"name\": \"Brand\", \"label\": \"🎨 Brand\"}]")
   is_active              Boolean                 @default(true)
   created_at             DateTime                @default(now())
   updated_at             DateTime                @updatedAt
+  availableThemes        Json?                   @default("[{\"id\": \"light\", \"name\": \"Light\", \"label\": \"☀️ Light\"}, {\"id\": \"dark\", \"name\": \"Dark\", \"label\": \"🌙 Dark\"}, {\"id\": \"brand\", \"name\": \"Brand\", \"label\": \"🎨 Brand\"}]")
   departments            Department[]
   documentCheckpoints    DocumentCheckpoint[]
   documentMasters        DocumentMaster[]
@@ -1129,7 +1127,6 @@ model InvestorDocument {
   comments                String?
   createdAt               DateTime          @default(now())
   updatedAt               DateTime          @updatedAt
-  department              Department        @relation(fields: [departmentId], references: [id], onDelete: Cascade)
   documentMaster          DocumentMaster    @relation(fields: [documentMasterId], references: [id], onDelete: Cascade)
   documentType            DocumentType      @relation(fields: [documentTypeId], references: [id], onDelete: Cascade)
   investorProfile         investor_profiles @relation(fields: [investorProfileUid], references: [uid], onDelete: Cascade)
@@ -2520,7 +2517,6 @@ model WorkflowDefinition {
   createdAt       DateTime                 @default(now()) @map("created_at")
   updatedAt       DateTime                 @updatedAt @map("updated_at")
   forwardLevels   TWorkflowForwardLevel[]
-  department      Department               @relation("WfDefDepartment", fields: [departmentId], references: [id])
   module          Module?                  @relation("WfDefModule", fields: [moduleId], references: [id])
   project         TenantProject?           @relation("WfDefProject", fields: [projectId], references: [id])
   service         Service?                 @relation("WfDefService", fields: [serviceId], references: [service_id])
@@ -2658,9 +2654,6 @@ model TWorkflowForwardLevel {
   forwardLevel       Int                    @default(1) @map("forward_level")
   currentRoleId      Int?                   @map("current_role_id")
   activeProcessIds   Json                   @default("[]") @map("active_process_ids")
-  configId           Int?                   @map("config_id")
-  currentProcessCode String?                @map("current_process_code") @db.VarChar(20)
-  currentProcessName String?                @map("current_process_name") @db.VarChar(200)
   status             String                 @default("ACTIVE") @db.VarChar(20)
   orphanReason       String?                @map("orphan_reason") @db.VarChar(50)
   startedAt          DateTime               @default(now()) @map("started_at")
@@ -2668,6 +2661,9 @@ model TWorkflowForwardLevel {
   dueAt              DateTime?              @map("due_at")
   createdAt          DateTime               @default(now()) @map("created_at")
   updatedAt          DateTime               @updatedAt @map("updated_at")
+  configId           Int?                   @map("config_id")
+  currentProcessCode String?                @map("current_process_code") @db.VarChar(20)
+  currentProcessName String?                @map("current_process_name") @db.VarChar(200)
   auditLogs          TWorkflowAudit[]
   configuration      WorkflowConfiguration? @relation(fields: [configId], references: [id])
   process            WorkflowProcess?       @relation(fields: [currentProcessId], references: [id], onDelete: Cascade)
@@ -2694,12 +2690,12 @@ model TWorkflowAudit {
   payload          Json?
   ipAddress        String?               @map("ip_address") @db.VarChar(45)
   userAgent        String?               @map("user_agent") @db.VarChar(512)
+  conditionMatched String?               @map("condition_matched") @db.VarChar(200)
+  createdAt        DateTime              @default(now()) @map("created_at")
   fromProcessCode  String?               @map("from_process_code") @db.VarChar(20)
   fromProcessName  String?               @map("from_process_name") @db.VarChar(200)
   toProcessCode    String?               @map("to_process_code") @db.VarChar(20)
   toProcessName    String?               @map("to_process_name") @db.VarChar(200)
-  conditionMatched String?               @map("condition_matched") @db.VarChar(200)
-  createdAt        DateTime              @default(now()) @map("created_at")
   forwardLevel     TWorkflowForwardLevel @relation(fields: [forwardLevelId], references: [id], onDelete: Cascade)
 
   @@index([forwardLevelId])
@@ -2743,7 +2739,6 @@ model WorkflowConfiguration {
   createdAt       DateTime                 @default(now()) @map("created_at")
   updatedAt       DateTime                 @updatedAt @map("updated_at")
   forwardLevels   TWorkflowForwardLevel[]
-  department      Department               @relation("WfConfigDepartment", fields: [departmentId], references: [id])
   tenant          Tenant                   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   @@unique([tenantId, departmentId, code, version])

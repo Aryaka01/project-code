@@ -273,6 +273,7 @@ export class AuthService {
       tenantSlug: tenant?.slug ?? null,
       tenantName: tenant?.name ?? null,
       logoUrl: tenant?.logo_url ?? null,
+      availableThemes: tenant?.availableThemes ?? [],
       tenantSource,
       userTenantId: user.tenant_id ? Number(user.tenant_id) : null,
       assignmentTenantId: activeAssignment?.tenant_id ? Number(activeAssignment.tenant_id) : null,
@@ -490,7 +491,20 @@ export class AuthService {
     const userToken = await this.prisma.user_tokens.findUnique({
       where: { token_hash: token },
       include: {
-        user: { include: { investor_profile: true, department_user: true, role: true } },
+        user: {
+          include: {
+            investor_profile: true,
+            department_user: true,
+            role: true,
+            tenant: true,
+            assignments: {
+              where: { is_active: true },
+              orderBy: { valid_from: 'desc' },
+              take: 1,
+              include: { tenant: true },
+            },
+          },
+        },
       },
     });
 
@@ -719,6 +733,13 @@ export class AuthService {
       investor_profile: true,
       department_user: true,
       role: true,
+      tenant: true,
+      assignments: {
+        where: { is_active: true },
+        orderBy: { valid_from: 'desc' },
+        take: 1,
+        include: { tenant: true },
+      },
     },
   });
 
