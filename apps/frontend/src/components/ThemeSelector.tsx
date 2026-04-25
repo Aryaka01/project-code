@@ -1,19 +1,59 @@
 'use client';
 import React from 'react';
-import { useTheme } from '@/hooks/useTheme';
-import { useThemes } from '@/hooks/useThemes';
+import { resolveTenantTheme, useTheme } from '@/hooks/useTheme';
+import { DEFAULT_THEMES, normalizeThemeOptions, useThemes } from '@/hooks/useThemes';
 
-export default function ThemeSelector({ tenantId = 1 }: { tenantId?: number }) {
+export default function ThemeSelector({
+  tenantId,
+  tenantSlug,
+  availableThemes,
+}: {
+  tenantId?: number | null;
+  tenantSlug?: string | null;
+  availableThemes?: unknown;
+}) {
   const { theme, changeTheme, mounted } = useTheme();
-  const { data: themes = [], isLoading } = useThemes(tenantId);
+  const { data: fetchedThemes = DEFAULT_THEMES, isLoading } = useThemes(tenantId);
+  const userThemes = React.useMemo(
+    () => normalizeThemeOptions(availableThemes),
+    [availableThemes],
+  );
+  const tenantThemeFallback = React.useMemo(() => {
+    const resolvedTenantTheme = resolveTenantTheme(tenantSlug, availableThemes);
+    return resolvedTenantTheme === 'default'
+      ? []
+      : normalizeThemeOptions([resolvedTenantTheme]);
+  }, [availableThemes, tenantSlug]);
+  const themes = React.useMemo(() => {
+    const mergedThemes = [
+      ...tenantThemeFallback,
+      ...userThemes,
+      ...fetchedThemes,
+    ];
 
-  if (!mounted || isLoading) return null;
+    return Array.from(
+      new Map(mergedThemes.map((themeOption) => [themeOption.id, themeOption])).values(),
+    );
+  }, [fetchedThemes, tenantThemeFallback, userThemes]);
+  const selectedTheme = themes.some((themeOption) => themeOption.id === theme)
+    ? theme
+    : (themes[0]?.id ?? 'default');
+
+  React.useEffect(() => {
+    if (!mounted || themes.length === 0) return;
+
+    if (!themes.some((themeOption) => themeOption.id === theme)) {
+      changeTheme(themes[0].id);
+    }
+  }, [changeTheme, mounted, theme, themes]);
+
+  if (!mounted || (isLoading && themes.length === 0)) return null;
 
   return (
     <div className="theme-selector">
       <select
-        value={theme}
-        onChange={(e) => changeTheme(e.target.value as any)}
+        value={selectedTheme}
+        onChange={(e) => changeTheme(e.target.value)}
         style={{
           padding: '8px 16px',
           borderRadius: '6px',

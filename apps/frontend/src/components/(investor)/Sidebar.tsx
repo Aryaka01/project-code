@@ -305,7 +305,11 @@ export default function Sidebar() {
   const tenantLogoAlt = tenant?.name?.trim() || user?.tenantName?.trim() || "Invest Uttarakhand";
   const tenantSlug = String(tenant?.slug || "").trim().toLowerCase();
   const tenantName = String(tenant?.name || user?.tenantName || "").trim().toLowerCase();
-  const isCpcbTenant = tenantSlug === "cpcb" || tenantName.includes("central pollution control board");
+  const isCpcbTenant =
+    tenantSlug === "cpcb" ||
+    tenantSlug === "cp" ||
+    tenantName.includes("cpcb") ||
+    tenantName.includes("central pollution control board");
   const normalizedRoleName = normalizeRoleKey(user?.roleName);
   const isBwgRole =
     hasRoleToken(normalizedRoleName, "bwg") ||
@@ -318,6 +322,8 @@ export default function Sidebar() {
     hasRoleToken(normalizedRoleName, "facility") ||
     hasRoleToken(normalizedRoleName, "facility-operator") ||
     hasRoleToken(normalizedRoleName, "processing-facility");
+  const shouldHideApplyServices =
+    isCpcbTenant && (isBwgRole || isMrfRole || isLandfillRole || isFacilityRole);
 
   const withLocale = (href: string) => {
     return href;
@@ -377,6 +383,10 @@ export default function Sidebar() {
           href: "#",
           children: [
             { name: "MRF registration", icon: Icons.dot, href: "/investor/services/12270.0/apply/1" },
+            { name: "Payment", icon: Icons.dot, href: "#" },
+            { name: "Compliance returns", icon: Icons.dot, href: "/investor/services/12278.0/apply/1" },
+            { name: "Grievance", icon: Icons.dot, href: "/investor/services/12235.0/apply/1" },
+            { name: "Appeal", icon: Icons.dot, href: "/investor/services/12234.0/apply/1" },
           ],
         },
       ];
@@ -403,6 +413,9 @@ export default function Sidebar() {
           href: "#",
           children: [
             { name: "Facility registration", icon: Icons.dot, href: "/investor/services/12256.0/apply/1" },
+            { name: "Payment", icon: Icons.dot, href: "#" },            
+            { name: "Grievance", icon: Icons.dot, href: "/investor/services/12235.0/apply/1" },
+            { name: "Appeal", icon: Icons.dot, href: "/investor/services/12234.0/apply/1" },
             { name: "Capacity / location / operational forms", icon: Icons.dot, href: "#" },
             { name: "Returns", icon: Icons.dot, href: "/investor/services/12276.0/apply/1" },
             { name: "Audit", icon: Icons.dot, href: "/investor/services/12246.0/apply/1" },
@@ -416,23 +429,27 @@ export default function Sidebar() {
   }, [isBwgRole, isFacilityRole, isLandfillRole, isMrfRole]);
 
   /* Menu definition */
-  const menuItems: MenuItem[] = [
-    { name: "Dashboard", icon: Icons.M1, href: "/investor/dashboard" },
-    { name: "My Documents", icon: Icons.M4, href: "/investor/documents" },
-    { name: "Grievance Redressal", icon: Icons.M2, href: "#" },
-    { name: "My Applications", icon: Icons.M3, href: "/investor/applications" },
-    {
-      name: "Apply Services",
-      icon: Icons.M5,
-      href: "#",
-      children:
-        applyServiceChildren.length > 0
-          ? applyServiceChildren
-          : [{ name: "No services available", href: "#", icon: Icons.dot }],
-    },
-    ...(isCpcbTenant
-      ? [
-        {
+    const menuItems: MenuItem[] = [
+      { name: "Dashboard", icon: Icons.M1, href: "/investor/dashboard" },
+      { name: "My Documents", icon: Icons.M4, href: "/investor/documents" },
+      { name: "Grievance Redressal", icon: Icons.M2, href: "#" },
+      { name: "My Applications", icon: Icons.M3, href: "/investor/applications" },
+      ...(!shouldHideApplyServices
+        ? [
+          {
+            name: "Apply Services",
+            icon: Icons.M5,
+            href: "#",
+            children:
+              applyServiceChildren.length > 0
+                ? applyServiceChildren
+                : [{ name: "No services available", href: "#", icon: Icons.dot }],
+          } satisfies MenuItem,
+        ]
+        : []),
+      ...(isCpcbTenant
+        ? [
+          {
           name: "Verification & Inspection",
           icon: Icons.M7,
           href: "#",

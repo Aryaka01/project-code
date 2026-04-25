@@ -5,6 +5,7 @@ import React, { useEffect } from "react";
 import { usePathname } from "next/navigation";
 import Image from "next/image";
 
+import DepartmentSidebar from "@/components/(department)/Sidebar";
 import Header from "@/components/(investor)/Header";
 import Sidebar from "@/components/(investor)/Sidebar";
 import Footer from "@/components/(investor)/Footer";
@@ -13,7 +14,7 @@ import { SidebarProvider, useSidebar } from "@/context/SidebarContext";
 import { useAuth } from "@/hooks/useAuth";
 import { useRouter } from "@/navigation";
 import { useLoading } from "@/contexts/LoadingContext";
-import { useTheme } from "@/hooks/useTheme";
+import { resolveTenantTheme, useTheme } from "@/hooks/useTheme";
 
 /* ✅ Bottom images map */
 const bottomImages: Record<string, string> = {
@@ -29,6 +30,7 @@ console.log("Bottom images map:", bottomImages);
 const themeToImageKey: Record<string, string> = {
   default: "default",
   cpcb: "cpcb",
+  trera: "rera",
   rera: "rera",
   nmc: "nmc",
 };
@@ -56,39 +58,56 @@ function InvestorLayoutContent({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
   const { stopLoading } = useLoading();
-  const { theme } = useTheme();
+  const { theme, changeTheme, mounted } = useTheme();
+  const tenantTheme = resolveTenantTheme(user?.tenantSlug, user?.availableThemes);
 
   /* ✅ Debug theme & image resolution */
   useEffect(() => {
-    const imageKey = themeToImageKey[theme] ?? "default";
+    const imageKey = themeToImageKey[theme] ?? themeToImageKey[tenantTheme] ?? "default";
     console.log("Theme from useTheme():", theme);
+    console.log("Resolved tenant theme:", tenantTheme);
     console.log("Resolved image key:", imageKey);
     console.log("Resolved image path:", bottomImages[imageKey]);
-  }, [theme]);
+  }, [tenantTheme, theme]);
 
-  /* ✅ Initialize and sync theme from database */
+  /* ✅ Force tenant theme for logged-in user's tenant */
   useEffect(() => {
+    if (!mounted) return;
+    if (theme !== tenantTheme) {
+      changeTheme(tenantTheme);
+      return;
+    }
+
     const validTheme = theme && themeToImageKey[theme] ? theme : "default";
     document.documentElement.setAttribute("data-theme", validTheme);
     console.log("Current theme:", validTheme);
-  }, [theme]);
+  }, [changeTheme, mounted, tenantTheme, theme]);
 
-  
+  const normalizedRoleName = normalizeRoleKey(user?.roleName);
+  const isInvestorUser =
+    String(user?.userType || "").toUpperCase() === "INVESTOR" ||
+    isInvestorPortalRole(user?.roleName);
+  const isDepartmentApplicantUser =
+    String(user?.userType || "").toUpperCase() === "DEPARTMENT" &&
+    normalizedRoleName === "ulb";
+  const isDepartmentApplicantRoute = pathname?.includes("/investor/services/");
+  const canAccessInvestorServiceFlow =
+    isInvestorUser || (isDepartmentApplicantUser && isDepartmentApplicantRoute);
+  const sidebarNode =
+    isDepartmentApplicantUser && isDepartmentApplicantRoute
+      ? <DepartmentSidebar />
+      : <Sidebar />;
 
   /* ✅ Auth guard */
   useEffect(() => {
     if (loading) return;
 
-    const isInvestorUser =
-      String(user?.userType || "").toUpperCase() === "INVESTOR" ||
-      String(user?.roleName || "").toLowerCase() === "investor";
-
-    if (!user || !isInvestorUser) {
+    if (!user || !canAccessInvestorServiceFlow) {
       if (pathname?.includes("/investor")) {
         router.replace("/login");
       }
     }
-  }, [loading, user, router, pathname]);
+  }, [canAccessInvestorServiceFlow, loading, pathname, router, user]);
 
   /* ✅ Cleanup orphan modals / overlays */
   useEffect(() => {
@@ -157,14 +176,10 @@ function InvestorLayoutContent({ children }: { children: React.ReactNode }) {
     );
   }
 
-  const isInvestorUser =
-    String(user?.userType || "").toUpperCase() === "INVESTOR" ||
-    String(user?.roleName || "").toLowerCase() === "investor";
-
-  if (!user || !isInvestorUser) return null;
+  if (!user || !canAccessInvestorServiceFlow) return null;
 
   /* ✅ Resolve final image */
-  const imageKey = themeToImageKey[theme] ?? "default";
+  const imageKey = themeToImageKey[theme] ?? themeToImageKey[tenantTheme] ?? "default";
   const bottomImage = bottomImages[imageKey];
 
   console.log("Final resolved image key:", imageKey);
@@ -172,7 +187,7 @@ function InvestorLayoutContent({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="tailwind-scope" style={{ minHeight: "100vh" }}>
-      <Sidebar />
+      {sidebarNode}
 
       <div
         className={`investor-main-content ${

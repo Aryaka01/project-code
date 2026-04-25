@@ -135,7 +135,11 @@ export default function Header() {
             <option value="hi">Hin</option>
           </select>
 
-          <ThemeSelector tenantId={tenant?.id ?? user?.tenantId ?? 1} />
+          <ThemeSelector
+            tenantId={tenant?.id ?? user?.tenantId ?? null}
+            tenantSlug={tenant?.slug ?? user?.tenantSlug ?? null}
+            availableThemes={tenant?.availableThemes ?? user?.availableThemes}
+          />
 
           <button className="header-icon-btn">
             <svg className="header-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor">

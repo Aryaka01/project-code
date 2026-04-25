@@ -62,7 +62,7 @@ export default function Header({ tenantTheme = "default" }: HeaderProps) {
             <button className="login-btn" onClick={toggleDropdown}>Login as</button>
 
             <div className={`dropdown-menu ${isDropdownOpen ? "show" : ""}`}>
-              <a href={loginHref} className="dropdown-item" onClick={closeDropdown}>Investor</a>
+              <a href={loginHref} className="dropdown-item" onClick={closeDropdown}>Applicant</a>
               <a href={loginHref} className="dropdown-item" onClick={closeDropdown}>Department</a>
             </div>
           </div>
