@@ -17,11 +17,11 @@ import { useLoading } from "@/contexts/LoadingContext";
 import { resolveTenantTheme, useTheme } from "@/hooks/useTheme";
 
 /* ✅ Bottom images map */
-const bottomImages: Record<string, string> = {
-  cpcb: "/img/img-bottom/cpcb.png",
-  rera: "/img/img-bottom/rera.png",
-  nmc: "/img/img-bottom/nmc.png",
-  default: "/img/img-bottom/default.png",
+const bottomImages: Record<string, string[]> = {
+  cpcb: ["/img/img-bottom/cpcb.png"],
+  rera: ["/img/bg-pattern/rera.png", "/img/img-bottom/rera.png"],
+  nmc: ["/img/img-bottom/rera.png"],
+  default: ["/img/bg-pattern/default.png"],
 };
 
 console.log("Bottom images map:", bottomImages);
@@ -180,10 +180,10 @@ function InvestorLayoutContent({ children }: { children: React.ReactNode }) {
 
   /* ✅ Resolve final image */
   const imageKey = themeToImageKey[theme] ?? themeToImageKey[tenantTheme] ?? "default";
-  const bottomImage = bottomImages[imageKey];
+  const bottomImagePaths = bottomImages[imageKey] ?? bottomImages.default;
 
   console.log("Final resolved image key:", imageKey);
-  console.log("Final resolved image path:", bottomImage);
+  console.log("Final resolved image paths:", bottomImagePaths);
 
   return (
     <div className="tailwind-scope" style={{ minHeight: "100vh" }}>
@@ -210,15 +210,17 @@ function InvestorLayoutContent({ children }: { children: React.ReactNode }) {
         </main>
 
         {/* ✅ Theme-based bottom image */}
-        <Image
-          key={imageKey}
-          src={bottomImage}
-          alt="Bottom Decoration"
-          width={1920}
-          height={200}
-          className="w-full h-auto pt-5"
-          priority={false}
-        />
+        {bottomImagePaths.map((bottomImage, index) => (
+          <Image
+            key={`${imageKey}-${index}`}
+            src={bottomImage}
+            alt="Bottom Decoration"
+            width={1920}
+            height={200}
+            className="w-full h-auto pt-5"
+            priority={false}
+          />
+        ))}
 
         <Footer />
       </div>

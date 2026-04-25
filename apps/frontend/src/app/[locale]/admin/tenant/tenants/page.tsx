@@ -441,16 +441,25 @@ export default function TenantsPage() {
         setShowDialog(false);
         fetchData();
       } catch (error: unknown) {
-        const axiosError = error as AxiosError<{ message: string }>;
+        const axiosError = error as AxiosError<{ message?: string | string[] }>;
+        const responseData = axiosError.response?.data;
+        const detailMessage = Array.isArray(responseData?.message)
+          ? responseData.message.join(", ")
+          : responseData?.message ||
+            (typeof responseData === "string" ? responseData : null) ||
+            axiosError.message ||
+            "Error saving tenant";
+
         console.error("Error details:", {
           status: axiosError.response?.status,
-          message: axiosError.response?.data?.message,
+          message: responseData?.message,
           error: axiosError.message,
+          data: responseData,
         });
         toastRef.current?.show({
           severity: "error",
           summary: "Error",
-          detail: axiosError.response?.data?.message || "Error saving tenant",
+          detail: detailMessage,
         });
       }
     },

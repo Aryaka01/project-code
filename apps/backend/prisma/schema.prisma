@@ -196,6 +196,7 @@ model Department {
   issuer           Issuer?                            @relation(fields: [issuerId], references: [id])
   tenant           Tenant?                            @relation(fields: [tenant_id], references: [id])
   documentMasters  DocumentMaster[]
+  investorDocuments InvestorDocument[]
   kyiIcCalculators KyiIcCalculator[]
   policies         policy_master[]
   subDepartments   SubDepartment[]
@@ -1132,12 +1133,14 @@ model InvestorDocument {
   investorProfile         investor_profiles @relation(fields: [investorProfileUid], references: [uid], onDelete: Cascade)
   issuer                  Issuer            @relation(fields: [issuerId], references: [id], onDelete: Cascade)
   user                    users             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  department              Department        @relation(fields: [departmentId], references: [id], onDelete: Cascade)
 
   @@index([documentMasterId, investorProfileUid])
   @@index([investorProfileUid])
   @@index([userId])
   @@index([documentStatus])
   @@index([createdAt])
+  @@index([departmentId])
 }
 
 model UnitTypes {

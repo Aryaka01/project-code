@@ -2,6 +2,8 @@
 import { useEffect, useState } from 'react';
 
 export const ACTIVE_TENANT_SLUG_STORAGE_KEY = 'activeTenantSlug';
+const THEME_STORAGE_KEY = 'theme';
+const THEME_CHANGE_EVENT = 'app-theme-change';
 
 const TENANT_THEME_ALIASES: Record<string, string> = {
   cp: 'cpcb',
@@ -20,6 +22,23 @@ function normalizeThemeValue(value?: string | null) {
     .toLowerCase();
 
   return TENANT_THEME_ALIASES[normalizedValue] ?? normalizedValue ?? 'default';
+}
+
+function applyTheme(value?: string | null) {
+  const normalizedTheme = normalizeThemeValue(value);
+
+  if (typeof document !== 'undefined') {
+    document.documentElement.setAttribute('data-theme', normalizedTheme);
+  }
+
+  if (typeof window !== 'undefined') {
+    localStorage.setItem(THEME_STORAGE_KEY, normalizedTheme);
+    window.dispatchEvent(
+      new CustomEvent(THEME_CHANGE_EVENT, { detail: normalizedTheme }),
+    );
+  }
+
+  return normalizedTheme;
 }
 
 export function resolveTenantTheme(tenantSlug?: string | null, availableThemes?: unknown) {
@@ -57,15 +76,34 @@ export function useTheme() {
 
   useEffect(() => {
     setMounted(true);
-    const savedTheme = normalizeThemeValue(localStorage.getItem('theme'));
+    const savedTheme = normalizeThemeValue(localStorage.getItem(THEME_STORAGE_KEY));
     setTheme(savedTheme);
     document.documentElement.setAttribute('data-theme', savedTheme);
+
+    const handleThemeChange = (event: Event) => {
+      const customEvent = event as CustomEvent<string>;
+      setTheme(normalizeThemeValue(customEvent.detail));
+    };
+
+    const handleStorageChange = (event: StorageEvent) => {
+      if (event.key !== THEME_STORAGE_KEY) return;
+      setTheme(normalizeThemeValue(event.newValue));
+    };
+
+    window.addEventListener(THEME_CHANGE_EVENT, handleThemeChange as EventListener);
+    window.addEventListener('storage', handleStorageChange);
+
+    return () => {
+      window.removeEventListener(
+        THEME_CHANGE_EVENT,
+        handleThemeChange as EventListener,
+      );
+      window.removeEventListener('storage', handleStorageChange);
+    };
   }, []);
 
   const changeTheme = (newTheme: string) => {
-    const normalizedTheme = normalizeThemeValue(newTheme);
-    document.documentElement.setAttribute('data-theme', normalizedTheme);
-    localStorage.setItem('theme', normalizedTheme);
+    const normalizedTheme = applyTheme(newTheme);
     setTheme(normalizedTheme);
   };
 
