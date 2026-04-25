@@ -81,6 +81,7 @@ export default function VerifyEmailPage() {
                     lastName: profile?.lastName || '',
                     deptId: profile?.deptId,
                     tenantId: user.tenantId ?? null,
+                    tenantSlug: user.tenantSlug ?? null,
                     tenantName: user.tenantName ?? null,
                     logoUrl: user.logoUrl ?? null,
                     tenantSource: user.tenantSource ?? null,

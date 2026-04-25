@@ -270,6 +270,7 @@ export class AuthService {
       roleId: user.role_id,
       roleName: user.role?.name,
       tenantId: tenantId ? Number(tenantId) : null,
+      tenantSlug: tenant?.slug ?? null,
       tenantName: tenant?.name ?? null,
       logoUrl: tenant?.logo_url ?? null,
       tenantSource,
