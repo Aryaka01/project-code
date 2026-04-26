@@ -145,7 +145,7 @@ export default function DashboardHeader() {
       icon: "pi pi-sitemap",
       href: "/permission",
       submenus: [
-        { label: "Build Workflow", href: "" },
+        { label: "Build Workflow", href: "/admin/workflow-builder" },
         { label: "Manage Communication", href: "" },
       ],
     },
