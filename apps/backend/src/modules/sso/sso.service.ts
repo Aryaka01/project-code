@@ -1,9 +1,17 @@
 
 import { Injectable } from '@nestjs/common';
+import { JwtService } from '@nestjs/jwt';
 import { sha256Hex } from './utils/hash.util';
 import { PrismaService } from '../database/prisma.service';
 import { toPublicUrl } from './utils/doc-url.util';
 import { makeKey, ensureOnce, releaseKey } from './utils/idempotency.util';
+import { v4 as uuidv4 } from 'uuid';
+import { ExternalSsoInitiateDto } from './dto/external-sso.dto';
+
+function generateIuid(): string {
+  const n = Math.floor(10_000_000 + Math.random() * 89_999_999);
+  return String(n);
+}
 
 type DeptEnvelope = {
   statusCode: number;
@@ -77,7 +85,10 @@ async function postJson<T = any>(
 
 @Injectable()
 export class SsoService {
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    private jwtService: JwtService,
+  ) {}
 
   // 1) Initiate: handshake + registration + logs
   async initiateSso(dto: any, req: any) {
@@ -299,6 +310,145 @@ export class SsoService {
     });
 
     return resp;
+  }
+
+  // ── External SSO: Step 1 (server-to-server) ───────────────────────────────
+  async initiateExternalSso(dto: ExternalSsoInitiateDto, req: any) {
+    const expectedSecret = process.env.SSO_EXTERNAL_SECRET;
+    if (!expectedSecret || dto.secret_key !== expectedSecret) {
+      return { statusCode: 401, message: 'Invalid secret key' };
+    }
+
+    const { applicant, redirect_url } = dto;
+
+    // Find existing or create user (upsert pattern — same email = same user)
+    let user = await this.prisma.users.findFirst({
+      where: { email: applicant.email, deleted_at: null },
+      include: { investor_profile: true },
+    });
+
+    if (!user) {
+      user = await this.prisma.users.create({
+        data: {
+          email: applicant.email,
+          password_hash: null,
+          password_algo: 'sso',
+          user_type: 'INVESTOR',
+          role_id: 2,
+          is_email_verified: 1,
+          investor_profile: {
+            create: {
+              uid: generateIuid(),
+              first_name: applicant.first_name,
+              last_name: applicant.last_name,
+              mobile_number: BigInt(applicant.mobile_number),
+              address: applicant.address,
+              country_name: applicant.country_name,
+              state_name: applicant.state_name,
+              city_name: applicant.city_name,
+              district_name: applicant.district_name,
+              pin_code: applicant.pin_code,
+              pan_card: applicant.pan_card ?? null,
+              adhaar_number: applicant.adhaar_number ?? null,
+              legal_entity_name: applicant.legal_entity_name ?? null,
+            },
+          },
+        },
+        include: { investor_profile: true },
+      });
+    }
+
+    // Generate short-lived SSO token (15 min), stored in user_tokens
+    const ssoToken = uuidv4();
+    const expiresAt = new Date(Date.now() + 15 * 60 * 1000);
+
+    await this.prisma.user_tokens.create({
+      data: {
+        user_id: user.id,
+        token_hash: ssoToken,
+        token_type: 'SSO_EXTERNAL',
+        expires_at: expiresAt,
+      },
+    });
+
+    await this.logAccess({
+      sp_tag: 'EXTERNAL_SSO',
+      request_method: 'POST',
+      request_uri: '/sso/external/initiate',
+      request_time: Date.now(),
+      post_info: JSON.stringify({ email: applicant.email }),
+      user_agent: (req.headers['user-agent'] || '') as string,
+      remote_ip: req.ip,
+      response_return: JSON.stringify({ sso_token: ssoToken }),
+    });
+
+    const baseUrl = process.env.APP_BASE_URL || 'http://localhost:3000';
+    const authenticateUrl = `${baseUrl}/api/sso/external/authenticate?token=${ssoToken}`;
+
+    return {
+      statusCode: 200,
+      success: true,
+      sso_token: ssoToken,
+      redirect_to: authenticateUrl,
+      expires_in: 900,
+    };
+  }
+
+  // ── External SSO: Step 2 (browser redirect) ────────────────────────────────
+  async authenticateExternalSso(token: string, res: any) {
+    const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:3001';
+
+    if (!token) {
+      return res.redirect(`${frontendUrl}/login?error=missing_token`);
+    }
+
+    const record = await this.prisma.user_tokens.findUnique({
+      where: { token_hash: token },
+      include: { user: true },
+    });
+
+    if (
+      !record ||
+      record.token_type !== 'SSO_EXTERNAL' ||
+      record.used_at !== null ||
+      record.expires_at < new Date()
+    ) {
+      return res.redirect(`${frontendUrl}/login?error=invalid_or_expired_token`);
+    }
+
+    // Mark token as used (single-use)
+    await this.prisma.user_tokens.update({
+      where: { token_hash: token },
+      data: { used_at: new Date() },
+    });
+
+    // Update last login
+    await this.prisma.users.update({
+      where: { id: record.user_id },
+      data: { last_login_at: new Date() },
+    });
+
+    const user = record.user;
+    if (!user) {
+      return res.redirect(`${frontendUrl}/login?error=invalid_or_expired_token`);
+    }
+
+    const jwtPayload = {
+      sub: user.id.toString(),
+      email: user.email,
+      userType: user.user_type,
+    };
+
+    const accessToken = this.jwtService.sign(jwtPayload);
+
+    res.cookie('accessToken', accessToken, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === 'production',
+      sameSite: 'lax',
+      maxAge: parseInt(process.env.JWT_EXPIRATION || '3600') * 1000,
+    });
+
+    return res.redirect(`${frontendUrl}/investor/dashboard`);
   }
 
   // 4) Webhook handler (inbound from department)

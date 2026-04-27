@@ -71,6 +71,7 @@ export function FormBuilderMaster() {
     formName: string;
     tenantId?: number | null;
     projectId?: number | null;
+    roleId?: number | null;
     tenantName?: string | null;
     tenantCode?: string | null;
     projectName?: string | null;
@@ -111,10 +112,12 @@ export function FormBuilderMaster() {
     );
   }, [rows, prefetchBuilder]);
 
-  async function deleteFormMapping(serviceId: string, formTypeId: number) {
+  async function deleteFormMapping(serviceId: string, formTypeId: number, mappingId?: number) {
     if (!window.confirm('Delete this Form Type mapping?')) return;
     try {
-      await apiClient.delete(`/master/form-builder/services/${serviceId}/forms/${formTypeId}`);
+      await apiClient.delete(`/master/form-builder/services/${serviceId}/forms/${formTypeId}`, {
+        params: { mappingId }
+      });
       toast.current?.show({ severity: 'success', summary: 'Deleted', detail: 'Form type mapping deleted.', life: 2500 });
       await refetch();
     } catch (e: any) {
@@ -198,7 +201,7 @@ export function FormBuilderMaster() {
               <div className="d-flex flex-column gap-2">
                 {forms.map((f) => (
                   <div
-                    key={`${row.serviceId}-${f.formTypeId}`}
+                    key={`${row.serviceId}-${f.formTypeId}-${f.id}`}
                     className="d-flex align-items-center justify-content-between gap-2 flex-wrap rounded px-3 py-2"
                     style={{ background: '#f8f9fa', border: '1px solid #e9ecef' }}
                   >
@@ -208,6 +211,9 @@ export function FormBuilderMaster() {
                         <span className="badge bg-light text-secondary border small">Type {f.formTypeId}</span>
                         <span className="badge bg-light text-secondary border small">{f.pagesCount} page{f.pagesCount !== 1 ? 's' : ''}</span>
                         {f.formCode && <span className="badge bg-light text-secondary border small">{f.formCode}</span>}
+                        {f.tenant?.name && <span className="badge bg-primary-subtle text-primary border border-primary-subtle small"><i className="pi pi-building" style={{ fontSize: '10px', marginRight: '4px' }} />{f.tenant.name}</span>}
+                        {f.project?.name && <span className="badge bg-info-subtle text-info border border-info-subtle small"><i className="pi pi-folder" style={{ fontSize: '10px', marginRight: '4px' }} />{f.project.name}</span>}
+                        {f.role?.name && <span className="badge bg-warning-subtle text-warning border border-warning-subtle small"><i className="pi pi-users" style={{ fontSize: '10px', marginRight: '4px' }} />{f.role.name}</span>}
                       </div>
                     </div>
                     <div className="d-flex gap-1 flex-wrap">
@@ -218,7 +224,18 @@ export function FormBuilderMaster() {
                         severity="info"
                         style={{ height: '28px', fontSize: '11px', whiteSpace: 'nowrap' }}
                         onClick={() => {
-                          setActiveService({ serviceId: row.serviceId, formTypeId: f.formTypeId, formName: f.formName, tenantId: row.tenantId, projectId: row.projectId, tenantName: row.tenantName, tenantCode: row.tenantCode, projectName: row.projectName, projectCode: row.projectCode });
+                          setActiveService({
+                            serviceId: row.serviceId,
+                            formTypeId: f.formTypeId,
+                            formName: f.formName,
+                            tenantId: f.tenantId,
+                            projectId: f.projectId,
+                            roleId: f.role_id,
+                            tenantName: f.tenant?.name ?? row.tenantName,
+                            tenantCode: f.tenant?.tenant_ID ?? row.tenantCode,
+                            projectName: f.project?.name ?? row.projectName,
+                            projectCode: f.project?.project_ID ?? row.projectCode,
+                          });
                           setModalOpen(true);
                         }}
                       />
@@ -228,14 +245,18 @@ export function FormBuilderMaster() {
                         size="small"
                         style={{ height: '28px', fontSize: '11px', whiteSpace: 'nowrap' }}
                         onMouseEnter={() => prefetchBuilder(row.serviceId, f.formTypeId)}
-                        onClick={() => router.push(getBuilderHref(row.serviceId, f.formTypeId))}
+                        onClick={() => {
+                          const href = getBuilderHref(row.serviceId, f.formTypeId);
+                          const qs = f.id ? `?mappingId=${f.id}` : '';
+                          router.push(href + qs);
+                        }}
                       />
                       <Button
                         icon="pi pi-trash"
                         size="small"
                         severity="danger"
                         style={{ height: '28px', width: '28px' }}
-                        onClick={() => deleteFormMapping(row.serviceId, f.formTypeId)}
+                        onClick={() => deleteFormMapping(row.serviceId, f.formTypeId, f.id)}
                         tooltip="Delete"
                         tooltipOptions={{ position: 'top' }}
                       />
@@ -285,6 +306,7 @@ export function FormBuilderMaster() {
           formName={activeService.formName}
           tenantId={activeService.tenantId}
           projectId={activeService.projectId}
+          roleId={activeService.roleId}
           tenantName={activeService.tenantName}
           tenantCode={activeService.tenantCode}
           projectName={activeService.projectName}

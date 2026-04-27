@@ -14,6 +14,7 @@ import { Calendar } from 'primereact/calendar';
 import { Tooltip } from 'primereact/tooltip';
 import apiClient from '@/lib/api-client';
 import { evaluateFormulaSync, preloadMathjs } from '@/utils/formulaEngine';
+import { useServicePlugin } from '@/service-plugins/_loader';
 
 const BOOTSTRAP_SPANS: Record<number, string> = { 1: "col-md-1", 2: "col-md-2", 3: "col-md-3", 4: "col-md-4", 5: "col-md-5", 6: "col-md-6", 7: "col-md-7", 8: "col-md-8", 9: "col-md-9", 10: "col-md-10", 11: "col-md-11", 12: "col-md-12" };
 
@@ -82,6 +83,30 @@ function isEmptyValue(v: any) {
     if (typeof v === 'string') return v.trim().length === 0;
     if (Array.isArray(v)) return v.length === 0;
     return false;
+}
+
+function allowsFutureDate(rules: unknown) {
+    const ruleMap = rules && typeof rules === 'object' ? rules as Record<string, unknown> : {};
+    const raw = ruleMap.allow_future_date ?? ruleMap.allowFutureDate;
+    if (raw === undefined || raw === null || raw === '') return true;
+    if (typeof raw === 'boolean') return raw;
+    if (typeof raw === 'number') return raw !== 0;
+    return !['false', '0', 'n', 'no'].includes(String(raw).trim().toLowerCase());
+}
+
+function isFutureDateValue(value: unknown, inputType: string) {
+    if (isEmptyValue(value)) return false;
+    if (!(value instanceof Date) && typeof value !== 'string' && typeof value !== 'number') return false;
+    const date = value instanceof Date ? value : new Date(value);
+    if (Number.isNaN(date.getTime())) return false;
+
+    if (inputType === 'date') {
+        const today = new Date();
+        today.setHours(23, 59, 59, 999);
+        return date.getTime() > today.getTime();
+    }
+
+    return date.getTime() > Date.now();
 }
 
 const EXTENSION_ALIASES: Record<string, string[]> = {
@@ -457,9 +482,9 @@ function AddMoreDynamicDropdown({ masterId, parentValue, value, onChange, disabl
 
     useEffect(() => {
         if (!masterId) return;
-        
+
         shouldFetchRef.current = true;
-        
+
         if (parentValue !== undefined && isEmptyValue(parentValue)) {
             setOpts([]);
             return;
@@ -474,7 +499,7 @@ function AddMoreDynamicDropdown({ masterId, parentValue, value, onChange, disabl
         }).catch(() => {
             if (shouldFetchRef.current) setOpts([]);
         });
-        
+
         return () => {
             shouldFetchRef.current = false;
         };
@@ -570,8 +595,9 @@ export function FormRenderer({
     const autoFetchResponseCacheRef = React.useRef<Record<string, any>>({});
     const autoFetchPendingBySignatureRef = React.useRef<Record<string, Promise<any>>>({});
 
-    const pages = useMemo(() => config?.pages ?? [], [config?.pages]);
-    const rules = useMemo(() => Array.isArray(config?.rules) ? config.rules : [], [config?.rules]);
+    const pages = config?.pages ?? [];
+    const rules = Array.isArray(config?.rules) ? config.rules : [];
+    const plugin = useServicePlugin(serviceId);
     const activePage = pages[activePageIndex];
     const isLastPage = activePageIndex === pages.length - 1;
 
@@ -715,8 +741,20 @@ export function FormRenderer({
             }
         }
 
+        // ✅ Apply plugin-level visibility overrides
+        if (plugin?.isFieldVisible) {
+            for (const field of allFields) {
+                const fieldCode = field.field_code;
+                const pluginVis = plugin.isFieldVisible(fieldCode, values);
+                if (pluginVis !== undefined) {
+                    if (!out[fieldCode]) out[fieldCode] = {};
+                    out[fieldCode].visible = pluginVis;
+                }
+            }
+        }
+
         return out;
-    }, [rules, values, resolveFieldCode]);
+    }, [rules, values, resolveFieldCode, plugin, allFields]);
 
     const conditionalAnyOfRules = useMemo(
         () => buildConditionalAnyOfRules(allFields, resolveFieldCode),
@@ -1036,7 +1074,7 @@ export function FormRenderer({
                 c.fields.forEach((f: any) => {
                     if (f.input_type === 'addmore' && f.add_more_groups) {
                         f.add_more_groups.forEach((g: any) => {
-                            const min = typeof g.min_rows === 'number' && g.min_rows > 0 ? g.min_rows : 0;
+                            const min = typeof g.min_rows === 'number' && g.min_rows > 0 ? g.min_rows : 1;
                             initialAddMore[g.id] = Array.from({ length: min }).map(() => ({}));
                         });
                     }
@@ -1063,6 +1101,12 @@ export function FormRenderer({
                 : (typeof rules.max_length === 'number' ? rules.max_length : undefined);
 
         const inputType = String(field.input_type || '').toLowerCase();
+
+        if (['date', 'datetime-local'].includes(inputType) && !allowsFutureDate(rules) && isFutureDateValue(value, inputType)) {
+            return inputType === 'date'
+                ? `${field.label || 'This field'} cannot be a future date`
+                : `${field.label || 'This field'} cannot be a future date/time`;
+        }
 
         // Number field: digit-count based min/max + regex
         if (inputType === 'number' && value !== null && value !== undefined && value !== '') {
@@ -1138,6 +1182,14 @@ export function FormRenderer({
         setAddMoreGroupErrors({});
         setValues(p => {
             const next = { ...p, [code]: val };
+
+            // ── Apply plugin field changes (e.g., auto-copy address fields) ─────────
+            if (plugin?.onFieldChange) {
+                const pluginResult = plugin.onFieldChange(code, val, next);
+                if (pluginResult && typeof pluginResult === 'object') {
+                    Object.assign(next, pluginResult);
+                }
+            }
 
             // Clear cascading children when parent changes (Country -> State -> District)
             const queue = [code];
@@ -1230,6 +1282,9 @@ export function FormRenderer({
                         }
                     }
                     rows.forEach((row: any, rIdx: number) => {
+                        const isRowEmpty = g.columns.every((col: any) => isEmptyValue(row[col.field_code]));
+                        const isDefaultRow = rIdx === 0 && !g.min_rows && isRowEmpty;
+                        if (isDefaultRow) return;
                         g.columns.forEach((col: any) => {
                             const val = row[col.field_code];
                             if (col.is_required === 'Y' && isEmptyValue(val)) {
@@ -1289,7 +1344,16 @@ export function FormRenderer({
         const css = `w-100 ${hasErr ? 'p-invalid' : ''}`;
         const ov = computedOverrides[field.field_code] || {};
         const isFormulaField = !!formulaFields[field.field_code];
-        const disabled = readOnly || isFormulaField || ov.readonly === true || ov.editable === false || field.is_readonly === 'Y';
+        let disabled = readOnly || isFormulaField || ov.readonly === true || ov.editable === false || field.is_readonly === 'Y';
+
+        // Check plugin's isFieldReadonly override
+        if (plugin?.isFieldReadonly) {
+            const pluginReadonly = plugin.isFieldReadonly(field.field_code, values);
+            if (pluginReadonly === true) {
+                disabled = true;
+            }
+        }
+
         const placeholder = field.placeholder || '';
         const opts = Array.isArray(field.options) ? field.options : [];
         const inputType = String(field.input_type || 'text').toLowerCase().trim();
@@ -1392,8 +1456,16 @@ export function FormRenderer({
                     );
                 }
                 return <div className="mt-2"><Checkbox checked={!!val} onChange={(e) => handleChange(field.field_code, e.checked)} disabled={disabled} /></div>;
-            case 'date': return <Calendar className={css} value={val ? new Date(val) : null} onChange={(e) => handleChange(field.field_code, e.value)} showIcon disabled={disabled} placeholder={placeholder} />;
-            case 'datetime-local': return <Calendar className={css} value={val ? new Date(val) : null} onChange={(e) => handleChange(field.field_code, e.value)} showIcon showTime disabled={disabled} placeholder={placeholder} />;
+            case 'date': {
+                const rules = (typeof field.validation_rule === 'string' ? safeParseJSON(field.validation_rule) : field.validation_rule) || {};
+                const maxDate = allowsFutureDate(rules) ? undefined : new Date();
+                return <Calendar className={css} value={val ? new Date(val) : null} onChange={(e) => handleChange(field.field_code, e.value)} showIcon disabled={disabled} placeholder={placeholder} maxDate={maxDate} />;
+            }
+            case 'datetime-local': {
+                const rules = (typeof field.validation_rule === 'string' ? safeParseJSON(field.validation_rule) : field.validation_rule) || {};
+                const maxDate = allowsFutureDate(rules) ? undefined : new Date();
+                return <Calendar className={css} value={val ? new Date(val) : null} onChange={(e) => handleChange(field.field_code, e.value)} showIcon showTime disabled={disabled} placeholder={placeholder} maxDate={maxDate} />;
+            }
             case 'file': {
                 const rules = (typeof field.validation_rule === 'string' ? safeParseJSON(field.validation_rule) : field.validation_rule) || {};
                 return (
@@ -1571,8 +1643,16 @@ export function FormRenderer({
         switch (inputType) {
             case 'textarea': return <InputTextarea className={css} value={value ?? ''} onChange={e => onAddMoreCellChange(groupId, rowIndex, col, e.target.value, groupColumns)} disabled={disabled} placeholder={col.placeholder} rows={2} autoResize />;
             case 'number': return <InputNumber className={css} value={typeof value === 'number' ? value : null} onValueChange={e => onAddMoreCellChange(groupId, rowIndex, col, e.value, groupColumns)} disabled={disabled} useGrouping={false} placeholder={col.placeholder} />;
-            case 'date': return <Calendar className={css} value={value ? new Date(value) : null} onChange={e => onAddMoreCellChange(groupId, rowIndex, col, e.value, groupColumns)} disabled={disabled} showIcon placeholder={col.placeholder} />;
-            case 'datetime-local': return <Calendar className={css} value={value ? new Date(value) : null} onChange={e => onAddMoreCellChange(groupId, rowIndex, col, e.value, groupColumns)} disabled={disabled} showIcon showTime placeholder={col.placeholder} />;
+            case 'date': {
+                const rules = (typeof col.validation_rule === 'string' ? safeParseJSON(col.validation_rule) : col.validation_rule) || {};
+                const maxDate = allowsFutureDate(rules) ? undefined : new Date();
+                return <Calendar className={css} value={value ? new Date(value) : null} onChange={e => onAddMoreCellChange(groupId, rowIndex, col, e.value, groupColumns)} disabled={disabled} showIcon placeholder={col.placeholder} maxDate={maxDate} />;
+            }
+            case 'datetime-local': {
+                const rules = (typeof col.validation_rule === 'string' ? safeParseJSON(col.validation_rule) : col.validation_rule) || {};
+                const maxDate = allowsFutureDate(rules) ? undefined : new Date();
+                return <Calendar className={css} value={value ? new Date(value) : null} onChange={e => onAddMoreCellChange(groupId, rowIndex, col, e.value, groupColumns)} disabled={disabled} showIcon showTime placeholder={col.placeholder} maxDate={maxDate} />;
+            }
             case 'select': return <Dropdown className={css} value={value ? String(value) : null} options={opts} onChange={e => onAddMoreCellChange(groupId, rowIndex, col, e.value, groupColumns)} disabled={disabled} placeholder={col.placeholder || "Select"} filter appendTo={appendTo} showClear />;
             case 'multiselect': return <MultiSelect className={css} value={value ?? []} options={opts} onChange={e => onAddMoreCellChange(groupId, rowIndex, col, e.value, groupColumns)} disabled={disabled} placeholder={col.placeholder || "Select"} filter display="chip" appendTo={appendTo} />;
             case 'checkbox': return <Checkbox checked={Boolean(value)} onChange={e => onAddMoreCellChange(groupId, rowIndex, col, e.checked, groupColumns)} disabled={disabled} />;
@@ -1992,10 +2072,8 @@ export function FormRenderer({
                         type="button"
                         onClick={onNext}
                         disabled={isSubmitting}
-                        className="px-4 py-2 border-0 rounded fw-medium text-sm d-flex align-items-center gap-2"
+                        className={`px-4 py-2 border-0 rounded fw-medium text-sm text-white d-flex align-items-center gap-2 ${isLastPage && !readOnly ? 'bg-success' : 'bg-primary'}`}
                         style={{
-                            background: isLastPage && !readOnly ? '#16a34a' : '#7A1E1C',
-                            color: '#fff',
                             opacity: isSubmitting ? 0.7 : 1,
                         }}
                     >

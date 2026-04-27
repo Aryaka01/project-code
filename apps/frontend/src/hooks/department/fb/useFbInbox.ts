@@ -189,7 +189,7 @@ export const useDocumentVerification = (submissionId?: number) =>
   });
 
 export const useFbCounts = (enabled = true) =>
-  useQuery<{ byStatus: Record<string, number>; total: number }>({
+  useQuery<{ byTab: Record<string, number>; total: number }>({
     queryKey: ['fb-counts'],
     enabled,
     queryFn: async () => {

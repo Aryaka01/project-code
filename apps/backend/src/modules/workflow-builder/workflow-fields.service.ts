@@ -66,22 +66,39 @@ export class WorkflowFieldsService {
 
     const deptId = step?.workflowDef?.departmentId || 1;
 
-    // 2. Ensure Form Mapping exists
+    // 2. Validate service exists
+    const service = await this.prisma.service.findFirst({
+      where: { service_id: serviceId },
+      select: { id: true, service_id: true, department_id: true },
+    });
+
+    if (!service) {
+      throw new Error(`Service not found: ${serviceId}`);
+    }
+
+    // 2.1 Ensure Form Mapping exists
     let formMapping = await this.prisma.formMapping.findFirst({
       where: { service_id: serviceId, form_type_id: formTypeId, department_id: deptId },
     });
 
     if (!formMapping) {
-      formMapping = await this.prisma.formMapping.create({
-        data: {
-          service_id: serviceId,
-          form_type_id: formTypeId,
-          department_id: deptId,
-          form_name: `Form for ${serviceId}`,
-          form_code: `FORM_${serviceId}_${formTypeId}`,
-          is_active: 'Y',
-        },
-      });
+      try {
+        formMapping = await this.prisma.formMapping.create({
+          data: {
+            service_id: serviceId,
+            form_type_id: formTypeId,
+            department_id: deptId,
+            form_name: `Form for ${serviceId}`,
+            form_code: `FORM_${serviceId}_${formTypeId}`,
+            is_active: 'Y',
+          },
+        });
+      } catch (error: any) {
+        if (error.code === 'P2003') {
+          throw new Error(`FK constraint failed for service_id: ${serviceId}. Service may not exist or department may be invalid.`);
+        }
+        throw error;
+      }
     }
 
     // 3. Ensure a Page exists for this form (Default to Page 1)

@@ -838,7 +838,7 @@ export function AiFormGenerate() {
               <>
                 <div style={{ marginBottom: 16, padding: 12, background: '#f8fafc', borderRadius: 10, border: '1px solid #e2e8f0' }}>
                   <WorkflowDiagram
-                    workflowJson={workflowJson?.workflow_definition ?? workflowJson}
+                    workflowJson={(workflowJson as any)?.workflow_definition || workflowJson}
                   />
                 </div>
                 {/* <div style={{ display: 'flex', gap: 16, marginBottom: 12, fontSize: 13, color: '#64748b' }}>

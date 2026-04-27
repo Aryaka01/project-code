@@ -1,8 +1,5 @@
 import { IsString, IsOptional, IsBoolean, IsInt, IsNotEmpty } from 'class-validator';
-import { Transform } from 'class-transformer';
-
-const toInt = ({ value }: { value: any }) =>
-  value === null || value === undefined ? undefined : Number(value);
+import { Transform, Type } from 'class-transformer';
 
 export class CreateMasterDefinitionDto {
   @IsString()
@@ -18,31 +15,31 @@ export class CreateMasterDefinitionDto {
   icon?: string;
 
   @IsOptional()
-  @Transform(toInt)
+  @Type(() => Number)
   @IsInt()
-  display_order?: number;
+  displayOrder?: number;
 
-  @Transform(toInt)
+  @Type(() => Number)
   @IsInt()
-  tenant_id: number;
+  tenantId: number;
 
-  @Transform(toInt)
+  @Type(() => Number)
   @IsInt()
-  project_id: number;
+  projectId: number;
 
   @IsOptional()
-  department_id?: string | number | null;
+  departmentId?: string | number | null;
 
   @IsOptional()
-  sub_department_id?: string | number | null;
+  subDepartmentId?: string | number | null;
 
   @IsOptional()
   @IsBoolean()
-  is_active?: boolean;
+  isActive?: boolean;
 
   @IsOptional()
   @IsString()
-  parent_master_code?: string | null;
+  parentMasterCode?: string | null;
 }
 
 export class UpdateMasterDefinitionDto {
@@ -59,31 +56,31 @@ export class UpdateMasterDefinitionDto {
   icon?: string;
 
   @IsOptional()
-  @Transform(toInt)
+  @Type(() => Number)
   @IsInt()
-  display_order?: number;
+  displayOrder?: number;
 
   @IsOptional()
-  @Transform(toInt)
+  @Type(() => Number)
   @IsInt()
-  tenant_id?: number;
+  tenantId?: number;
 
   @IsOptional()
-  @Transform(toInt)
+  @Type(() => Number)
   @IsInt()
-  project_id?: number;
+  projectId?: number;
 
   @IsOptional()
-  department_id?: string | number | null;
+  departmentId?: string | number | null;
 
   @IsOptional()
-  sub_department_id?: string | number | null;
+  subDepartmentId?: string | number | null;
 
   @IsOptional()
   @IsBoolean()
-  is_active?: boolean;
+  isActive?: boolean;
 
   @IsOptional()
   @IsString()
-  parent_master_code?: string | null;
+  parentMasterCode?: string | null;
 }

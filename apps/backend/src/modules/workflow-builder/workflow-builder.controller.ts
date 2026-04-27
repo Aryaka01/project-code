@@ -1,5 +1,6 @@
 import { Controller, Get, Post, Patch, Delete, Body, Param, Query, UseGuards, Request } from '@nestjs/common';
 import { WorkflowBuilderService } from './workflow-builder.service';
+import { WorkflowBuilderEngineService } from './workflow-builder-engine.service';
 import { WorkflowBuilderConditionService } from './workflow-builder-condition.service';
 import { JwtGuard } from '../auth/guards/jwt.guard';
 import { WorkflowAdminGuard } from './guards/workflow-admin.guard';
@@ -12,6 +13,7 @@ import { SkipResourceCheck } from '../../common/skip-resource-check.decorator';
 export class WorkflowBuilderController {
   constructor(
     private readonly builderService: WorkflowBuilderService,
+    private readonly engineService: WorkflowBuilderEngineService,
     private readonly conditionService: WorkflowBuilderConditionService,
   ) {}
 
@@ -92,7 +94,7 @@ export class WorkflowBuilderController {
   }
 
   @Post('orphaned/bulk-action')
-  async bulkActionOrphaned(@Request() req, @Body() body: { instanceIds: string[]; action: string; targetProcessId?: number }) {
+  async bulkActionOrphaned(@Request() req, @Body() body: { instanceIds: string[]; action: string; targetProcessCode?: string }) {
     const tenantId = this.resolveTenantId(req);
     const userId = req.user?.id;
     const ids = body.instanceIds.map((id) => BigInt(id));
@@ -100,13 +102,13 @@ export class WorkflowBuilderController {
       tenantId,
       ids,
       body.action as any,
-      body.targetProcessId || null,
+      body.targetProcessCode || null,
       userId,
     );
   }
 
   @Get('audit/:instanceId')
   async getAuditTrail(@Param('instanceId') instanceId: string) {
-    return this.builderService.getAuditTrail(BigInt(instanceId));
+    return this.engineService.getAuditTrail(BigInt(instanceId));
   }
 }

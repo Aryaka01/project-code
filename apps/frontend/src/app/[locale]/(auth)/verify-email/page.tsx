@@ -1,32 +1,56 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useAuth } from '@/hooks/useAuth';
 import { useSearchParams } from 'next/navigation';
 import { useRouter } from '@/navigation';
 import apiClient from '@/lib/api-client';
+import { ACTIVE_TENANT_SLUG_STORAGE_KEY } from '@/hooks/useTheme';
 
 export default function VerifyEmailPage() {
     const searchParams = useSearchParams();
     const router = useRouter();
     const token = searchParams.get('token');
+    const isRegistered = searchParams.get('registered');
     const { setUser, setResources, fetchRoles } = useAuth();
+    const hasTriggeredVerificationRef = useRef(false);
 
     const [status, setStatus] = useState<'idle' | 'verifying' | 'success' | 'error'>('idle');
     const [message, setMessage] = useState('Verifying your email...');
 
     useEffect(() => {
-        if (!token && !searchParams.get('registered')) {
+        if (!token && !isRegistered) {
             setStatus('error');
             setMessage('No verification token found.');
-        } else if (searchParams.get('registered')) {
+            return;
+        }
+
+        if (token && !hasTriggeredVerificationRef.current) {
+            hasTriggeredVerificationRef.current = true;
+        } else if (token) {
+            return;
+        }
+
+        if (token && isRegistered) {
+            setStatus('verifying');
+            setMessage('Registration successful! Preparing your account verification...');
+            const timeoutId = setTimeout(() => {
+                handleVerify();
+            }, 900);
+
+            return () => clearTimeout(timeoutId);
+        }
+
+        if (isRegistered) {
             setStatus('verifying'); // Re-use verifying state for "Check Email" UI
             setMessage('Registration successful! Please check your email to verify your account.');
-        } else if (token) {
-            // Auto-verify if token is present
+            return;
+        }
+
+        if (token) {
             handleVerify();
         }
-    }, [token, searchParams]);
+    }, [isRegistered, token]);
 
     const handleVerify = () => {
         if (!token) return;
@@ -39,6 +63,13 @@ export default function VerifyEmailPage() {
                 setMessage('Email verified successfully! Redirecting...');
 
                 const { user, profile, resources } = res.data.data;
+                if (typeof window !== 'undefined') {
+                    if (user.tenantSlug) {
+                        localStorage.setItem(ACTIVE_TENANT_SLUG_STORAGE_KEY, user.tenantSlug);
+                    } else {
+                        localStorage.removeItem(ACTIVE_TENANT_SLUG_STORAGE_KEY);
+                    }
+                }
 
                 // Clear previous state
                 setUser(null);
@@ -56,6 +87,15 @@ export default function VerifyEmailPage() {
                     lastLoginAt: user.lastLoginAt,
                     firstName: profile?.firstName || profile?.fullName || '',
                     lastName: profile?.lastName || '',
+                    deptId: profile?.deptId,
+                    tenantId: user.tenantId ?? null,
+                    tenantSlug: user.tenantSlug ?? null,
+                    tenantName: user.tenantName ?? null,
+                    logoUrl: user.logoUrl ?? null,
+                    availableThemes: user.availableThemes ?? [],
+                    tenantSource: user.tenantSource ?? null,
+                    userTenantId: user.userTenantId ?? null,
+                    assignmentTenantId: user.assignmentTenantId ?? null,
                 });
 
                 if (resources) {
@@ -116,12 +156,12 @@ export default function VerifyEmailPage() {
             <div className="card shadow-sm p-4 text-center" style={{ maxWidth: '400px', width: '100%' }}>
                 <div className="card-body">
                     {/* State: Just Registered / Check Email */}
-                    {searchParams.get('registered') && status !== 'success' && status !== 'error' && (
+                    {isRegistered && status !== 'success' && status !== 'error' && (
                         <>
                             <div className="text-primary mb-3">
                                 <i className="bi bi-envelope-check" style={{ fontSize: '3rem' }}></i>
                             </div>
-                            <h5 className="card-title">Check Your Email</h5>
+                            <h5 className="card-title">{token ? 'Registration Successful' : 'Check Your Email'}</h5>
                             <p className="card-text text-muted">{message}</p>
                         </>
                     )}
@@ -130,7 +170,7 @@ export default function VerifyEmailPage() {
                     {/* Removed manual button, showing verifying state instead */}
 
                     {/* State: Verifying (Spinner) */}
-                    {status === 'verifying' && !searchParams.get('registered') && (
+                    {status === 'verifying' && !isRegistered && (
                         <>
                             <div className="spinner-border text-primary mb-3" role="status">
                                 <span className="visually-hidden">Loading...</span>

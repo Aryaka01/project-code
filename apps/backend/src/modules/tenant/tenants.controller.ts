@@ -42,4 +42,10 @@ export class TenantsController {
   remove(@Param('id', ParseIntPipe) id: number) {
     return this.tenantsService.remove(id);
   }
+
+  @Get(':id/themes')
+  @SkipResourceCheck()
+  getThemes(@Param('id', ParseIntPipe) id: number) {
+    return this.tenantsService.getThemes(id);
+  }
 }

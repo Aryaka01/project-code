@@ -99,3 +99,101 @@
     text-align: center;
   }
 }
+/* TENANT FOOTER THEMES */
+.footer.tenant-trera {
+  background: linear-gradient(180deg, #001b35, #001225);
+  color: #c7d3df;
+  border-top: 4px solid #c92824;
+}
+
+.footer:not(.tenant-default) .contact {
+  display: none;
+}
+
+.footer:not(.tenant-default) .ey-badge {
+  display: none;
+}
+
+.footer:not(.tenant-default) .footer-bottom {
+  grid-template-columns: 1fr;
+}
+
+.footer.tenant-trera::before {
+  background:
+    radial-gradient(circle at 12% 18%, rgba(201, 40, 36, 0.12), transparent 26%),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.03), transparent);
+  opacity: 1;
+}
+
+.footer.tenant-trera .contact p,
+.footer.tenant-trera .links span,
+.footer.tenant-trera .copyright {
+  color: #c7d3df;
+}
+
+.footer.tenant-trera .links span:hover {
+  color: #ffffff;
+}
+
+.footer.tenant-trera .tenant-footer-badge {
+  background: #ffffff;
+  border-color: rgba(201, 40, 36, 0.45);
+  color: #c92824;
+  box-shadow: 0 12px 32px rgba(0, 18, 37, 0.22);
+}
+
+.footer.tenant-trera .tenant-footer-badge small {
+  color: #001b35;
+}
+
+.footer.tenant-trera .tenant-footer-copy {
+  font-size: 0;
+}
+
+.footer.tenant-trera .tenant-footer-copy::before {
+  content: "\\00a9 2026 Copyright | TELANGANA REAL ESTATE REGULATORY AUTHORITY | All Rights Reserved";
+  font-size: 13px;
+}
+
+.footer.tenant-cpcb {
+  background: linear-gradient(180deg, #064d17, #042f0e);
+  color: #dff2dc;
+  border-top: 4px solid #7ee681;
+}
+
+.footer.tenant-cpcb::before {
+  background:
+    radial-gradient(circle at 14% 20%, rgba(126, 230, 129, 0.12), transparent 28%),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.04), transparent);
+  opacity: 1;
+}
+
+.footer.tenant-cpcb .contact p,
+.footer.tenant-cpcb .links span,
+.footer.tenant-cpcb .copyright {
+  color: #dff2dc;
+}
+
+.footer.tenant-cpcb .links span:hover {
+  color: #ffffff;
+}
+
+.footer.tenant-cpcb .tenant-footer-badge {
+  background: #ffffff;
+  border-color: rgba(126, 230, 129, 0.50);
+  color: #064d17;
+  box-shadow: 0 12px 32px rgba(4, 47, 14, 0.22);
+}
+
+.footer.tenant-cpcb .tenant-footer-badge small {
+  color: #0ea5d8;
+}
+
+.footer.tenant-cpcb .tenant-footer-copy {
+  font-size: 0;
+}
+
+.footer.tenant-cpcb .tenant-footer-copy::before {
+  content: "\\00a9 2026 Copyright | CENTRAL POLLUTION CONTROL BOARD | All Rights Reserved";
+  font-size: 13px;
+}

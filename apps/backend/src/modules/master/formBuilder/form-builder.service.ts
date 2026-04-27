@@ -161,43 +161,59 @@ export class FormBuilderService {
       },
       orderBy: [{ department_id: 'desc' }, { modified: 'desc' }, { created: 'desc' }, { id: 'desc' }],
       select: {
+        id: true,
         department_id: true,
         service_id: true,
         form_type_id: true,
         form_name: true,
         form_code: true,
+        tenant_id: true,
+        project_id: true,
+        role_id: true,
+        tenant: { select: { name: true } },
+        project: { select: { name: true } },
+        role: { select: { name: true } },
       },
     });
 
     const pages = await this.prisma.formPageMaster.findMany({
       where: { service_id: { in: serviceIds }, is_active: YnFlag.Y },
-      select: { service_id: true, form_id: true },
+      select: { service_id: true, form_id: true, tenantId: true, projectId: true, role_id: true },
     });
 
     const pageCount = new Map<string, number>();
+    // For non-Type-2 forms, count by service+form only (no context isolation)
+    const pageCountSimple = new Map<string, number>();
     for (const p of pages) {
-      const k = `${p.service_id}__${p.form_id}`;
+      const k = `${p.service_id}__${p.form_id}__${p.tenantId ?? 'null'}__${p.projectId ?? 'null'}__${p.role_id ?? 'null'}`;
       pageCount.set(k, (pageCount.get(k) ?? 0) + 1);
+      const sk = `${p.service_id}__${p.form_id}`;
+      pageCountSimple.set(sk, (pageCountSimple.get(sk) ?? 0) + 1);
     }
 
     const byService = new Map<string, any[]>();
-    const seen = new Set<string>();
-
     for (const m of mappings) {
       const sid = String(m.service_id).trim();
-      const uniqueKey = `${sid}__${m.form_type_id}`;
-
-      if (seen.has(uniqueKey)) continue;
-      seen.add(uniqueKey);
+      // Only Type 2 (department/officer forms) needs role-based context isolation
+      const isType2 = m.form_type_id === 2;
+      const k = isType2
+        ? `${sid}__${m.form_type_id}__${m.tenant_id ?? 'null'}__${m.project_id ?? 'null'}__${m.role_id ?? 'null'}`
+        : `${sid}__${m.form_type_id}`;
 
       if (!byService.has(sid)) byService.set(sid, []);
-      const k = `${sid}__${m.form_type_id}`;
 
       byService.get(sid)!.push({
+        id: m.id,
         formTypeId: m.form_type_id,
         formName: m.form_name,
         formCode: m.form_code,
-        pagesCount: pageCount.get(k) ?? 0,
+        pagesCount: isType2 ? (pageCount.get(k) ?? 0) : (pageCountSimple.get(k) ?? 0),
+        tenantId: m.tenant_id,
+        projectId: m.project_id,
+        role_id: m.role_id,
+        tenant: m.tenant,
+        project: m.project,
+        role: m.role,
       });
     }
 
@@ -232,63 +248,141 @@ export class FormBuilderService {
   }
 
   async createFormMapping(serviceId: string, dto: CreateFormMappingDto) {
+    // Normalize and validate serviceId
+    const normalizedServiceId = String(serviceId ?? '').trim();
+    if (!normalizedServiceId) {
+      throw new BadRequestException('Service ID is required');
+    }
+
+    // Verify service exists and get department_id
     const service = await this.prisma.service.findFirst({
-      where: { service_id: serviceId },
-      select: { department_id: true },
+      where: { service_id: normalizedServiceId },
+      select: { id: true, service_id: true, department_id: true, isActive: true },
     });
 
-    if (!service || !service.department_id) {
-      throw new NotFoundException(`Service not found or department missing for serviceId: ${serviceId}`);
+    if (!service) {
+      throw new NotFoundException(`Service not found for serviceId: ${normalizedServiceId}`);
+    }
+
+    if (!service.department_id) {
+      throw new BadRequestException(`Service found but department is missing for serviceId: ${normalizedServiceId}`);
+    }
+
+    if (!service.isActive) {
+      throw new BadRequestException(`Service is inactive for serviceId: ${normalizedServiceId}`);
     }
 
     const departmentId = service.department_id;
 
+    // Check for existing mapping
     const exists = await this.prisma.formMapping.findFirst({
       where: {
         department_id: departmentId,
-        service_id: serviceId,
+        service_id: normalizedServiceId,
         form_type_id: dto.formTypeId,
+        tenant_id: dto.tenant_id ?? null,
+        project_id: dto.project_id ?? null,
+        role_id: dto.role_id ?? null,
         is_active: YnFlag.Y,
       },
     });
 
-    if (exists) throw new BadRequestException('This Form Type is already mapped to this Service.');
+    if (exists) throw new BadRequestException('This Form Mapping already exists for the given context.');
 
-    return this.prisma.formMapping.create({
-      data: {
-        department_id: departmentId,
-        service_id: serviceId,
-        form_type_id: dto.formTypeId,
-        form_name: dto.formName,
-        form_code: dto.formCode,
-        form_version: dto.formVersion ?? null,
-        is_active: YnFlag.Y,
-        created: new Date(),
-      },
-    });
+    try {
+      return await this.prisma.formMapping.create({
+        data: {
+          department_id: departmentId,
+          service_id: normalizedServiceId,
+          form_type_id: dto.formTypeId,
+          form_name: dto.formName,
+          form_code: dto.formCode,
+          form_version: dto.formVersion ?? null,
+          tenant_id: dto.tenant_id ?? null,
+          project_id: dto.project_id ?? null,
+          role_id: dto.role_id ?? null,
+          user_id: (dto as any).user_id ?? null,
+          is_active: YnFlag.Y,
+          created: new Date(),
+        },
+      });
+    } catch (error: any) {
+      // Catch FK constraint violations and provide better error message
+      if (error.code === 'P2003') {
+        throw new BadRequestException(
+          `Foreign key constraint violation. Ensure service (${normalizedServiceId}), ` +
+          `tenant (${dto.tenant_id}), project (${dto.project_id}), and role (${dto.role_id}) exist in the system.`
+        );
+      }
+      throw error;
+    }
   }
 
-  async softDeleteFormMapping(serviceId: string, formTypeId: number) {
-    await this.prisma.formMapping.updateMany({
-      where: { service_id: serviceId, form_type_id: formTypeId, is_active: YnFlag.Y },
-      data: { is_active: YnFlag.N, modified: new Date() },
-    });
+  async softDeleteFormMapping(serviceId: string, formTypeId: number, mappingId?: number) {
+    if (mappingId) {
+      await this.prisma.formMapping.update({
+        where: { id: mappingId },
+        data: { is_active: YnFlag.N, modified: new Date() },
+      });
+    } else {
+      await this.prisma.formMapping.updateMany({
+        where: { service_id: serviceId, form_type_id: formTypeId, is_active: YnFlag.Y },
+        data: { is_active: YnFlag.N, modified: new Date() },
+      });
+    }
     return { success: true };
   }
 
-  async getPages(serviceId: string, formTypeId: number) {
-    return this.prisma.formPageMaster.findMany({
-      where: { service_id: serviceId, form_id: formTypeId, is_active: YnFlag.Y },
+  async getPages(serviceId: string, formTypeId: number, tenantId?: number, projectId?: number, roleId?: number, mappingId?: number) {
+    // Only Type 2 (department/officer forms) needs context isolation
+    if (formTypeId !== 2) {
+      return this.prisma.formPageMaster.findMany({
+        where: { service_id: serviceId, form_id: formTypeId, is_active: YnFlag.Y },
+        orderBy: { preference: 'asc' },
+      });
+    }
+
+    let resolvedTenantId = tenantId ?? null;
+    let resolvedProjectId = projectId ?? null;
+    let resolvedRoleId = roleId ?? null;
+
+    if (mappingId) {
+      const mapping = await this.prisma.formMapping.findUnique({ where: { id: mappingId } });
+      if (mapping) {
+        resolvedTenantId = mapping.tenant_id ?? null;
+        resolvedProjectId = mapping.project_id ?? null;
+        resolvedRoleId = mapping.role_id ?? null;
+      }
+    }
+
+    const pages = await this.prisma.formPageMaster.findMany({
+      where: {
+        service_id: serviceId,
+        form_id: formTypeId,
+        tenantId: resolvedTenantId,
+        projectId: resolvedProjectId,
+        role_id: resolvedRoleId,
+        is_active: YnFlag.Y,
+      },
       orderBy: { preference: 'asc' },
     });
+
+    return pages;
   }
 
   async addPage(serviceId: string, formTypeId: number, dto: AddPageDto) {
     const max = await this.prisma.formPageMaster.aggregate({
-      where: { service_id: serviceId, form_id: formTypeId, is_active: YnFlag.Y },
+      where: {
+        service_id: serviceId,
+        form_id: formTypeId,
+        tenantId: dto.tenantId ?? null,
+        projectId: dto.projectId ?? null,
+        role_id: dto.roleId ?? null,
+        is_active: YnFlag.Y,
+      },
       _max: { preference: true },
     });
-    const nextPref = (max._max.preference ?? 0) + 1;
+    const nextPref = (max._max?.preference ?? 0) + 1;
 
     const created = await this.prisma.formPageMaster.create({
       data: {
@@ -298,28 +392,13 @@ export class FormBuilderService {
         name_in_hindi: dto.nameInHindi ?? null,
         form_code: dto.formCode ?? null,
         preference: nextPref,
+        tenantId: dto.tenantId ?? null,
+        projectId: dto.projectId ?? null,
+        role_id: dto.roleId ?? null,
         is_active: YnFlag.Y,
         created: new Date(),
-        // uid auto-generated by Prisma via @default(uuid()) in schema
       },
     });
-
-    // Auto-inherit tenant_id and project_id from the linked service
-    try {
-      const rows = await this.prisma.$queryRawUnsafe<any[]>(
-        `SELECT tenant_id AS "tenantId", project_id AS "projectId" FROM m_service WHERE service_id = $1 LIMIT 1`,
-        serviceId,
-      );
-      const svc = rows[0];
-      if (svc) {
-        await this.prisma.$executeRawUnsafe(
-          `UPDATE m_fb_page_master SET tenant_id = $1, project_id = $2 WHERE id = $3`,
-          svc.tenantId ?? null, svc.projectId ?? null, created.id,
-        );
-      }
-    } catch (_) {
-      // non-critical: page created, just tenant/project not set
-    }
 
     return created;
   }
@@ -387,7 +466,15 @@ export class FormBuilderService {
   // =========================================================
   // ✅ NEW: meta for builder header + preview
   // =========================================================
-  async getBuilderMeta(serviceId: string, formTypeId: number) {
+  async getBuilderMeta(serviceId: string, formTypeId: number, mappingId?: number) {
+    let mapping: any = null;
+    if (mappingId) {
+      mapping = await this.prisma.formMapping.findUnique({
+        where: { id: mappingId },
+        include: { tenant: true, project: true, role: true }
+      });
+    }
+
     const [svc, ft] = await Promise.all([
       this.prisma.service.findFirst({
         where: { service_id: serviceId },
@@ -403,9 +490,13 @@ export class FormBuilderService {
       serviceId: String(serviceId),
       serviceName: svc?.service_name ?? null,
       formTypeId,
-      formTypeName: ft?.name ?? null,
-      tenantId: svc?.tenantId ?? null,
-      projectId: svc?.projectId ?? null,
+      formTypeName: mapping?.form_name || ft?.name || null,
+      tenantId: mapping?.tenant_id || svc?.tenantId || null,
+      projectId: mapping?.project_id || svc?.projectId || null,
+      roleId: mapping?.role_id || null,
+      tenantName: mapping?.tenant?.name || null,
+      projectName: mapping?.project?.name || null,
+      roleName: mapping?.role?.name || null,
     };
   }
 
@@ -852,8 +943,22 @@ export class FormBuilderService {
   // =========================================================
   // ✅ GET BUILDER FIELDS (For Admin Edit Modal)
   // =========================================================
-  async getBuilderFields(serviceId: string, formTypeId: number, pageId: number, categoryId: number, locale?: string) {
+  async getBuilderFields(serviceId: string, formTypeId: number, pageId: number, categoryId: number, locale?: string, mappingId?: number) {
     const normalizedLocale = this.normalizeLocale(locale);
+
+    let contextWhere: any = {};
+    if (mappingId) {
+      const mapping = await this.prisma.formMapping.findUnique({ where: { id: mappingId } });
+      if (mapping) {
+        contextWhere = {
+          tenant_id: mapping.tenant_id,
+          project_id: mapping.project_id,
+          role_id: mapping.role_id,
+          user_id: mapping.user_id,
+        };
+      }
+    }
+
     const rows = await this.prisma.formBuilderField.findMany({
       where: {
         service_id: serviceId,
@@ -861,10 +966,22 @@ export class FormBuilderService {
         page_id: pageId,
         category_id: categoryId,
         is_active: YnFlag.Y,
+        ...contextWhere
       },
       orderBy: { preference: 'asc' },
       include: { formField: true },
     });
+
+    // ✅ Batch-fetch user emails for any fields with user_id
+    const userIds = [...new Set(rows.map(r => r.user_id).filter(Boolean))] as number[];
+    const userEmailMap = new Map<number, string>();
+    if (userIds.length > 0) {
+      const users = await this.prisma.users.findMany({
+        where: { id: { in: userIds.map(id => BigInt(id)) } },
+        select: { id: true, email: true },
+      });
+      users.forEach(u => userEmailMap.set(Number(u.id), u.email ?? ''));
+    }
 
     return rows.map((r) => ({
       id: r.id,
@@ -905,6 +1022,9 @@ export class FormBuilderService {
       i18n: this.asRecord(this.asRecord(r.component_props).i18n),
       layout_type: r.layoutType,
       grid_span: r.gridSpan,
+      // ✅ User assignment
+      user_id: r.user_id ?? null,
+      user_email: r.user_id ? (userEmailMap.get(r.user_id) || null) : null,
     }));
   }
 
@@ -912,8 +1032,21 @@ export class FormBuilderService {
   // CREATE BUILDER FIELD (Updated)
   // =========================================================
   async createBuilderField(pageId: number, categoryId: number, dto: CreateBuilderFieldDto) {
-    const { serviceId, formTypeId, formFieldId } = dto;
+    const { serviceId, formTypeId, formFieldId, mappingId } = dto;
     const normalizedLocale = this.normalizeLocale(dto.locale);
+
+    let contextData: any = {};
+    if (mappingId) {
+      const mapping = await this.prisma.formMapping.findUnique({ where: { id: mappingId } });
+      if (mapping) {
+        contextData = {
+          tenant_id: mapping.tenant_id,
+          project_id: mapping.project_id,
+          role_id: mapping.role_id,
+          user_id: mapping.user_id,
+        };
+      }
+    }
     const hasLocale = typeof dto.locale === 'string' && dto.locale.trim() !== '';
     const shouldWriteLegacyText = !hasLocale || normalizedLocale === 'en';
 
@@ -927,6 +1060,7 @@ export class FormBuilderService {
         page_id: pageId,
         category_id: categoryId,
         form_field_id: formFieldId,
+        ...contextData
       },
       orderBy: { id: 'desc' },
     });
@@ -934,7 +1068,7 @@ export class FormBuilderService {
     let preference = dto.preference;
     if (!preference) {
       const maxPref = await this.prisma.formBuilderField.aggregate({
-        where: { service_id: serviceId, form_id: formTypeId, page_id: pageId, category_id: categoryId, is_active: YnFlag.Y },
+        where: { service_id: serviceId, form_id: formTypeId, page_id: pageId, category_id: categoryId, is_active: YnFlag.Y, ...contextData },
         _max: { preference: true },
       });
       preference = (maxPref._max.preference ?? 0) + 1;
@@ -956,13 +1090,19 @@ export class FormBuilderService {
       );
     }
 
-    const dataPayload: Prisma.FormBuilderFieldCreateInput | Prisma.FormBuilderFieldUpdateInput = {
+    const dataPayload: any = {
       // Basic Info
       service_id: serviceId,
       form_id: formTypeId,
       page_id: pageId,
       category_id: categoryId,
-      formField: { connect: { id: formFieldId } },
+      form_field_id: formFieldId,
+
+      // Context scalars
+      tenant_id: contextData.tenant_id ?? null,
+      project_id: contextData.project_id ?? null,
+      role_id: contextData.role_id ?? null,
+      user_id: dto.userId !== undefined ? (dto.userId || null) : (contextData.user_id ?? null),
 
       // Configuration
       preference,
@@ -1056,11 +1196,11 @@ export class FormBuilderService {
         is_required: dto.isRequired ?? undefined,
         is_editable: dto.isEditable ?? undefined,
         is_readonly: dto.isReadonly ?? undefined,
-        min_length: dto.minLength ?? undefined,
-        max_length: dto.maxLength ?? undefined,
-        pattern: dto.pattern ?? undefined,
-        step: dto.step ?? undefined,
-        validation_rule: dto.validationRule ?? undefined,
+        min_length: dto.minLength !== undefined ? dto.minLength : undefined,
+        max_length: dto.maxLength !== undefined ? dto.maxLength : undefined,
+        pattern: dto.pattern !== undefined ? dto.pattern : undefined,
+        step: dto.step !== undefined ? dto.step : undefined,
+        validation_rule: dto.validationRule !== undefined ? dto.validationRule : undefined,
         layoutType: dto.layoutType ?? undefined,
         gridSpan: dto.gridSpan ?? undefined,
         component_props:
@@ -1071,6 +1211,8 @@ export class FormBuilderService {
               : Prisma.DbNull,
         preference: dto.preference ?? undefined,
         is_active: dto.isActive ?? undefined,
+        // ✅ User-specific field assignment (can be set or cleared to null)
+        user_id: dto.userId !== undefined ? (dto.userId || null) : undefined,
         modified: new Date(),
       },
     });

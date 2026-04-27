@@ -61,7 +61,7 @@ function pickWinner(rows: AnyRow[]) {
 export async function seedFbFormMapping(prisma: PrismaClient) {
   if (!fbFormMappingData?.length) return;
 
-   // --- Preflight: ensure all mapping service_ids exist in m_service.service_id ---
+  // --- Preflight: ensure all mapping service_ids exist in m_service.service_id ---
   const dbServices = await prisma.service.findMany({ select: { service_id: true } });
   const serviceIdsInDb = new Set(
     dbServices.map(s => String(s.service_id ?? '').trim()).filter(Boolean)
@@ -144,6 +144,10 @@ export async function seedFbFormMapping(prisma: PrismaClient) {
       is_active,
       created,
       modified: modified ?? null,
+      tenant_id: winner.tenant_id ?? null,
+      project_id: winner.project_id ?? null,
+      role_id: winner.role_id ?? null,
+      user_id: winner.user_id ?? null,
     };
 
     const updateData: Prisma.FormMappingUncheckedUpdateInput = {
@@ -156,16 +160,14 @@ export async function seedFbFormMapping(prisma: PrismaClient) {
       is_active,
       created,
       modified: modified ?? null,
+      tenant_id: winner.tenant_id ?? null,
+      project_id: winner.project_id ?? null,
+      role_id: winner.role_id ?? null,
+      user_id: winner.user_id ?? null,
     };
 
     await prisma.formMapping.upsert({
-      where: {
-        department_id_service_id_form_type_id: {
-          department_id: departmentId,
-          service_id: serviceId,
-          form_type_id: formTypeId,
-        },
-      },
+      where: { id: winnerId },
       create: createData,
       update: updateData,
     });

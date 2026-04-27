@@ -14,8 +14,10 @@ export class RolesService {
     return this.prisma.roles.create({ data });
   }
 
-  async findAll() {
-    return this.prisma.roles.findMany();
+  async findAll(tenantId?: number) {
+    return this.prisma.roles.findMany({
+      where: tenantId ? { tenant_id: tenantId } : {}
+    });
   }
 
   async findOne(id: number) {

@@ -11,6 +11,14 @@ interface User {
   firstName?: string;
   lastName?: string;
   deptId?: number;
+  tenantId?: number | null;
+  tenantSlug?: string | null;
+  tenantName?: string | null;
+  logoUrl?: string | null;
+  availableThemes?: unknown;
+  tenantSource?: string | null;
+  userTenantId?: number | null;
+  assignmentTenantId?: number | null;
 }
 
 interface Role {
