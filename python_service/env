@@ -1,12 +1,56 @@
 DATABASE_URL=postgresql://postgres:P1stgr3sDB@2024@localhost:5432/swcs_form_builder
 
 # ── AI Mode ───────────────────────────────────────────────────────────────────
-# Mock mode (no AI call, uses static sample JSON):
-AI_MODE=mock
+# Set AI_MODE to one of: mock | gemini | openai | openwebui | ollama
 
-# Gemini mode (real AI, free key from aistudio.google.com):AIzaSyC-FCQ-tSOUBY9DLPrMpOazlPWHdvprRN0 
+# Mock mode (no AI call, uses static sample JSON):
+#AI_MODE=mock
+
+# Gemini mode (real AI, free key from aistudio.google.com):
 #AI_MODE=gemini
-#GEMINI_API_KEY=AIzaSyCaz5FN2dVVXFrg4qAGK4mGi717k9c3_gc
+
+# ── Gemini Keys ───────────────────────────────────────────────────────────────
+# Agent 1 — Form JSON (primary key)AQ.Ab8RN6KMXSnLft_eZHlReFr6J8SZ3izJO81oETWbcYoPX0MJlA
+#GEMINI_API_KEY=AQ.Ab8RN6KhNBZ8_r6Vl4tvYhR-neouMVlNmBqbXSFrgvRykOlrKA
+# Agent 2 — Document Checklist 
+#GEMINI_API_KEY2=AQ.Ab8RN6KhNBZ8_r6Vl4tvYhR-neouMVlNmBqbXSFrgvRykOlrKA
+
+# Agent 3 — Workflow AQ.Ab8RN6J_mIc34hZ30rZXCGp3lCUIcdtUagHwiBXGUSPV4OPFsw
+#GEMINI_API_KEY3=AQ.Ab8RN6KhNBZ8_r6Vl4tvYhR-neouMVlNmBqbXSFrgvRykOlrKA
+
+# ── Extra keys for auto-rotation (add as many as you want) ────────────────────
+# Jab koi key exhaust ho jaaye, system automatically agli key try karta hai.
+# Nayi keys: aistudio.google.com → API Keys → Create API Key (free, different Google account se)
+#GEMINI_API_KEY4=paste-4th-key-here
+#GEMINI_API_KEY5=paste-5th-key-here
+#GEMINI_API_KEY6=paste-6th-key-here
+
+# OR — comma-separated bulk format (ek line mein sab):
+#GEMINI_API_KEYS=key1,key2,key3,key4,key5
+
+# Agent 4 — Pipeline metadata extraction (uses GEMINI_API_KEY as fallback)
+
+# ── Gemini Model ──────────────────────────────────────────────────────────────
+# gemini-1.5-flash  → 15 RPM, 1500 req/day  ← RECOMMENDED (6x more free quota)
+# gemini-2.0-flash  → 15 RPM, 1500 req/day  ← same quota, newer model
+# gemini-2.5-flash  → 10 RPM,  250 req/day  ← exhausts fast (old default)
+#GEMINI_MODEL=gemini-2.5-flash
+
+# ── OpenAI mode (switch AI_MODE=openai to use these) ─────────────────────────
+# Get your key from: platform.openai.com/api-keys
+AI_MODE=openai
+
+# Agent 1 — Form JSON
+OPENAI_API_KEY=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
+# Agent 2 — Document Checklist (uses KEY2, fallback → KEY1)
+OPENAI_API_KEY2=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
+# Agent 3 — Workflow (uses KEY3, fallback → KEY2 → KEY1)
+OPENAI_API_KEY3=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
+# Agent 4 — Pipeline Metadata (uses KEY4, fallback → KEY1)
+OPENAI_API_KEY4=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
+
+# Model to use — gpt-4o recommended for long SRS documents:
+OPENAI_MODEL=gpt-5.4-2026-03-05
 
 #AI_MODE=openwebui
 #OPENWEBUI_HOST=http://93.127.194.188:8080
@@ -20,9 +64,28 @@ AI_MODE=mock
 #OLLAMA_HOST=http://localhost:11434/api/generate
 #OLLAMA_MODEL=minimax-m2.5:cloud
 
+# ── Enabled Agents ────────────────────────────────────────────────────────────
+# Control which AI agents run. Works for ALL modes (gemini, openai, mock).
+# 1 = Form JSON (Agent 1)        ← always needed
+# 2 = Document Checklist (Agent 2)
+# 3 = Workflow (Agent 3)
+# 4 = Pipeline Metadata (Agent 4)
+# Examples:
+#   ENABLED_AGENTS=1        ← sirf form (OpenAI single key ke liye)
+#   ENABLED_AGENTS=1,2      ← form + documents
+#   ENABLED_AGENTS=1,2,3  ← sab (default Gemini)
+ENABLED_AGENTS=1,2,3
+
+
+# Per-agent model (A2 uses mini for cost saving)
+OPENAI_MODEL_A1=gpt-5.4-2026-03-05
+OPENAI_MODEL_A2=gpt-5.4-2026-03-05
+OPENAI_MODEL_A3=gpt-5.4-2026-03-05
+
+# Max output tokens per agent
+OPENAI_MAX_TOKENS_A1=128000
+OPENAI_MAX_TOKENS_A2=128000
+OPENAI_MAX_TOKENS_A3=128000
+
 PORT=8001
 FRONTEND_URL=http://localhost:3000
-
-
-
-

@@ -380,9 +380,25 @@ For each row in Section 5, create a master_definition entry and assign a ref:
 - "Max: 5 MB" → validation_rule: {"accept":".pdf,.jpg,.jpeg,.png","maxSizeMB":5}
 
 ### CONDITIONAL RULES:
-  RULE N: Show "<Field>" when "<Trigger>" = "<value>"
-→ when_json: {field_ref:"$BF_trigger", operator:"equals", value:"snake_value"}
-→ then_json: {action:"show", target_refs:["$BF_target"]}
+Each conditional rule in the SRS → one entry in form_rules.
+CRITICAL: For OR conditions, create ONE rule per value (multiple rules for same target).
+
+Single value:
+  "Show 'Field A' when 'Trigger' = 'yes'"
+  → { scope:"field", when_json:{field_ref:"$BFx", operator:"equals", value:"yes"}, then_json:{action:"show", target_refs:["$BFy"]} }
+
+OR conditions (MULTIPLE VALUES):
+  "Show 'Field A' when 'Trigger' = 'expansion' OR 'diversification' OR 'modernization'"
+  → THREE separate rules, one per value:
+    { when_json:{field_ref:"$BFx", operator:"equals", value:"expansion"},    then_json:{action:"show", target_refs:["$BFy"]} }
+    { when_json:{field_ref:"$BFx", operator:"equals", value:"diversification"}, then_json:{action:"show", target_refs:["$BFy"]} }
+    { when_json:{field_ref:"$BFx", operator:"equals", value:"modernization"},   then_json:{action:"show", target_refs:["$BFy"]} }
+
+Numeric conditions (e.g., Bank Loan > 0):
+  → { when_json:{field_ref:"$BFx", operator:"greater_than", value:"0"}, then_json:{action:"show", target_refs:["$BFy"]} }
+
+ALWAYS use builder_field_ref ($BFx) — NEVER use field name string in when_json/then_json.
+Generate a rule for EVERY conditional/show/hide mentioned in the SRS. Never omit any.
 
 ================================================================================
 ## STRICT RULES

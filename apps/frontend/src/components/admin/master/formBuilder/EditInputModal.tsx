@@ -198,6 +198,7 @@ export function EditInputModal({
   const [regex, setRegex] = useState('');
   const [regexTestValue, setRegexTestValue] = useState('');
   const [allowFutureDate, setAllowFutureDate] = useState(true);
+  const [allowPreviousDate, setAllowPreviousDate] = useState(true);
   const [fileMimeTypes, setFileMimeTypes] = useState<string[]>([]);
 
   const [enableRequiredAnyOfRule, setEnableRequiredAnyOfRule] = useState(false);
@@ -358,6 +359,9 @@ export function EditInputModal({
     );
     setRegexTestValue('');
     setAllowFutureDate(parseBooleanRule(rules.allow_future_date ?? rules.allowFutureDate, true));
+    setAllowPreviousDate(
+      parseBooleanRule(rules.allow_previous_date ?? rules.allowPreviousDate, true),
+    );
 
     const acceptStr = rules.accept ?? '';
     setFileMimeTypes(
@@ -411,6 +415,8 @@ export function EditInputModal({
     delete preservedRules.at_least_one_of;
     delete preservedRules.allow_future_date;
     delete preservedRules.allowFutureDate;
+    delete preservedRules.allow_previous_date;
+    delete preservedRules.allowPreviousDate;
     setExtraAdvancedRules(preservedRules);
 
     const textApi =
@@ -648,6 +654,7 @@ export function EditInputModal({
 
       if (isDateInputType(inputType)) {
         validationRule.allow_future_date = allowFutureDate;
+        validationRule.allow_previous_date = allowPreviousDate;
       }
 
       const payload = {
@@ -864,23 +871,42 @@ export function EditInputModal({
               />
             </div>
             {isDateInputType(inputType) && (
-              <div className="col-12">
-                <div className="d-flex align-items-start p-2 rounded border bg-white">
-                  <Checkbox
-                    inputId="allowFutureDate"
-                    checked={allowFutureDate}
-                    onChange={(e) => setAllowFutureDate(e.checked ?? false)}
-                  />
-                  <div className="ms-2">
-                    <label htmlFor="allowFutureDate" className="form-label fw-bold small mb-1 cursor-pointer">
-                      Accept future date / time
-                    </label>
-                    <small className="text-muted d-block">
-                      Uncheck this to block dates after today for Date Picker, or future date-time values for Date & Time Picker.
-                    </small>
+              <>
+                <div className="col-12">
+                  <div className="d-flex align-items-start p-2 rounded border bg-white">
+                    <Checkbox
+                      inputId="allowPreviousDate"
+                      checked={allowPreviousDate}
+                      onChange={(e) => setAllowPreviousDate(e.checked ?? false)}
+                    />
+                    <div className="ms-2">
+                      <label htmlFor="allowPreviousDate" className="form-label fw-bold small mb-1 cursor-pointer">
+                        Accept previous date / time
+                      </label>
+                      <small className="text-muted d-block">
+                        Uncheck this to block dates before today for Date Picker, or past date-time values for Date & Time Picker.
+                      </small>
+                    </div>
                   </div>
                 </div>
-              </div>
+                <div className="col-12">
+                  <div className="d-flex align-items-start p-2 rounded border bg-white">
+                    <Checkbox
+                      inputId="allowFutureDate"
+                      checked={allowFutureDate}
+                      onChange={(e) => setAllowFutureDate(e.checked ?? false)}
+                    />
+                    <div className="ms-2">
+                      <label htmlFor="allowFutureDate" className="form-label fw-bold small mb-1 cursor-pointer">
+                        Accept future date / time
+                      </label>
+                      <small className="text-muted d-block">
+                        Uncheck this to block dates after today for Date Picker, or future date-time values for Date & Time Picker.
+                      </small>
+                    </div>
+                  </div>
+                </div>
+              </>
             )}
             <div className="col-12">
               <label className="form-label fw-bold small">Regex Pattern</label>

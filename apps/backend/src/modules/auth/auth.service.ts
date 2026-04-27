@@ -8,8 +8,10 @@ import { JwtService } from '@nestjs/jwt';
 import { user_type } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
 import { PrismaService } from '../database/prisma.service';
+import { ChangePasswordDto } from './dto/change-password.dto';
 import { LoginDto } from './dto/login.dto';
 import { RegisterDto } from './dto/register.dto';
+import { UpdateProfileDto } from './dto/update-profile.dto';
 import { ResponseHelper } from '../../common/response.helper';
 import { MailService } from '../mail/mail.service';
 import { v4 as uuidv4 } from 'uuid';
@@ -246,6 +248,97 @@ export class AuthService {
     };
   }
 
+  async updateCurrentInvestorProfile(userId: bigint, dto: UpdateProfileDto) {
+    const user = await this.prisma.users.findUnique({
+      where: { id: userId },
+      include: { investor_profile: true },
+    });
+
+    if (!user || user.deleted_at) {
+      throw new UnauthorizedException('User not found');
+    }
+
+    if (user.user_type !== 'INVESTOR' || !user.investor_profile) {
+      throw new BadRequestException('Profile update is only available for investor accounts');
+    }
+
+    await this.prisma.investor_profiles.update({
+      where: { user_id: userId },
+      data: {
+        ...(dto.firstName !== undefined && { first_name: dto.firstName.trim() }),
+        ...(dto.lastName !== undefined && { last_name: dto.lastName.trim() }),
+        ...(dto.countryName !== undefined && { country_name: dto.countryName.trim() }),
+        ...(dto.stateName !== undefined && { state_name: dto.stateName.trim() }),
+        ...(dto.cityName !== undefined && { city_name: dto.cityName.trim() }),
+        ...(dto.districtName !== undefined && { district_name: dto.districtName.trim() }),
+        ...(dto.pinCode !== undefined && { pin_code: dto.pinCode.trim() }),
+        ...(dto.address !== undefined && { address: dto.address.trim() }),
+        ...(dto.panCard !== undefined && { pan_card: dto.panCard.trim() || null }),
+        ...(dto.adhaarNumber !== undefined && { adhaar_number: dto.adhaarNumber.trim() || null }),
+        ...(dto.legalEntityName !== undefined && {
+          legal_entity_name: dto.legalEntityName.trim() || null,
+        }),
+        ...(dto.consPanCard !== undefined && {
+          cons_pan_card: dto.consPanCard.trim() || null,
+        }),
+        ...(dto.consFirstName !== undefined && {
+          cons_first_name: dto.consFirstName.trim() || null,
+        }),
+        ...(dto.consLastName !== undefined && {
+          cons_last_name: dto.consLastName.trim() || null,
+        }),
+        ...(dto.consCountryName !== undefined && {
+          cons_country_name: dto.consCountryName.trim() || null,
+        }),
+        ...(dto.consStateName !== undefined && {
+          cons_state_name: dto.consStateName.trim() || null,
+        }),
+      },
+    });
+
+    return ResponseHelper.success('Profile updated successfully');
+  }
+
+  async changePassword(userId: bigint, dto: ChangePasswordDto) {
+    const user = await this.prisma.users.findUnique({
+      where: { id: userId },
+    });
+
+    if (!user || user.deleted_at) {
+      throw new UnauthorizedException('User not found');
+    }
+
+    if (!user.password_hash) {
+      throw new BadRequestException('Password update is not available for this account');
+    }
+
+    const isCurrentPasswordValid = await bcrypt.compare(
+      dto.currentPassword,
+      user.password_hash,
+    );
+
+    if (!isCurrentPasswordValid) {
+      throw new BadRequestException('Current password is incorrect');
+    }
+
+    if (dto.currentPassword === dto.newPassword) {
+      throw new BadRequestException('New password must be different from current password');
+    }
+
+    const salt = await bcrypt.genSalt(10);
+    const passwordHash = await bcrypt.hash(dto.newPassword, salt);
+
+    await this.prisma.users.update({
+      where: { id: userId },
+      data: {
+        password_hash: passwordHash,
+        salt,
+      },
+    });
+
+    return ResponseHelper.success('Password updated successfully');
+  }
+
   private generateToken(user: any): string {
     const payload = {
       sub: user.id.toString(),
@@ -259,6 +352,7 @@ export class AuthService {
     const activeAssignment = Array.isArray(user.assignments) ? user.assignments[0] : null;
     const tenant = activeAssignment?.tenant ?? user.tenant ?? null;
     const tenantId = activeAssignment?.tenant_id ?? user.tenant_id ?? null;
+    const projectId = activeAssignment?.project_id ?? user.project_id ?? null;
     const tenantSource = activeAssignment?.tenant_id ? 'assignment' : user.tenant_id ? 'user' : null;
 
     return {
@@ -270,12 +364,16 @@ export class AuthService {
       roleId: user.role_id,
       roleName: user.role?.name,
       tenantId: tenantId ? Number(tenantId) : null,
+      projectId: projectId ? Number(projectId) : null,
       tenantSlug: tenant?.slug ?? null,
       tenantName: tenant?.name ?? null,
       logoUrl: tenant?.logo_url ?? null,
+      availableThemes: tenant?.availableThemes ?? [],
       tenantSource,
       userTenantId: user.tenant_id ? Number(user.tenant_id) : null,
+      userProjectId: user.project_id ? Number(user.project_id) : null,
       assignmentTenantId: activeAssignment?.tenant_id ? Number(activeAssignment.tenant_id) : null,
+      assignmentProjectId: activeAssignment?.project_id ? Number(activeAssignment.project_id) : null,
     };
   }
 
@@ -285,12 +383,23 @@ export class AuthService {
         id: user.investor_profile.id.toString(),
         firstName: user.investor_profile.first_name,
         lastName: user.investor_profile.last_name,
+        panCard: user.investor_profile.pan_card,
+        adhaarNumber: user.investor_profile.adhaar_number,
         mobileNumber: user.investor_profile.mobile_number?.toString(),
         countryName: user.investor_profile.country_name,
         stateName: user.investor_profile.state_name,
         cityName: user.investor_profile.city_name,
         districtName: user.investor_profile.district_name,
         pinCode: user.investor_profile.pin_code,
+        address: user.investor_profile.address,
+        legalEntityName: user.investor_profile.legal_entity_name,
+        consPanCard: user.investor_profile.cons_pan_card,
+        consFirstName: user.investor_profile.cons_first_name,
+        consLastName: user.investor_profile.cons_last_name,
+        consMobileNumber: user.investor_profile.cons_mobile_number,
+        consEmail: user.investor_profile.cons_email,
+        consCountryName: user.investor_profile.cons_country_name,
+        consStateName: user.investor_profile.cons_state_name,
       };
     }
     if (user.user_type === 'DEPARTMENT' && user.department_user) {
@@ -305,7 +414,7 @@ export class AuthService {
       };
     }
     return null;
-    }
+  }
 
   private async createInvestorProfileIfMissing(
     userId: bigint,
@@ -490,7 +599,20 @@ export class AuthService {
     const userToken = await this.prisma.user_tokens.findUnique({
       where: { token_hash: token },
       include: {
-        user: { include: { investor_profile: true, department_user: true, role: true } },
+        user: {
+          include: {
+            investor_profile: true,
+            department_user: true,
+            role: true,
+            tenant: true,
+            assignments: {
+              where: { is_active: true },
+              orderBy: { valid_from: 'desc' },
+              take: 1,
+              include: { tenant: true },
+            },
+          },
+        },
       },
     });
 
@@ -719,6 +841,13 @@ export class AuthService {
       investor_profile: true,
       department_user: true,
       role: true,
+      tenant: true,
+      assignments: {
+        where: { is_active: true },
+        orderBy: { valid_from: 'desc' },
+        take: 1,
+        include: { tenant: true },
+      },
     },
   });
 

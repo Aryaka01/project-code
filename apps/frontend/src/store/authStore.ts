@@ -12,12 +12,16 @@ interface User {
   lastName?: string;
   deptId?: number;
   tenantId?: number | null;
+  projectId?: number | null;
   tenantSlug?: string | null;
   tenantName?: string | null;
   logoUrl?: string | null;
+  availableThemes?: unknown;
   tenantSource?: string | null;
   userTenantId?: number | null;
+  userProjectId?: number | null;
   assignmentTenantId?: number | null;
+  assignmentProjectId?: number | null;
 }
 
 interface Role {
