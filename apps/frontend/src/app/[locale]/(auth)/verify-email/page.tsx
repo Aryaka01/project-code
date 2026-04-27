@@ -5,6 +5,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { useSearchParams } from 'next/navigation';
 import { useRouter } from '@/navigation';
 import apiClient from '@/lib/api-client';
+import { ACTIVE_TENANT_SLUG_STORAGE_KEY } from '@/hooks/useTheme';
 
 export default function VerifyEmailPage() {
     const searchParams = useSearchParams();
@@ -62,6 +63,13 @@ export default function VerifyEmailPage() {
                 setMessage('Email verified successfully! Redirecting...');
 
                 const { user, profile, resources } = res.data.data;
+                if (typeof window !== 'undefined') {
+                    if (user.tenantSlug) {
+                        localStorage.setItem(ACTIVE_TENANT_SLUG_STORAGE_KEY, user.tenantSlug);
+                    } else {
+                        localStorage.removeItem(ACTIVE_TENANT_SLUG_STORAGE_KEY);
+                    }
+                }
 
                 // Clear previous state
                 setUser(null);
@@ -81,8 +89,10 @@ export default function VerifyEmailPage() {
                     lastName: profile?.lastName || '',
                     deptId: profile?.deptId,
                     tenantId: user.tenantId ?? null,
+                    tenantSlug: user.tenantSlug ?? null,
                     tenantName: user.tenantName ?? null,
                     logoUrl: user.logoUrl ?? null,
+                    availableThemes: user.availableThemes ?? [],
                     tenantSource: user.tenantSource ?? null,
                     userTenantId: user.userTenantId ?? null,
                     assignmentTenantId: user.assignmentTenantId ?? null,

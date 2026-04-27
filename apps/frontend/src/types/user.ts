@@ -28,4 +28,6 @@ export interface User {
   isActive?: boolean;
   createdAt?: string | null;
   updatedAt?: string | null;
+  tenantSlug?: string | null;
+  availableThemes?: unknown;
 }

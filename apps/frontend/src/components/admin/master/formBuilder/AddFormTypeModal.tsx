@@ -210,19 +210,7 @@ export function AddFormTypeModal({
       return;
     }
 
-    // Prevent duplicate form type early
-    if (existingFormTypeIds.includes(formTypeId)) {
-      setFormTypeId(null);
-      setFormCode('');
-      toast.current?.show({
-        severity: 'warn',
-        summary: 'Duplicate',
-        detail: 'This Form Type is already mapped to this Service.',
-        life: 3000,
-      });
-      return;
-    }
-
+    // Form code generation and preview...
     const fetchCode = async () => {
       setLoadingCode(true);
       try {
@@ -273,15 +261,8 @@ export function AddFormTypeModal({
       return;
     }
 
-    if (existingFormTypeIds.includes(formTypeId)) {
-      toast.current?.show({
-        severity: 'warn',
-        summary: 'Duplicate',
-        detail: 'This Form Type is already mapped to this Service.',
-        life: 3000,
-      });
-      return;
-    }
+    // No hard block on formTypeId here anymore. 
+    // The backend will handle contextual uniqueness (Service + Role + User).
 
     if (!formCode.trim()) {
       toast.current?.show({
@@ -404,7 +385,7 @@ export function AddFormTypeModal({
                 disabled={saving}
               />
               <div style={ui.helper}>
-                Duplicate form types for the same service are automatically blocked.
+                You can create multiple versions of the same form type for different Roles or Users.
               </div>
             </div>
 

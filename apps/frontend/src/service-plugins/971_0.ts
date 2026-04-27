@@ -37,6 +37,24 @@ function yearsBetween(a: any, b: any): number | null {
   return years >= 0 ? years : 0;
 }
 
+/**
+ * Extract the day of the week from a date value (Monday, Tuesday, etc.).
+ * Accepts Date objects, ISO strings, or any value parseable by `new Date()`.
+ * Returns null if the date is missing or unparseable.
+ */
+function getDayFromDate(d: any): string | null {
+  if (!d) return null;
+  let date: Date;
+  if (d instanceof Date) {
+    date = d;
+  } else {
+    date = new Date(String(d));
+  }
+  if (isNaN(date.getTime())) return null;
+  const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+  return days[date.getDay()];
+}
+
 const plugin: ServiceFormPlugin = {
   validateField(_fieldCode, _value, _allValues) {
     return null;
@@ -49,17 +67,28 @@ const plugin: ServiceFormPlugin = {
     const readonlyFields = [
       'UK-FCL-03087_0', // Mother Age at Delivery
       'UK-FCL-03084_0', // Mothers Age at Marriage
+      'UK-FCL-03034_0', // Day of Birth (auto-calculated from DOB)
     ];
     if (readonlyFields.includes(fieldCode)) return true;
     return undefined;
   },
 
   onFieldChange(fieldCode, value, allValues) {
-    // ── Task 1: Age calculations ────────────────────────────────────────────
+    // ── Task 0 & 1: Day of Birth auto-fill + Age calculations ──────────────
+    // UK-FCL-00281_0 = Date of Birth
+    // UK-FCL-03022_0 = Day of Birth (auto-extract from DOB)
+    // UK-FCL-03087_0 = Mother Age at Delivery
+    if (fieldCode === 'UK-FCL-03033_0') {
+      const current: Record<string, any> = { ...allValues, [fieldCode]: value };
+      return {
+        'UK-FCL-03034_0': getDayFromDate(value),
+        'UK-FCL-03087_0': yearsBetween(current['UK-FCL-03234_0'], current['UK-FCL-00281_0']),
+      };
+    }
 
     // Mother Age at Delivery = years between Mother DOB and Child Delivery Date
-    // Triggers on either Mother DOB (UK-FCL-03234_0) or Delivery Date (UK-FCL-00281_0)
-    if (['UK-FCL-03234_0', 'UK-FCL-00281_0'].includes(fieldCode)) {
+    // Triggers on Mother DOB (UK-FCL-03234_0)
+    if (fieldCode === 'UK-FCL-03234_0') {
       const current: Record<string, any> = { ...allValues, [fieldCode]: value };
       return {
         'UK-FCL-03087_0': yearsBetween(current['UK-FCL-03234_0'], current['UK-FCL-00281_0']),

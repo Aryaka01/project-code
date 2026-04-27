@@ -52,6 +52,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
 
     const activeAssignment = Array.isArray(user.assignments) ? user.assignments[0] : null;
     const tenantId = activeAssignment?.tenant_id ?? user.tenant_id ?? null;
+    const projectId = activeAssignment?.project_id ?? user.project_id ?? null;
 
     return {
       id: user.id,
@@ -60,6 +61,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       roleId: user.role_id,
       roleName: user.role?.name || '',
       tenant_id: tenantId,
+      project_id: projectId,
       isEmailVerified: user.is_email_verified,
       lastLoginAt: user.last_login_at,
       investorProfileUid: profile?.uid ?? null, // 👈 crucial

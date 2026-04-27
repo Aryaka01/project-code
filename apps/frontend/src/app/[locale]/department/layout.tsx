@@ -1,13 +1,44 @@
 "use client";
 
-import { ReactNode } from 'react';
+import { ReactNode, useEffect } from 'react';
 import '../investor/investor.css'; // Re-use investor styles for consistent dashboard look
 import DepartmentHeader from '@/components/(department)/Header';
 import DepartmentSidebar from '@/components/(department)/Sidebar';
+import DepartmentFooter from '@/components/(department)/Footer';
 import { SidebarProvider, useSidebar } from '@/context/SidebarContext';
+import { useAuth } from '@/hooks/useAuth';
+import { resolveTenantTheme, useTheme } from '@/hooks/useTheme';
+
+const bottomImages: Record<string, string> = {
+  cpcb: '/img/img-bottom/cpcb.png',
+  rera: '/img/bg-pattern/rera.png',
+  nmc: '/img/img-bottom/nmc.png',
+  default: '/img/bg-pattern/default.png',
+};
+
+const themeToImageKey: Record<string, string> = {
+  default: 'default',
+  cpcb: 'cpcb',
+  trera: 'rera',
+  rera: 'rera',
+  nmc: 'nmc',
+};
 
 function DepartmentLayoutContent({ children }: { children: ReactNode }) {
   const { collapsed } = useSidebar();
+  const { user } = useAuth();
+  const { theme, changeTheme, mounted } = useTheme();
+  const tenantTheme = resolveTenantTheme(user?.tenantSlug, user?.availableThemes);
+  const imageKey = themeToImageKey[theme] ?? themeToImageKey[tenantTheme] ?? 'default';
+  const bottomImage = bottomImages[imageKey];
+
+  useEffect(() => {
+    if (!mounted) return;
+
+    if (theme !== tenantTheme) {
+      changeTheme(tenantTheme);
+    }
+  }, [changeTheme, mounted, tenantTheme, theme]);
 
   return (
     <div className="tailwind-scope" style={{ minHeight: '100vh' }}>
@@ -29,6 +60,10 @@ function DepartmentLayoutContent({ children }: { children: ReactNode }) {
         <main className='' style={{ flex: 1, padding: 24, overflow: 'auto' }}>
           {children}
         </main>
+        
+        <img src={bottomImage} alt="Dotted Background" className="w-full h-auto pt-5" />
+
+        <DepartmentFooter />
       </div>
     </div>
   );

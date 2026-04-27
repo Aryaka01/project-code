@@ -52,9 +52,9 @@ def pipeline_find_or_create_tenant(cur, name: str) -> dict:
     tenant_id_code = f"TN_{str(n).zfill(3)}"
 
     cur.execute(
-        """INSERT INTO tenants (name, slug, tenant_id_code, is_active, created_at, updated_at)
-           VALUES (%s, %s, %s, true, NOW(), NOW()) RETURNING id, name""",
-        (name, slug, tenant_id_code),
+        """INSERT INTO tenants (uid, name, slug, tenant_id_code, is_active, created_at, updated_at)
+           VALUES (%s, %s, %s, %s, true, NOW(), NOW()) RETURNING id, name""",
+        (str(uuid_lib.uuid4()), name, slug, tenant_id_code),
     )
     row = cur.fetchone()
     return {"id": row["id"], "name": row["name"], "created": True}
@@ -86,9 +86,9 @@ def pipeline_find_or_create_project(cur, tenant_id: int, name: str, code: str | 
     project_id_code = f"PR_{str(n).zfill(3)}"
 
     cur.execute(
-        """INSERT INTO tenant_projects (tenant_id, name, code, project_id_code, is_active, created_at, updated_at)
-           VALUES (%s, %s, %s, %s, true, NOW(), NOW()) RETURNING id, name""",
-        (tenant_id, name, code, project_id_code),
+        """INSERT INTO tenant_projects (uid, tenant_id, name, code, project_id_code, is_active, created_at, updated_at)
+           VALUES (%s, %s, %s, %s, %s, true, NOW(), NOW()) RETURNING id, name""",
+        (str(uuid_lib.uuid4()), tenant_id, name, code, project_id_code),
     )
     row = cur.fetchone()
     return {"id": row["id"], "name": row["name"], "created": True}
@@ -195,9 +195,9 @@ def pipeline_find_or_create_master_definition(
         """INSERT INTO master_definition
            (uid, tenant_id, project_id, department_id, name, code, description, is_active, is_system,
             allow_import, display_order, parent_master_code, created_by, created_at, updated_at)
-           VALUES (gen_random_uuid(),%s,%s,%s,%s,%s,%s,true,false,true,0,%s,%s,NOW(),NOW())
+           VALUES (%s,%s,%s,%s,%s,%s,%s,true,false,true,0,%s,%s,NOW(),NOW())
            RETURNING id, name, code""",
-        (tenant_id, project_id, department_id, name, code, f"{name} master", parent_master_code, created_by),
+        (str(uuid_lib.uuid4()), tenant_id, project_id, department_id, name, code, f"{name} master", parent_master_code, created_by),
     )
     row = cur.fetchone()
     master_id = row["id"]
@@ -249,8 +249,8 @@ def pipeline_upsert_master_data(cur, master_id: int, data_list: list, tenant_id:
             data_json = {"name": str(data_json)}
         cur.execute(
             """INSERT INTO master_data (uid, code, master_id, tenant_id, data, is_active, created_at, updated_at)
-               VALUES (gen_random_uuid(),%s,%s,%s,%s,true,NOW(),NOW()) RETURNING id""",
-            (code, master_id, tenant_id, json.dumps(data_json)),
+               VALUES (%s,%s,%s,%s,%s,true,NOW(),NOW()) RETURNING id""",
+            (str(uuid_lib.uuid4()), code, master_id, tenant_id, json.dumps(data_json)),
         )
         new_id = cur.fetchone()["id"]
         results.append({"id": new_id, "code": code, "created": True})
@@ -291,9 +291,9 @@ def pipeline_find_or_create_service(
         """INSERT INTO m_service
            (uid, service_id, service_name, name_in_hindi, department_id,
             tenant_id, project_id, "isActive", "createdAt", "updatedAt")
-           VALUES (gen_random_uuid(),%s,%s,%s,%s,%s,%s,true,NOW(),NOW())
+           VALUES (%s,%s,%s,%s,%s,%s,%s,true,NOW(),NOW())
            RETURNING id, service_id, service_name""",
-        (new_service_id, service_name, name_in_hindi, department_id, tenant_id, project_id),
+        (str(uuid_lib.uuid4()), new_service_id, service_name, name_in_hindi, department_id, tenant_id, project_id),
     )
     row = cur.fetchone()
     return {"id": row["id"], "service_id": row["service_id"], "service_name": row["service_name"], "created": True}
@@ -692,6 +692,17 @@ def insert_form(payload: dict, form_version: str = "v1") -> dict:
             if cat["action"] == "USE_EXISTING":
                 maps["cat_id_map"][ref] = cat["existing_id"]
             else:
+                # Safety check: avoid duplicate by name before inserting
+                cur.execute(
+                    "SELECT id FROM m_fb_form_categories WHERE LOWER(category_name) = LOWER(%s) AND is_active = true LIMIT 1",
+                    (cat["category_name"],)
+                )
+                existing_row = cur.fetchone()
+                if existing_row:
+                    print(f"[insert] Category '{cat['category_name']}' already exists (id={existing_row['id']}) — reusing")
+                    maps["cat_id_map"][ref] = existing_row["id"]
+                    continue
+
                 code = next_category_code(cur)
                 raw_parent = cat.get("parent_id", 0)
                 if isinstance(raw_parent, str) and raw_parent.startswith("$"):
@@ -704,9 +715,10 @@ def insert_form(payload: dict, form_version: str = "v1") -> dict:
                     """INSERT INTO m_fb_form_categories
                        (uid, category_name, name_in_hindi, category_code, parent_id, is_active,
                         tenant_id, project_id, "createdAt", "updatedAt")
-                       VALUES (gen_random_uuid(), %s, %s, %s, %s, %s, %s, %s, NOW(), NOW())
+                       VALUES (%s, %s, %s, %s, %s, %s, %s, %s, NOW(), NOW())
                        RETURNING id""",
                     (
+                        str(uuid_lib.uuid4()),
                         cat["category_name"],
                         cat.get("name_in_hindi"),
                         code,
@@ -739,6 +751,18 @@ def insert_form(payload: dict, form_version: str = "v1") -> dict:
                 action = "CREATE"
 
             if action in _CREATE_ACTIONS:
+                # Safety check: avoid duplicate by name before inserting
+                cur.execute(
+                    "SELECT id, formchk_id FROM m_fb_form_field WHERE LOWER(name) = LOWER(%s) AND is_formvar_active = true LIMIT 1",
+                    (ff["name"],)
+                )
+                existing_field = cur.fetchone()
+                if existing_field:
+                    print(f"[insert] Field '{ff['name']}' already exists (id={existing_field['id']}) — reusing")
+                    maps["field_id_map"][ref]   = existing_field["id"]
+                    maps["field_code_map"][ref] = existing_field["formchk_id"] or ""
+                    continue
+
                 code       = next_formchk_id(cur)
                 cat_ref    = ff.get("category_ref")
                 cat_id     = maps["cat_id_map"].get(cat_ref) if cat_ref else None
@@ -748,9 +772,10 @@ def insert_form(payload: dict, form_version: str = "v1") -> dict:
                     """INSERT INTO m_fb_form_field
                        (uid, formchk_id, parent_id, category_id, name, name_in_hindi,
                         is_editable, is_formvar_active, tenant_id, project_id, "createdAt", "updatedAt")
-                       VALUES (gen_random_uuid(), %s, %s, %s, %s, %s, %s, %s, %s, %s, NOW(), NOW())
+                       VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, NOW(), NOW())
                        RETURNING id""",
                     (
+                        str(uuid_lib.uuid4()),
                         code,
                         field_parent_id,
                         cat_id,
@@ -1041,17 +1066,26 @@ def insert_documents_only(payload: dict, cur, tenant_id=None, project_id=None):
             if not (isinstance(dcl, str) and dcl.startswith("UK-DCL")):
                 continue
 
-            # check existing
+            # Check 1: by checklistId
             cur.execute(
-                'SELECT id FROM m_document_master WHERE "checklistId" = %s',
+                'SELECT id, "checklistId" FROM m_document_master WHERE "checklistId" = %s',
                 (dcl,)
             )
             row = cur.fetchone()
 
+            # Check 2: by name (AI may generate new UK-DCL-xxx for same doc name)
+            if not row and chk.get("name"):
+                cur.execute(
+                    'SELECT id, "checklistId" FROM m_document_master '
+                    'WHERE LOWER("checklistDocumentName") = LOWER(%s) AND "isDocActive" = true LIMIT 1',
+                    (chk["name"],)
+                )
+                row = cur.fetchone()
+
             if row:
-                print(f"✅ Found: {dcl} → {row['id']}")
+                print(f"✅ Found existing doc '{chk.get('name')}' → id={row['id']}")
                 doc_id = row["id"]
-                checklist_code = dcl   # existing
+                checklist_code = row["checklistId"] or dcl
 
             else:
                 print(f"🚀 Inserting new document: {dcl}")
@@ -1279,10 +1313,10 @@ def ensure_role(cur, role_data: dict, tenant_id: int = None) -> int:
         
     print(f"Creating role: {role_name}")
     cur.execute(
-        """INSERT INTO roles (name, description, tenant_id, "createdAt", "updatedAt")
-           VALUES (%s, %s, %s, NOW(), NOW())
+        """INSERT INTO roles (uid, name, description, tenant_id, "createdAt", "updatedAt")
+           VALUES (%s, %s, %s, %s, NOW(), NOW())
            RETURNING id""",
-        (role_name, role_data.get("description"), tenant_id)
+        (str(uuid_lib.uuid4()), role_name, role_data.get("description"), tenant_id)
     )
     return cur.fetchone()["id"]
 
@@ -1302,10 +1336,11 @@ def ensure_user(cur, user_data: dict, roles_map: dict) -> int:
     print(f"Creating user: {email}")
     # Insert into users table
     cur.execute(
-        """INSERT INTO users (email, user_type, role_id, tenant_id, department_id, is_active, "created_at", "updated_at")
-           VALUES (%s, %s, %s, %s, %s, true, NOW(), NOW())
+        """INSERT INTO users (uid, email, user_type, role_id, tenant_id, department_id, is_active, "created_at", "updated_at")
+           VALUES (%s, %s, %s, %s, %s, %s, true, NOW(), NOW())
            RETURNING id""",
         (
+            str(uuid_lib.uuid4()),
             email, 
             user_data.get("userType", "DEPARTMENT"),
             role_id,
@@ -1329,158 +1364,434 @@ def ensure_user(cur, user_data: dict, roles_map: dict) -> int:
     return user_id
 
 
+def _ensure_department_form(cur, service_id: str, department_id: int, tenant_id: int = None, project_id: int = None) -> int | None:
+    """
+    Ensure a department processing form (form_type_id=2) exists for this service.
+    Reuses existing if found — no duplicates.
+    Creates: category → fields → form_mapping → page → page_category_mapping → builder_fields.
+    Returns form_mapping_id.
+    """
+    # Check if already exists for this service
+    cur.execute(
+        "SELECT id FROM m_fb_form_mapping WHERE service_id = %s AND form_type_id = 2 AND is_active = 'Y' LIMIT 1",
+        (service_id,)
+    )
+    row = cur.fetchone()
+    if row:
+        print(f"[dept-form] Reusing existing department form id={row['id']} for service={service_id}")
+        return row["id"]
+
+    print(f"[dept-form] Creating department form (form_type_id=2) for service={service_id}")
+
+    # 1. Category — reuse by name to avoid duplicates
+    cur.execute(
+        "SELECT id FROM m_fb_form_categories WHERE LOWER(category_name) = 'for department use only' AND is_active = true LIMIT 1"
+    )
+    cat_row = cur.fetchone()
+    if cat_row:
+        cat_id = cat_row["id"]
+    else:
+        cur.execute("SELECT COALESCE(MAX(id), 0) + 1 AS next FROM m_fb_form_categories")
+        n = cur.fetchone()["next"]
+        cur.execute(
+            """INSERT INTO m_fb_form_categories
+               (uid, category_name, category_code, parent_id, is_active, tenant_id, project_id, "createdAt", "updatedAt")
+               VALUES (gen_random_uuid(), %s, %s, 0, true, %s, %s, NOW(), NOW())
+               RETURNING id""",
+            ("For Department Use Only", f"UK-CAT-{str(n).zfill(3)}_0", tenant_id, project_id)
+        )
+        cat_id = cur.fetchone()["id"]
+
+    # 2. Fields — reuse by name to avoid duplicates
+    officer_fields_def = [
+        {"name": "Comment",              "input_type": "textarea", "is_required": "Y", "max_length": 1000, "validation_rule": None},
+        {"name": "Supportive Documents", "input_type": "file",     "is_required": "N", "max_length": None,
+         "validation_rule": json.dumps({"accept": ".pdf,.jpg,.jpeg,.png", "maxSizeMB": 5})},
+    ]
+    field_ids = {}
+    for f in officer_fields_def:
+        cur.execute(
+            "SELECT id, formchk_id FROM m_fb_form_field WHERE LOWER(name) = LOWER(%s) AND is_formvar_active = true LIMIT 1",
+            (f["name"],)
+        )
+        f_row = cur.fetchone()
+        if f_row:
+            field_ids[f["name"]] = {"id": f_row["id"], "code": f_row["formchk_id"]}
+        else:
+            cur.execute("SELECT COALESCE(MAX(id), 0) + 1 AS next FROM m_fb_form_field")
+            n = cur.fetchone()["next"]
+            fcode = f"UK-FCL-{str(n).zfill(5)}_0"
+            cur.execute(
+                """INSERT INTO m_fb_form_field
+                   (uid, formchk_id, parent_id, category_id, name, is_editable, is_formvar_active, tenant_id, project_id, "createdAt", "updatedAt")
+                   VALUES (gen_random_uuid(), %s, 0, %s, %s, 'Y', true, %s, %s, NOW(), NOW())
+                   RETURNING id""",
+                (fcode, cat_id, f["name"], tenant_id, project_id)
+            )
+            new_id = cur.fetchone()["id"]
+            field_ids[f["name"]] = {"id": new_id, "code": fcode}
+
+    # 3. Form Mapping
+    parts = str(service_id).split(".")
+    int_p = parts[0]
+    dec_p = str(parts[1]).zfill(2) if len(parts) > 1 else "00"
+    form_code = f"UK-SR-{int_p}_{dec_p}-FRM-DEPT-02"
+    cur.execute(
+        """INSERT INTO m_fb_form_mapping
+           (department_id, service_id, form_type_id, form_name, form_code, form_version, is_active, tenant_id, project_id)
+           VALUES (%s, %s, 2, %s, %s, 'v1', 'Y', %s, %s)
+           RETURNING id""",
+        (department_id, service_id, "Department Processing Form", form_code, tenant_id, project_id)
+    )
+    mapping_id = cur.fetchone()["id"]
+
+    # 4. Page Master
+    page_code = f"UK-SR-{int_p}_{dec_p}-FRM-DEPT-P01"
+    cur.execute(
+        """INSERT INTO m_fb_page_master
+           (uid, service_id, page_name, preference, form_id, form_code, is_active, tenant_id, project_id)
+           VALUES (gen_random_uuid(), %s, 'Department Processing', 1, 2, %s, 'Y', %s, %s)
+           RETURNING id""",
+        (service_id, page_code, tenant_id, project_id)
+    )
+    page_id = cur.fetchone()["id"]
+
+    # 5. Page-Category Mapping
+    cur.execute(
+        "INSERT INTO m_fb_page_category_mapping (page_id, category_id, preference, is_active) VALUES (%s, %s, 1, 'Y')",
+        (page_id, cat_id)
+    )
+
+    # 6. Builder Fields (Comment + Supportive Documents)
+    for order, f_def in enumerate(officer_fields_def, 1):
+        finfo = field_ids[f_def["name"]]
+        cur.execute(
+            """INSERT INTO m_fb_form_builder_fields
+               (uid, service_id, form_id, page_id, category_id, form_field_id,
+                preference, input_type, custom_label, grid_span,
+                is_required, is_readonly, is_editable, is_active,
+                max_length, validation_rule)
+               VALUES (gen_random_uuid(), %s, 2, %s, %s, %s, %s, %s, %s, 6, %s, 'N', 'Y', 'Y', %s, %s)
+               RETURNING id""",
+            (
+                service_id, page_id, cat_id, finfo["id"],
+                order, f_def["input_type"], f_def["name"],
+                f_def["is_required"], f_def["max_length"], f_def["validation_rule"]
+            )
+        )
+
+    print(f"[dept-form] Created department form mapping_id={mapping_id}")
+    return mapping_id
+
+
 def insert_workflow_v2(payload: dict) -> dict:
     """
-    Insert workflow definition (V2) into wf_* tables.
-    
+    Insert workflow into wf_configurations (configuration Json blob).
+
     Steps:
-    1. Process setup_data (Roles & Users)
-    2. Insert WorkflowDefinition (Cleanup existing if needed)
-    3. Insert WorkflowProcess nodes
-    4. Insert WorkflowProcessAction entries
-    5. Insert WorkflowTransition edges
-    
-    Returns summary of inserted records.
+    1. Roles  — ensure all roles exist
+    2. Users  — create department users (bypass if empty)
+    3. Dept form — ensure form_type_id=2 form exists
+    4. wf_configurations — upsert one row; processes/actions/transitions
+       are stored as JSON inside the `configuration` column
     """
     conn = get_connection()
     cur  = get_cursor(conn)
-    
+
     try:
         setup_data = payload.get("setup_data", {})
         wf_def     = payload.get("workflow_definition", {})
-        
+
         tenant_id     = wf_def.get("tenantId")
         department_id = wf_def.get("departmentId")
         service_id    = wf_def.get("serviceId")
         wf_code       = wf_def.get("code")
         wf_version    = wf_def.get("version", 1)
-        
-        # ── STEP 1: Setup Roles & Users ───────────────────────────────────
+
+        # ── STEP 1: Roles ────────────────────────────────────────────────
         roles_map = {}
         for role_data in setup_data.get("roles", []):
             role_id = ensure_role(cur, role_data, tenant_id)
             roles_map[role_data["name"]] = role_id
-            
-        users_map = {}
+            print(f"[workflow] Role '{role_data['name']}' → id={role_id}")
+
+        # ── STEP 2: Department Users (bypass if list is empty) ───────────
+        users_created = 0
         for user_data in setup_data.get("users", []):
-            # Inject tenant info if missing from user_data but present in wf_def
-            if "tenantId" not in user_data:
+            if not user_data.get("tenantId"):
                 user_data["tenantId"] = tenant_id
-            user_id = ensure_user(cur, user_data, roles_map)
-            users_map[user_data["email"]] = user_id
-            
-        # ── STEP 2: Workflow Definition ───────────────────────────────────
-        # Cleanup existing to allow re-seeding
-        cur.execute(
-            """DELETE FROM wf_definitions 
-               WHERE code = %s AND version = %s AND tenant_id = %s AND department_id = %s""",
-            (wf_code, wf_version, tenant_id, department_id)
+            if not user_data.get("departmentId"):
+                user_data["departmentId"] = department_id
+            try:
+                ensure_user(cur, user_data, roles_map)
+                users_created += 1
+            except Exception as u_err:
+                print(f"[workflow] WARNING: user '{user_data.get('email')}' skipped: {u_err}")
+        print(f"[workflow] Users processed: {users_created} (bypassed if 0)")
+
+        # ── STEP 3: Department Form (form_type_id=2) ─────────────────────
+        dept_form_id = _ensure_department_form(
+            cur, service_id, department_id, tenant_id, project_id=None
         )
-        
-        print(f"Inserting Workflow Definition: {wf_code} v{wf_version}")
-        cur.execute(
-            """INSERT INTO wf_definitions (
-                tenant_id, department_id, service_id, code, name, description, 
-                version, status, created_at, updated_at
-               ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, NOW(), NOW())
-               RETURNING id""",
-            (
-                tenant_id, department_id, service_id, wf_code, 
-                wf_def.get("name"), wf_def.get("description"),
-                wf_version, wf_def.get("status", "DRAFT")
-            )
-        )
-        wf_id = cur.fetchone()["id"]
-        
-        # ── STEP 3: Workflow Processes ────────────────────────────────────
-        process_map = {} # processCode -> processId
-        processes = wf_def.get("processes", [])
-        
-        for proc in processes:
-            proc_code = proc["processCode"]
+        print(f"[workflow] Department form mapping_id={dept_form_id}")
+
+        # ── STEP 4: Build configuration JSON and upsert wf_configurations ─
+        processes_json = []
+        for proc in wf_def.get("processes", []):
             role_name = proc.get("roleName")
             role_id   = roles_map.get(role_name) if role_name else None
-            
-            # If roleName is provided but not in roles_map, try robust lookup
             if role_name and not role_id:
                 role_id = get_role_id_by_name(cur, role_name, tenant_id)
-            
-            cur.execute(
-                """INSERT INTO wf_processes (
-                    workflow_def_id, process_code, step_order, name, description,
-                    node_type, assignee_type, role_id, form_type_id,
-                    position_x, position_y, created_at, updated_at
-                   ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, NOW(), NOW())
-                   RETURNING id""",
-                (
-                    wf_id, proc_code, proc["stepOrder"], proc["name"], proc.get("description"),
-                    proc.get("nodeType", "STANDARD"), proc.get("assigneeType", "ROLE"),
-                    role_id, proc.get("formTypeId"),
-                    proc.get("positionX", 0), proc.get("positionY", 0)
-                )
-            )
-            process_id = cur.fetchone()["id"]
-            process_map[proc_code] = process_id
-            
-        # ── STEP 4: Workflow Actions ──────────────────────────────────────
-        action_map = {} # (processId, actionCode) -> actionId
-        
-        for proc in processes:
-            proc_id = process_map[proc["processCode"]]
+
+            actions_json = []
             for action in proc.get("actions", []):
-                act_code = action["actionCode"]
-                cur.execute(
-                    """INSERT INTO wf_process_actions (
-                        process_id, action_code, action_label, display_order, created_at
-                       ) VALUES (%s, %s, %s, %s, NOW())
-                       RETURNING id""",
-                    (
-                        proc_id, act_code, action["actionLabel"],
-                        action.get("displayOrder", 0)
-                    )
-                )
-                action_id = cur.fetchone()["id"]
-                action_map[(proc_id, act_code)] = action_id
-                
-        # ── STEP 5: Workflow Transitions ──────────────────────────────────
-        transition_count = 0
-        for proc in processes:
-            proc_id = process_map[proc["processCode"]]
-            for action in proc.get("actions", []):
-                act_id = action_map[(proc_id, action["actionCode"])]
-                for trans in action.get("transitions", []):
-                    target_code = trans["targetProcessCode"]
-                    target_id   = process_map.get(target_code)
-                    
-                    if not target_id:
-                        print(f"Warning: Target process {target_code} not found for transition from {proc['processCode']}")
-                        continue
-                        
-                    cur.execute(
-                        """INSERT INTO wf_transitions (
-                            source_process_id, target_process_id, action_id,
-                            label, priority, created_at
-                           ) VALUES (%s, %s, %s, %s, %s, NOW())""",
-                        (
-                            proc_id, target_id, act_id,
-                            trans.get("label"), trans.get("priority", 0)
-                        )
-                    )
-                    transition_count += 1
-                    
+                transitions_json = [
+                    {
+                        "targetProcessCode": t["targetProcessCode"],
+                        "label": t.get("label", ""),
+                        "priority": t.get("priority", 0),
+                        "conditionJson": t.get("conditionJson", None),
+                        "conditionLabel": t.get("conditionLabel", None),
+                    }
+                    for t in action.get("transitions", [])
+                ]
+                actions_json.append({
+                    "actionCode": action["actionCode"],
+                    "actionLabel": action.get("actionLabel", action["actionCode"]),
+                    "requiresComment": False,
+                    "requiresDocument": False,
+                    "requiresReason": False,
+                    "displayOrder": action.get("displayOrder", 0),
+                    "transitions": transitions_json,
+                })
+
+            processes_json.append({
+                "processCode": proc["processCode"],
+                "stepOrder": proc["stepOrder"],
+                "name": proc["name"],
+                "nodeType": proc.get("nodeType", "STANDARD"),
+                "assigneeType": proc.get("assigneeType", "ROLE"),
+                "roleId": role_id,
+                "roleName": role_name,
+                "userId": None,
+                "formTypeId": proc.get("formTypeId"),
+                "slaHours": 0,
+                "slaBreachAction": "NONE",
+                "slaBreachPercentage": None,
+                "canVerifyDocument": False,
+                "canRevertToApplicant": False,
+                "positionX": proc.get("positionX", 0),
+                "positionY": proc.get("positionY", 0),
+                "actions": actions_json,
+                "forkJoinMetadata": None,
+            })
+
+        configuration = {
+            "processes": processes_json,
+            "fieldPermissions": [],
+        }
+
+        # Delete existing record (allow re-seeding)
+        cur.execute(
+            """DELETE FROM wf_configurations
+               WHERE code = %s AND version = %s AND tenant_id = %s AND department_id = %s""",
+            (wf_code, wf_version, tenant_id, department_id),
+        )
+
+        print(f"[workflow] Inserting wf_configurations: {wf_code} v{wf_version}")
+        cur.execute(
+            """INSERT INTO wf_configurations (
+                uid, tenant_id, department_id, service_id, code, name, description,
+                version, status, configuration, created_at, updated_at
+               ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s::jsonb, NOW(), NOW())
+               RETURNING id""",
+            (
+                str(uuid_lib.uuid4()),
+                tenant_id, department_id, service_id, wf_code,
+                wf_def.get("name"), wf_def.get("description"),
+                wf_version, wf_def.get("status", "PUBLISHED"),
+                json.dumps(configuration),
+            ),
+        )
+        wf_config_id = cur.fetchone()["id"]
+
         conn.commit()
         return {
             "success": True,
-            "workflow_id": wf_id,
+            "wf_config_id": wf_config_id,
             "workflow_code": wf_code,
-            "processes_inserted": len(process_map),
-            "actions_inserted": len(action_map),
-            "transitions_inserted": transition_count
+            "processes_count": len(processes_json),
+        }
+
+    except Exception as e:
+        conn.rollback()
+        print(f"Error in insert_workflow_v2: {str(e)}")
+        raise e
+    finally:
+        cur.close()
+        conn.close()
+
+
+# ── Master Insert Engine ───────────────────────────────────────────────────────
+
+def _master_name_to_code_part(name: str) -> str:
+    """
+    Matches backend logic exactly:
+    name.toUpperCase().trim().replace(/[^A-Z0-9]+/g, '_').replace(/^_+|_+$/g, '')
+    """
+    code = name.upper().strip()
+    code = re.sub(r"[^A-Z0-9]+", "_", code)
+    return code.strip("_")
+
+
+def _ensure_master_definition(cur, name: str, tenant_id: int, project_id: int = None,
+                               description: str = None) -> dict:
+    """
+    Find master_definition by (LOWER(name), tenant_id, project_id) or create.
+    Duplicate check matches backend: name (case-insensitive) + tenant_id + project_id.
+    Returns {"id": int, "code": str}
+    """
+    cur.execute(
+        """SELECT id, code FROM master_definition
+           WHERE LOWER(name) = LOWER(%s)
+             AND (tenant_id = %s OR (tenant_id IS NULL AND %s IS NULL))
+             AND (project_id = %s OR (project_id IS NULL AND %s IS NULL))
+           LIMIT 1""",
+        (name.strip(), tenant_id, tenant_id, project_id, project_id),
+    )
+    row = cur.fetchone()
+    if row:
+        print(f"[master] Definition '{name}' already exists → id={row['id']} code={row['code']}")
+        return {"id": row["id"], "code": row["code"]}
+
+    # Code format: M_<NAMEPART>_<seq>  (matches frontend previewCode())
+    name_part = _master_name_to_code_part(name)
+    cur.execute("SELECT COUNT(*) AS cnt FROM master_definition")
+    seq = str(cur.fetchone()["cnt"] + 1).zfill(3)
+    code = f"M_{name_part}_{seq}"
+
+    cur.execute(
+        """INSERT INTO master_definition (
+               uid, tenant_id, project_id, name, code, description,
+               is_active, is_system, allow_import, display_order, created_by,
+               created_at, updated_at
+           ) VALUES (%s, %s, %s, %s, %s, %s, true, false, true, 0, 0, NOW(), NOW())
+           RETURNING id, code""",
+        (str(uuid_lib.uuid4()), tenant_id, project_id,
+         name.strip(), code, (description or name).strip()),
+    )
+    r = cur.fetchone()
+    print(f"[master] Created definition '{name}' code={r['code']} → id={r['id']}")
+    return {"id": r["id"], "code": r["code"]}
+
+
+def _ensure_master_data_row(cur, master_id: int, master_code: str,
+                             name: str, tenant_id: int,
+                             abbr: str = None, extra_data: dict = None) -> int:
+    """
+    Find master_data row by (master_id, LOWER(data->>'name')) or create.
+    Duplicate check matches backend: master_id + LOWER(data->>'name') only.
+    master_data.code = master_definition.code  (matches backend create() logic).
+    data JSON: { "name": ..., "abbr": ...(optional), ...extra_data }
+    Returns master_data.id.
+    """
+    cur.execute(
+        """SELECT id FROM master_data
+           WHERE master_id = %s
+             AND LOWER(data->>'name') = LOWER(%s)
+           LIMIT 1""",
+        (master_id, name.strip()),
+    )
+    row = cur.fetchone()
+    if row:
+        return row["id"]
+
+    data_json: dict = {"name": name.strip()}
+    if abbr:
+        data_json["abbr"] = abbr
+    if extra_data:
+        data_json.update(extra_data)
+
+    cur.execute(
+        """INSERT INTO master_data (uid, code, master_id, tenant_id, data, is_active, created_at, updated_at)
+           VALUES (%s, %s, %s, %s, %s::jsonb, true, NOW(), NOW())
+           RETURNING id""",
+        (str(uuid_lib.uuid4()), master_code, master_id, tenant_id, json.dumps(data_json)),
+    )
+    return cur.fetchone()["id"]
+
+
+def insert_masters(payload: dict) -> dict:
+    """
+    Insert master definitions and their data rows.
+
+    Expected payload:
+    {
+      "tenant_id": int,
+      "project_id": int | null,
+      "masters": [
+        {
+          "name": "Investment Type",
+          "description": "...",          (optional)
+          "values": ["Expansion", "New", "Modernization"]
+        }
+      ]
+    }
+
+    Rules:
+    - master_definition: no duplicate by (name, tenant_id, project_id)
+    - master_data: no duplicate by (master_id, data->>'name', tenant_id)
+    """
+    conn = get_connection()
+    cur  = get_cursor(conn)
+
+    try:
+        tenant_id  = payload["tenant_id"]
+        project_id = payload.get("project_id")
+        masters    = payload.get("masters", [])
+
+        total_defs   = 0
+        total_values = 0
+
+        for master in masters:
+            name   = master["name"].strip()
+            values = master.get("values", [])
+
+            defn = _ensure_master_definition(
+                cur, name, tenant_id, project_id,
+                description=master.get("description"),
+            )
+            master_def_id   = defn["id"]
+            master_def_code = defn["code"]
+            total_defs += 1
+
+            for item in values:
+                # item can be a plain string or {"name": "...", "abbr": "...", ...}
+                if isinstance(item, dict):
+                    val       = str(item.get("name", "")).strip()
+                    abbr      = item.get("abbr")
+                    extra     = {k: v for k, v in item.items() if k not in ("name", "abbr")}
+                else:
+                    val, abbr, extra = str(item).strip(), None, {}
+
+                if not val:
+                    continue
+                _ensure_master_data_row(
+                    cur, master_def_id, master_def_code,
+                    val, tenant_id, abbr=abbr, extra_data=extra or None,
+                )
+                total_values += 1
+
+        conn.commit()
+        return {
+            "success": True,
+            "definitions_processed": total_defs,
+            "values_processed": total_values,
         }
         
     except Exception as e:
         conn.rollback()
-        print(f"Error in insert_workflow_v2: {str(e)}")
+        print(f"Error in insert_masters: {str(e)}")
         raise e
     finally:
         cur.close()

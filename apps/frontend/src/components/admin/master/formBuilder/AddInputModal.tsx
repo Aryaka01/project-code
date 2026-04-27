@@ -128,6 +128,11 @@ export function AddInputModal({
   const [customLabel, setCustomLabel] = useState('');
   const [inputType, setInputType] = useState('text');
 
+  // ✅ User assignment state
+  const [assignedUserId, setAssignedUserId] = useState<number | null>(null);
+  const [tenantUsers, setTenantUsers] = useState<{ id: number; email: string }[]>([]);
+  const [loadingUsers, setLoadingUsers] = useState(false);
+
   const { data: allFields = [] } = useFormFields({ tenantId, projectId });
   const appendTo = useMemo(() => (typeof window === 'undefined' ? undefined : document.body), []);
 
@@ -136,7 +141,21 @@ export function AddInputModal({
     setSelectedFieldId(null);
     setCustomLabel('');
     setInputType('text');
+    setAssignedUserId(null);
   }, [open]);
+
+  // ✅ Fetch tenant users for user assignment dropdown
+  useEffect(() => {
+    if (!open || !tenantId) { setTenantUsers([]); return; }
+    setLoadingUsers(true);
+    apiClient.get('/users', { params: { tenant_id: tenantId, user_type: 'DEPARTMENT' } })
+      .then((res) => {
+        const users = Array.isArray(res.data) ? res.data : (res.data?.data ?? []);
+        setTenantUsers(users.map((u: any) => ({ id: Number(u.id), email: u.email || '' })).filter((u: any) => u.email));
+      })
+      .catch(() => setTenantUsers([]))
+      .finally(() => setLoadingUsers(false));
+  }, [open, tenantId]);
 
   // Build a combined set: fields used anywhere in the service form (all pages/categories)
   // falls back to just the current page/category if allServiceFieldIds not yet loaded
@@ -183,7 +202,7 @@ export function AddInputModal({
       await apiClient.post(`/master/form-builder/pages/${pageId}/categories/${categoryId}/fields`, {
         serviceId,
         formTypeId,
-        mappingId,
+        mappingId: (mappingId === 'undefined' || mappingId === 'null') ? undefined : mappingId,
         locale,
         formFieldId: selectedFieldId,
         inputType,
@@ -191,6 +210,7 @@ export function AddInputModal({
         isRequired: 'N',
         gridSpan: 12,
         isActive: 'Y',
+        userId: assignedUserId ?? null,
       });
       onCreated();
       onClose();
@@ -338,6 +358,33 @@ export function AddInputModal({
             </div>
           </div>
         </div>
+
+        {/* ✅ User Assignment Section */}
+        <div style={{ ...ui.section, background: '#fffbeb', borderColor: '#fde68a' }}>
+          <div style={{ fontWeight: 700, color: '#92400e', marginBottom: 12, display: 'flex', alignItems: 'center', gap: 6 }}>
+            <i className="pi pi-user" style={{ fontSize: 14 }} />
+            Assign to Specific User (Optional)
+          </div>
+          <div>
+            <label style={ui.label}>User</label>
+            <Dropdown
+              value={assignedUserId}
+              options={tenantUsers.map(u => ({ label: u.email, value: u.id }))}
+              onChange={(e) => setAssignedUserId(e.value)}
+              placeholder={loadingUsers ? 'Loading users...' : tenantId ? '-- All Users (no override) --' : 'Select a tenant first'}
+              className="w-100"
+              filter
+              showClear
+              disabled={loadingUsers || !tenantId}
+              appendTo={appendTo}
+            />
+            <div style={{ ...ui.helper, fontStyle: 'italic', marginTop: 8 }}>
+              Leave empty → this field shows for <strong>all</strong> users with the mapped role. Select a user → this field shows <strong>only</strong> for that user.
+            </div>
+          </div>
+        </div>
+
+
 
         <div style={ui.footer}>
           <div style={{ color: '#64748b', fontSize: 12 }}>

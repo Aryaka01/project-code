@@ -9,6 +9,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 import { useLoading } from "@/contexts/LoadingContext";
+import { ACTIVE_TENANT_SLUG_STORAGE_KEY } from "@/hooks/useTheme";
 const SITEKEY = process.env.NEXT_PUBLIC_HCAPTCHA_SITEKEY || "";
 const API_URL = (process.env.NEXT_PUBLIC_API_URL || "").replace(/\/$/, "");
 
@@ -63,6 +64,9 @@ export default function AuthForm() {
   const tenantTheme = TENANT_LOGIN_THEMES.includes(tenantParam as typeof TENANT_LOGIN_THEMES[number])
     ? tenantParam
     : "default";
+  const registerHref = tenantTheme === "default" ? "/register" : `/register?tenant=${tenantTheme}`;
+  const forgotPasswordHref =
+    tenantTheme === "default" ? "/forgot-password" : `/forgot-password?tenant=${tenantTheme}`;
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -140,6 +144,16 @@ export default function AuthForm() {
       });
 
       // Now set the Zustand store
+      const resolvedTenantSlug =
+        user.tenantSlug ?? (tenantTheme !== "default" ? tenantTheme : null);
+      if (typeof window !== "undefined") {
+        if (resolvedTenantSlug) {
+          localStorage.setItem(ACTIVE_TENANT_SLUG_STORAGE_KEY, resolvedTenantSlug);
+        } else {
+          localStorage.removeItem(ACTIVE_TENANT_SLUG_STORAGE_KEY);
+        }
+      }
+
       setUser({
         id: user.id,
         email: user.email,
@@ -152,8 +166,10 @@ export default function AuthForm() {
         lastName: profile?.lastName || "",
         deptId: profile?.deptId,
         tenantId: user.tenantId ?? null,
+        tenantSlug: resolvedTenantSlug,
         tenantName: user.tenantName ?? null,
         logoUrl: user.logoUrl ?? null,
+        availableThemes: user.availableThemes ?? [],
         tenantSource: user.tenantSource ?? null,
         userTenantId: user.userTenantId ?? null,
         assignmentTenantId: user.assignmentTenantId ?? null,
@@ -354,7 +370,7 @@ export default function AuthForm() {
                 <label htmlFor="passwordInput" className="form-label">
                   {t("Password")}
                 </label>
-                <a className="forgot" href="/forgot-password">{t("Forgot Password")}</a>
+                <a className="forgot" href={forgotPasswordHref}>{t("Forgot Password")}</a>
 
               </div>
               <div className="input-group">
@@ -415,7 +431,7 @@ export default function AuthForm() {
             <div className="signup-section">
               <p className="signup" >
                 {t("Don't have an account")}?{" "}
-                <a style={{ color: "#FFDB00" }} href="/register">Sign up</a>
+                <a style={{ color: "#FFDB00" }} href={registerHref}>Sign up</a>
               </p>
 
               <div className="divider">

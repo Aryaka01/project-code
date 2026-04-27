@@ -66,6 +66,35 @@ services:
     depends_on:
       - backend
 
+  # ─────────────────────────────────────────
+  # 4. AI Form Generator (Python)
+  # ─────────────────────────────────────────
+  python-form-service:
+    build:
+      context: ./python_service
+      dockerfile: Dockerfile
+    container_name: python-form-service
+    network_mode: host
+    env_file:
+      - ./python_service/.env
+    restart: unless-stopped
+
+  # ─────────────────────────────────────────
+  # 5. Test Case Generator (Python)
+  # ─────────────────────────────────────────
+  python-test-case-service:
+    build:
+      context: ./python_testCaseGeneration_Service
+      dockerfile: Dockerfile
+    container_name: python-test-case-service
+    network_mode: host
+    env_file:
+      - ./python_testCaseGeneration_Service/.env
+    restart: unless-stopped
+    volumes:
+      - ./python_testCaseGeneration_Service/uploads:/app/uploads
+      - ./python_testCaseGeneration_Service/outputs:/app/outputs
+
 volumes:
   postgres_data:
   uploads_data:

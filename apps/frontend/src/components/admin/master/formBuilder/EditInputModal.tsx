@@ -94,6 +94,8 @@ type Props = {
   onSaved: () => void;
   availableRuleFields?: RuleFieldOption[];
   currentRuleFieldCode?: string;
+  tenantId?: number | null;
+  projectId?: number | null;
 };
 
 const safeParseJson = (input: any) => {
@@ -171,10 +173,16 @@ export function EditInputModal({
   onSaved,
   availableRuleFields = [],
   currentRuleFieldCode,
+  tenantId,
 }: Props) {
   const editingLang = String(locale || 'en').toLowerCase().startsWith('hi') ? 'HI' : 'EN';
   const [loading, setLoading] = useState(false);
   const { data: allFields = [] } = useFormFields();
+
+  // ✅ User assignment state
+  const [assignedUserId, setAssignedUserId] = useState<number | null>(null);
+  const [tenantUsers, setTenantUsers] = useState<{ id: number; email: string }[]>([]);
+  const [loadingUsers, setLoadingUsers] = useState(false);
 
   const [formFieldId, setFormFieldId] = useState<number | null>(null);
   const [customLabel, setCustomLabel] = useState('');
@@ -190,6 +198,7 @@ export function EditInputModal({
   const [regex, setRegex] = useState('');
   const [regexTestValue, setRegexTestValue] = useState('');
   const [allowFutureDate, setAllowFutureDate] = useState(true);
+  const [allowPreviousDate, setAllowPreviousDate] = useState(true);
   const [fileMimeTypes, setFileMimeTypes] = useState<string[]>([]);
 
   const [enableRequiredAnyOfRule, setEnableRequiredAnyOfRule] = useState(false);
@@ -310,8 +319,24 @@ export function EditInputModal({
   // Pre-load mathjs so evaluateFormulaSync works synchronously
   useEffect(() => { preloadMathjs(); }, []);
 
+  // ✅ Fetch tenant users for user assignment dropdown
+  useEffect(() => {
+    if (!open || !tenantId) { setTenantUsers([]); return; }
+    setLoadingUsers(true);
+    apiClient.get('/users', { params: { tenant_id: tenantId, user_type: 'DEPARTMENT' } })
+      .then((res) => {
+        const users = Array.isArray(res.data) ? res.data : (res.data?.data ?? []);
+        setTenantUsers(users.map((u: any) => ({ id: Number(u.id), email: u.email || '' })).filter((u: any) => u.email));
+      })
+      .catch(() => setTenantUsers([]))
+      .finally(() => setLoadingUsers(false));
+  }, [open, tenantId]);
+
   useEffect(() => {
     if (!open || !row) return;
+
+    // ✅ Initialize user assignment
+    setAssignedUserId(row.user_id || null);
 
     setFormFieldId(row.form_field_id);
     setCustomLabel(row.custom_label || '');
@@ -334,6 +359,9 @@ export function EditInputModal({
     );
     setRegexTestValue('');
     setAllowFutureDate(parseBooleanRule(rules.allow_future_date ?? rules.allowFutureDate, true));
+    setAllowPreviousDate(
+      parseBooleanRule(rules.allow_previous_date ?? rules.allowPreviousDate, true),
+    );
 
     const acceptStr = rules.accept ?? '';
     setFileMimeTypes(
@@ -387,6 +415,8 @@ export function EditInputModal({
     delete preservedRules.at_least_one_of;
     delete preservedRules.allow_future_date;
     delete preservedRules.allowFutureDate;
+    delete preservedRules.allow_previous_date;
+    delete preservedRules.allowPreviousDate;
     setExtraAdvancedRules(preservedRules);
 
     const textApi =
@@ -624,6 +654,7 @@ export function EditInputModal({
 
       if (isDateInputType(inputType)) {
         validationRule.allow_future_date = allowFutureDate;
+        validationRule.allow_previous_date = allowPreviousDate;
       }
 
       const payload = {
@@ -643,6 +674,8 @@ export function EditInputModal({
         pattern: regexForSave.trim() === '' ? null : regexForSave,
         validationRule,
         componentProps: generatedComponentProps,
+        // ✅ User assignment
+        userId: assignedUserId ?? null,
       };
 
 
@@ -792,6 +825,32 @@ export function EditInputModal({
           </div>
         </div>
 
+        {/* ✅ User Assignment Section */}
+        <div className="border rounded p-3 shadow-sm" style={{ background: '#fffbeb', borderColor: '#fde68a' }}>
+          <h6 className="fw-bold mb-3 border-bottom pb-2" style={{ color: '#92400e' }}>
+            <i className="pi pi-user me-2" style={{ fontSize: 12 }} />
+            Assign to Specific User (Optional)
+          </h6>
+          <div className="row g-3">
+            <div className="col-12">
+              <label className="form-label fw-bold small">User</label>
+              <Dropdown
+                value={assignedUserId}
+                options={tenantUsers.map(u => ({ label: u.email, value: u.id }))}
+                onChange={(e) => setAssignedUserId(e.value)}
+                placeholder={loadingUsers ? 'Loading users...' : tenantId ? '-- All Users (no override) --' : 'Select a tenant first'}
+                className="w-100"
+                filter
+                showClear
+                disabled={loadingUsers || !tenantId}
+              />
+              <div style={{ marginTop: 6, fontSize: 11, color: '#78716c', fontStyle: 'italic' }}>
+                Leave empty → this field shows for <strong>all</strong> users with the mapped role. Select a user → this field shows <strong>only</strong> for that user.
+              </div>
+            </div>
+          </div>
+        </div>
+
         <div className="border rounded p-3 bg-light shadow-sm">
           <h6 className="fw-bold mb-3 text-primary border-bottom pb-2">3. Advanced & Validation</h6>
           <div className="row g-3">
@@ -812,23 +871,42 @@ export function EditInputModal({
               />
             </div>
             {isDateInputType(inputType) && (
-              <div className="col-12">
-                <div className="d-flex align-items-start p-2 rounded border bg-white">
-                  <Checkbox
-                    inputId="allowFutureDate"
-                    checked={allowFutureDate}
-                    onChange={(e) => setAllowFutureDate(e.checked ?? false)}
-                  />
-                  <div className="ms-2">
-                    <label htmlFor="allowFutureDate" className="form-label fw-bold small mb-1 cursor-pointer">
-                      Accept future date / time
-                    </label>
-                    <small className="text-muted d-block">
-                      Uncheck this to block dates after today for Date Picker, or future date-time values for Date & Time Picker.
-                    </small>
+              <>
+                <div className="col-12">
+                  <div className="d-flex align-items-start p-2 rounded border bg-white">
+                    <Checkbox
+                      inputId="allowPreviousDate"
+                      checked={allowPreviousDate}
+                      onChange={(e) => setAllowPreviousDate(e.checked ?? false)}
+                    />
+                    <div className="ms-2">
+                      <label htmlFor="allowPreviousDate" className="form-label fw-bold small mb-1 cursor-pointer">
+                        Accept previous date / time
+                      </label>
+                      <small className="text-muted d-block">
+                        Uncheck this to block dates before today for Date Picker, or past date-time values for Date & Time Picker.
+                      </small>
+                    </div>
                   </div>
                 </div>
-              </div>
+                <div className="col-12">
+                  <div className="d-flex align-items-start p-2 rounded border bg-white">
+                    <Checkbox
+                      inputId="allowFutureDate"
+                      checked={allowFutureDate}
+                      onChange={(e) => setAllowFutureDate(e.checked ?? false)}
+                    />
+                    <div className="ms-2">
+                      <label htmlFor="allowFutureDate" className="form-label fw-bold small mb-1 cursor-pointer">
+                        Accept future date / time
+                      </label>
+                      <small className="text-muted d-block">
+                        Uncheck this to block dates after today for Date Picker, or future date-time values for Date & Time Picker.
+                      </small>
+                    </div>
+                  </div>
+                </div>
+              </>
             )}
             <div className="col-12">
               <label className="form-label fw-bold small">Regex Pattern</label>

@@ -66,10 +66,9 @@ Example:
 
 
 Users Generation (STRICT)
-Create users ONLY for:
-Department roles
-DO NOT create users for:
-Citizen / Applicant
+Create users ONLY for department/officer roles.
+DO NOT create users for: Citizen / Applicant / Investor.
+If NO department roles exist → set "users": [] (empty — bypass).
 
 Each user must be:
 
@@ -78,19 +77,15 @@ Each user must be:
   "fullName": "string",
   "roleName": "string",
   "departmentId": number,
+  "tenantId": number,
   "userType": "DEPARTMENT"
 }
 Rules:
-userType MUST be "DEPARTMENT"
-email format:
-<role-name-lowercase>@test.com
-fullName:
-" User"
-roleName:
-EXACT match from roles list
-3. Role Type Rule
-ALL department users:
-"userType": "DEPARTMENT"
+- userType MUST be "DEPARTMENT"
+- email format: <role-name-lowercase-hyphenated>@test.com (e.g. joint-director-dic@test.com)
+- fullName: "<Role Name> User" (e.g. "Joint Director DIC User")
+- roleName: EXACT match from roles list above
+- If setup_data.users is empty → skip user creation entirely (no error)
 
 
 
@@ -279,10 +274,12 @@ Mapping:
 
 ### 12. Form Type Rules
 
-* Apply ONLY to STANDARD nodes:
+* `formTypeId` MUST be **2** for ALL STANDARD (department/officer) nodes.
+* START node (Investor/Citizen): do NOT set formTypeId (omit or null).
+* END node: do NOT set formTypeId (omit or null).
 
 ```json id="formtype"
-"formTypeId": 1
+"formTypeId": 2
 ```
 
 ---

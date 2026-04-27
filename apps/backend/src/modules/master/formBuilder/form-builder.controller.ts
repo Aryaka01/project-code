@@ -38,6 +38,17 @@ export class FormBuilderController {
     return this.service.getServicesWithFormsAndPages(departmentId);
   }
 
+  @Get('investor/apply-services')
+  getInvestorApplyServices(
+    @Query('tenantId') tenantId?: string,
+    @Query('projectId') projectId?: string,
+  ) {
+    return this.service.getInvestorApplyServices(
+      tenantId ? Number(tenantId) : undefined,
+      projectId ? Number(projectId) : undefined,
+    );
+  }
+
   @Get('services/:serviceId/forms/preview-code')
   previewFormCode(
     @Param('serviceId') serviceId: string,
@@ -64,8 +75,19 @@ export class FormBuilderController {
   getPages(
     @Param('serviceId') serviceId: string,
     @Param('formTypeId', ParseIntPipe) formTypeId: number,
+    @Query('tenantId') tenantId?: string,
+    @Query('projectId') projectId?: string,
+    @Query('roleId') roleId?: string,
+    @Query('mappingId') mappingId?: string,
   ) {
-    return this.service.getPages(serviceId, formTypeId);
+    return this.service.getPages(
+      serviceId, 
+      formTypeId, 
+      tenantId ? Number(tenantId) : undefined,
+      projectId ? Number(projectId) : undefined,
+      roleId ? Number(roleId) : undefined,
+      mappingId ? Number(mappingId) : undefined
+    );
   }
 
   @Post('services/:serviceId/forms/:formTypeId/pages')
@@ -261,8 +283,11 @@ export class FormBuilderController {
 
   @Post('rules')
   createRuleShort(@Body() body: any) {
-    // LogicBuilderModal sends IDs in body (snake_case), extracting them to call service
-    const { service_id, form_id, ...dto } = body;
+    // LogicBuilderModal sends IDs in body, handle both snake_case and camelCase
+    const service_id = body.service_id || body.serviceId;
+    const form_id    = body.form_id    || body.formId;
+    const { service_id: _, form_id: __, serviceId: ___, formId: ____, ...dto } = body;
+    
     return this.service.createRule(service_id, Number(form_id), dto as CreateRuleDto);
   }
 
