@@ -74,7 +74,8 @@ OPENAI_MODEL=gpt-5.4-2026-03-05
 #   ENABLED_AGENTS=1        ← sirf form (OpenAI single key ke liye)
 #   ENABLED_AGENTS=1,2      ← form + documents
 #   ENABLED_AGENTS=1,2,3  ← sab (default Gemini)
-ENABLED_AGENTS=3
+ENABLED_AGENTS=1,2,3
+
 
 # Per-agent model (A2 uses mini for cost saving)
 OPENAI_MODEL_A1=gpt-5.4-2026-03-05

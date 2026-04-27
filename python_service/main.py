@@ -840,6 +840,7 @@ async def generate_full_payload_async(req):
                 srs_to_workflow_json,
                 sections["workflow"],
                 req.department_id,
+                req.tenant_id,
                 req.service_id,
                 None,
                 None,

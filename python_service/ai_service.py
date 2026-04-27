@@ -355,7 +355,6 @@ def _call_openai(system_prompt: str, user_message: str, agent_label: str = "Agen
                 {"role": "user",   "content": user_message},
             ],
             temperature=0.0,
-            max_completion_tokens=16384,
             response_format={"type": "json_object"},
         )
     except Exception as e:
@@ -1374,10 +1373,12 @@ def srs_text_to_json(
 
     user_message = f"""Convert the following SRS document into the DB-ready JSON format.
     STRICT RULE: Return the valid json for all the fields mention in the SRS
+    - Do NOT INCLUDE DOCUMENT CHECKLIST or DOCUMENT UPLOAD FIELDS in this JSON — those are handled separately by Agent 2. Only include form_fields, categories, builder_fields, page_masters, page_category_mappings, field_options, addmore_groups, addmore_columns, and form_rules relevant to the form structure.
     CONTEXT:
     - department_id: {department_id}
     - service_id: "{service_id}"
     - form_type_id: {form_type_id}
+    - tenant_id: "{tenant_id}"
     - Existing Matsers: {existing_context}
 
 
@@ -1680,6 +1681,7 @@ These are confirmed file fields — do NOT skip any of them.
 def srs_to_workflow_json(
     srs_text: str,
     department_id: int,
+    tenant_id:int,
     service_id: str,
     file_bytes: bytes = None,
     filename: str = None,
@@ -1709,6 +1711,7 @@ def srs_to_workflow_json(
 CONTEXT:
 - department_id: {department_id}
 - service_id: "{service_id}"
+- tenant_id: "{tenant_id}"
 
 SRS DOCUMENT:
 ---

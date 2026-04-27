@@ -401,6 +401,7 @@ For each row in Section 5, create a master_definition entry and assign a ref:
 12. No category_code or formchk_id — auto-generated.
 13. static_options: REAL options from SRS only. NEVER invent placeholders.
 14. layout_type: null unless SRS explicitly mentions a layout variant.
+15. Don't Include Document Page/Section 
 
 ## ABSOLUTE: NULL VALUES
 JSON null only. Never string "null".
