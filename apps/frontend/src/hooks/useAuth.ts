@@ -154,13 +154,17 @@ export function useAuth() {
         lastName: profileData.profile?.lastName || '',
         deptId: profileData.profile?.deptId,
         tenantId: profileData.user.tenantId ?? existingUser?.tenantId ?? null,
+        projectId: profileData.user.projectId ?? existingUser?.projectId ?? null,
         tenantSlug: resolvedTenantSlug,
         tenantName: profileData.user.tenantName ?? existingUser?.tenantName ?? null,
         logoUrl: profileData.user.logoUrl ?? existingUser?.logoUrl ?? null,
         availableThemes: profileData.user.availableThemes ?? existingUser?.availableThemes ?? [],
         tenantSource: profileData.user.tenantSource ?? existingUser?.tenantSource ?? null,
         userTenantId: profileData.user.userTenantId ?? existingUser?.userTenantId ?? null,
+        userProjectId: profileData.user.userProjectId ?? existingUser?.userProjectId ?? null,
         assignmentTenantId: profileData.user.assignmentTenantId ?? existingUser?.assignmentTenantId ?? null,
+        assignmentProjectId:
+          profileData.user.assignmentProjectId ?? existingUser?.assignmentProjectId ?? null,
       });
 
       if (profileData.resources) {

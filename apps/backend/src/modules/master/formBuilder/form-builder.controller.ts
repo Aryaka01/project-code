@@ -38,6 +38,17 @@ export class FormBuilderController {
     return this.service.getServicesWithFormsAndPages(departmentId);
   }
 
+  @Get('investor/apply-services')
+  getInvestorApplyServices(
+    @Query('tenantId') tenantId?: string,
+    @Query('projectId') projectId?: string,
+  ) {
+    return this.service.getInvestorApplyServices(
+      tenantId ? Number(tenantId) : undefined,
+      projectId ? Number(projectId) : undefined,
+    );
+  }
+
   @Get('services/:serviceId/forms/preview-code')
   previewFormCode(
     @Param('serviceId') serviceId: string,

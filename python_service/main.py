@@ -1037,6 +1037,16 @@ def insert_full_payload(req: InsertRequest):
         if req.workflow_json:
             try:
                 if req.workflow_json.get("workflow_definition") is not None:
+                    # Patch AI-generated values with verified request-level values.
+                    # AI may leave tenantId/departmentId/serviceId null or wrong.
+                    wf_patch = req.workflow_json["workflow_definition"]
+                    if not wf_patch.get("tenantId") and req.tenant_id:
+                        wf_patch["tenantId"] = req.tenant_id
+                    if not wf_patch.get("departmentId") and dept_id:
+                        wf_patch["departmentId"] = int(dept_id)
+                    if not wf_patch.get("serviceId") and service_id:
+                        wf_patch["serviceId"] = str(service_id)
+                    print(f"[workflow] Inserting: tenant={wf_patch.get('tenantId')}, dept={wf_patch.get('departmentId')}, svc={wf_patch.get('serviceId')}, code={wf_patch.get('code')}")
                     workflow_result = insert_workflow_v2(req.workflow_json)
                 else:
                     workflow_result = insert_workflow(dept_id, service_id, req.workflow_json)
@@ -1059,6 +1069,8 @@ def insert_full_payload(req: InsertRequest):
                     except Exception:
                         pass
             except Exception as wf_err:
+                print(f"[workflow] INSERT FAILED: {wf_err}")
+                import traceback; traceback.print_exc()
                 workflow_result = {"error": str(wf_err)}
 
         # 5. RESPONSE
@@ -1071,8 +1083,9 @@ def insert_full_payload(req: InsertRequest):
             "service_id":   form_res["service_id"],
             "changes":      version_info.get("changes", []),
             "dcl_map":      dcl_map,
-            "workflow":     workflow_result,
-            "message":      f"Form {form_version}, Checklist" + (" and Workflow" if workflow_result and "error" not in workflow_result else "") + " inserted successfully.",
+            "workflow":        workflow_result,
+            "workflow_error":  workflow_result.get("error") if isinstance(workflow_result, dict) else None,
+            "message":         f"Form {form_version}, Checklist" + (" and Workflow" if workflow_result and isinstance(workflow_result, dict) and "error" not in workflow_result else "") + " inserted successfully.",
         }
 
     except Exception as e:
