@@ -19,6 +19,7 @@ type Props = {
   formName: string;
   tenantId?: number | null;
   projectId?: number | null;
+  roleId?: number | null;
   tenantName?: string | null;
   tenantCode?: string | null;
   projectName?: string | null;
@@ -82,7 +83,7 @@ const ui = {
   } as const,
 };
 
-export function ManagePagesModal({ open, onClose, serviceId, formTypeId, formName, tenantId: tenantIdProp, projectId: projectIdProp, tenantName: tenantNameProp, tenantCode: tenantCodeProp, projectName: projectNameProp, projectCode: projectCodeProp }: Props) {
+export function ManagePagesModal({ open, onClose, serviceId, formTypeId, formName, tenantId: tenantIdProp, projectId: projectIdProp, roleId: roleIdProp, tenantName: tenantNameProp, tenantCode: tenantCodeProp, projectName: projectNameProp, projectCode: projectCodeProp }: Props) {
   const toast = useRef<Toast>(null);
 
   const [pages, setPages] = useState<FbPage[]>([]);
@@ -108,6 +109,7 @@ export function ManagePagesModal({ open, onClose, serviceId, formTypeId, formNam
 
   const resolvedTenantId = tenantIdProp ?? fetchedTenantId ?? null;
   const resolvedProjectId = projectIdProp ?? fetchedProjectId ?? null;
+  const resolvedRoleId = roleIdProp ?? null;
   const displayTenantName = tenantNameProp ?? fetchedTenant?.name ?? null;
   const displayTenantCode = tenantCodeProp ?? fetchedTenant?.code ?? null;
   const displayProjectName = projectNameProp ?? fetchedProject?.name ?? null;
@@ -132,7 +134,13 @@ export function ManagePagesModal({ open, onClose, serviceId, formTypeId, formNam
   async function loadPages(keepSelectedId?: number) {
     setLoading(true);
     try {
-      const res = await apiClient.get(`/master/form-builder/services/${serviceId}/forms/${formTypeId}/pages`);
+      const res = await apiClient.get(`/master/form-builder/services/${serviceId}/forms/${formTypeId}/pages`, {
+        params: {
+          tenantId: resolvedTenantId,
+          projectId: resolvedProjectId,
+          roleId: resolvedRoleId
+        }
+      });
       const newPages: FbPage[] = res.data ?? [];
       setPages(newPages);
 
@@ -177,6 +185,9 @@ export function ManagePagesModal({ open, onClose, serviceId, formTypeId, formNam
         pageName: undefined,
         nameInHindi: undefined,
         formCode: null,
+        tenantId: resolvedTenantId,
+        projectId: resolvedProjectId,
+        roleId: resolvedRoleId
       });
 
       toast.current?.show({ severity: 'success', summary: 'Added', detail: 'New page created.', life: 2500 });

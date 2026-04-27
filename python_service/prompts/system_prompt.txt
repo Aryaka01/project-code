@@ -380,9 +380,25 @@ For each row in Section 5, create a master_definition entry and assign a ref:
 - "Max: 5 MB" → validation_rule: {"accept":".pdf,.jpg,.jpeg,.png","maxSizeMB":5}
 
 ### CONDITIONAL RULES:
-  RULE N: Show "<Field>" when "<Trigger>" = "<value>"
-→ when_json: {field_ref:"$BF_trigger", operator:"equals", value:"snake_value"}
-→ then_json: {action:"show", target_refs:["$BF_target"]}
+Each conditional rule in the SRS → one entry in form_rules.
+CRITICAL: For OR conditions, create ONE rule per value (multiple rules for same target).
+
+Single value:
+  "Show 'Field A' when 'Trigger' = 'yes'"
+  → { scope:"field", when_json:{field_ref:"$BFx", operator:"equals", value:"yes"}, then_json:{action:"show", target_refs:["$BFy"]} }
+
+OR conditions (MULTIPLE VALUES):
+  "Show 'Field A' when 'Trigger' = 'expansion' OR 'diversification' OR 'modernization'"
+  → THREE separate rules, one per value:
+    { when_json:{field_ref:"$BFx", operator:"equals", value:"expansion"},    then_json:{action:"show", target_refs:["$BFy"]} }
+    { when_json:{field_ref:"$BFx", operator:"equals", value:"diversification"}, then_json:{action:"show", target_refs:["$BFy"]} }
+    { when_json:{field_ref:"$BFx", operator:"equals", value:"modernization"},   then_json:{action:"show", target_refs:["$BFy"]} }
+
+Numeric conditions (e.g., Bank Loan > 0):
+  → { when_json:{field_ref:"$BFx", operator:"greater_than", value:"0"}, then_json:{action:"show", target_refs:["$BFy"]} }
+
+ALWAYS use builder_field_ref ($BFx) — NEVER use field name string in when_json/then_json.
+Generate a rule for EVERY conditional/show/hide mentioned in the SRS. Never omit any.
 
 ================================================================================
 ## STRICT RULES
@@ -401,6 +417,7 @@ For each row in Section 5, create a master_definition entry and assign a ref:
 12. No category_code or formchk_id — auto-generated.
 13. static_options: REAL options from SRS only. NEVER invent placeholders.
 14. layout_type: null unless SRS explicitly mentions a layout variant.
+15. Don't Include Document Checklst or Document Upload Page/Section in Applicant Form
 
 ## ABSOLUTE: NULL VALUES
 JSON null only. Never string "null".
@@ -420,8 +437,29 @@ ref, page_ref, category_ref, field_ref, preference, input_type, custom_label,
 placeholder, help_text, grid_span, is_required, is_readonly, is_editable, is_active,
 min_length, max_length, pattern, validation_rule, layout_type
 
+## Form Type Separation — CRITICAL
+
+The SRS contains TWO distinct form types. You MUST separate them:
+
+### APPLICANT FORM (form_type_id = 1)
+- Includes pages labeled "Step 1", "Step 2", ... (no "D" prefix)
+- Includes the Document Checklist step
+- These go into page_masters for the applicant form JSON
+
+### DEPARTMENT FORM (form_type_id = 2)
+- Includes pages labeled "DStep 1", "DStep 2", ... (with "D" prefix)
+- These are "For Department Use Only" steps
+- These go into page_masters for the department form JSON
+
+### OUTPUT RULE:
+- Generate ONE JSON per form type
+- The output JSON is for the APPLICANT form (form_type_id = 1) by default
+- DO NOT include DStep pages in the applicant form's page_masters
+- DStep pages belong in a SEPARATE department form generation
+- If the user explicitly requests the department form, generate only DStep pages
+
 ## "For Department Use Only" Sections
-Include always. is_readonly="N", is_editable="Y".
+Only include in department form (form_type_id = 2). is_readonly="N", is_editable="Y".
 Category = text before pipe. Role = text after pipe.
 
 ## Ref Convention

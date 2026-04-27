@@ -23,8 +23,11 @@ Alerts / Notifications
 
 You MUST generate ONLY this:
 
-```json
 {
+  "setup_data": {
+    "roles": [],
+    "users": []
+  },
   "workflow_definition": {
     "tenantId": number,
     "departmentId": number,
@@ -37,11 +40,55 @@ You MUST generate ONLY this:
     "processes": []
   }
 }
-```
 
 No explanation. No extra text. Only JSON.
 
----
+
+STRICT : Roles Generation
+Extract ALL unique roles from SRS
+Include:
+Start Role
+Next Step Role
+DO NOT miss any role
+DO NOT hallucinate roles
+
+Each role must be:
+
+{
+  "name": "string",
+  "description": "string"
+}
+Description Rules:
+Keep generic and role-based
+Example:
+"Divisional-Verifier" → "Handles verification at divisional level"
+"Divisional-Approver" → "Handles approval at divisional level"
+
+
+Users Generation (STRICT)
+Create users ONLY for department/officer roles.
+DO NOT create users for: Citizen / Applicant / Investor.
+If NO department roles exist → set "users": [] (empty — bypass).
+
+Each user must be:
+
+{
+  "email": "string",
+  "fullName": "string",
+  "roleName": "string",
+  "departmentId": number,
+  "tenantId": number,
+  "userType": "DEPARTMENT"
+}
+Rules:
+- userType MUST be "DEPARTMENT"
+- email format: <role-name-lowercase-hyphenated>@test.com (e.g. joint-director-dic@test.com)
+- fullName: "<Role Name> User" (e.g. "Joint Director DIC User")
+- roleName: EXACT match from roles list above
+- If setup_data.users is empty → skip user creation entirely (no error)
+
+
+
 
 ## PROCESS TEMPLATE (MANDATORY FOR EACH STEP)
 
@@ -55,7 +102,7 @@ Each process MUST strictly follow this structure:
   "nodeType": "START | STANDARD | END",
   "assigneeType": "ROLE",
   "roleName": "string (MANDATORY for START and STANDARD only)",
-  "formTypeId": 1,
+  "formTypeId": 2,
   "positionX": number,
   "positionY": number,
   "actions": [
@@ -85,9 +132,11 @@ STRICT RULES:
 
   * REQUIRED for START and STANDARD
   * NOT allowed for END
-* `formTypeId`:
+* `formTypeId`: 2 for DEPARTMENT USERS
 
-  * ONLY for STANDARD nodes
+  * Apply ONLY to STANDARD nodes
+    DO NOT use 1 anymore
+
 * `actions`:
 
   * MUST NOT be empty except for END node
@@ -225,10 +274,12 @@ Mapping:
 
 ### 12. Form Type Rules
 
-* Apply ONLY to STANDARD nodes:
+* `formTypeId` MUST be **2** for ALL STANDARD (department/officer) nodes.
+* START node (Investor/Citizen): do NOT set formTypeId (omit or null).
+* END node: do NOT set formTypeId (omit or null).
 
 ```json id="formtype"
-"formTypeId": 1
+"formTypeId": 2
 ```
 
 ---

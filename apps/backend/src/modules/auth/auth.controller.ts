@@ -2,25 +2,28 @@ import {
   Body,
   Controller,
   Get,
-  Post,
-  Res,
-  Req,
-  UseGuards,
   Param,
+  Patch,
+  Post,
+  Req,
+  Res,
+  UseGuards,
 } from '@nestjs/common';
-import type { Response, Request } from 'express';
-import { AuthService } from './auth.service';
-import { LoginDto } from './dto/login.dto';
-import { RegisterDto } from './dto/register.dto';
-import { JwtGuard } from './guards/jwt.guard';
-import { CurrentUser } from './decorators/current-user.decorator';
+import type { Request, Response } from 'express';
 import { ResponseHelper } from '../../common/response.helper';
 import { Public } from '../../common/public.decorator';
 import { SkipResourceCheck } from '../../common/skip-resource-check.decorator';
+import { AuthService } from './auth.service';
+import { CurrentUser } from './decorators/current-user.decorator';
+import { ChangePasswordDto } from './dto/change-password.dto';
+import { LoginDto } from './dto/login.dto';
+import { RegisterDto } from './dto/register.dto';
+import { UpdateProfileDto } from './dto/update-profile.dto';
+import { JwtGuard } from './guards/jwt.guard';
 
 @Controller('auth')
 export class AuthController {
-  constructor(private readonly authService: AuthService) { }
+  constructor(private readonly authService: AuthService) {}
 
   @Public()
   @Post('register')
@@ -30,13 +33,16 @@ export class AuthController {
 
   @Public()
   @Post('verify-email')
-  async verifyEmail(@Body('token') token: string, @Res({ passthrough: true }) res: Response) {
+  async verifyEmail(
+    @Body('token') token: string,
+    @Res({ passthrough: true }) res: Response,
+  ) {
     const result = await this.authService.verifyEmail(token);
 
     if (result.success && result.data) {
       res.cookie('accessToken', result.data.accessToken, {
         httpOnly: true,
-        secure: process.env.NODE_ENV === 'production',
+        secure: false,
         sameSite: 'lax',
         maxAge: 3600000,
         path: '/',
@@ -48,6 +54,7 @@ export class AuthController {
   }
 
   @Public()
+  @Post('resend-verification')
   async resendVerification(@Body('email') email: string) {
     return this.authService.resendVerificationEmail(email);
   }
@@ -66,13 +73,19 @@ export class AuthController {
 
   @Public()
   @Post('reset-password')
-  async resetPassword(@Body('token') token: string, @Body('password') password: string) {
+  async resetPassword(
+    @Body('token') token: string,
+    @Body('password') password: string,
+  ) {
     return this.authService.resetPassword(token, password);
   }
 
   @Public()
   @Post('login')
-  async login(@Body() dto: LoginDto, @Res({ passthrough: true }) res: Response) {
+  async login(
+    @Body() dto: LoginDto,
+    @Res({ passthrough: true }) res: Response,
+  ) {
     const result = await this.authService.login(dto);
 
     if (!result.success) {
@@ -81,7 +94,7 @@ export class AuthController {
 
     res.cookie('accessToken', result.data.accessToken, {
       httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
+      secure: false,
       sameSite: 'lax',
       maxAge: 3600000,
       path: '/',
@@ -90,20 +103,33 @@ export class AuthController {
     const { accessToken, ...userData } = result.data;
     return ResponseHelper.success(result.message, userData);
   }
-  
+
   @Public()
   @Get('users/:id')
   @UseGuards(JwtGuard)
   async getUserById(@Param('id') id: string) {
     return this.authService.getUserById(BigInt(id));
   }
-  
+
   @SkipResourceCheck()
   @Get('profile')
   @UseGuards(JwtGuard)
   async getProfile(@CurrentUser() user: any) {
-    const userId = BigInt(user.id);
-    return this.authService.getCurrentUser(userId); // ✅ No manual conversion needed
+    return this.authService.getCurrentUser(BigInt(user.id));
+  }
+
+  @SkipResourceCheck()
+  @Patch('profile')
+  @UseGuards(JwtGuard)
+  async updateProfile(@CurrentUser() user: any, @Body() dto: UpdateProfileDto) {
+    return this.authService.updateCurrentInvestorProfile(BigInt(user.id), dto);
+  }
+
+  @SkipResourceCheck()
+  @Post('change-password')
+  @UseGuards(JwtGuard)
+  async changePassword(@CurrentUser() user: any, @Body() dto: ChangePasswordDto) {
+    return this.authService.changePassword(BigInt(user.id), dto);
   }
 
   @SkipResourceCheck()
@@ -120,7 +146,7 @@ export class AuthController {
   async logout(@Res({ passthrough: true }) res: Response) {
     res.cookie('accessToken', '', {
       httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
+      secure: false,
       sameSite: 'lax',
       maxAge: 0,
       path: '/',
@@ -141,7 +167,6 @@ export class AuthController {
   @Get('verify')
   @UseGuards(JwtGuard)
   async verifyToken(@CurrentUser() user: any) {
-    // Just verify the token is valid by returning user
     return { valid: true, user };
   }
 }

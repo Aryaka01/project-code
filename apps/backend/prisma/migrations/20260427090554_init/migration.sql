@@ -2,7 +2,7 @@
 CREATE TYPE "user_type" AS ENUM ('INVESTOR', 'DEPARTMENT', 'CIS_USER', 'INSPECTOR', 'THIRD_PARTY');
 
 -- CreateEnum
-CREATE TYPE "user_token_type" AS ENUM ('EMAIL_VERIFICATION', 'PASSWORD_RESET');
+CREATE TYPE "user_token_type" AS ENUM ('EMAIL_VERIFICATION', 'PASSWORD_RESET', 'SSO_EXTERNAL');
 
 -- CreateEnum
 CREATE TYPE "user_log_type" AS ENUM ('LOGIN_SUCCESS', 'LOGIN_FAILED', 'LOGOUT', 'REGISTER', 'ACCOUNT_DEACTIVATED', 'ACCOUNT_REACTIVATED', 'EMAIL_VERIFICATION_SENT', 'EMAIL_VERIFIED', 'PASSWORD_RESET_REQUESTED', 'PASSWORD_RESET_COMPLETED');
@@ -662,6 +662,7 @@ CREATE TABLE "tenants" (
     "primary_color" TEXT,
     "plan" "tenant_plan" NOT NULL DEFAULT 'STANDARD',
     "settings" JSONB,
+    "availableThemes" JSONB DEFAULT '[{"id":"light","name":"Light","label":"☀️ Light"},{"id":"dark","name":"Dark","label":"🌙 Dark"},{"id":"brand","name":"Brand","label":"🎨 Brand"}]',
     "is_active" BOOLEAN NOT NULL DEFAULT true,
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updated_at" TIMESTAMP(3) NOT NULL,
@@ -3330,9 +3331,6 @@ ALTER TABLE "m_service" ADD CONSTRAINT "m_service_tenant_id_fkey" FOREIGN KEY ("
 
 -- AddForeignKey
 ALTER TABLE "m_service" ADD CONSTRAINT "m_service_project_id_fkey" FOREIGN KEY ("project_id") REFERENCES "tenant_projects"("id") ON DELETE SET NULL ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "m_service" ADD CONSTRAINT "m_service_department_id_fkey" FOREIGN KEY ("department_id") REFERENCES "m_departments"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "m_service" ADD CONSTRAINT "m_service_issuer_id_fkey" FOREIGN KEY ("issuer_id") REFERENCES "m_issuers"("id") ON DELETE SET NULL ON UPDATE CASCADE;

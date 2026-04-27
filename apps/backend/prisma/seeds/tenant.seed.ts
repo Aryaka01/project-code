@@ -17,6 +17,11 @@ export async function seedTenant(prisma: PrismaClient) {
       primary_color: '#1a5276',
       plan: 'STANDARD' as const,
       settings: { max_users: 1000, allow_custom_modules: true },
+      availableThemes: [
+        { id: 'light', name: 'Light', label: '☀️ Light' },
+        { id: 'dark', name: 'Dark', label: '🌙 Dark' },
+        { id: 'brand', name: 'Brand', label: '🎨 Brand' },
+      ],
       is_active: true,
     },
     {
@@ -27,6 +32,12 @@ export async function seedTenant(prisma: PrismaClient) {
       primary_color: '#1e6834',
       plan: 'ENTERPRISE' as const,
       settings: { max_users: 500, allow_custom_modules: true },
+      availableThemes: [
+        { id: 'light', name: 'Light', label: '☀️ Light' },
+        { id: 'dark', name: 'Dark', label: '🌙 Dark' },
+        { id: 'brand', name: 'Brand', label: '🎨 Brand' },
+        { id: 'forest-green', name: 'Forest Green', label: '🌲 Forest Green' },
+      ],
       is_active: true,
     },
     {
@@ -37,6 +48,11 @@ export async function seedTenant(prisma: PrismaClient) {
       primary_color: '#2c5aa0',
       plan: 'STANDARD' as const,
       settings: { max_users: 300, allow_custom_modules: false },
+      availableThemes: [
+        { id: 'light', name: 'Light', label: '☀️ Light' },
+        { id: 'dark', name: 'Dark', label: '🌙 Dark' },
+        { id: 'brand', name: 'Brand', label: '🎨 Brand' },
+      ],
       is_active: true,
     },
   ];

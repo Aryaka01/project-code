@@ -8,33 +8,27 @@ import {
 } from 'class-validator';
 
 export enum ServiceStatusLocal {
-
   Integrated = 'Integrated',
-
   Onboarded = 'Onboarded',
-
   INTEGRATED = 'INTEGRATED',
-
   ONBOARDED = 'ONBOARDED',
-
 }
 
 export class CreateServiceDto {
-
   @IsOptional()
   @IsString()
-  service_id?: string;
+  serviceId?: string;
 
   @IsOptional()
   @IsNumber()
-  department_id?: number;
+  departmentId?: number;
 
   @IsOptional()
   @IsNumber()
-  issuer_id?: number;
+  issuerId?: number;
 
   @IsOptional()
-  service_level?: any;
+  serviceLevel?: any;
 
   @IsOptional()
   @IsString()
@@ -42,7 +36,7 @@ export class CreateServiceDto {
 
   @IsOptional()
   @IsString()
-  service_name?: string;
+  serviceName?: string;
 
   @IsOptional()
   @IsString()
@@ -50,27 +44,27 @@ export class CreateServiceDto {
 
   @IsOptional()
   @IsString()
-  sub_department?: string;
+  subDepartment?: string;
 
   @IsOptional()
   @IsString()
-  act_name?: string;
+  actName?: string;
 
   @IsOptional()
   @IsEnum(ServiceStatusLocal)
-  service_status?: ServiceStatusLocal;
+  serviceStatus?: ServiceStatusLocal;
 
   @IsOptional()
   @IsDateString()
-  service_go_live_date?: string;
+  serviceGoLiveDate?: string;
 
   @IsOptional()
   @IsDateString()
-  service_end_date?: string;
+  serviceEndDate?: string;
 
   @IsOptional()
   @IsBoolean()
-  is_in_SWCS_act?: boolean;
+  isInSwcsAct?: boolean;
 
   @IsOptional()
   @IsBoolean()
@@ -83,5 +77,4 @@ export class CreateServiceDto {
   @IsOptional()
   @IsNumber()
   projectId?: number;
-
 }

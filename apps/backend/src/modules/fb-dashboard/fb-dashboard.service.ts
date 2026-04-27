@@ -1,15 +1,17 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../database/prisma.service';
 import { WorkflowBuilderEngineService } from '../workflow-builder/workflow-builder-engine.service';
+import { YnFlag } from '@prisma/client';
 
 // Tab → { approvStatus, actionStatuses[] }
 // approvStatus: 'P' = pending action, 'V' = action taken
 const TAB_FORWARD_FILTER: Record<string, { approvStatus: string; actionStatuses?: string[] }> = {
   pending:   { approvStatus: 'P' },
   forwarded: { approvStatus: 'V', actionStatuses: ['F'] },
+  completed: { approvStatus: 'V', actionStatuses: ['F', 'A'] }, // Supporting 'completed' key
   approved:  { approvStatus: 'V', actionStatuses: ['A'] },
   rejected:  { approvStatus: 'V', actionStatuses: ['R'] },
-  reverted:  { approvStatus: 'V', actionStatuses: ['RBI'] },
+  reverted:  { approvStatus: 'V', actionStatuses: ['RBI', 'H'] },
   history:   { approvStatus: '' }, // all
 };
 
@@ -73,7 +75,7 @@ export class FbDashboardService {
     // We filter by departmentId instead for reliable matching.
     let v2Status: 'ACTIVE' | 'COMPLETED' | 'CANCELLED' | 'ARCHIVED' | undefined;
     if (tab === 'pending') v2Status = 'ACTIVE';
-    else if (tab === 'forwarded') v2Status = 'COMPLETED';
+    else if (['forwarded', 'completed', 'approved', 'rejected', 'reverted'].includes(tab)) v2Status = 'COMPLETED';
 
     let v2Rows: any[] = [];
     if (v2Status || tab === 'history') {
@@ -86,13 +88,37 @@ export class FbDashboardService {
         v2Rows = await this.prisma.tWorkflowForwardLevel.findMany({
             where: v2Where,
             select: {
+                id: true,
                 applicationId: true,
                 startedAt: true,
                 status: true,
+                currentProcessCode: true,
+                currentProcessName: true,
+                auditLogs: {
+                    where: v2Status === 'COMPLETED' ? { actorUserId: options.userId } : undefined,
+                    select: { actionCode: true },
+                    orderBy: { createdAt: 'desc' },
+                    take: 1,
+                },
             },
             orderBy: { startedAt: 'desc' },
         });
-        console.log(`[FB-DASHBOARD] V2 rows found:`, v2Rows.length);
+
+        // If completed, filter by last action code to match the tab
+        if (v2Status === 'COMPLETED') {
+            v2Rows = v2Rows.filter(row => {
+                const lastAction = row.auditLogs?.[0]?.actionCode;
+                // If they have no audit logs for this workflow step, they didn't act on it.
+                if (!lastAction) return false;
+
+                if (tab === 'approved') return lastAction === 'APPROVE';
+                if (tab === 'rejected') return lastAction === 'REJECT';
+                if (tab === 'reverted') return ['REVERT', 'RETURN', 'RBI'].includes(lastAction);
+                if (tab === 'forwarded') return lastAction === 'FORWARD';
+                return true; // for 'completed' or other generic tabs
+            });
+        }
+        console.log(`[FB-DASHBOARD] V2 rows found after filtering for tab "${tab}":`, v2Rows.length);
     }
 
     // ── 3. Match rows to this officer (by userId OR dept+district) ────────────
@@ -193,8 +219,8 @@ export class FbDashboardService {
             investorName: this.extractApplicantName(sub.fieldValue),
             department:   deptMap.get(Number(sub.deptId || 0)) || 'N/A',
             receivedDate: v2.startedAt || sub.applicationUpdatedDateTime,
-            status:       String(sub.applicationStatus || 'P').trim().toUpperCase(),
-            statusLabel:  this.friendlyStatus(sub.applicationStatus),
+            status:       v2.currentProcessCode || String(sub.applicationStatus || 'P').trim().toUpperCase(),
+            statusLabel:  v2.currentProcessName || this.friendlyStatus(sub.applicationStatus),
             actionUrl:    `/department/workflow-v2/${sub.submissionId}`,
             dueAt:        null,
             slaBreached:  false,
@@ -373,7 +399,8 @@ export class FbDashboardService {
     let totalApplicant = 0, totalDept = 0, totalLine = 0;
 
     // Build rows in ascending order (for time calc), latest will be shown first on frontend
-    const rows = history.map((item, idx) => {
+    const rows: any[] = [];
+    history.forEach((item, idx) => {
       const next = history[idx + 1] ?? null;
       const seconds = next
         ? Math.abs(item.addedDateTime.getTime() - next.addedDateTime.getTime()) / 1000
@@ -403,12 +430,9 @@ export class FbDashboardService {
       const actionType   = actionMap.get(statusCode) || this.friendlyStatus(item.applicationStatus);
 
       // Forwarded To: resolve nextRoleId to role name
-      const nextRoleId   = Number(item.nextRoleId || 0);
-      const forwardedTo  = nextRoleId > 0
-        ? (roleMap.get(nextRoleId) || `Role ${nextRoleId}`)
-        : '';
+      const forwardedTo = roleMap.get(Number(item.nextRoleId || 0)) || '—';
 
-      return {
+      rows.push({
         sequence:                         idx + 1,
         actionTakenBy:                    roleName,
         actionTakenOn:                    item.addedDateTime,
@@ -418,7 +442,7 @@ export class FbDashboardService {
         timeTakenByApplicantSeconds:      applicantSec,
         timeTakenByDepartmentSeconds:     deptSec,
         timeTakenByLineDepartmentSeconds: lineSec,
-      };
+      });
     });
 
     // Reverse so latest is first, re-number sequence
@@ -442,8 +466,18 @@ export class FbDashboardService {
   }
 
   // ── Officer Form (role-specific form from form builder) ─────────────────
-  async getOfficerForm(submissionId: number, roleId: number) {
-    console.log(`[OFFICER-FORM] Looking up: submissionId=${submissionId}, roleId=${roleId}`);
+  async getOfficerForm(submissionId: number, roleId: number, officerUserId?: number) {
+    // Fetch submission and officer context
+    const submission = await this.prisma.applicationSubmission.findUnique({
+      where: { submissionId },
+      select: { serviceId: true },
+    });
+    if (!submission) throw new Error('Submission not found');
+
+    const officer = officerUserId ? await this.prisma.users.findUnique({
+      where: { id: BigInt(officerUserId) },
+      select: { tenant_id: true, project_id: true }
+    }) : null;
 
     // 1. Check for V2 Workflow Task first
     const v2Task = await this.prisma.tWorkflowForwardLevel.findFirst({
@@ -458,100 +492,130 @@ export class FbDashboardService {
             id: true,
             formTypeId: true,
             name: true,
-            actions: {
-              orderBy: { displayOrder: 'asc' },
-            },
+            actions: { orderBy: { displayOrder: 'asc' } },
           },
         },
       },
     });
 
-    console.log(`[OFFICER-FORM] V2 task found:`, v2Task ? `processName=${v2Task.process?.name}, currentRoleId=${v2Task.currentRoleId}` : 'NONE');
-
-    // Also check: is there ANY forward level for this submission?
-    const anyV2 = await this.prisma.tWorkflowForwardLevel.findFirst({
-      where: { applicationId: BigInt(submissionId) },
-      select: { id: true, currentRoleId: true, status: true },
-    });
-    if (anyV2) {
-      console.log(`[OFFICER-FORM] Existing V2 forward level: id=${anyV2.id}, currentRoleId=${anyV2.currentRoleId}, status=${anyV2.status}`);
-    } else {
-      console.log(`[OFFICER-FORM] No V2 forward level exists for submission ${submissionId}`);
-    }
-
-    if (v2Task?.process) {
-      const processId = v2Task.process.id;
-      const formTypeId = v2Task.process.formTypeId;
-
-      const categoryMap = new Map<string, any>();
-
-      if (formTypeId) {
-        // Fetch dynamic fields for this form type
-        const submission = await this.prisma.applicationSubmission.findUnique({
-          where: { submissionId },
-          select: { serviceId: true },
+    if (v2Task) {
+      let processJson: any = null;
+      if (v2Task.configId) {
+        const config = await this.prisma.workflowConfiguration.findUnique({
+          where: { id: v2Task.configId },
+          select: { configuration: true },
         });
-
-        const builderFields = await this.prisma.formBuilderField.findMany({
-          where: {
-            service_id: submission?.serviceId || '',
-            form_id: formTypeId,
-          },
-          include: { formField: true },
-          orderBy: [{ category_id: 'asc' }, { preference: 'asc' }],
-        });
-
-        // Fetch categories
-        const catIds = [...new Set(builderFields.map((f) => f.category_id).filter(Boolean))];
-        const formCategories = await this.prisma.formCategory.findMany({
-          where: { id: { in: catIds as number[] } },
-          select: { id: true, categoryCode: true, categoryName: true },
-        });
-        const catById = new Map(formCategories.map((c) => [c.id, c]));
-
-        for (const f of builderFields) {
-          const cat = catById.get(f.category_id);
-          const catCode = cat?.categoryCode ?? String(f.category_id ?? 'internal');
-          const catName = cat?.categoryName ?? 'Department Actions';
-
-          if (!categoryMap.has(catCode)) {
-            categoryMap.set(catCode, { categoryCode: catCode, categoryName: catName, fields: [] });
-          }
-
-          categoryMap.get(catCode).fields.push({
-            fieldCode: f.formField?.formCheckId ?? String(f.id),
-            label: f.custom_label || f.formField?.name || f.formField?.formCheckId || String(f.id),
-            inputType: f.input_type,
-            isRequired: f.is_required === 'Y',
-            isReadonly: f.is_readonly === 'Y',
-            placeholder: f.placeholder ?? null,
-            helpText: f.help_text ?? null,
-            gridSpan: f.gridSpan ?? 12,
-          });
+        if (config && config.configuration) {
+          const cfg = config.configuration as any;
+          processJson = cfg.processes?.find((p: any) => p.processCode === v2Task.currentProcessCode);
         }
       }
 
-      // Automatically inject the Workflow Designer actions as buttons
-      if (v2Task.process.actions && v2Task.process.actions.length > 0) {
-        if (!categoryMap.has('actions')) {
-          categoryMap.set('actions', { categoryCode: 'actions', categoryName: 'Workflow Actions', fields: [] });
+      const formTypeId = processJson?.formTypeId ?? v2Task.process?.formTypeId ?? 0;
+      const processName = processJson?.name ?? v2Task.currentProcessName ?? v2Task.process?.name ?? 'Action';
+
+      // 1. Specificity Ladder: User > Role > Tenant > Global (within current service)
+      let builderFields: any[] = [];
+      const commonWhere = {
+        service_id: submission.serviceId,
+        form_id: formTypeId,
+        is_active: YnFlag.Y,
+      };
+
+      // Try User Specific
+      if (officerUserId) {
+        builderFields = await this.prisma.formBuilderField.findMany({
+          where: { ...commonWhere, user_id: Number(officerUserId) },
+          include: { formField: true }, orderBy: { preference: 'asc' }
+        });
+      }
+
+      // Try Role Specific
+      if (builderFields.length === 0 && roleId) {
+        builderFields = await this.prisma.formBuilderField.findMany({
+          where: { ...commonWhere, role_id: Number(roleId) },
+          include: { formField: true }, orderBy: { preference: 'asc' }
+        });
+      }
+
+      // Try Tenant/Global Fallback (in current service)
+      if (builderFields.length === 0) {
+        builderFields = await this.prisma.formBuilderField.findMany({
+          where: {
+            ...commonWhere,
+            role_id: null,
+            OR: [
+              { tenant_id: officer?.tenant_id ? Number(officer?.tenant_id) : undefined },
+              { tenant_id: null }
+            ]
+          },
+          include: { formField: true }, orderBy: { preference: 'asc' }
+        });
+      }
+
+      // 2. Cross-Service Fallback: Only if the current service has NO configuration at all
+      if (builderFields.length === 0) {
+        // Try to find ANY service that has a Role-specific form for this role
+        builderFields = await this.prisma.formBuilderField.findMany({
+          where: {
+            form_id: formTypeId,
+            role_id: Number(roleId),
+            is_active: YnFlag.Y,
+          },
+          include: { formField: true }, orderBy: { preference: 'asc' },
+          take: 100
+        });
+
+        if (builderFields.length > 0) {
+           // Group and pick the first alternative service found
+           const serviceGroups = new Map<string, any[]>();
+           for (const f of builderFields) {
+             if (!serviceGroups.has(f.service_id)) serviceGroups.set(f.service_id, []);
+             serviceGroups.get(f.service_id)!.push(f);
+           }
+           const firstAltService = Array.from(serviceGroups.keys())[0];
+           builderFields = serviceGroups.get(firstAltService) || [];
         }
-        for (const act of v2Task.process.actions) {
-          categoryMap.get('actions').fields.push({
-            fieldCode: act.actionCode,
-            label: act.actionLabel || act.actionCode,
-            inputType: 'button',
-            isRequired: false,
-            isReadonly: false,
-            placeholder: null,
-            helpText: null,
-            gridSpan: 12,
-          });
+      }
+
+      const finalFields = builderFields.sort((a, b) => (a.preference || 0) - (b.preference || 0));
+
+      const categoryMap = new Map<number, any>();
+      for (const bf of finalFields) {
+        if (!categoryMap.has(bf.category_id)) {
+          categoryMap.set(bf.category_id, { categoryCode: String(bf.category_id), categoryName: `Section ${bf.category_id}`, fields: [] });
         }
+        categoryMap.get(bf.category_id).fields.push({
+          fieldCode: bf.formField?.formCheckId || `field_${bf.id}`,
+          label: bf.custom_label || bf.formField?.name,
+          inputType: bf.input_type,
+          placeholder: bf.placeholder,
+          isRequired: bf.is_required === YnFlag.Y,
+          isReadonly: bf.is_readonly === YnFlag.Y,
+          gridSpan: bf.gridSpan || 12,
+        });
+      }
+
+      // Add Actions from JSON
+      const actions = processJson?.actions || (v2Task as any).process?.actions || [];
+      if (actions.length > 0) {
+        const actionFields = actions.map((a: any) => ({
+          fieldCode: a.actionCode,
+          label: a.actionLabel || a.name || a.actionCode,
+          inputType: 'button',
+          isRequired: false,
+          isReadonly: false,
+          gridSpan: 12,
+        }));
+        categoryMap.set(999, {
+          categoryCode: 'actions',
+          categoryName: 'Actions',
+          fields: actionFields,
+        });
       }
 
       return {
-        formName: v2Task.process.name,
+        formName: processName,
         formTypeId,
         step: v2Task.forwardLevel,
         categories: Array.from(categoryMap.values()),
@@ -559,84 +623,130 @@ export class FbDashboardService {
     }
 
     // --- Fallback to V1 Logic ---
-    // 1. Get submission to find serviceId + deptId
-    const submission = await this.prisma.applicationSubmission.findUnique({
-      where: { submissionId },
-      select: { serviceId: true, deptId: true },
-    });
-    if (!submission) throw new Error('Submission not found');
+    // submission already loaded at top
 
-    // 2. Find workflow config for this role + service
-    let wfConfig = await this.prisma.applicationWorkflowConfiguration.findFirst({
-      where: { serviceId: submission.serviceId, roleId },
-      select: { formTypeId: true, step: true },
-      orderBy: { step: 'asc' },
+    // Find Mapping (Type 2 preferred for officers)
+    const mapping = await this.prisma.formMapping.findFirst({
+      where: {
+        service_id: submission.serviceId,
+        form_type_id: 2,
+        is_active: YnFlag.Y,
+        OR: [
+          { user_id: officerUserId ? Number(officerUserId) : null },
+          { role_id: roleId, user_id: null },
+          { tenant_id: officer?.tenant_id, project_id: officer?.project_id, role_id: null, user_id: null },
+          { tenant_id: officer?.tenant_id, project_id: null, role_id: null, user_id: null },
+          { tenant_id: null, project_id: null, role_id: null, user_id: null }
+        ]
+      },
+      orderBy: [
+        { user_id: { sort: 'desc', nulls: 'last' } as any },
+        { role_id: { sort: 'desc', nulls: 'last' } as any },
+        { project_id: { sort: 'desc', nulls: 'last' } as any },
+        { tenant_id: { sort: 'desc', nulls: 'last' } as any }
+      ]
     });
 
-    if (!wfConfig) {
-      wfConfig = await this.prisma.applicationWorkflowConfiguration.findFirst({
+    let activeFormTypeId = mapping?.form_type_id ?? null;
+    let formName = mapping?.form_name ?? null;
+
+    if (!mapping) {
+      const wfConfig = await this.prisma.applicationWorkflowConfiguration.findFirst({
+        where: { serviceId: submission.serviceId, roleId },
+        select: { formTypeId: true },
+        orderBy: { step: 'asc' },
+      }) || await this.prisma.applicationWorkflowConfiguration.findFirst({
         where: { serviceId: submission.serviceId, currentRoleId: roleId },
-        select: { formTypeId: true, step: true },
+        select: { formTypeId: true },
         orderBy: { step: 'asc' },
       });
+      activeFormTypeId = wfConfig?.formTypeId ?? null;
     }
 
-    if (!wfConfig?.formTypeId) {
+    if (!activeFormTypeId) {
       return { formName: null, formTypeId: null, categories: [] };
     }
 
-    const resolvedFormId = wfConfig.formTypeId;
+    // 1. Try Current Service (Specificity Ladder)
+    let builderFields: any[] = [];
+    const commonWhere = {
+      service_id: submission.serviceId,
+      form_id: activeFormTypeId,
+      is_active: YnFlag.Y,
+    };
 
-    // 4. Fetch all builder fields for service + resolved form_id
-    const builderFields = await this.prisma.formBuilderField.findMany({
-      where: {
-        service_id: submission.serviceId,
-        form_id: resolvedFormId,
-      },
-      include: {
-        formField: true,
-      },
-      orderBy: [{ category_id: 'asc' }, { preference: 'asc' }],
-    });
+    if (officerUserId) {
+      builderFields = await this.prisma.formBuilderField.findMany({
+        where: { ...commonWhere, user_id: Number(officerUserId) },
+        include: { formField: true }, orderBy: { preference: 'asc' }
+      });
+    }
 
-    // 5. Fetch categories
-    const catIds = [...new Set(builderFields.map((f) => f.category_id).filter(Boolean))];
-    const formCategories = await this.prisma.formCategory.findMany({
-      where: { id: { in: catIds as number[] } },
-      select: { id: true, categoryCode: true, categoryName: true },
-    });
-    const catById = new Map(formCategories.map((c) => [c.id, c]));
+    if (builderFields.length === 0 && roleId) {
+      builderFields = await this.prisma.formBuilderField.findMany({
+        where: { ...commonWhere, role_id: Number(roleId) },
+        include: { formField: true }, orderBy: { preference: 'asc' }
+      });
+    }
 
-    // 6. Group by category
-    const categoryMap = new Map<string, any>();
+    if (builderFields.length === 0) {
+      builderFields = await this.prisma.formBuilderField.findMany({
+        where: {
+          ...commonWhere,
+          role_id: null,
+          OR: [
+            { tenant_id: officer?.tenant_id ? Number(officer?.tenant_id) : undefined },
+            { tenant_id: null }
+          ]
+        },
+        include: { formField: true }, orderBy: { preference: 'asc' }
+      });
+    }
 
-    for (const f of builderFields) {
-      const cat = catById.get(f.category_id);
-      const catCode = cat?.categoryCode ?? String(f.category_id ?? 'general');
-      const catName = cat?.categoryName ?? 'General';
+    // 2. Cross-Service Fallback
+    if (builderFields.length === 0) {
+      builderFields = await this.prisma.formBuilderField.findMany({
+        where: {
+          form_id: activeFormTypeId,
+        },
+        include: { formField: true },
+        orderBy: { preference: 'asc' },
+        take: 100,
+      });
 
-      if (!categoryMap.has(catCode)) {
-        categoryMap.set(catCode, { categoryCode: catCode, categoryName: catName, fields: [] });
+      const serviceGroups = new Map<string, any[]>();
+      for (const f of builderFields) {
+        if (!serviceGroups.has(f.service_id)) serviceGroups.set(f.service_id, []);
+        serviceGroups.get(f.service_id)!.push(f);
       }
-      categoryMap.get(catCode).fields.push({
-        fieldCode: f.formField?.formCheckId ?? String(f.id),
-        label: f.custom_label || f.formField?.name || f.formField?.formCheckId || String(f.id),
-        inputType: f.input_type,
-        isRequired: f.is_required === 'Y',
-        isReadonly: f.is_readonly === 'Y',
-        placeholder: f.placeholder ?? null,
-        helpText: f.help_text ?? null,
-        gridSpan: f.gridSpan ?? 12,
+      const firstAltService = Array.from(serviceGroups.keys())[0];
+      builderFields = serviceGroups.get(firstAltService) || [];
+    }
+
+    const finalFields = builderFields.sort((a, b) => (a.preference || 0) - (b.preference || 0));
+
+    const categoryMap = new Map<number, any>();
+    for (const bf of finalFields) {
+      if (!categoryMap.has(bf.category_id)) {
+        categoryMap.set(bf.category_id, { categoryId: bf.category_id, fields: [] });
+      }
+      categoryMap.get(bf.category_id).fields.push({
+        ...bf.formField,
+        label: bf.custom_label || bf.formField?.name,
+        placeholder: bf.placeholder,
+        is_required: bf.is_required === YnFlag.Y,
+        is_readonly: bf.is_readonly === YnFlag.Y,
+        gridSpan: bf.gridSpan || 12,
       });
     }
 
     return {
-      formName: null,
-      formTypeId: wfConfig.formTypeId,
-      step: wfConfig.step,
+      formName,
+      formTypeId: activeFormTypeId,
       categories: Array.from(categoryMap.values()),
     };
   }
+
 
   // ── Document Verification ─────────────────────────────────────────────────
   async getDocumentVerification(submissionId: number, roleId: number) {
@@ -891,25 +1001,21 @@ export class FbDashboardService {
   // ── Helpers ───────────────────────────────────────────────────────────────
   private matchAssignment(
     row: { nextUserId: number | null; forwardedDeptId: number | null; forwardedDistId: number | null },
-    actor: { actorUserId: number; actorRoleId: number; actorDeptId: number | null; actorDistrictId: number | null },
+    actor: { actorUserId: number; actorRoleId: number; actorDeptId: number | null; actorDistrictId: number | null }
   ) {
     const nextUserId = Number(row.nextUserId || 0) || null;
     if (nextUserId) {
-      // Match by exact userId OR by roleId (some records store roleId in nextUserId)
       if (nextUserId === actor.actorUserId || nextUserId === actor.actorRoleId) return true;
-      // nextUserId set but doesn't match — fall through to dept check
     }
 
     const rowDept = Number(row.forwardedDeptId || 0) || null;
-    // No dept on record = role-level assignment, visible to any officer of this role
     if (!rowDept) return true;
-    // Record has dept but officer has no dept mapping = show it (can't narrow further)
     if (!actor.actorDeptId) return true;
-    // Dept must match
     if (rowDept !== actor.actorDeptId) return false;
-    // Optional district filter
+
     const rowDist = Number(row.forwardedDistId || 0) || null;
     if (rowDist && actor.actorDistrictId && rowDist !== actor.actorDistrictId) return false;
+
     return true;
   }
 

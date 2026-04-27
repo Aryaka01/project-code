@@ -249,28 +249,26 @@ export class MasterDataService {
    * Prisma schema requires: { master_id, data (JSON), tenant_id }
    */
   async create(payload: any, userId?: bigint) {
-    const {
-      name,
-      abbr,
-      master_definition_id,
-      json_definition,
-      tenant_id,
-      is_active,
-    } = payload;
+    const name = payload.name;
+    const abbr = payload.abbr;
+    const masterDefId = payload.masterDefinitionId ?? payload.master_definition_id;
+    const jsonDef = payload.jsonDefinition ?? payload.json_definition;
+    const tenantId = payload.tenantId ?? payload.tenant_id;
+    const isActive = payload.isActive !== undefined ? payload.isActive : (payload.is_active !== undefined ? payload.is_active : true);
 
     // Validate required fields
     if (!name) {
       throw new Error('name is required');
     }
-    if (!master_definition_id) {
+    if (!masterDefId) {
       throw new Error('master_definition_id is required');
     }
 
-    await this.checkDuplicateName(name, master_definition_id);
+    await this.checkDuplicateName(name, masterDefId);
 
     // Get the master definition to use its code for the data record
     const masterDef = await this.prisma.masterDefinition.findUnique({
-      where: { id: master_definition_id },
+      where: { id: masterDefId },
       select: { code: true },
     });
     if (!masterDef) throw new Error('Master definition not found');
@@ -279,17 +277,17 @@ export class MasterDataService {
     const dataJson: any = {
       name,
       ...(abbr && { abbr }),
-      ...(json_definition && { ...json_definition }),
+      ...(jsonDef && { ...jsonDef }),
     };
 
     // Create the master data record
     const created = await this.prisma.masterData.create({
       data: {
-        master_id: master_definition_id,
+        master_id: masterDefId,
         code: masterDef.code,
         data: dataJson,
-        tenant_id: tenant_id || null,
-        is_active: is_active !== undefined ? is_active : true,
+        tenant_id: tenantId || null,
+        is_active: isActive,
         ...(userId && { created_by: userId, updated_by: userId }),
       },
       include: {
@@ -314,10 +312,14 @@ export class MasterDataService {
    * Transforms to Prisma schema: { data (JSON), is_active, ... }
    */
   async update(id: bigint, payload: any, userId?: bigint) {
-    const { name, abbr, json_definition, is_active, master_definition_id } = payload;
+    const name = payload.name;
+    const abbr = payload.abbr;
+    const jsonDef = payload.jsonDefinition ?? payload.json_definition;
+    const isActive = payload.isActive !== undefined ? payload.isActive : payload.is_active;
+    const masterDefId = payload.masterDefinitionId ?? payload.master_definition_id;
 
-    if (name !== undefined && master_definition_id) {
-      await this.checkDuplicateName(name, master_definition_id, id);
+    if (name !== undefined && masterDefId) {
+      await this.checkDuplicateName(name, masterDefId, id);
     }
 
     // Build the data JSON object
@@ -325,8 +327,8 @@ export class MasterDataService {
 
     if (name !== undefined) dataJson.name = name;
     if (abbr !== undefined) dataJson.abbr = abbr;
-    if (json_definition !== undefined) {
-      Object.assign(dataJson, json_definition);
+    if (jsonDef !== undefined) {
+      Object.assign(dataJson, jsonDef);
     }
 
     // Prepare update data for Prisma
@@ -336,8 +338,8 @@ export class MasterDataService {
       updateData.data = dataJson;
     }
 
-    if (is_active !== undefined) {
-      updateData.is_active = is_active;
+    if (isActive !== undefined) {
+      updateData.is_active = isActive;
     }
 
     if (userId) {
@@ -354,8 +356,8 @@ export class MasterDataService {
       },
     });
 
-    if (json_definition !== undefined && 'parent_id' in (json_definition ?? {})) {
-      const parentIdRaw = json_definition?.parent_id;
+    if (jsonDef !== undefined && 'parent_id' in (jsonDef ?? {})) {
+      const parentIdRaw = jsonDef?.parent_id;
       await this.syncParentReference(id, parentIdRaw ? BigInt(String(parentIdRaw)) : null);
     }
 

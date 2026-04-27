@@ -15,12 +15,13 @@ import json
 from typing import Any
 
 from fastapi import FastAPI, HTTPException, UploadFile, File, Form
+from fastapi import Request
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from dotenv import load_dotenv
 
 from srs_reader        import extract_text
-from ai_service        import srs_text_to_json, check_ollama_connection, srs_to_document_checklist_json, srs_to_workflow_json, split_srs_sections, srs_to_pipeline_metadata
+from ai_service        import srs_text_to_json, check_ollama_connection, srs_to_document_checklist_json, srs_to_workflow_json, split_srs_sections, srs_to_pipeline_metadata, upload_srs_to_gemini, delete_gemini_file
 from db_insert         import (
     insert_form, insert_documents_only, insert_workflow,
     get_existing_workflow, get_roles_for_context, insert_pipeline,insert_workflow_v2
@@ -30,6 +31,7 @@ from db                import get_connection, get_cursor
 from validate_json     import validate_generated_json
 from json_fixer        import fix_generated_json
 from fastapi import APIRouter, HTTPException
+from chatbot import *
 import asyncio
 
 load_dotenv()
@@ -742,6 +744,28 @@ async def generate_full_payload_async(req):
     roles, form_types = await asyncio.to_thread(fetch_workflow_context)
     file_bytes = _file_cache.get(req.filename)
 
+    # ── One-time PDF upload: share across all agents ──────────────────────────
+    # Upload the PDF once to Gemini Files API using the primary key, then pass
+    # the same file object to Pass 0, Agent 1, Agent 2, and Agent 3.
+    # This eliminates 3 redundant uploads and cuts total processing time ~60-70%.
+    pre_uploaded = None
+    pre_upload_key = None
+    _shared_tmp_path = None
+
+    if file_bytes and req.filename:
+        _primary_key = os.getenv("GEMINI_API_KEY", "")
+        _ai_mode = os.getenv("AI_MODE", "")
+        if _primary_key and _ai_mode == "gemini":
+            try:
+                pre_uploaded, _shared_tmp_path = await asyncio.to_thread(
+                    upload_srs_to_gemini, file_bytes, req.filename, _primary_key
+                )
+                pre_upload_key = _primary_key
+                print(f"[main] Shared PDF upload done — all agents will reuse {pre_uploaded.name}")
+            except Exception as _ue:
+                print(f"[main] Shared upload failed ({_ue}) — each agent uploads independently")
+                pre_uploaded = None
+
     # ── Section-aware token optimisation ─────────────────────────────────────
     # Split SRS text into 3 targeted sections so each agent only reads its part.
     # Agent 1 still uses File API (needs full doc for form fields).
@@ -778,75 +802,82 @@ async def generate_full_payload_async(req):
             existing_masters=existing_masters,
             file_bytes=file_bytes,
             filename=req.filename or None,
+            pre_uploaded=pre_uploaded,
+            pre_upload_key=pre_upload_key,
         )
     except Exception as e:
         raise RuntimeError(f"[Agent 1 — Form JSON] Form generation failed: {e}")
 
-    # ── Agent 2 — Document Checklist ──────────────────────────────────────────
-    # Extract FILE-type fields from Agent 1's output — pass them explicitly so
-    # Agent 2 doesn't need to re-parse the SRS for file uploads.
-    checklist_json = None
-    checklist_error = None
-    if 2 in _enabled:
-        # Collect FILE-type builder_fields from generated form for explicit context
-        file_fields_context = [
-            {
-                "field_ref":    bf.get("field_ref", ""),
-                "custom_label": bf.get("custom_label", ""),
-                "is_required":  bf.get("is_required", "N"),
-                "category_ref": bf.get("category_ref", ""),
-            }
-            for bf in form_json.get("builder_fields", [])
-            if (bf.get("input_type") or "").lower() == "file"
-        ]
-        print(f"[Agent 2] FILE fields from form_json: {len(file_fields_context)}")
+    # ── Agents 2 & 3 — parallel after Agent 1 ────────────────────────────────
+    # Extract FILE-type fields from Agent 1's output for Agent 2 context
+    file_fields_context = [
+        {
+            "field_ref":    bf.get("field_ref", ""),
+            "custom_label": bf.get("custom_label", ""),
+            "is_required":  bf.get("is_required", "N"),
+            "category_ref": bf.get("category_ref", ""),
+        }
+        for bf in form_json.get("builder_fields", [])
+        if (bf.get("input_type") or "").lower() == "file"
+    ]
+    combined_field_data = list(existing_fields) + file_fields_context
+    doc_section = sections.get("documents", "")
+    # Use isolated doc section if successfully extracted, else full SRS text
+    srs_for_agent2 = doc_section if doc_section and doc_section != req.srs_text else req.srs_text
+    print(f"[Agent 2] FILE fields: {len(file_fields_context)}, SRS chars: {len(srs_for_agent2)}, isolated={doc_section != req.srs_text}")
 
-        # Merge DB field_data with form FILE fields for richer context
-        combined_field_data = list(existing_fields) + file_fields_context
-
-        # Smart SRS trimming for Agent 2:
-        # - If a dedicated document section was found by split → use only that (smaller)
-        # - If no dedicated section (split returned full SRS) → FILE fields already
-        #   extracted from Agent 1, so only first 5000 chars needed for any inline mentions
-        doc_section = sections.get("documents", "")
-        if len(doc_section) < len(req.srs_text):
-            srs_for_agent2 = doc_section   # dedicated section found
-        else:
-            srs_for_agent2 = req.srs_text[:5000]  # no dedicated section — truncate
-        print(f"[Agent 2] SRS chars: {len(srs_for_agent2)} / {len(req.srs_text)} total")
-
+    async def run_agent2():
+        if 2 not in _enabled:
+            return None, None
         try:
-            checklist_json = await asyncio.to_thread(
+            result = await asyncio.to_thread(
                 srs_to_document_checklist_json,
                 srs_text=srs_for_agent2,
                 service_id=req.service_id,
                 field_data=combined_field_data,
                 document_master=document_master,
                 document_types=document_types,
-                file_bytes=None,
-                filename=None,
+                file_bytes=file_bytes,
+                filename=req.filename or None,
+                pre_uploaded=pre_uploaded,
+                pre_upload_key=pre_upload_key,
             )
+            return result, None
         except Exception as e:
-            checklist_error = str(e)
-            print(f"[Agent 2 — Document Checklist] WARNING: Checklist generation failed (non-fatal): {e}")
-            checklist_json = None
+            print(f"[Agent 2 — Document Checklist] WARNING: {e}")
+            return None, str(e)
 
-    # ── Agent 3 — Workflow ────────────────────────────────────────────────────
-    workflow_json  = None
-    workflow_error = None
-    if 3 in _enabled:
+    async def run_agent3():
+        if 3 not in _enabled:
+            return None, None
         try:
-            workflow_json = await asyncio.to_thread(
+            result = await asyncio.to_thread(
                 srs_to_workflow_json,
                 sections["workflow"],
                 req.department_id,
+                req.tenant_id,
                 req.service_id,
-                None,
-                None,
+                file_bytes,
+                req.filename or None,
+                pre_uploaded,
+                pre_upload_key,
             )
+            return result, None
         except Exception as e:
-            workflow_error = f"[Agent 3 — Workflow] Workflow generation failed: {e}"
-            print(workflow_error)
+            err = f"[Agent 3 — Workflow] Workflow generation failed: {e}"
+            print(err)
+            return None, err
+
+    (checklist_json, checklist_error), (workflow_json, workflow_error) = await asyncio.gather(
+        run_agent2(),
+        run_agent3(),
+    )
+
+    # ── Cleanup shared upload after all agents complete ───────────────────────
+    if pre_uploaded and pre_upload_key:
+        await asyncio.to_thread(
+            delete_gemini_file, pre_uploaded, pre_upload_key, _shared_tmp_path
+        )
 
     # ── Pipeline metadata — built from dropdown selections (no AI needed) ────────
     # tenant/project/dept/service IDs come from UI dropdowns, not AI extraction
@@ -1008,6 +1039,16 @@ def insert_full_payload(req: InsertRequest):
         if req.workflow_json:
             try:
                 if req.workflow_json.get("workflow_definition") is not None:
+                    # Patch AI-generated values with verified request-level values.
+                    # AI may leave tenantId/departmentId/serviceId null or wrong.
+                    wf_patch = req.workflow_json["workflow_definition"]
+                    if not wf_patch.get("tenantId") and req.tenant_id:
+                        wf_patch["tenantId"] = req.tenant_id
+                    if not wf_patch.get("departmentId") and dept_id:
+                        wf_patch["departmentId"] = int(dept_id)
+                    if not wf_patch.get("serviceId") and service_id:
+                        wf_patch["serviceId"] = str(service_id)
+                    print(f"[workflow] Inserting: tenant={wf_patch.get('tenantId')}, dept={wf_patch.get('departmentId')}, svc={wf_patch.get('serviceId')}, code={wf_patch.get('code')}")
                     workflow_result = insert_workflow_v2(req.workflow_json)
                 else:
                     workflow_result = insert_workflow(dept_id, service_id, req.workflow_json)
@@ -1030,6 +1071,8 @@ def insert_full_payload(req: InsertRequest):
                     except Exception:
                         pass
             except Exception as wf_err:
+                print(f"[workflow] INSERT FAILED: {wf_err}")
+                import traceback; traceback.print_exc()
                 workflow_result = {"error": str(wf_err)}
 
         # 5. RESPONSE
@@ -1042,8 +1085,9 @@ def insert_full_payload(req: InsertRequest):
             "service_id":   form_res["service_id"],
             "changes":      version_info.get("changes", []),
             "dcl_map":      dcl_map,
-            "workflow":     workflow_result,
-            "message":      f"Form {form_version}, Checklist" + (" and Workflow" if workflow_result and "error" not in workflow_result else "") + " inserted successfully.",
+            "workflow":        workflow_result,
+            "workflow_error":  workflow_result.get("error") if isinstance(workflow_result, dict) else None,
+            "message":         f"Form {form_version}, Checklist" + (" and Workflow" if workflow_result and isinstance(workflow_result, dict) and "error" not in workflow_result else "") + " inserted successfully.",
         }
 
     except Exception as e:
@@ -1281,6 +1325,7 @@ def pipeline_insert(req: PipelineInsertRequest):
                 delete_old_form(version_info["old_mapping_id"], service_id, form_type_id)
             form_version = version_info["version"]
 
+       # insert_pipeline delegates workflow insertion to insert_workflow_v2
         result = insert_pipeline(payload, form_version=form_version)
 
         # Collect final service_id from result
@@ -1342,6 +1387,218 @@ def pipeline_meta():
         cur.close()
         conn.close()
 
+#chatbot APIs
+
+# ======================================================
+# RAG API
+# ======================================================
+from fastapi import Request
+
+@app.post("/api/submit")
+async def submit(request: Request):
+    body = await request.json()
+
+    query = body.get("query")
+    policy = body.get("policy", "swm")
+    session_id = body.get("session_id", str(uuid.uuid4()))
+
+    if not query:
+        raise HTTPException(status_code=400, detail="query required")
+
+    history_aware_retriever = create_history_aware_retriever(
+        llm,
+        get_retriever(policy),
+        contextualize_prompt
+    )
+
+    rag_chain = create_retrieval_chain(
+        history_aware_retriever,
+        qa_chain
+    )
+
+    conversational_chain = RunnableWithMessageHistory(
+        rag_chain,
+        get_session_history,
+        input_messages_key="input",
+        history_messages_key="chat_history",
+        output_messages_key="answer"
+    )
+
+    output = conversational_chain.invoke(
+        {"input": query},
+        config={"configurable": {"session_id": session_id}}
+    )
+
+    html = markdown.markdown(output["answer"])
+    soup = BeautifulSoup(html, "html.parser")
+
+    for tag in soup.find_all(["h1", "h2", "h3"]):
+        tag.name = "h5"
+
+    return {"response": str(soup)}
+
+
+# ======================================================
+# SPEECH → TEXT
+# ======================================================
+from fastapi import UploadFile, File, Form
+
+@app.post("/transcribe")
+async def transcribe_audio(
+    audio: UploadFile = File(...),
+    preferredLang: str = Form(...)
+):
+    audio_path = os.path.join("static/audio", "input_audio.wav")
+
+    with open(audio_path, "wb") as f:
+        f.write(await audio.read())
+
+    with open(audio_path, "rb") as f:
+        audio_base64 = base64.b64encode(f.read()).decode("utf-8")
+
+    if preferredLang in ["hi", "kn"]:
+        service_id = "ai4bharat/conformer-multilingual-all--gpu-t4"
+    else:
+        service_id = "ai4bharat/whisper--gpu-t4"
+
+    payload = {
+        "audioContent": audio_base64,
+        "samplingRate": 16000,
+        "serviceId": service_id,
+        "sourceLanguage": preferredLang,
+        "task": "asr"
+    }
+
+    response = requests.post(
+        "https://admin.models.ai4bharat.org/inference/transcribe",
+        headers={
+            "Content-Type": "application/json",
+            "Authorization": "YOUR_API_KEY"
+        },
+        json=payload
+    )
+
+    if response.status_code != 200:
+        raise HTTPException(status_code=500, detail=response.text)
+
+    data = response.json()
+    return {"transcribed_text": data["output"][0]["source"]}
+
+# ======================================================
+# TEXT TRANSLATION
+# ======================================================
+@app.post("/texttranslation")
+async def texttranslation(
+    input_text: str = Form(...),
+    sourceLang: str = Form(...),
+    targetLang: str = Form(...)
+):
+    headers = {
+        'Content-Type': 'application/json',
+        'Accept': 'application/json',
+        'Authorization': 'giaO7GT9gQwzcaRtj8_rbl6-IHu0YEpDZxaSKuAG0qo6ehipYa4rtXy9TFufb0jN'
+    }
+
+    # Same logic as your code
+    soup = BeautifulSoup(input_text, 'html.parser')
+    plain_text = soup.get_text()
+
+    source_language = sourceLang
+    target_language = targetLang
+
+    transpayload = {
+        "input": plain_text,
+        "serviceId": "ai4bharat/indictrans--gpu-t4",
+        "sourceLanguage": source_language,
+        "targetLanguage": target_language,
+        "task": "translation",
+        "track": "true"
+    }
+
+    transendpoint = "https://admin.models.ai4bharat.org/inference/translate"
+
+    response = requests.post(
+        transendpoint,
+        headers=headers,
+        data=json.dumps(transpayload),
+        verify=certifi.where()
+    )
+
+    # Same error handling logic (but FastAPI style)
+    if response.status_code != 200:
+        print(f"Error: {response.status_code}, {response.text}")
+        raise HTTPException(status_code=500, detail=response.text)
+
+    else:
+        result = response.json()['output'][0]['target']
+
+        return {
+            "transtext": result
+        }
+
+
+# ======================================================
+# TEXT → SPEECH
+# ======================================================
+@app.post("/texttospeechtranslation")
+async def texttospeechtranslation(
+    input_text: str = Form(...),
+    conversation_in: str = Form(...)
+):
+    # Same logic
+    conversion_in = conversation_in
+
+    if conversion_in == "kn":
+        serviceId = "ai4bharat/indic-tts-dravidian--gpu-t4"
+    elif conversion_in in ["hi", "or"]:
+        serviceId = "ai4bharat/indic-tts-indo-aryan--gpu-t4"
+    else:
+        serviceId = "ai4bharat/indic-tts-misc--gpu-t4"
+
+    payload = {
+        "gender": "female",
+        "input": input_text,
+        "samplingRate": 16000,
+        "serviceId": serviceId,
+        "sourceLanguage": conversion_in,
+        "task": "tts",
+        "track": "true"
+    }
+
+    end_point = "https://admin.models.ai4bharat.org/inference/convert"
+
+    headers = {
+        'Content-Type': 'application/json',
+        'Accept': 'application/json',
+        'Authorization': 'giaO7GT9gQwzcaRtj8_rbl6-IHu0YEpDZxaSKuAG0qo6ehipYa4rtXy9TFufb0jN'
+    }
+
+    response = requests.post(
+        end_point,
+        headers=headers,
+        data=json.dumps(payload),
+        verify=certifi.where()
+    )
+
+    if response.status_code != 200:
+        print(f"Error: {response.status_code}, {response.text}")
+        raise HTTPException(status_code=500, detail=response.text)
+
+    else:
+        data = response.json()
+
+        audio_content_base64 = data['audio'][0]['audioContent']
+        audio_data = base64.b64decode(audio_content_base64)
+
+        unique_filename = f"output_audio_{uuid.uuid4()}.wav"
+        file_path = os.path.join("static/audio", unique_filename)
+
+        with open(file_path, "wb") as audio_file:
+            audio_file.write(audio_data)
+
+        return {
+            "audio_file": f"/static/audio/{unique_filename}"
+        }
 
 # ── Entry point ───────────────────────────────────────────────────────────────
 

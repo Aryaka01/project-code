@@ -41,7 +41,8 @@ def split_srs_sections(srs_text: str) -> dict:
         r'\b(documents?\s+required|document\s+checklist|required\s+documents?|'
         r'enclosures?|annexures?|supporting\s+documents?|attachments?|'
         r'documents?\s+to\s+be\s+submitted|upload\s+documents?|'
-        r'list\s+of\s+documents?)\b',
+        r'list\s+of\s+documents?|reference\s+for\s+document|document\s+management|'
+        r'document\s+upload|checklist|dms|file\s+upload|document\s+details?)\b',
         re.IGNORECASE,
     )
     WF_KW = re.compile(
@@ -355,7 +356,6 @@ def _call_openai(system_prompt: str, user_message: str, agent_label: str = "Agen
                 {"role": "user",   "content": user_message},
             ],
             temperature=0.0,
-            max_completion_tokens=16384,
             response_format={"type": "json_object"},
         )
     except Exception as e:
@@ -725,7 +725,8 @@ def _FORM_SCHEMA():
     }
 
 
-def _extract_options_from_srs(srs_text: str, file_bytes: bytes = None, filename: str = None) -> str:
+def _extract_options_from_srs(srs_text: str, file_bytes: bytes = None, filename: str = None,
+                               pre_uploaded=None, pre_upload_key: str = None) -> str:
     """
     Pass 1 (Gemini, NO response_schema): extract field-name → options mapping from SRS.
     Returns a plain text summary that gets injected into the main generation prompt.
@@ -757,10 +758,25 @@ def _extract_options_from_srs(srs_text: str, file_bytes: bytes = None, filename:
         "Do NOT add any explanation or headings. Just the field-options list."
     )
 
-    model = genai.GenerativeModel(model_name="gemini-3-flash-preview")
+    model = genai.GenerativeModel(model_name=_get_env()["GEMINI_MODEL"])
 
     try:
-        if file_bytes and filename:
+        if pre_uploaded and pre_upload_key:
+            genai.configure(api_key=pre_upload_key)
+            for _attempt in range(1, 4):
+                try:
+                    resp = model.generate_content(
+                        [pre_uploaded, extraction_prompt],
+                        generation_config={"temperature": 0.0, "max_output_tokens": 8192},
+                        request_options={"timeout": 600},
+                    )
+                    return resp.text or ""
+                except Exception as _e:
+                    if _is_timeout_error(_e) and _attempt < 3:
+                        print(f"[Gemini] Pass-0 timeout attempt {_attempt}/3, retrying...")
+                        continue
+                    raise
+        elif file_bytes and filename:
             ext = filename.rsplit(".", 1)[-1].lower()
             mime = {
                 "pdf": "application/pdf",
@@ -776,6 +792,7 @@ def _extract_options_from_srs(srs_text: str, file_bytes: bytes = None, filename:
                 resp = model.generate_content(
                     [uploaded, extraction_prompt],
                     generation_config={"temperature": 0.0, "max_output_tokens": 8192},
+                    request_options={"timeout": 600},
                 )
                 try:
                     genai.delete_file(uploaded.name)
@@ -783,11 +800,15 @@ def _extract_options_from_srs(srs_text: str, file_bytes: bytes = None, filename:
                     pass
                 return resp.text or ""
             finally:
-                _os.unlink(tmp_path)
+                try:
+                    _os.unlink(tmp_path)
+                except OSError:
+                    pass
         else:
             resp = model.generate_content(
                 f"{extraction_prompt}\n\nSRS TEXT:\n{srs_text[:40000]}",
                 generation_config={"temperature": 0.0, "max_output_tokens": 8192},
+                request_options={"timeout": 300},
             )
             return resp.text or ""
     except Exception:
@@ -865,25 +886,107 @@ def _gemini_all_quota_message(agent_label: str, tried_key_names: list[str]) -> s
     )
 
 
-def _gemini_try_keys(agent_label: str, preferred_order: list[str], fn):
+def _is_timeout_error(e: Exception) -> bool:
+    msg = str(e).lower()
+    return any(kw in msg for kw in ("timed out", "timeout", "read operation", "deadline", "etimedout"))
+
+
+def _extract_retry_delay(e: Exception) -> float:
+    """
+    Per-minute rate limit errors carry a retry delay (e.g. 'retry in 59s').
+    Daily quota errors do NOT carry a delay.
+    Returns seconds to wait, or 0.0 if not a per-minute limit.
+    """
+    msg = str(e)
+    m = re.search(r'retry\s+in\s+(\d+\.?\d*)\s*s', msg, re.IGNORECASE)
+    if m:
+        return float(m.group(1))
+    m = re.search(r'retry_delay\s*\{[^}]*seconds:\s*(\d+)', msg)
+    if m:
+        return float(m.group(1))
+    return 0.0
+
+
+
+def upload_srs_to_gemini(file_bytes: bytes, filename: str, api_key: str):
+    """
+    Upload a file to Gemini Files API once for reuse across all agents.
+    Returns (uploaded_file_obj, tmp_path).
+    Caller must call delete_gemini_file() when done, and delete tmp_path.
+    """
+    import google.generativeai as genai
+    import tempfile, os as _os
+
+    ext = filename.rsplit(".", 1)[-1].lower()
+    mime = {
+        "pdf": "application/pdf",
+        "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        "txt": "text/plain",
+    }.get(ext, "application/octet-stream")
+
+    genai.configure(api_key=api_key)
+    with tempfile.NamedTemporaryFile(delete=False, suffix=f".{ext}") as tmp:
+        tmp.write(file_bytes)
+        tmp_path = tmp.name
+    try:
+        uploaded = genai.upload_file(path=tmp_path, display_name=filename, mime_type=mime)
+        print(f"[Gemini] Shared upload complete: {uploaded.name}")
+        return uploaded, tmp_path
+    except Exception:
+        try:
+            _os.unlink(tmp_path)
+        except OSError:
+            pass
+        raise
+
+
+def delete_gemini_file(uploaded_file, api_key: str, tmp_path: str = None) -> None:
+    """Delete a pre-uploaded Gemini file and its local temp copy."""
+    try:
+        import google.generativeai as genai
+        import os as _os
+        genai.configure(api_key=api_key)
+        genai.delete_file(uploaded_file.name)
+        print(f"[Gemini] Deleted shared upload: {uploaded_file.name}")
+    except Exception:
+        pass
+    if tmp_path:
+        try:
+            import os as _os
+            _os.unlink(tmp_path)
+        except OSError:
+            pass
+
+
+def _gemini_try_keys(agent_label: str, preferred_order: list[str], fn, max_retries: int = 2):
     keys = _gemini_key_pool(preferred_order)
     if not keys:
         raise RuntimeError("No Gemini key set. Use GEMINI_API_KEYS or GEMINI_API_KEY in .env")
 
     tried = []
+    last_error = None
     for key_name, key in keys:
         tried.append(key_name)
-        try:
-            result = fn(key_name, key)
-            print(f"[Gemini round-robin] {agent_label} used {key_name}")
-            return result
-        except Exception as e:
-            if _is_quota_error(e):
-                print(_quota_message(agent_label, key_name))
-                continue
-            raise
+        for attempt in range(1, max_retries + 1):
+            try:
+                result = fn(key_name, key)
+                print(f"[Gemini round-robin] {agent_label} used {key_name} (attempt {attempt})")
+                return result
+            except Exception as e:
+                last_error = e
+                if _is_quota_error(e):
+                    print(_quota_message(agent_label, key_name))
+                    break  # try next key
+                if _is_timeout_error(e):
+                    print(f"[Gemini] {agent_label} timeout on {key_name} attempt {attempt}/{max_retries} — {'retrying' if attempt < max_retries else 'giving up'}")
+                    if attempt < max_retries:
+                        continue  # retry same key
+                    break  # try next key
+                raise  # non-quota, non-timeout → propagate immediately
 
-    raise RuntimeError(_gemini_all_quota_message(agent_label, tried))
+    if last_error and _is_quota_error(last_error):
+        raise RuntimeError(_gemini_all_quota_message(agent_label, tried))
+    raise last_error or RuntimeError(f"{agent_label}: all keys exhausted")
 
 
 def _call_gemini(system_prompt: str, user_message: str) -> str:
@@ -906,22 +1009,48 @@ def _call_gemini(system_prompt: str, user_message: str) -> str:
                 "response_mime_type": "application/json",
                 "max_output_tokens": 65536,
             },
+            request_options={"timeout": 600},
         )
         return response.text
 
     return _gemini_try_keys("Agent 1 - Form JSON", ["GEMINI_API_KEY"], _call)
 
 
-def _call_gemini_with_file( system_prompt: str, user_message: str, file_bytes: bytes, filename: str
-) -> str:
+def _call_gemini_with_file(system_prompt: str, user_message: str, file_bytes: bytes, filename: str,
+                            pre_uploaded=None, pre_upload_key: str = None) -> str:
     """
     Gemini File API — upload PDF/DOCX directly to Gemini (no text extraction).
     Handles large SRS files (up to 2GB) without truncation.
+    If pre_uploaded is given, reuses that file instead of uploading a new one.
     """
     try:
         import google.generativeai as genai
     except ImportError:
         raise RuntimeError("google-generativeai not installed.")
+
+    if pre_uploaded and pre_upload_key:
+        genai.configure(api_key=pre_upload_key)
+        model = genai.GenerativeModel(
+            model_name=_get_env()["GEMINI_MODEL"],
+            system_instruction=system_prompt,
+        )
+        for _attempt in range(1, 4):
+            try:
+                response = model.generate_content(
+                    [pre_uploaded, user_message],
+                    generation_config={
+                        "temperature": 0.0,
+                        "max_output_tokens": 65536,
+                        "response_mime_type": "application/json",
+                    },
+                    request_options={"timeout": 600},
+                )
+                return response.text
+            except Exception as _e:
+                if _is_timeout_error(_e) and _attempt < 3:
+                    print(f"[Gemini] Agent 1 timeout attempt {_attempt}/3, retrying...")
+                    continue
+                raise
 
     import tempfile, os, mimetypes
 
@@ -946,6 +1075,7 @@ def _call_gemini_with_file( system_prompt: str, user_message: str, file_bytes: b
                         "max_output_tokens": 65536,
                         "response_mime_type": "application/json",
                     },
+                    request_options={"timeout": 600},
                 )
             finally:
                 try:
@@ -954,19 +1084,48 @@ def _call_gemini_with_file( system_prompt: str, user_message: str, file_bytes: b
                     pass
             return response.text
         finally:
-            os.unlink(tmp_path)
+            try:
+                os.unlink(tmp_path)
+            except OSError:
+                pass
 
     return _gemini_try_keys("Agent 1 - Form JSON File API", ["GEMINI_API_KEY"], _call)
 
-def _call_gemini_workflow_with_file(system_prompt: str, user_message: str, file_bytes: bytes, filename: str) -> str:
+def _call_gemini_workflow_with_file(system_prompt: str, user_message: str, file_bytes: bytes, filename: str,
+                                     pre_uploaded=None, pre_upload_key: str = None) -> str:
     """
     Gemini File API for Agent 3 (workflow). Uses GEMINI_API_KEY3.
     No form schema constraint — free JSON output for workflow structure.
+    If pre_uploaded is given, reuses that file instead of uploading a new one.
     """
     try:
         import google.generativeai as genai
     except ImportError:
         raise RuntimeError("google-generativeai not installed.")
+
+    if pre_uploaded and pre_upload_key:
+        genai.configure(api_key=pre_upload_key)
+        model = genai.GenerativeModel(
+            model_name=_get_env()["GEMINI_MODEL"],
+            system_instruction=system_prompt,
+        )
+        for _attempt in range(1, 4):
+            try:
+                response = model.generate_content(
+                    [pre_uploaded, user_message],
+                    generation_config={
+                        "temperature": 0.0,
+                        "max_output_tokens": 65536,
+                        "response_mime_type": "application/json",
+                    },
+                    request_options={"timeout": 600},
+                )
+                return response.text
+            except Exception as _e:
+                if _is_timeout_error(_e) and _attempt < 3:
+                    print(f"[Gemini] Agent 3 timeout attempt {_attempt}/3, retrying...")
+                    continue
+                raise
 
     import tempfile, os, mimetypes
 
@@ -991,6 +1150,7 @@ def _call_gemini_workflow_with_file(system_prompt: str, user_message: str, file_
                         "max_output_tokens": 65536,
                         "response_mime_type": "application/json",
                     },
+                    request_options={"timeout": 600},
                 )
             finally:
                 try:
@@ -999,7 +1159,10 @@ def _call_gemini_workflow_with_file(system_prompt: str, user_message: str, file_
                     pass
             return response.text
         finally:
-            os.unlink(tmp_path)
+            try:
+                os.unlink(tmp_path)
+            except OSError:
+                pass
 
     return _gemini_try_keys(
         "Agent 3 - Workflow File API",
@@ -1007,7 +1170,8 @@ def _call_gemini_workflow_with_file(system_prompt: str, user_message: str, file_
         _call,
     )
 
-def _complete_builder_fields(data: dict, file_bytes: bytes = None, filename: str = None) -> dict:
+def _complete_builder_fields(data: dict, file_bytes: bytes = None, filename: str = None,
+                              pre_uploaded=None, pre_upload_key: str = None) -> dict:
     """
     Continuation pass: fills missing page_masters, page_category_mappings, and builder_fields
     when the main generation was truncated (hit max output tokens).
@@ -1045,7 +1209,22 @@ def _complete_builder_fields(data: dict, file_bytes: bytes = None, filename: str
 
     def _gemini_call(prompt: str, max_tokens: int = 16384) -> str:
         """Call Gemini, optionally with uploaded file."""
-        if file_bytes and filename:
+        if pre_uploaded and pre_upload_key:
+            genai.configure(api_key=pre_upload_key)
+            for _attempt in range(1, 4):
+                try:
+                    resp = model.generate_content(
+                        [pre_uploaded, prompt],
+                        generation_config={"temperature": 0.0, "max_output_tokens": max_tokens, "response_mime_type": "application/json"},
+                        request_options={"timeout": 600},
+                    )
+                    return resp.text or "{}"
+                except Exception as _e:
+                    if _is_timeout_error(_e) and _attempt < 3:
+                        print(f"[Gemini] continuation timeout attempt {_attempt}/3, retrying...")
+                        continue
+                    raise
+        elif file_bytes and filename:
             import tempfile, os as _os
             ext  = filename.rsplit(".", 1)[-1].lower()
             mime = {"pdf": "application/pdf", "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document"}.get(ext, "application/octet-stream")
@@ -1057,6 +1236,7 @@ def _complete_builder_fields(data: dict, file_bytes: bytes = None, filename: str
                 resp = model.generate_content(
                     [uploaded, prompt],
                     generation_config={"temperature": 0.0, "max_output_tokens": max_tokens, "response_mime_type": "application/json"},
+                    request_options={"timeout": 600},
                 )
                 try:
                     genai.delete_file(uploaded.name)
@@ -1064,11 +1244,15 @@ def _complete_builder_fields(data: dict, file_bytes: bytes = None, filename: str
                     pass
                 return resp.text or "{}"
             finally:
-                _os.unlink(tmp_path)
+                try:
+                    _os.unlink(tmp_path)
+                except OSError:
+                    pass
         else:
             resp = model.generate_content(
                 prompt,
                 generation_config={"temperature": 0.0, "max_output_tokens": max_tokens, "response_mime_type": "application/json"},
+                request_options={"timeout": 300},
             )
             return resp.text or "{}"
 
@@ -1173,6 +1357,7 @@ RULES:
                 resp = model.generate_content(
                     bf_prompt,
                     generation_config={"temperature": 0.0, "max_output_tokens": 16384, "response_mime_type": "application/json"},
+                    request_options={"timeout": 300},
                 )
                 raw     = _clean_json_response(resp.text or "[]")
                 new_bfs = json.loads(raw)
@@ -1278,6 +1463,7 @@ def _call_gemini_documents(system_prompt: str, user_message: str) -> str:
                 "response_mime_type": "application/json",
                 "max_output_tokens": 65323,
             },
+            request_options={"timeout": 600},
         )
         return response.text
 
@@ -1309,6 +1495,7 @@ def _call_gemini_workflow(system_prompt: str, user_message: str) -> str:
                 "response_mime_type": "application/json",
                 "max_output_tokens": 65536,
             },
+            request_options={"timeout": 600},
         )
         return response.text
 
@@ -1329,6 +1516,8 @@ def srs_text_to_json(
     existing_masters:list,
     file_bytes: bytes = None,
     filename: str = None,
+    pre_uploaded=None,
+    pre_upload_key: str = None,
 ) -> dict:
     """
     Send SRS text to Ollama/OpenWebUI (qwen2.5-coder) → DB-ready JSON.
@@ -1374,10 +1563,12 @@ def srs_text_to_json(
 
     user_message = f"""Convert the following SRS document into the DB-ready JSON format.
     STRICT RULE: Return the valid json for all the fields mention in the SRS
+    Do NOT INCLUDE DOCUMENT CHECKLIST or DOCUMENT UPLOAD FIELDS in this JSON — those are handled separately by Agent 2. Only include form_fields, categories, builder_fields, page_masters, page_category_mappings, field_options, addmore_groups, addmore_columns, and form_rules relevant to the form structure.
     CONTEXT:
     - department_id: {department_id}
     - service_id: "{service_id}"
     - form_type_id: {form_type_id}
+    - tenant_id: "{tenant_id}"
     - Existing Matsers: {existing_context}
 
 
@@ -1417,6 +1608,8 @@ Return ONLY the valid JSON object. No explanation, no markdown, no code fences."
             srs_text=srs_text,
             file_bytes=file_bytes,
             filename=filename,
+            pre_uploaded=pre_uploaded,
+            pre_upload_key=pre_upload_key,
         )
         if extracted_options.strip():
             user_message = user_message.replace(
@@ -1430,7 +1623,10 @@ Return ONLY the valid JSON object. No explanation, no markdown, no code fences."
 
         # ── Pass 2: Main JSON generation (with schema constraint) ──
         # Use File API when PDF is provided (bypasses text extraction entirely)
-        if file_bytes and filename:
+        if pre_uploaded and pre_upload_key:
+            raw_text = _call_gemini_with_file(system_prompt, user_message, file_bytes, filename,
+                                               pre_uploaded=pre_uploaded, pre_upload_key=pre_upload_key)
+        elif file_bytes and filename:
             raw_text = _call_gemini_with_file(system_prompt, user_message, file_bytes, filename)
             # print(raw_text)
         else:
@@ -1460,7 +1656,8 @@ Return ONLY the valid JSON object. No explanation, no markdown, no code fences."
     if bf_count < ff_count:
         print(f"[continuation] builder_fields({bf_count}) < form_fields({ff_count}) — running continuation pass...")
         if ai_mode == "gemini":
-            parsed = _complete_builder_fields(parsed, file_bytes=file_bytes, filename=filename)
+            parsed = _complete_builder_fields(parsed, file_bytes=file_bytes, filename=filename,
+                                              pre_uploaded=pre_uploaded, pre_upload_key=pre_upload_key)
         elif ai_mode == "openai":
             parsed = _complete_builder_fields_openai(parsed)
 
@@ -1475,7 +1672,9 @@ def srs_to_document_checklist_json(
     document_master:list,
     document_types:list,
     file_bytes: bytes = None,
-    filename: str = None
+    filename: str = None,
+    pre_uploaded=None,
+    pre_upload_key: str = None,
 ) -> dict:
 
     system_prompt = load_document_system_prompt()
@@ -1641,7 +1840,12 @@ These are confirmed file fields — do NOT skip any of them.
 
     if ai_mode == "gemini":
 
-        if file_bytes and filename:
+        if pre_uploaded and pre_upload_key:
+            raw_text = _call_gemini_with_file(
+                system_prompt, user_message, file_bytes, filename,
+                pre_uploaded=pre_uploaded, pre_upload_key=pre_upload_key
+            )
+        elif file_bytes and filename:
             raw_text = _call_gemini_with_file(
                 system_prompt,
                 user_message,
@@ -1680,9 +1884,12 @@ These are confirmed file fields — do NOT skip any of them.
 def srs_to_workflow_json(
     srs_text: str,
     department_id: int,
+    tenant_id:int,
     service_id: str,
     file_bytes: bytes = None,
     filename: str = None,
+    pre_uploaded=None,
+    pre_upload_key: str = None,
 ) -> dict:
     """
     Agent 3 — Read SRS and generate workflow configuration JSON
@@ -1709,6 +1916,7 @@ def srs_to_workflow_json(
 CONTEXT:
 - department_id: {department_id}
 - service_id: "{service_id}"
+- tenant_id: "{tenant_id}"
 
 SRS DOCUMENT:
 ---
@@ -1722,7 +1930,10 @@ Return ONLY valid JSON. No markdown, no explanation."""
     print(f"[Agent 3] AI_MODE={ai_mode!r}")
 
     if ai_mode == "gemini":
-        if file_bytes and filename:
+        if pre_uploaded and pre_upload_key:
+            raw_text = _call_gemini_workflow_with_file(system_prompt, user_message, file_bytes, filename,
+                                                       pre_uploaded=pre_uploaded, pre_upload_key=pre_upload_key)
+        elif file_bytes and filename:
             raw_text = _call_gemini_workflow_with_file(system_prompt, user_message, file_bytes, filename)
         else:
             raw_text = _call_gemini_workflow(system_prompt, user_message)
@@ -1835,6 +2046,7 @@ Return ONLY valid JSON."""
                         "response_mime_type": "application/json",
                         "max_output_tokens": 4096,
                     },
+                    request_options={"timeout": 120},
                 )
             except Exception as e:
                 if _is_quota_error(e):

@@ -11,42 +11,41 @@ import {
 import { ServiceStatusLocal } from './create-service.dto';
 
 export class UpdateServiceDto {
-
   @IsOptional()
   @IsString()
-  service_id?: string;
+  serviceId?: string;
 
   @IsOptional()
   @IsNumber()
-  department_id?: number;
+  departmentId?: number;
 
   @IsOptional()
   @IsNumber()
-  issuer_id?: number;
+  issuerId?: number;
 
   @IsOptional()
   @IsNumber()
-  swcs_service_id?: number;
+  swcsServiceId?: number;
 
   @IsOptional()
   @IsString()
-  service_level?: string;
+  serviceLevel?: string;
 
   @IsOptional()
   @IsString()
-  document_checklist?: string;
+  documentChecklist?: string;
 
   @IsOptional()
   @IsArray()
-  document_checklist_mapping?: any[];
+  documentChecklistMapping?: any[];
 
   @IsOptional()
   @IsArray()
-  document_type_mapping?: any[];
+  documentTypeMapping?: any[];
 
   @IsOptional()
   @IsArray()
-  document_checkpoint_mapping?: any[];
+  documentCheckpointMapping?: any[];
 
   @IsOptional()
   dms?: any;
@@ -57,7 +56,7 @@ export class UpdateServiceDto {
 
   @IsOptional()
   @IsString()
-  service_name?: string;
+  serviceName?: string;
 
   @IsOptional()
   @IsString()
@@ -65,23 +64,23 @@ export class UpdateServiceDto {
 
   @IsOptional()
   @IsString()
-  sub_department?: string;
+  subDepartment?: string;
 
   @IsOptional()
   @IsString()
-  act_name?: string;
+  actName?: string;
 
   @IsOptional()
   @IsBoolean()
-  is_in_SWCS_act?: boolean;
+  isInSwcsAct?: boolean;
 
   @IsOptional()
   @IsBoolean()
-  is_integrated_with_dms?: boolean;
+  isIntegratedWithDms?: boolean;
 
   @IsOptional()
   @IsEnum(ServiceStatusLocal)
-  service_status?: ServiceStatusLocal;
+  serviceStatus?: ServiceStatusLocal;
 
   @IsOptional()
   @IsBoolean()
@@ -89,7 +88,7 @@ export class UpdateServiceDto {
 
   @IsOptional()
   @IsString()
-  user_agent?: string;
+  userAgent?: string;
 
   @IsOptional()
   @IsString()
@@ -97,11 +96,11 @@ export class UpdateServiceDto {
 
   @IsOptional()
   @IsDateString()
-  service_go_live_date?: string;
+  serviceGoLiveDate?: string;
 
   @IsOptional()
   @IsDateString()
-  service_end_date?: string;
+  serviceEndDate?: string;
 
   @IsOptional()
   @IsNumber()
@@ -110,5 +109,4 @@ export class UpdateServiceDto {
   @IsOptional()
   @IsNumber()
   projectId?: number;
-
 }

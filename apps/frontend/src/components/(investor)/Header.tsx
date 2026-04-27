@@ -5,6 +5,8 @@ import { useAuth } from '@/hooks/useAuth';
 import { Link } from '@/navigation';
 import { usePathname, useRouter } from "@/navigation";
 import { useLocale, useTranslations } from 'next-intl';
+import ThemeSelector from '@/components/ThemeSelector';
+import { useTenant } from '@/hooks/common/useTenants';
 export default function Header() {
   const [showNotifications, setShowNotifications] = useState(false);
   const [showProfile, setShowProfile] = useState(false);
@@ -13,6 +15,7 @@ export default function Header() {
   const locale = useLocale();
   const router = useRouter();
   const pathname = usePathname();
+  const { data: tenant } = useTenant(user?.tenantId);
 
   const changeLanguage = (lang: string) => {
     router.replace(pathname, { locale: lang });
@@ -55,10 +58,10 @@ export default function Header() {
 
 
   return (
-    <header className="investor-bg investor-headerflex items-center justify-between shrink-0 d-flex flex-col">
+    <header className="investor-bg header-main investor-headerflex items-center justify-between shrink-0 d-flex flex-col">
       <div
       style={{ fontSize: `${fontScale}rem` }}
-      className="w-full bg-[#f6ede9] text-[#7a1c17] text-xs"
+      className="w-full text-xs top-bar"
     >
       <div className="flex items-center justify-between px-4 py-2">
         
@@ -131,6 +134,12 @@ export default function Header() {
             <option value="en">Eng</option>
             <option value="hi">Hin</option>
           </select>
+
+          <ThemeSelector
+            tenantId={tenant?.id ?? user?.tenantId ?? null}
+            tenantSlug={tenant?.slug ?? user?.tenantSlug ?? null}
+            availableThemes={tenant?.availableThemes ?? user?.availableThemes}
+          />
 
           <button className="header-icon-btn">
             <svg className="header-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor">

@@ -1,6 +1,7 @@
 import { Injectable, Logger, NotFoundException, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../database/prisma.service';
 import { WorkflowBuilderConditionService } from './workflow-builder-condition.service';
+import { WorkflowConfigJSON, WorkflowConfigResolver, WorkflowProcessJSON } from './workflow-config-resolver';
 
 @Injectable()
 export class WorkflowBuilderEngineService {
@@ -9,7 +10,7 @@ export class WorkflowBuilderEngineService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly conditionService: WorkflowBuilderConditionService,
-  ) {}
+  ) { }
 
   /**
    * Start a new workflow instance when an application is submitted.
@@ -26,35 +27,32 @@ export class WorkflowBuilderEngineService {
     const { tenantId, departmentId, serviceId, applicationId, actorUserId } = params;
 
     // Find the PUBLISHED definition for this service (service-level lookup)
-    const definition = await this.prisma.workflowDefinition.findFirst({
+    const definition = await this.prisma.workflowConfiguration.findFirst({
       where: {
         serviceId,
         status: 'PUBLISHED',
       },
-      include: {
-        processes: {
-          orderBy: { stepOrder: 'asc' },
-          include: {
-            outgoingTransitions: true,
-          },
-        },
-      },
+      orderBy: { version: 'desc' }
     });
 
     if (!definition) {
       throw new NotFoundException('No published workflow found for this service');
     }
 
-    // Find the START node
-    const startProcess = definition.processes.find((p) => p.nodeType === 'START');
+    const config = definition.configuration as any as WorkflowConfigJSON;
+    const resolver = new WorkflowConfigResolver(config);
+
+    // Find the START node via resolver
+    const startProcess = resolver.getStartProcess();
     if (!startProcess) {
       throw new BadRequestException('Workflow has no START node');
     }
 
-    // Find the first real process to auto-transition to (from START's outgoing transition)
-    const firstTransition = startProcess.outgoingTransitions?.[0];
+    // Find the first real process to auto-transition to (from START's first action → first transition)
+    const startAction = startProcess.actions?.[0];
+    const firstTransition = startAction?.transitions?.[0];
     const firstProcess = firstTransition
-      ? definition.processes.find((p) => p.id === firstTransition.targetProcessId)
+      ? resolver.getProcessByCode(firstTransition.targetProcessCode)
       : null;
 
     const targetProcess = firstProcess || startProcess;
@@ -62,14 +60,15 @@ export class WorkflowBuilderEngineService {
     // Create runtime forward level row
     const instance = await this.prisma.tWorkflowForwardLevel.create({
       data: {
-        workflowDefId: definition.id,
+        configId: definition.id,
         tenantId,
         departmentId,
         applicationId,
-        currentProcessId: targetProcess.id,
+        currentProcessCode: targetProcess.processCode,
+        currentProcessName: targetProcess.name,
         forwardLevel: 1,
         currentRoleId: targetProcess.roleId || null,
-        activeProcessIds: [targetProcess.id],
+        activeProcessIds: [targetProcess.processCode] as any,
         status: 'ACTIVE',
       },
     });
@@ -78,8 +77,10 @@ export class WorkflowBuilderEngineService {
     await this.prisma.tWorkflowAudit.create({
       data: {
         forwardLevelId: instance.id,
-        fromProcessId: startProcess.id,
-        toProcessId: targetProcess.id,
+        fromProcessCode: startProcess.processCode,
+        fromProcessName: startProcess.name,
+        toProcessCode: targetProcess.processCode,
+        toProcessName: targetProcess.name,
         actionCode: 'START',
         actorUserId: actorUserId || BigInt(0),
         remarks: 'Application submitted. Workflow started.',
@@ -90,14 +91,25 @@ export class WorkflowBuilderEngineService {
     const now = new Date();
     await this.prisma.forwardApplication.create({
       data: {
-        appSubId:        Number(applicationId),
-        nextRoleId:      targetProcess.roleId || null,
+        appSubId: Number(applicationId),
+        nextRoleId: targetProcess.roleId || null,
         forwardedDeptId: departmentId,
-        actionStatus:    'P',
-        approvStatus:    'P',
-        createdOn:       now,
-        userAgent:       'WorkflowEngineV2',
+        actionStatus: 'P',
+        approvStatus: 'P',
+        createdOn: now,
+        userAgent: 'WorkflowEngineV2',
       },
+    });
+
+    // ─── Sync with legacy ApplicationHistory ───
+    await this.logHistory({
+      applicationId,
+      serviceId,
+      departmentId,
+      statusName: targetProcess.name,
+      remarks: 'Application submitted. Workflow started.',
+      actorUserId,
+      nextRoleId: targetProcess.roleId || undefined,
     });
 
     this.logger.log(`Forward level ${instance.id} created for application ${applicationId} at step "${targetProcess.name}"`);
@@ -128,25 +140,19 @@ export class WorkflowBuilderEngineService {
 
     const instance = await this.prisma.tWorkflowForwardLevel.findUnique({
       where: { id: forwardLevelId },
+      include: { configuration: true }
     });
 
-    if (!instance) throw new NotFoundException('Workflow instance not found');
+    if (!instance || !instance.configuration) throw new NotFoundException('Workflow instance or configuration not found');
     if (instance.status !== 'ACTIVE' && instance.status !== 'WAITING_JOIN') {
       throw new BadRequestException(`Cannot execute action on instance with status ${instance.status}`);
     }
 
-    const currentProcess = await this.prisma.workflowProcess.findUnique({
-      where: { id: instance.currentProcessId },
-      include: {
-        actions: true,
-        outgoingTransitions: {
-          include: { action: true, targetProcess: true },
-          orderBy: { priority: 'desc' },
-        },
-      },
-    });
+    const config = instance.configuration.configuration as any as WorkflowConfigJSON;
+    const resolver = new WorkflowConfigResolver(config);
+    const currentProcess = resolver.getProcessByCode(instance.currentProcessCode || '');
 
-    if (!currentProcess) throw new NotFoundException('Current process not found');
+    if (!currentProcess) throw new NotFoundException('Current process step not found in configuration');
 
     // Verify the action is available at this step
     const processAction = currentProcess.actions.find((a) => a.actionCode === actionCode);
@@ -155,7 +161,7 @@ export class WorkflowBuilderEngineService {
     }
 
     // Find matching transitions for this action
-    const transitions = currentProcess.outgoingTransitions.filter((t) => t.actionId === processAction.id);
+    const transitions = processAction.transitions;
 
     if (transitions.length === 0) {
       throw new BadRequestException(`No transition defined for action "${actionCode}" from step "${currentProcess.name}"`);
@@ -190,7 +196,8 @@ export class WorkflowBuilderEngineService {
       throw new BadRequestException('No matching transition found. Check conditions.');
     }
 
-    const targetProcess = matchedTransition.targetProcess;
+    const targetProcess = resolver.getProcessByCode(matchedTransition.targetProcessCode);
+    if (!targetProcess) throw new BadRequestException(`Target process ${matchedTransition.targetProcessCode} not found`);
 
     // ─── Handle FORK node ─────────────────────────
     if (targetProcess.nodeType === 'FORK') {
@@ -203,15 +210,16 @@ export class WorkflowBuilderEngineService {
     }
 
     // ─── Standard transition ─────────────────────
-    const newForwardLevel = (instance as any).forwardLevel + 1;
+    const newForwardLevel = Number(instance.forwardLevel) + 1;
 
     await this.prisma.tWorkflowForwardLevel.update({
       where: { id: forwardLevelId },
       data: {
-        currentProcessId: targetProcess.id,
+        currentProcessCode: targetProcess.processCode,
+        currentProcessName: targetProcess.name,
         forwardLevel: newForwardLevel,
         currentRoleId: targetProcess.roleId || null,
-        activeProcessIds: [targetProcess.id],
+        activeProcessIds: [targetProcess.processCode] as any,
         status: targetProcess.nodeType === 'END' ? 'COMPLETED' : 'ACTIVE',
         completedAt: targetProcess.nodeType === 'END' ? new Date() : undefined,
       },
@@ -221,8 +229,10 @@ export class WorkflowBuilderEngineService {
     await this.prisma.tWorkflowAudit.create({
       data: {
         forwardLevelId,
-        fromProcessId: currentProcess.id,
-        toProcessId: targetProcess.id,
+        fromProcessCode: currentProcess.processCode,
+        fromProcessName: currentProcess.name,
+        toProcessCode: targetProcess.processCode,
+        toProcessName: targetProcess.name,
         actionCode,
         actorUserId,
         actorRoleId,
@@ -231,6 +241,18 @@ export class WorkflowBuilderEngineService {
         ipAddress,
         userAgent,
       },
+    });
+
+    // ─── Sync with legacy ApplicationHistory ───
+    await this.logHistory({
+      applicationId: instance.applicationId,
+      serviceId: instance.configuration.serviceId || '',
+      departmentId: instance.departmentId,
+      statusName: targetProcess.name,
+      remarks: remarks || undefined,
+      actorUserId,
+      actorRoleId,
+      nextRoleId: targetProcess.roleId || undefined,
     });
 
     // Sync t_forward_application: mark current row as actioned
@@ -242,12 +264,12 @@ export class WorkflowBuilderEngineService {
         approvStatus: 'P',
       },
       data: {
-        verifierUserId:      Number(actorUserId),
-        actionStatus:        actionCode,
+        verifierUserId: Number(actorUserId),
+        actionStatus: actionCode,
         verifierUserComment: remarks || null,
-        approvStatus:        'V',
-        updatedDateTime:     now,
-        commentDate:         now,
+        approvStatus: 'V',
+        updatedDateTime: now,
+        commentDate: now,
       },
     });
 
@@ -255,13 +277,13 @@ export class WorkflowBuilderEngineService {
     if (targetProcess.nodeType !== 'END') {
       await this.prisma.forwardApplication.create({
         data: {
-          appSubId:        Number(instance.applicationId),
-          nextRoleId:      targetProcess.roleId || null,
+          appSubId: Number(instance.applicationId),
+          nextRoleId: targetProcess.roleId || null,
           forwardedDeptId: instance.departmentId,
-          actionStatus:    actionCode,
-          approvStatus:    'P',
-          createdOn:       now,
-          userAgent:       userAgent || 'WorkflowEngineV2',
+          actionStatus: actionCode,
+          approvStatus: 'P',
+          createdOn: now,
+          userAgent: userAgent || 'WorkflowEngineV2',
         },
       });
     }
@@ -314,22 +336,20 @@ export class WorkflowBuilderEngineService {
     ipAddress?: string,
     userAgent?: string,
   ) {
-    const forkJoin = await this.prisma.workflowForkJoin.findFirst({
-      where: { forkProcessId: forkProcess.id },
-      include: { branches: true },
-    });
+    const forkMetadata = forkProcess.forkJoinMetadata;
 
-    if (!forkJoin || forkJoin.branches.length === 0) {
-      throw new BadRequestException('Fork node has no branches defined');
+    if (!forkMetadata || forkMetadata.type !== 'FORK' || !forkMetadata.branchProcessCodes) {
+      throw new BadRequestException(`Process ${forkProcess.processCode} is not correctly configured as a FORK`);
     }
 
-    const branchProcessIds = forkJoin.branches.map((b) => b.branchProcessId);
+    const branchProcessCodes = forkMetadata.branchProcessCodes;
 
     await this.prisma.tWorkflowForwardLevel.update({
       where: { id: instance.id },
       data: {
-        currentProcessId: forkProcess.id,
-        activeProcessIds: branchProcessIds,
+        currentProcessCode: forkProcess.processCode,
+        currentProcessName: forkProcess.name,
+        activeProcessIds: branchProcessCodes as any,
         status: 'ACTIVE',
       },
     });
@@ -337,22 +357,35 @@ export class WorkflowBuilderEngineService {
     await this.prisma.tWorkflowAudit.create({
       data: {
         forwardLevelId: instance.id,
-        fromProcessId: fromProcess.id,
-        toProcessId: forkProcess.id,
+        fromProcessCode: fromProcess.processCode,
+        fromProcessName: fromProcess.name,
+        toProcessCode: forkProcess.processCode,
+        toProcessName: forkProcess.name,
         actionCode: 'FORK',
         actorUserId,
         actorRoleId,
-        remarks: remarks || `Forked into ${branchProcessIds.length} parallel branches`,
+        remarks: remarks || `Forked into ${branchProcessCodes.length} parallel branches`,
         conditionMatched: conditionMatchedLabel,
         ipAddress,
         userAgent,
       },
     });
 
+    // ─── Sync with legacy ApplicationHistory ───
+    await this.logHistory({
+      applicationId: instance.applicationId,
+      serviceId: instance.configuration.serviceId || '',
+      departmentId: instance.departmentId,
+      statusName: forkProcess.name,
+      remarks: remarks || `Forked into ${branchProcessCodes.length} parallel branches`,
+      actorUserId,
+      actorRoleId,
+    });
+
     return {
       success: true,
       action: 'FORK',
-      branches: branchProcessIds,
+      branches: branchProcessCodes,
     };
   }
 
@@ -370,25 +403,22 @@ export class WorkflowBuilderEngineService {
     ipAddress?: string,
     userAgent?: string,
   ) {
-    const forkJoin = await this.prisma.workflowForkJoin.findFirst({
-      where: { joinProcessId: joinProcess.id },
-      include: { branches: true },
-    });
+    const joinMetadata = joinProcess.forkJoinMetadata;
 
-    if (!forkJoin) {
-      throw new BadRequestException('Join node has no corresponding fork');
+    if (!joinMetadata || joinMetadata.type !== 'JOIN') {
+      throw new BadRequestException(`Process ${joinProcess.processCode} is not correctly configured as a JOIN`);
     }
 
     // Remove fromProcess from active list
-    const activeIds: number[] = (instance.activeProcessIds as number[]) || [];
-    const remaining = activeIds.filter((id) => id !== fromProcess.id);
+    const activeCodes: string[] = (instance.activeProcessIds as string[]) || [];
+    const remaining = activeCodes.filter((code) => code !== fromProcess.processCode);
 
-    if (remaining.length > 0 && forkJoin.joinStrategy === 'ALL') {
+    if (remaining.length > 0 && joinMetadata.joinStrategy === 'ALL') {
       // Still waiting for other branches
       await this.prisma.tWorkflowForwardLevel.update({
         where: { id: instance.id },
         data: {
-          activeProcessIds: remaining,
+          activeProcessIds: remaining as any,
           status: 'WAITING_JOIN',
         },
       });
@@ -396,8 +426,10 @@ export class WorkflowBuilderEngineService {
       await this.prisma.tWorkflowAudit.create({
         data: {
           forwardLevelId: instance.id,
-          fromProcessId: fromProcess.id,
-          toProcessId: joinProcess.id,
+          fromProcessCode: fromProcess.processCode,
+          fromProcessName: fromProcess.name,
+          toProcessCode: joinProcess.processCode,
+          toProcessName: joinProcess.name,
           actionCode: 'JOIN_WAIT',
           actorUserId,
           actorRoleId,
@@ -405,6 +437,17 @@ export class WorkflowBuilderEngineService {
           ipAddress,
           userAgent,
         },
+      });
+
+      // ─── Sync with legacy ApplicationHistory ───
+      await this.logHistory({
+        applicationId: instance.applicationId,
+        serviceId: instance.configuration.serviceId || '',
+        departmentId: instance.departmentId,
+        statusName: joinProcess.name,
+        remarks: `Branch completed. Waiting for ${remaining.length} more branch(es).`,
+        actorUserId,
+        actorRoleId,
       });
 
       return {
@@ -415,18 +458,22 @@ export class WorkflowBuilderEngineService {
     }
 
     // All branches done (or ANY strategy) → proceed past JOIN
-    const outgoing = await this.prisma.workflowTransition.findFirst({
-      where: { sourceProcessId: joinProcess.id },
-      include: { targetProcess: true },
-    });
+    // In consolidated version, JOIN transition is resolved from config
+    const config = instance.configuration.configuration as any as WorkflowConfigJSON;
+    const resolver = new WorkflowConfigResolver(config);
+    const joinedProcess = resolver.getProcessByCode(joinProcess.processCode);
+    const firstAction = joinedProcess?.actions?.[0];
+    const firstTransition = firstAction?.transitions?.[0];
 
-    const nextProcessId = outgoing?.targetProcessId || joinProcess.id;
+    const nextProcessCode = firstTransition?.targetProcessCode || joinProcess.processCode;
+    const nextProcess = resolver.getProcessByCode(nextProcessCode);
 
     await this.prisma.tWorkflowForwardLevel.update({
       where: { id: instance.id },
       data: {
-        currentProcessId: nextProcessId,
-        activeProcessIds: [nextProcessId],
+        currentProcessCode: nextProcessCode,
+        currentProcessName: nextProcess?.name || 'Next Step',
+        activeProcessIds: [nextProcessCode] as any,
         status: 'ACTIVE',
       },
     });
@@ -434,8 +481,10 @@ export class WorkflowBuilderEngineService {
     await this.prisma.tWorkflowAudit.create({
       data: {
         forwardLevelId: instance.id,
-        fromProcessId: fromProcess.id,
-        toProcessId: nextProcessId,
+        fromProcessCode: fromProcess.processCode,
+        fromProcessName: fromProcess.name,
+        toProcessCode: nextProcessCode,
+        toProcessName: nextProcess?.name || 'Next Step',
         actionCode: 'JOIN_COMPLETE',
         actorUserId,
         actorRoleId,
@@ -446,10 +495,22 @@ export class WorkflowBuilderEngineService {
       },
     });
 
+    // ─── Sync with legacy ApplicationHistory ───
+    await this.logHistory({
+      applicationId: instance.applicationId,
+      serviceId: instance.configuration.serviceId || '',
+      departmentId: instance.departmentId,
+      statusName: nextProcess?.name || 'Next Step',
+      remarks: remarks || 'All branches completed. Join resolved.',
+      actorUserId,
+      actorRoleId,
+      nextRoleId: nextProcess?.roleId || undefined,
+    });
+
     return {
       success: true,
       action: 'JOIN_COMPLETE',
-      nextProcess: nextProcessId,
+      nextProcess: nextProcessCode,
     };
   }
 
@@ -495,18 +556,22 @@ export class WorkflowBuilderEngineService {
     if (serviceId) where.serviceId = serviceId;
     if (moduleId) where.moduleId = moduleId;
 
-    return this.prisma.workflowDefinition.findFirst({
+    const config = await this.prisma.workflowConfiguration.findFirst({
       where,
-      include: {
-        processes: {
-          orderBy: { stepOrder: 'asc' },
-          include: {
-            actions: true,
-            role: { select: { id: true, name: true } },
-          },
-        },
-      },
+      orderBy: { version: 'desc' }
     });
+
+    if (!config) return null;
+
+    // Map for frontend compatibility
+    const json = config.configuration as any as WorkflowConfigJSON;
+    return {
+      ...config,
+      processes: json.processes.map(p => ({
+        ...p,
+        actions: p.actions,
+      })),
+    };
   }
 
   /**
@@ -536,21 +601,8 @@ export class WorkflowBuilderEngineService {
       this.prisma.tWorkflowForwardLevel.findMany({
         where,
         include: {
-          workflowDef: {
-            select: { id: true, name: true, code: true },
-          },
-          process: {
-            select: {
-              id: true,
-              name: true,
-              processCode: true,
-              nodeType: true,
-              slaHours: true,
-              actions: {
-                select: { id: true, actionCode: true, actionLabel: true },
-              },
-              role: { select: { id: true, name: true } },
-            },
+          configuration: {
+            select: { id: true, name: true, code: true, configuration: true },
           },
           role: { select: { id: true, name: true } },
         },
@@ -562,11 +614,21 @@ export class WorkflowBuilderEngineService {
     ]);
 
     return {
-      items: items.map((item) => ({
-        ...item,
-        id: item.id.toString(),
-        applicationId: item.applicationId.toString(),
-      })),
+      items: items.map((item) => {
+        const config = (item.configuration as any)?.configuration as WorkflowConfigJSON;
+        const currentStep = config?.processes?.find(p => p.processCode === item.currentProcessCode);
+
+        return {
+          ...item,
+          id: item.id.toString(),
+          applicationId: item.applicationId.toString(),
+          workflowDef: item.configuration,
+          process: currentStep ? {
+            ...currentStep,
+            actions: currentStep.actions
+          } : { name: item.currentProcessName }, // Fallback to snapshot
+        };
+      }),
       total,
       page,
       limit,
@@ -581,20 +643,8 @@ export class WorkflowBuilderEngineService {
     const instance = await this.prisma.tWorkflowForwardLevel.findUnique({
       where: { id: forwardLevelId },
       include: {
-        workflowDef: {
-          select: { id: true, name: true, code: true, version: true },
-        },
-        process: {
-          include: {
-            actions: true,
-            outgoingTransitions: {
-              include: {
-                targetProcess: { select: { id: true, name: true, nodeType: true } },
-                action: { select: { id: true, actionCode: true, actionLabel: true } },
-              },
-            },
-            role: { select: { id: true, name: true } },
-          },
+        configuration: {
+          select: { id: true, name: true, code: true, version: true, configuration: true },
         },
         role: { select: { id: true, name: true } },
         auditLogs: {
@@ -607,10 +657,22 @@ export class WorkflowBuilderEngineService {
       throw new NotFoundException('Workflow instance not found');
     }
 
+    const config = (instance.configuration as any)?.configuration as WorkflowConfigJSON;
+    const currentStep = config?.processes?.find(p => p.processCode === instance.currentProcessCode);
+
     return {
       ...instance,
       id: instance.id.toString(),
       applicationId: instance.applicationId.toString(),
+      workflowDef: instance.configuration,
+      process: currentStep ? {
+        ...currentStep,
+        actions: currentStep.actions,
+        outgoingTransitions: currentStep.actions.flatMap(a => a.transitions.map(t => ({
+          ...t,
+          targetProcess: config.processes.find(p => p.processCode === t.targetProcessCode)
+        })))
+      } : { name: instance.currentProcessName },
       auditLogs: instance.auditLogs.map((log) => ({
         ...log,
         id: log.id.toString(),
@@ -644,8 +706,7 @@ export class WorkflowBuilderEngineService {
     const instances = await this.prisma.tWorkflowForwardLevel.findMany({
       where: { applicationId },
       include: {
-        workflowDef: { select: { id: true, name: true, code: true } },
-        process: { select: { id: true, name: true, processCode: true, nodeType: true } },
+        configuration: { select: { id: true, name: true, code: true } },
         role: { select: { id: true, name: true } },
       },
       orderBy: { startedAt: 'desc' },
@@ -655,6 +716,8 @@ export class WorkflowBuilderEngineService {
       ...inst,
       id: inst.id.toString(),
       applicationId: inst.applicationId.toString(),
+      workflowDef: inst.configuration,
+      process: { name: inst.currentProcessName, processCode: inst.currentProcessCode },
     }));
   }
 
@@ -787,21 +850,23 @@ export class WorkflowBuilderEngineService {
     const instance = await this.prisma.tWorkflowForwardLevel.findUnique({
       where: { id: forwardLevelId },
       include: {
-        workflowDef: { select: { serviceId: true } },
-        process: { select: { formTypeId: true } },
+        configuration: { select: { serviceId: true, configuration: true } },
       },
     });
 
-    if (!instance) throw new NotFoundException('Instance not found');
-    if (!instance.workflowDef.serviceId) throw new Error('Workflow has no service mapped');
+    if (!instance || !instance.configuration) throw new NotFoundException('Instance not found');
+    if (!instance.configuration.serviceId) throw new Error('Workflow has no service mapped');
+
+    const configJSON = instance.configuration.configuration as any as WorkflowConfigJSON;
+    const currentStep = configJSON.processes.find(p => p.processCode === instance.currentProcessCode);
 
     // 1. Try to use the form override on the specific workflow process node
-    if (instance.process.formTypeId) {
-      return this.getFormStructure(instance.workflowDef.serviceId, instance.process.formTypeId);
+    if (currentStep?.formTypeId) {
+      return this.getFormStructure(instance.configuration.serviceId, currentStep.formTypeId);
     }
 
     // 2. Default to 'Processing Form' (ID 2)
-    return this.getFormStructure(instance.workflowDef.serviceId, 2);
+    return this.getFormStructure(instance.configuration.serviceId, 2);
   }
 
   /**
@@ -848,5 +913,56 @@ export class WorkflowBuilderEngineService {
         userAgent: 'WorkflowEngineV2',
       },
     });
+  }
+
+  /**
+   * Internal helper to log workflow movements to the legacy ApplicationHistory table.
+   * This ensures backward compatibility with dashboards and reporting that rely on t_application_history.
+   */
+  private async logHistory(params: {
+    applicationId: bigint;
+    serviceId: string;
+    departmentId: number;
+    statusName: string;
+    remarks?: string;
+    actorUserId?: bigint;
+    actorRoleId?: number;
+    nextRoleId?: number;
+  }) {
+    try {
+      const { applicationId, serviceId, departmentId, statusName, remarks, actorUserId, actorRoleId, nextRoleId } = params;
+
+      // 1. Resolve spTag from Department
+      const department = await this.prisma.department.findUnique({
+        where: { id: departmentId },
+        select: { uniqueTag: true }
+      });
+      const spTag = department?.uniqueTag || 'SINGLE_WINDOW';
+
+      // 2. Resolve sno from spApplication (mapping legacy appId to submissionId)
+      const spApp = await this.prisma.spApplication.findFirst({
+        where: { appId: applicationId },
+        select: { sno: true }
+      });
+
+      // 3. Create ApplicationHistory entry
+      await this.prisma.applicationHistory.create({
+        data: {
+          sno: spApp?.sno || null,
+          serviceId,
+          spTag,
+          appId: applicationId.toString(),
+          applicationStatus: statusName,
+          comments: remarks || null,
+          approverId: actorUserId ? actorUserId.toString() : null,
+          roleId: actorRoleId ? actorRoleId.toString() : null,
+          nextRoleId: nextRoleId ? nextRoleId.toString() : null,
+          addedDateTime: new Date(),
+        }
+      });
+    } catch (error) {
+      this.logger.error(`Failed to log application history for app ${params.applicationId}:`, error);
+      // We don't want to fail the entire workflow transaction if history logging fails
+    }
   }
 }
