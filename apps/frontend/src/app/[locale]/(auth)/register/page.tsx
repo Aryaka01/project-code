@@ -2,6 +2,7 @@
 
 import React from 'react';
 import RegisterForm from './RegisterForm';
+import JharkhandAssistant from '@/components/common/Floatingchat';
 
 export default function RegisterPage() {
     return (
@@ -10,6 +11,7 @@ export default function RegisterPage() {
                 <div className="auth-box bg-white w-100" style={{ maxWidth: '100%' }}>
                     <div className="p-4">
                         <RegisterForm />
+                         <JharkhandAssistant />
                     </div>
                 </div>
             </div>
