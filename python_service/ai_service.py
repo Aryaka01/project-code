@@ -891,6 +891,23 @@ def _is_timeout_error(e: Exception) -> bool:
     return any(kw in msg for kw in ("timed out", "timeout", "read operation", "deadline", "etimedout"))
 
 
+def _extract_retry_delay(e: Exception) -> float:
+    """
+    Per-minute rate limit errors carry a retry delay (e.g. 'retry in 59s').
+    Daily quota errors do NOT carry a delay.
+    Returns seconds to wait, or 0.0 if not a per-minute limit.
+    """
+    msg = str(e)
+    m = re.search(r'retry\s+in\s+(\d+\.?\d*)\s*s', msg, re.IGNORECASE)
+    if m:
+        return float(m.group(1))
+    m = re.search(r'retry_delay\s*\{[^}]*seconds:\s*(\d+)', msg)
+    if m:
+        return float(m.group(1))
+    return 0.0
+
+
+
 def upload_srs_to_gemini(file_bytes: bytes, filename: str, api_key: str):
     """
     Upload a file to Gemini Files API once for reuse across all agents.

@@ -5,7 +5,7 @@ import { Link, usePathname } from "@/navigation";
 import { useAuth } from "@/hooks/useAuth";
 import { useTranslations } from "next-intl";
 import { useTenant } from "@/hooks/common/useTenants";
-import { useServices } from "@/hooks/master/useServices";
+import { useInvestorApplyServices } from "@/hooks/investor/useInvestorApplyServices";
 
 /* -------------------------
    Your existing Icons object
@@ -263,15 +263,6 @@ type MenuItem = {
   href?: string;
   children?: Child[];
 };
-type TenantServiceRow = {
-  tenantId?: number | null;
-  tenant_id?: number | null;
-  service_id?: string | number | null;
-  serviceCode?: string | number | null;
-  service_name?: string | null;
-  name?: string | null;
-};
-
 const normalizeRoleKey = (value?: string | null) =>
   String(value || "")
     .trim()
@@ -300,7 +291,10 @@ export default function Sidebar() {
 
   const { user } = useAuth();
   const { data: tenant } = useTenant(user?.tenantId);
-  const { data: services = [], isLoading: isServicesLoading } = useServices({ isActive: true });
+  const currentTenantId = Number(tenant?.id ?? user?.tenantId ?? 0) || null;
+  const currentProjectId = Number(user?.projectId ?? 0) || null;
+  const { data: applyServices = [], isLoading: isApplyServicesLoading } =
+    useInvestorApplyServices(currentTenantId, currentProjectId);
   const tenantLogoUrl = normalizeLogoUrl(tenant?.logo_url || user?.logoUrl) || "/img/logo.png";
   const tenantLogoAlt = tenant?.name?.trim() || user?.tenantName?.trim() || "Invest Uttarakhand";
   const tenantSlug = String(tenant?.slug || "").trim().toLowerCase();
@@ -330,30 +324,16 @@ export default function Sidebar() {
   };
 
   const applyServiceChildren: Child[] = useMemo(() => {
-    if (isServicesLoading) {
+    if (isApplyServicesLoading) {
       return [{ name: "Loading services...", href: "#", icon: Icons.dot }];
     }
 
-    const currentTenantId = Number(tenant?.id ?? user?.tenantId ?? 0);
-    const serviceRows: TenantServiceRow[] = Array.isArray(services) ? services : [];
-
-    return serviceRows
-      .filter((service) => {
-        const serviceTenantId = Number(service?.tenantId ?? service?.tenant_id ?? 0);
-        return currentTenantId > 0 && serviceTenantId === currentTenantId;
-      })
-      .map((service) => {
-        const serviceId = String(service?.service_id ?? service?.serviceCode ?? "").trim();
-        const serviceName = String(service?.service_name ?? service?.name ?? serviceId).trim();
-        if (!serviceId) return null;
-        return {
-          name: serviceName || serviceId,
-          href: `/investor/services/${serviceId}/apply/1`,
-          icon: Icons.dot,
-        };
-      })
-      .filter(Boolean) as Child[];
-  }, [isServicesLoading, services, tenant?.id, user?.tenantId]);
+    return applyServices.map((service) => ({
+      name: service.serviceName,
+      href: `/investor/services/${service.serviceId}/apply/1`,
+      icon: Icons.dot,
+    }));
+  }, [applyServices, isApplyServicesLoading]);
 
   const roleBasedMenuItems: MenuItem[] = useMemo(() => {
     if (isBwgRole) {

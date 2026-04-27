@@ -26,6 +26,10 @@ type MasterOptionsQuery = {
 export class FormBuilderService {
   constructor(private readonly prisma: PrismaService) { }
 
+  private normalizeServiceKey(value?: string | null): string {
+    return String(value ?? '').trim().replace(/\.0$/, '');
+  }
+
   private normalizeLocale(locale?: string): string {
     const normalized = String(locale ?? 'en').trim().toLowerCase();
     if (!normalized) return 'en';
@@ -234,6 +238,150 @@ export class FormBuilderService {
         projectCode: tp?.projectCode ?? null,
       };
     });
+  }
+
+  async getInvestorApplyServices(tenantId?: number | null, projectId?: number | null) {
+    const requestedTenantId =
+      typeof tenantId === 'number' && Number.isFinite(tenantId) && tenantId > 0
+        ? tenantId
+        : null;
+    const requestedProjectId =
+      typeof projectId === 'number' && Number.isFinite(projectId) && projectId > 0
+        ? projectId
+        : null;
+
+    const services = await this.prisma.service.findMany({
+      where: {
+        isActive: true,
+        AND: [
+          requestedTenantId
+            ? { OR: [{ tenantId: requestedTenantId }, { tenantId: null }] }
+            : { tenantId: null },
+          requestedProjectId
+            ? { OR: [{ projectId: requestedProjectId }, { projectId: null }] }
+            : { projectId: null },
+        ],
+      },
+      select: {
+        id: true,
+        service_id: true,
+        service_name: true,
+        nameInHindi: true,
+        tenantId: true,
+        projectId: true,
+      },
+      orderBy: { id: 'asc' },
+    });
+
+    const serviceIdVariants = Array.from(
+      new Set(
+        services.flatMap((service) => {
+          const raw = String(service.service_id ?? '').trim();
+          const normalized = this.normalizeServiceKey(raw);
+          return raw ? [raw, normalized] : [];
+        }),
+      ),
+    );
+
+    if (serviceIdVariants.length === 0) return [];
+
+    const mappings = await this.prisma.formMapping.findMany({
+      where: {
+        service_id: { in: serviceIdVariants },
+        form_type_id: 1,
+        is_active: YnFlag.Y,
+        role_id: null,
+        user_id: null,
+        AND: [
+          requestedTenantId
+            ? { OR: [{ tenant_id: requestedTenantId }, { tenant_id: null }] }
+            : { tenant_id: null },
+          requestedProjectId
+            ? { OR: [{ project_id: requestedProjectId }, { project_id: null }] }
+            : { project_id: null },
+        ],
+      },
+      select: {
+        service_id: true,
+        tenant_id: true,
+        project_id: true,
+      },
+    });
+
+    const builderFields = await this.prisma.formBuilderField.findMany({
+      where: {
+        service_id: { in: serviceIdVariants },
+        form_id: 1,
+        is_active: YnFlag.Y,
+        role_id: null,
+        user_id: null,
+        AND: [
+          requestedTenantId
+            ? { OR: [{ tenant_id: requestedTenantId }, { tenant_id: null }] }
+            : { tenant_id: null },
+          requestedProjectId
+            ? { OR: [{ project_id: requestedProjectId }, { project_id: null }] }
+            : { project_id: null },
+        ],
+      },
+      select: {
+        service_id: true,
+        tenant_id: true,
+        project_id: true,
+      },
+    });
+
+    const mappedServiceKeys = new Set(
+      mappings.map((mapping) => this.normalizeServiceKey(mapping.service_id)),
+    );
+    const fieldMappedServiceKeys = new Set(
+      builderFields.map((field) => this.normalizeServiceKey(field.service_id)),
+    );
+
+    const bestByServiceKey = new Map<
+      string,
+      {
+        serviceId: string;
+        serviceName: string;
+        tenantId: number | null;
+        projectId: number | null;
+      }
+    >();
+
+    services.forEach((service) => {
+      const rawServiceId = String(service.service_id ?? '').trim();
+      const serviceKey = this.normalizeServiceKey(rawServiceId);
+      if (!rawServiceId || !serviceKey) return;
+      if (!mappedServiceKeys.has(serviceKey) || !fieldMappedServiceKeys.has(serviceKey)) return;
+
+      const displayName = String(
+        service.service_name ?? service.nameInHindi ?? rawServiceId,
+      ).trim() || rawServiceId;
+
+      const existing = bestByServiceKey.get(serviceKey);
+      const isTenantSpecific =
+        requestedTenantId !== null && service.tenantId === requestedTenantId;
+      const isProjectSpecific =
+        requestedProjectId !== null && service.projectId === requestedProjectId;
+      const shouldReplace =
+        !existing ||
+        (isProjectSpecific && existing.projectId !== requestedProjectId) ||
+        (isTenantSpecific && existing.tenantId !== requestedTenantId) ||
+        (!existing.serviceName && !!displayName);
+
+      if (shouldReplace) {
+        bestByServiceKey.set(serviceKey, {
+          serviceId: rawServiceId,
+          serviceName: displayName,
+          tenantId: service.tenantId ?? null,
+          projectId: service.projectId ?? null,
+        });
+      }
+    });
+
+    return Array.from(bestByServiceKey.values()).sort((a, b) =>
+      a.serviceName.localeCompare(b.serviceName),
+    );
   }
 
   async previewFormCode(serviceId: string, formTypeId: number) {
