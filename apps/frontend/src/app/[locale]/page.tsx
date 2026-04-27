@@ -5,6 +5,7 @@ import Banner from "@/components/homepage/Banner"
 import NewsTicker from "@/components/homepage/NewsTicker"
 import ServicesResources from "@/components/homepage/ServicesResources"
 import InvestorJourney from "@/components/homepage/InvestorJourney"
+import JharkhandAssistant from "@/components/common/Floatingchat"
 export default function Home() {
     return (
       <div>
@@ -15,8 +16,9 @@ export default function Home() {
         <InvestorJourney />
         <FocusSector /> 
         <DistrictWisePerformanceMap/>
-        
+  
         <Testimonials />
+        <JharkhandAssistant></JharkhandAssistant>
       </div>
      
     )

@@ -15,6 +15,7 @@ import json
 from typing import Any
 
 from fastapi import FastAPI, HTTPException, UploadFile, File, Form
+from fastapi import Request
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from dotenv import load_dotenv
@@ -30,6 +31,7 @@ from db                import get_connection, get_cursor
 from validate_json     import validate_generated_json
 from json_fixer        import fix_generated_json
 from fastapi import APIRouter, HTTPException
+from chatbot import *
 import asyncio
 
 load_dotenv()
@@ -1372,6 +1374,218 @@ def pipeline_meta():
         cur.close()
         conn.close()
 
+#chatbot APIs
+
+# ======================================================
+# RAG API
+# ======================================================
+from fastapi import Request
+
+@app.post("/api/submit")
+async def submit(request: Request):
+    body = await request.json()
+
+    query = body.get("query")
+    policy = body.get("policy", "swm")
+    session_id = body.get("session_id", str(uuid.uuid4()))
+
+    if not query:
+        raise HTTPException(status_code=400, detail="query required")
+
+    history_aware_retriever = create_history_aware_retriever(
+        llm,
+        get_retriever(policy),
+        contextualize_prompt
+    )
+
+    rag_chain = create_retrieval_chain(
+        history_aware_retriever,
+        qa_chain
+    )
+
+    conversational_chain = RunnableWithMessageHistory(
+        rag_chain,
+        get_session_history,
+        input_messages_key="input",
+        history_messages_key="chat_history",
+        output_messages_key="answer"
+    )
+
+    output = conversational_chain.invoke(
+        {"input": query},
+        config={"configurable": {"session_id": session_id}}
+    )
+
+    html = markdown.markdown(output["answer"])
+    soup = BeautifulSoup(html, "html.parser")
+
+    for tag in soup.find_all(["h1", "h2", "h3"]):
+        tag.name = "h5"
+
+    return {"response": str(soup)}
+
+
+# ======================================================
+# SPEECH → TEXT
+# ======================================================
+from fastapi import UploadFile, File, Form
+
+@app.post("/transcribe")
+async def transcribe_audio(
+    audio: UploadFile = File(...),
+    preferredLang: str = Form(...)
+):
+    audio_path = os.path.join("static/audio", "input_audio.wav")
+
+    with open(audio_path, "wb") as f:
+        f.write(await audio.read())
+
+    with open(audio_path, "rb") as f:
+        audio_base64 = base64.b64encode(f.read()).decode("utf-8")
+
+    if preferredLang in ["hi", "kn"]:
+        service_id = "ai4bharat/conformer-multilingual-all--gpu-t4"
+    else:
+        service_id = "ai4bharat/whisper--gpu-t4"
+
+    payload = {
+        "audioContent": audio_base64,
+        "samplingRate": 16000,
+        "serviceId": service_id,
+        "sourceLanguage": preferredLang,
+        "task": "asr"
+    }
+
+    response = requests.post(
+        "https://admin.models.ai4bharat.org/inference/transcribe",
+        headers={
+            "Content-Type": "application/json",
+            "Authorization": "YOUR_API_KEY"
+        },
+        json=payload
+    )
+
+    if response.status_code != 200:
+        raise HTTPException(status_code=500, detail=response.text)
+
+    data = response.json()
+    return {"transcribed_text": data["output"][0]["source"]}
+
+# ======================================================
+# TEXT TRANSLATION
+# ======================================================
+@app.post("/texttranslation")
+async def texttranslation(
+    input_text: str = Form(...),
+    sourceLang: str = Form(...),
+    targetLang: str = Form(...)
+):
+    headers = {
+        'Content-Type': 'application/json',
+        'Accept': 'application/json',
+        'Authorization': 'giaO7GT9gQwzcaRtj8_rbl6-IHu0YEpDZxaSKuAG0qo6ehipYa4rtXy9TFufb0jN'
+    }
+
+    # Same logic as your code
+    soup = BeautifulSoup(input_text, 'html.parser')
+    plain_text = soup.get_text()
+
+    source_language = sourceLang
+    target_language = targetLang
+
+    transpayload = {
+        "input": plain_text,
+        "serviceId": "ai4bharat/indictrans--gpu-t4",
+        "sourceLanguage": source_language,
+        "targetLanguage": target_language,
+        "task": "translation",
+        "track": "true"
+    }
+
+    transendpoint = "https://admin.models.ai4bharat.org/inference/translate"
+
+    response = requests.post(
+        transendpoint,
+        headers=headers,
+        data=json.dumps(transpayload),
+        verify=certifi.where()
+    )
+
+    # Same error handling logic (but FastAPI style)
+    if response.status_code != 200:
+        print(f"Error: {response.status_code}, {response.text}")
+        raise HTTPException(status_code=500, detail=response.text)
+
+    else:
+        result = response.json()['output'][0]['target']
+
+        return {
+            "transtext": result
+        }
+
+
+# ======================================================
+# TEXT → SPEECH
+# ======================================================
+@app.post("/texttospeechtranslation")
+async def texttospeechtranslation(
+    input_text: str = Form(...),
+    conversation_in: str = Form(...)
+):
+    # Same logic
+    conversion_in = conversation_in
+
+    if conversion_in == "kn":
+        serviceId = "ai4bharat/indic-tts-dravidian--gpu-t4"
+    elif conversion_in in ["hi", "or"]:
+        serviceId = "ai4bharat/indic-tts-indo-aryan--gpu-t4"
+    else:
+        serviceId = "ai4bharat/indic-tts-misc--gpu-t4"
+
+    payload = {
+        "gender": "female",
+        "input": input_text,
+        "samplingRate": 16000,
+        "serviceId": serviceId,
+        "sourceLanguage": conversion_in,
+        "task": "tts",
+        "track": "true"
+    }
+
+    end_point = "https://admin.models.ai4bharat.org/inference/convert"
+
+    headers = {
+        'Content-Type': 'application/json',
+        'Accept': 'application/json',
+        'Authorization': 'giaO7GT9gQwzcaRtj8_rbl6-IHu0YEpDZxaSKuAG0qo6ehipYa4rtXy9TFufb0jN'
+    }
+
+    response = requests.post(
+        end_point,
+        headers=headers,
+        data=json.dumps(payload),
+        verify=certifi.where()
+    )
+
+    if response.status_code != 200:
+        print(f"Error: {response.status_code}, {response.text}")
+        raise HTTPException(status_code=500, detail=response.text)
+
+    else:
+        data = response.json()
+
+        audio_content_base64 = data['audio'][0]['audioContent']
+        audio_data = base64.b64decode(audio_content_base64)
+
+        unique_filename = f"output_audio_{uuid.uuid4()}.wav"
+        file_path = os.path.join("static/audio", unique_filename)
+
+        with open(file_path, "wb") as audio_file:
+            audio_file.write(audio_data)
+
+        return {
+            "audio_file": f"/static/audio/{unique_filename}"
+        }
 
 # ── Entry point ───────────────────────────────────────────────────────────────
 
