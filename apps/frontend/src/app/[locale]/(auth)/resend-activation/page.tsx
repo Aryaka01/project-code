@@ -2,13 +2,27 @@
 
 import React, { useState } from 'react';
 import apiClient from '@/lib/api-client';
-import { Link } from '@/navigation';
+import { Link, useRouter } from '@/navigation';
 
 export default function ResendActivationPage() {
+    const router = useRouter();
     const [email, setEmail] = useState('');
     const [submitting, setSubmitting] = useState(false);
     const [message, setMessage] = useState<string | null>(null);
     const [error, setError] = useState<string | null>(null);
+
+    const resolveVerificationHref = (verificationUrl?: string) => {
+        if (!verificationUrl) {
+            return null;
+        }
+
+        try {
+            const parsedUrl = new URL(verificationUrl);
+            return `${parsedUrl.pathname}${parsedUrl.search}`;
+        } catch {
+            return verificationUrl;
+        }
+    };
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -17,7 +31,17 @@ export default function ResendActivationPage() {
         setError(null);
 
         try {
-            await apiClient.post('/auth/resend-verification', { email });
+            const response = await apiClient.post('/auth/resend-verification', { email });
+            const verificationUrl =
+                response?.data?.verificationUrl ||
+                response?.data?.data?.verificationUrl;
+            const href = resolveVerificationHref(verificationUrl);
+
+            if (href) {
+                router.push(href);
+                return;
+            }
+
             setMessage('Verification email sent successfully! Please check your inbox.');
         } catch (err: any) {
             setError(err.response?.data?.message || 'Failed to send verification email.');

@@ -20,4 +20,12 @@ export class CreateFormCategoryDto {
   @IsOptional()
   @IsBoolean()
   isActive?: boolean;
+
+  @IsOptional()
+  @IsNumber()
+  tenantId?: number;
+
+  @IsOptional()
+  @IsNumber()
+  projectId?: number;
 }

@@ -1,15 +1,56 @@
 "use client";
-import './investor.css';
-import React from 'react';
-import { useEffect } from 'react';
-import { usePathname } from 'next/navigation';
-import Header from '@/components/(investor)/Header';
-import Sidebar from '@/components/(investor)/Sidebar';
-import Footer from '@/components/(investor)/Footer';
-import { SidebarProvider, useSidebar } from '@/context/SidebarContext';
-import { useAuth } from '@/hooks/useAuth';
-import { useRouter } from '@/navigation';
-import { useLoading } from '@/contexts/LoadingContext';
+
+import "./investor.css";
+import React, { useEffect } from "react";
+import { usePathname } from "next/navigation";
+import Image from "next/image";
+
+import DepartmentSidebar from "@/components/(department)/Sidebar";
+import Header from "@/components/(investor)/Header";
+import Sidebar from "@/components/(investor)/Sidebar";
+import Footer from "@/components/(investor)/Footer";
+
+import { SidebarProvider, useSidebar } from "@/context/SidebarContext";
+import { useAuth } from "@/hooks/useAuth";
+import { useRouter } from "@/navigation";
+import { useLoading } from "@/contexts/LoadingContext";
+import { resolveTenantTheme, useTheme } from "@/hooks/useTheme";
+
+/* ✅ Bottom images map */
+const bottomImages: Record<string, string[]> = {
+  cpcb: ["/img/img-bottom/cpcb.png"],
+  rera: ["/img/bg-pattern/rera.png", "/img/img-bottom/rera.png"],
+  nmc: ["/img/img-bottom/rera.png"],
+  default: ["/img/bg-pattern/default.png"],
+};
+
+console.log("Bottom images map:", bottomImages);
+
+/* ✅ Map actual theme values → image keys */
+const themeToImageKey: Record<string, string> = {
+  default: "default",
+  cpcb: "cpcb",
+  trera: "rera",
+  rera: "rera",
+  nmc: "nmc",
+};
+
+const normalizeRoleKey = (value?: string | null) =>
+  String(value || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[_\s]+/g, '-');
+
+const isInvestorPortalRole = (roleName?: string | null) => {
+  const normalizedRoleName = normalizeRoleKey(roleName);
+  return (
+    normalizedRoleName === 'investor' ||
+    normalizedRoleName.includes('bwg') ||
+    normalizedRoleName.includes('mrf') ||
+    normalizedRoleName.includes('landfill') ||
+    normalizedRoleName.includes('facility')
+  );
+};
 
 function InvestorLayoutContent({ children }: { children: React.ReactNode }) {
   const { collapsed } = useSidebar();
@@ -17,116 +58,169 @@ function InvestorLayoutContent({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
   const { stopLoading } = useLoading();
+  const { theme, changeTheme, mounted } = useTheme();
+  const tenantTheme = resolveTenantTheme(user?.tenantSlug, user?.availableThemes);
 
+  /* ✅ Debug theme & image resolution */
+  useEffect(() => {
+    const imageKey = themeToImageKey[theme] ?? themeToImageKey[tenantTheme] ?? "default";
+    console.log("Theme from useTheme():", theme);
+    console.log("Resolved tenant theme:", tenantTheme);
+    console.log("Resolved image key:", imageKey);
+    console.log("Resolved image path:", bottomImages[imageKey]);
+  }, [tenantTheme, theme]);
+
+  /* ✅ Force tenant theme for logged-in user's tenant */
+  useEffect(() => {
+    if (!mounted) return;
+    if (theme !== tenantTheme) {
+      changeTheme(tenantTheme);
+      return;
+    }
+
+    const validTheme = theme && themeToImageKey[theme] ? theme : "default";
+    document.documentElement.setAttribute("data-theme", validTheme);
+    console.log("Current theme:", validTheme);
+  }, [changeTheme, mounted, tenantTheme, theme]);
+
+  const normalizedRoleName = normalizeRoleKey(user?.roleName);
+  const isInvestorUser =
+    String(user?.userType || "").toUpperCase() === "INVESTOR" ||
+    isInvestorPortalRole(user?.roleName);
+  const isDepartmentApplicantUser =
+    String(user?.userType || "").toUpperCase() === "DEPARTMENT" &&
+    normalizedRoleName === "ulb";
+  const isDepartmentApplicantRoute = pathname?.includes("/investor/services/");
+  const canAccessInvestorServiceFlow =
+    isInvestorUser || (isDepartmentApplicantUser && isDepartmentApplicantRoute);
+  const sidebarNode =
+    isDepartmentApplicantUser && isDepartmentApplicantRoute
+      ? <DepartmentSidebar />
+      : <Sidebar />;
+
+  /* ✅ Auth guard */
   useEffect(() => {
     if (loading) return;
 
-    const isInvestorUser =
-      String(user?.userType || '').toUpperCase() === 'INVESTOR' ||
-      String(user?.roleName || '').toLowerCase() === 'investor';
-
-    if (!user || !isInvestorUser) {
-      if (pathname?.includes('/investor')) {
-        router.replace('/login');
+    if (!user || !canAccessInvestorServiceFlow) {
+      if (pathname?.includes("/investor")) {
+        router.replace("/login");
       }
     }
-  }, [loading, user, router, pathname]);
+  }, [canAccessInvestorServiceFlow, loading, pathname, router, user]);
 
+  /* ✅ Cleanup orphan modals / overlays */
   useEffect(() => {
-    // Stop any persisting global loader from the login transition
     stopLoading();
 
-    // Defensive cleanup for orphan overlays that can block investor pages
-    if (typeof document === 'undefined') return;
+    if (typeof document === "undefined") return;
+
+    const hideOverlay = (el: Element) => {
+      if (!(el instanceof HTMLElement)) return;
+      el.style.display = "none";
+      el.style.pointerEvents = "none";
+    };
+
     const cleanupOrphanBackdrops = () => {
-      const hasBootstrapModal = !!document.querySelector('.modal.show, .modal.d-block');
+      const hasBootstrapModal = !!document.querySelector(
+        ".modal.show, .modal.d-block"
+      );
+
       if (!hasBootstrapModal) {
-        // Remove Bootstrap modal backdrops
-        document.querySelectorAll('.modal-backdrop').forEach((el) => el.parentElement?.removeChild(el));
-        document.body.classList.remove('modal-open');
-        if (document.body.style.overflow === 'hidden') document.body.style.overflow = '';
-        if (document.body.style.paddingRight) document.body.style.paddingRight = '';
+        document.querySelectorAll(".modal-backdrop").forEach(hideOverlay);
+        document.body.classList.remove("modal-open");
+        document.body.style.overflow = "";
+        document.body.style.paddingRight = "";
       }
 
-      // Remove orphan PrimeReact overlay masks (left behind after admin dialog navigation)
-      document.querySelectorAll('.p-dialog-mask, .p-sidebar-mask, .p-component-overlay').forEach((el) => {
-        const hasActiveDialog = el.querySelector('.p-dialog, .p-sidebar');
-        if (!hasActiveDialog) {
-          el.parentElement?.removeChild(el);
-        }
-      });
+      document
+        .querySelectorAll(
+          ".p-dialog-mask, .p-sidebar-mask, .p-component-overlay"
+        )
+        .forEach((el) => {
+          const hasActiveDialog = el.querySelector(".p-dialog, .p-sidebar");
+          if (!hasActiveDialog) hideOverlay(el);
+        });
 
-      // PrimeReact also sets overflow:hidden on body when dialogs open
-      if (document.body.classList.contains('p-overflow-hidden')) {
-        document.body.classList.remove('p-overflow-hidden');
-        document.body.style.overflow = '';
+      if (document.body.classList.contains("p-overflow-hidden")) {
+        document.body.classList.remove("p-overflow-hidden");
+        document.body.style.overflow = "";
       }
     };
 
     cleanupOrphanBackdrops();
 
     let rafId: number | null = null;
-    const scheduleCleanup = () => {
-      if (rafId !== null) {
-        cancelAnimationFrame(rafId);
-      }
-      rafId = requestAnimationFrame(() => {
-        rafId = null;
-        cleanupOrphanBackdrops();
-      });
-    };
-
     const observer = new MutationObserver(() => {
-      // Throttle repeated DOM mutations to avoid UI lag on clicks/navigation.
-      scheduleCleanup();
+      if (rafId) cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(cleanupOrphanBackdrops);
     });
-    // Modal backdrops are direct body children; avoid subtree observation for performance.
-    observer.observe(document.body, { childList: true, subtree: false });
+
+    observer.observe(document.body, { childList: true });
 
     return () => {
       observer.disconnect();
-      if (rafId !== null) {
-        cancelAnimationFrame(rafId);
-      }
+      if (rafId) cancelAnimationFrame(rafId);
     };
   }, [pathname, stopLoading]);
 
+  /* ✅ Loader */
   if (loading) {
     return (
-      <div className="d-flex justify-content-center align-items-center" style={{ minHeight: '100vh' }}>
+      <div
+        className="d-flex justify-content-center align-items-center"
+        style={{ minHeight: "100vh" }}
+      >
         <div className="spinner-border text-primary" role="status" />
       </div>
     );
   }
 
-  const isInvestorUser =
-    String(user?.userType || '').toUpperCase() === 'INVESTOR' ||
-    String(user?.roleName || '').toLowerCase() === 'investor';
+  if (!user || !canAccessInvestorServiceFlow) return null;
 
-  if (!user || !isInvestorUser) {
-    return null;
-  }
+  /* ✅ Resolve final image */
+  const imageKey = themeToImageKey[theme] ?? themeToImageKey[tenantTheme] ?? "default";
+  const bottomImagePaths = bottomImages[imageKey] ?? bottomImages.default;
+
+  console.log("Final resolved image key:", imageKey);
+  console.log("Final resolved image paths:", bottomImagePaths);
 
   return (
-    <div className="tailwind-scope" style={{ minHeight: '100vh' }}>
-      {/* Sidebar - hidden on mobile, visible on desktop */}
-      <Sidebar />
+    <div className="tailwind-scope" style={{ minHeight: "100vh" }}>
+      {sidebarNode}
 
-      {/* Main Content - margin adjusts based on sidebar state */}
       <div
+        className={`investor-main-content ${
+          collapsed ? "sidebar-collapsed" : ""
+        }`}
         style={{
-          display: 'flex',
-          flexDirection: 'column',
-          minHeight: '100vh',
-          transition: 'margin-left 0.3s ease-in-out',
+          display: "flex",
+          flexDirection: "column",
+          minHeight: "100vh",
+          transition: "margin-left 0.3s ease-in-out",
         }}
-        className={`investor-main-content ${collapsed ? 'sidebar-collapsed' : ''}`}
       >
         <Header />
 
-        <main style={{ flex: 1, padding: 24, overflow: 'auto' }}>
+        <main
+          className="inner-main-wrap"
+          style={{ flex: 1, padding: 24, overflow: "auto" }}
+        >
           {children}
         </main>
+
+        {/* ✅ Theme-based bottom image */}
+        {bottomImagePaths.map((bottomImage, index) => (
+          <Image
+            key={`${imageKey}-${index}`}
+            src={bottomImage}
+            alt="Bottom Decoration"
+            width={1920}
+            height={200}
+            className="w-full h-auto pt-5"
+            priority={false}
+          />
+        ))}
 
         <Footer />
       </div>

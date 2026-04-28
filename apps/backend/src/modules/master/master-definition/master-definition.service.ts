@@ -14,10 +14,22 @@ export class MasterDefinitionService {
     const where: any = {};
     if (isActive !== undefined) where.is_active = isActive;
     if (filters?.tenantId) where.tenant_id = filters.tenantId;
+    // Include definitions specific to the project OR tenant-wide ones (project_id = null)
+    if (filters?.projectId) {
+      where.AND = [
+        ...(where.AND ?? []),
+        { OR: [{ project_id: filters.projectId }, { project_id: null }] },
+      ];
+    }
     if (search) {
-      where.OR = [
-        { name: { contains: search, mode: 'insensitive' } },
-        { code: { contains: search, mode: 'insensitive' } },
+      where.AND = [
+        ...(where.AND ?? []),
+        {
+          OR: [
+            { name: { contains: search, mode: 'insensitive' } },
+            { code: { contains: search, mode: 'insensitive' } },
+          ],
+        },
       ];
     }
 
@@ -143,16 +155,16 @@ export class MasterDefinitionService {
   async create(dto: CreateMasterDefinitionDto, userId?: bigint) {
     if (!dto?.name) throw new BadRequestException('Name is required');
 
-    await this.checkDuplicate(dto.name, dto.tenant_id, dto.project_id);
+    await this.checkDuplicate(dto.name, dto.tenantId, dto.projectId);
 
     const code = await this.generateDefinitionCode(dto.name);
 
     // Validate parent_master_code exists if provided
-    if (dto.parent_master_code) {
+    if (dto.parentMasterCode) {
       const parent = await this.prisma.masterDefinition.findFirst({
-        where: { code: dto.parent_master_code.toUpperCase() },
+        where: { code: dto.parentMasterCode.toUpperCase() },
       });
-      if (!parent) throw new BadRequestException(`Parent master "${dto.parent_master_code}" not found`);
+      if (!parent) throw new BadRequestException(`Parent master "${dto.parentMasterCode}" not found`);
     }
 
     return this.prisma.masterDefinition.create({
@@ -161,15 +173,15 @@ export class MasterDefinitionService {
         code,
         description: dto.description ?? null,
         icon: dto.icon ?? null,
-        tenant_id: dto.tenant_id ?? null,
-        project_id: dto.project_id ?? null,
-        department_id: dto.department_id ? Number(dto.department_id) : null,
-        sub_department_id: dto.sub_department_id ? Number(dto.sub_department_id) : null,
-        is_active: dto.is_active ?? true,
+        tenant_id: dto.tenantId ?? null,
+        project_id: dto.projectId ?? null,
+        department_id: dto.departmentId ? Number(dto.departmentId) : null,
+        sub_department_id: dto.subDepartmentId ? Number(dto.subDepartmentId) : null,
+        is_active: dto.isActive ?? true,
         is_system: false,
         allow_import: true,
-        display_order: dto.display_order ?? 0,
-        parent_master_code: dto.parent_master_code ? dto.parent_master_code.toUpperCase() : null,
+        display_order: dto.displayOrder ?? 0,
+        parent_master_code: dto.parentMasterCode ? dto.parentMasterCode.toUpperCase() : null,
         created_by: userId ?? BigInt(0),
       },
     });
@@ -179,8 +191,8 @@ export class MasterDefinitionService {
     const existing = await this.findOne(id);
 
     if (dto.name !== undefined) {
-      const tenantId = dto.tenant_id !== undefined ? dto.tenant_id : existing.tenant_id;
-      const projectId = dto.project_id !== undefined ? dto.project_id : existing.project_id;
+      const tenantId = dto.tenantId !== undefined ? dto.tenantId : existing.tenant_id;
+      const projectId = dto.projectId !== undefined ? dto.projectId : existing.project_id;
       await this.checkDuplicate(dto.name, tenantId, projectId, id);
     }
 
@@ -188,19 +200,19 @@ export class MasterDefinitionService {
     if (dto.name !== undefined) updateData.name = dto.name;
     if (dto.description !== undefined) updateData.description = dto.description;
     if (dto.icon !== undefined) updateData.icon = dto.icon;
-    if (dto.display_order !== undefined) updateData.display_order = dto.display_order;
-    if (dto.is_active !== undefined) updateData.is_active = dto.is_active;
-    if (dto.tenant_id !== undefined) updateData.tenant_id = dto.tenant_id;
-    if (dto.project_id !== undefined) updateData.project_id = dto.project_id;
-    if (dto.department_id !== undefined) updateData.department_id = dto.department_id ? Number(dto.department_id) : null;
-    if (dto.sub_department_id !== undefined) updateData.sub_department_id = dto.sub_department_id ? Number(dto.sub_department_id) : null;
-    if (dto.parent_master_code !== undefined) {
-      if (dto.parent_master_code) {
+    if (dto.displayOrder !== undefined) updateData.display_order = dto.displayOrder;
+    if (dto.isActive !== undefined) updateData.is_active = dto.isActive;
+    if (dto.tenantId !== undefined) updateData.tenant_id = dto.tenantId;
+    if (dto.projectId !== undefined) updateData.project_id = dto.projectId;
+    if (dto.departmentId !== undefined) updateData.department_id = dto.departmentId ? Number(dto.departmentId) : null;
+    if (dto.subDepartmentId !== undefined) updateData.sub_department_id = dto.subDepartmentId ? Number(dto.subDepartmentId) : null;
+    if (dto.parentMasterCode !== undefined) {
+      if (dto.parentMasterCode) {
         const parent = await this.prisma.masterDefinition.findFirst({
-          where: { code: dto.parent_master_code.toUpperCase() },
+          where: { code: dto.parentMasterCode.toUpperCase() },
         });
-        if (!parent) throw new BadRequestException(`Parent master "${dto.parent_master_code}" not found`);
-        updateData.parent_master_code = dto.parent_master_code.toUpperCase();
+        if (!parent) throw new BadRequestException(`Parent master "${dto.parentMasterCode}" not found`);
+        updateData.parent_master_code = dto.parentMasterCode.toUpperCase();
       } else {
         updateData.parent_master_code = null;
       }

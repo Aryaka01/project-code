@@ -3,17 +3,38 @@
 import "./style.css";
 import React, { FormEvent, useRef, useState } from "react";
 import { useRouter } from "@/navigation";
+import { useSearchParams } from "next/navigation";
 import HCaptcha from "@hcaptcha/react-hcaptcha";
 import { useAuth } from "@/hooks/useAuth";
 import { useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 import { useLoading } from "@/contexts/LoadingContext";
+import { ACTIVE_TENANT_SLUG_STORAGE_KEY } from "@/hooks/useTheme";
 const SITEKEY = process.env.NEXT_PUBLIC_HCAPTCHA_SITEKEY || "";
 const API_URL = (process.env.NEXT_PUBLIC_API_URL || "").replace(/\/$/, "");
 
 // Environment flags
 const ENVIRONMENT = process.env.NEXT_PUBLIC_ENVIRONMENT || "development";
 const IS_PROD = ENVIRONMENT === "production";
+const TENANT_LOGIN_THEMES = ["trera", "nmc", "cpcb"] as const;
+
+function normalizeRoleKey(value?: string | null): string {
+  return String(value || "")
+    .trim()
+    .toLowerCase()
+    .replace(/[_\s]+/g, "-");
+}
+
+function isInvestorPortalRole(roleName?: string | null): boolean {
+  const normalizedRoleName = normalizeRoleKey(roleName);
+  return (
+    normalizedRoleName === "investor" ||
+    normalizedRoleName.includes("bwg") ||
+    normalizedRoleName.includes("mrf") ||
+    normalizedRoleName.includes("landfill") ||
+    normalizedRoleName.includes("facility")
+  );
+}
 
 function useDynamicHelp(value: string) {
   const [focused, setFocused] = useState(false);
@@ -38,6 +59,14 @@ export default function AuthForm() {
   const t = useTranslations("LoginPage");
   const { setUser, setResources, fetchRoles } = useAuth();
   const queryClient = useQueryClient();
+  const searchParams = useSearchParams();
+  const tenantParam = String(searchParams.get("tenant") || "").toLowerCase().trim();
+  const tenantTheme = TENANT_LOGIN_THEMES.includes(tenantParam as typeof TENANT_LOGIN_THEMES[number])
+    ? tenantParam
+    : "default";
+  const registerHref = tenantTheme === "default" ? "/register" : `/register?tenant=${tenantTheme}`;
+  const forgotPasswordHref =
+    tenantTheme === "default" ? "/forgot-password" : `/forgot-password?tenant=${tenantTheme}`;
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -115,6 +144,16 @@ export default function AuthForm() {
       });
 
       // Now set the Zustand store
+      const resolvedTenantSlug =
+        user.tenantSlug ?? (tenantTheme !== "default" ? tenantTheme : null);
+      if (typeof window !== "undefined") {
+        if (resolvedTenantSlug) {
+          localStorage.setItem(ACTIVE_TENANT_SLUG_STORAGE_KEY, resolvedTenantSlug);
+        } else {
+          localStorage.removeItem(ACTIVE_TENANT_SLUG_STORAGE_KEY);
+        }
+      }
+
       setUser({
         id: user.id,
         email: user.email,
@@ -125,6 +164,18 @@ export default function AuthForm() {
         lastLoginAt: user.lastLoginAt,
         firstName: profile?.firstName || profile?.fullName || "",
         lastName: profile?.lastName || "",
+        deptId: profile?.deptId,
+        tenantId: user.tenantId ?? null,
+        projectId: user.projectId ?? null,
+        tenantSlug: resolvedTenantSlug,
+        tenantName: user.tenantName ?? null,
+        logoUrl: user.logoUrl ?? null,
+        availableThemes: user.availableThemes ?? [],
+        tenantSource: user.tenantSource ?? null,
+        userTenantId: user.userTenantId ?? null,
+        userProjectId: user.userProjectId ?? null,
+        assignmentTenantId: user.assignmentTenantId ?? null,
+        assignmentProjectId: user.assignmentProjectId ?? null,
       });
 
       if (resources) {
@@ -142,6 +193,8 @@ export default function AuthForm() {
       // Primary User Type Checks (Most Specific - Based on user_type enum)
       const normalizedUserType = String(user.userType || "").toUpperCase();
       const numericRoleId = Number(user.roleId || 0);
+      const isInvestorPortalUser =
+        normalizedUserType === "INVESTOR" || isInvestorPortalRole(user.roleName);
 
       if (normalizedUserType === "CIS_USER") {
         console.log("CIS User detected, redirecting to Department Dashboard");
@@ -205,7 +258,7 @@ export default function AuthForm() {
 
       // Match dashboard resource to user type to avoid conflicts
       if (resources && resources.length > 0) {
-        if (user.userType === "INVESTOR") {
+        if (isInvestorPortalUser) {
           // Investors get INVESTOR_DASHBOARD
           dashboardResource = resources.find(
             (r: any) => r.code === "INVESTOR_DASHBOARD",
@@ -244,7 +297,7 @@ export default function AuthForm() {
           "No specific dashboard resource found. Using fallback logic.",
         );
         // Fallback logic if no dashboard resource is assigned
-        if (user.userType === "INVESTOR") {
+        if (isInvestorPortalUser) {
           redirectPath = "/investor/dashboard";
         } else if (user.roleName === "admin" || user.roleId === 9) {
           redirectPath = "/admin/dashboard";
@@ -271,7 +324,7 @@ export default function AuthForm() {
   };
 
   return (
-    <div className="login-wrapper">
+    <div className={`login-wrapper tenant-${tenantTheme}`} data-login-tenant={tenantTheme}>
 
       <div className="login-card">
 
@@ -320,7 +373,7 @@ export default function AuthForm() {
                 <label htmlFor="passwordInput" className="form-label">
                   {t("Password")}
                 </label>
-                <a className="forgot" href="/forgot-password">{t("Forgot Password")}</a>
+                <a className="forgot" href={forgotPasswordHref}>{t("Forgot Password")}</a>
 
               </div>
               <div className="input-group">
@@ -381,7 +434,7 @@ export default function AuthForm() {
             <div className="signup-section">
               <p className="signup" >
                 {t("Don't have an account")}?{" "}
-                <a style={{ color: "#FFDB00" }} href="/register">Sign up</a>
+                <a style={{ color: "#FFDB00" }} href={registerHref}>Sign up</a>
               </p>
 
               <div className="divider">
@@ -403,18 +456,7 @@ export default function AuthForm() {
         {/* RIGHT SIDE IMAGE */}
         <div className="login-right">
           <div className="overlay">
-            <div className="quote-icon">“</div>
-            <p style={{ color: "#ffffff" }}>
-              Investing is not about timing the market,
-              it's about time in the market.
-            </p>
-            <span>- Anonymous</span>
 
-            <div className="dots">
-              <span className="active"></span>
-              <span></span>
-              <span></span>
-            </div>
           </div>
         </div>
 

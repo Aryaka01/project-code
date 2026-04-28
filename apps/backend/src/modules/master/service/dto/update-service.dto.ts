@@ -3,128 +3,84 @@ import {
   IsOptional,
   IsBoolean,
   IsEnum,
-  IsDateString,
   IsNumber,
   IsArray,
-  IsObject,
-  ValidateNested,
+  IsDateString,
 } from 'class-validator';
-
-import { Type } from 'class-transformer';
 
 import { ServiceStatusLocal } from './create-service.dto';
 
-
-// module_name object coming from frontend
-
-class ModuleNameDto {
-
-  @IsOptional()
-  @IsString()
-  en?: string;
-
-  @IsOptional()
-  @IsString()
-  hi?: string;
-
-  @IsOptional()
-  @IsString()
-  bn?: string;
-
-}
-
-
 export class UpdateServiceDto {
-
   @IsOptional()
   @IsString()
-  service_id?: string;
+  serviceId?: string;
 
   @IsOptional()
   @IsNumber()
-  department_id?: number;
+  departmentId?: number;
 
   @IsOptional()
   @IsNumber()
-  issuer_id?: number;
+  issuerId?: number;
 
   @IsOptional()
   @IsNumber()
-  swcs_service_id?: number;
+  swcsServiceId?: number;
 
   @IsOptional()
   @IsString()
-  service_level?: string;
+  serviceLevel?: string;
 
   @IsOptional()
   @IsString()
-  document_checklist?: string;
+  documentChecklist?: string;
 
   @IsOptional()
   @IsArray()
-  document_checklist_mapping?: any[];
+  documentChecklistMapping?: any[];
 
   @IsOptional()
   @IsArray()
-  document_type_mapping?: any[];
+  documentTypeMapping?: any[];
 
   @IsOptional()
   @IsArray()
-  document_checkpoint_mapping?: any[];
-
+  documentCheckpointMapping?: any[];
 
   @IsOptional()
   dms?: any;
-
 
   @IsOptional()
   @IsString()
   comments?: string;
 
-
-  // OLD frontend fields (still coming from UI)
-
   @IsOptional()
   @IsString()
-  service_name?: string;
+  serviceName?: string;
 
   @IsOptional()
   @IsString()
   nameInHindi?: string;
 
+  @IsOptional()
+  @IsString()
+  subDepartment?: string;
 
   @IsOptional()
   @IsString()
-  sub_department?: string;
-
-
-  @IsOptional()
-  @IsString()
-  act_name?: string;
-
-
-  @IsOptional()
-  @ValidateNested()
-  @Type(() => ModuleNameDto)
-  module_name?: ModuleNameDto;
-
-
-  @IsOptional()
-  @IsString()
-  srs_module_id?: string;
-
+  actName?: string;
 
   @IsOptional()
   @IsBoolean()
-  is_in_SWCS_act?: boolean;
+  isInSwcsAct?: boolean;
 
   @IsOptional()
   @IsBoolean()
-  is_integrated_with_dms?: boolean;
+  isIntegratedWithDms?: boolean;
 
   @IsOptional()
   @IsEnum(ServiceStatusLocal)
-  service_status?: ServiceStatusLocal;
+  serviceStatus?: ServiceStatusLocal;
 
   @IsOptional()
   @IsBoolean()
@@ -132,38 +88,25 @@ export class UpdateServiceDto {
 
   @IsOptional()
   @IsString()
-  user_agent?: string;
+  userAgent?: string;
 
   @IsOptional()
   @IsString()
   ipaddress?: string;
 
-
-  // frontend still sends these
+  @IsOptional()
+  @IsDateString()
+  serviceGoLiveDate?: string;
 
   @IsOptional()
   @IsDateString()
-  service_go_live_date?: string;
-
-  @IsOptional()
-  @IsDateString()
-  service_end_date?: string;
-
-
-  // new business fields (frontend already sends)
-
-  @IsOptional()
-  @IsDateString()
-  module_go_live_date?: string;
-
-
-  @IsOptional()
-  @IsDateString()
-  module_valid_till?: string;
-
+  serviceEndDate?: string;
 
   @IsOptional()
   @IsNumber()
-  issuerbyId?: number;
+  tenantId?: number;
 
+  @IsOptional()
+  @IsNumber()
+  projectId?: number;
 }

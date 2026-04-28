@@ -4,10 +4,20 @@ import apiClient from '@/lib/api-client';
 
 const base = '/master/form-fields';
 
-export function useFormFields() {
+export function useFormFields(filters?: { tenantId?: number | null; projectId?: number | null }) {
+  const tenantId = filters?.tenantId ?? null;
+  const projectId = filters?.projectId ?? null;
   return useQuery({
-    queryKey: ['form-fields'],
-    queryFn: async () => (await apiClient.get(base)).data,
+    queryKey: ['form-fields', tenantId, projectId],
+    queryFn: async () => {
+      const params = new URLSearchParams();
+      if (tenantId && projectId) {
+        params.append('tenantId', String(tenantId));
+        params.append('projectId', String(projectId));
+      }
+      const url = params.toString() ? `${base}?${params.toString()}` : base;
+      return (await apiClient.get(url)).data;
+    },
   });
 }
 

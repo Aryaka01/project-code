@@ -13,8 +13,9 @@ import {
 import { ProcessNodeType, AssigneeType, SlaBreach } from '@prisma/client';
 
 export class CreateWorkflowDefDto {
+  @IsOptional()
   @IsInt()
-  tenantId: number;
+  tenantId?: number;
 
   @IsInt()
   departmentId: number;
@@ -30,6 +31,10 @@ export class CreateWorkflowDefDto {
   @IsOptional()
   @IsInt()
   moduleId?: number;
+
+  @IsOptional()
+  @IsString()
+  serviceId?: string;
 
   @IsString()
   code: string;

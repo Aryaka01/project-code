@@ -181,8 +181,8 @@ export default function ProjectPage() {
           }
         }
 
-        // Auto-generate code when name or start_date changes (only for new projects)
-        if (!editingId && (name === 'name' || name === 'start_date')) {
+        // Keep abbreviated project code synced with project name/start date on create and edit.
+        if (name === 'name' || name === 'start_date') {
           const newName = name === 'name' ? value : updated.name;
           const newStartDate = name === 'start_date' ? value : updated.start_date;
 
@@ -194,7 +194,7 @@ export default function ProjectPage() {
         return updated;
       });
     },
-    [editingId, generateProjectCode, subDepartments],
+    [generateProjectCode, subDepartments],
   );
 
   const handleEdit = useCallback((project: TenantProject) => {
@@ -578,7 +578,7 @@ export default function ProjectPage() {
     <div className="p-4">
       <Toast ref={toastRef} />
       {tableStyles}
-      <div className="mb-4">
+      <div className="mb-4 d-flex align-items-center justify-content-between page-header">
         <h1 className="h2 mb-3">Projects Management</h1>
         <Toolbar
           left={leftToolbarTemplate}

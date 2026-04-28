@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException, Logger } from '@nestjs/common';
 import { PrismaService } from '../../database/prisma.service';
 import { YnFlag, OptionSourceType } from '@prisma/client';
 import {
@@ -7,6 +7,7 @@ import {
   SaveProgressDto,
 } from './dto/submit-application.dto';
 import { CommonDocumentService } from '../../common/document/document.service';
+import { WorkflowBuilderEngineService } from '../../workflow-builder/workflow-builder-engine.service';
 
 // Configuration Constants
 const CAF_SERVICE_ID = '591.0';
@@ -14,9 +15,12 @@ const APP_STATUS_APPROVED = 'A';
 
 @Injectable()
 export class InvestorServicesService {
+  private readonly logger = new Logger(InvestorServicesService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly commonDocumentService: CommonDocumentService,
+    private readonly workflowEngine: WorkflowBuilderEngineService,
   ) { }
 
   private normalizeLocale(locale?: string): 'en' | 'hi' {
@@ -623,118 +627,112 @@ export class InvestorServicesService {
   }
 
   private async loadMasterTableOptionsById(
-    masterTableId: number,
+    masterDefinitionId: number,
     parentValue?: any,
     query?: { q?: string; take?: number; includeInactive?: boolean },
-  ): Promise<Array<{ label: string; value: string | number }>> {
-    const mt = await this.prisma.master_tables.findUnique({
-      where: { id: masterTableId },
-      select: {
-        id: true,
-        master_code: true,
-        table_name: true,
-        schema_name: true,
-        value_column: true,
-        label_column: true,
-        secondary_label: true,
-        default_filter: true,
-        default_order_by: true,
-        parent_column: true,
-        is_active_column: true,
-        is_active_value: true,
-      },
-    });
+  ): Promise<Array<{ label: string; value: string }>> {
+    const def = await this.prisma.masterDefinition.findUnique({ where: { id: masterDefinitionId } });
+    if (!def) return [];
 
-    if (!mt) return [];
+    const take = typeof query?.take === 'number' && query.take > 0 ? Math.min(query.take, 20000) : 5000;
+    const where: any = { master_id: masterDefinitionId, is_active: true };
+    const normalizedParentValues =
+      parentValue !== undefined && parentValue !== null && parentValue !== ''
+        ? Array.isArray(parentValue)
+          ? parentValue.flatMap((x: any) => (typeof x === 'string' ? x.split(',') : [String(x)])).map((x: string) => x.trim()).filter(Boolean)
+          : [String(parentValue).trim()].filter(Boolean)
+        : [];
+    let shouldFilterByParentData = false;
+    let triedReferenceFilter = false;
+    const parentCodes = [def.parent_master_code]
+      .filter((code): code is string => typeof code === 'string' && code.trim().length > 0)
+      .map((code) => code.trim().toLowerCase());
 
-    const cleanIdent = (v: string) => String(v ?? '').replace(/"/g, '').trim();
-    const isSafeIdent = (v: string) => /^[a-zA-Z_][a-zA-Z0-9_]*$/.test(v);
+    // Cascading: master_data_reference stores child(from_data_id) -> parent(to_data_id).
+    // Keep parent -> child support too for older data that may have been generated in the opposite direction.
+    if (parentValue !== undefined && parentValue !== null && parentValue !== '') {
+      const parentBigInts: bigint[] = normalizedParentValues.reduce<bigint[]>((acc, v) => {
+        try { acc.push(BigInt(v)); } catch { /* skip */ }
+        return acc;
+      }, []);
 
-    const schema = cleanIdent(mt.schema_name ?? 'public');
-    const table = cleanIdent(mt.table_name ?? '');
-    const valueCol = cleanIdent(mt.value_column ?? '');
-    const labelCol = cleanIdent(mt.label_column ?? '');
-    const secondaryLabel = mt.secondary_label ? cleanIdent(mt.secondary_label) : null;
-    const activeCol = mt.is_active_column ? cleanIdent(mt.is_active_column) : null;
-    const activeVal = mt.is_active_value ? String(mt.is_active_value) : null;
-    const parentCol = mt.parent_column ? cleanIdent(mt.parent_column) : null;
-
-    if (!schema || !table || !valueCol || !labelCol) return [];
-    if (![schema, table, valueCol, labelCol].every(isSafeIdent)) return [];
-
-    const whereClauses: string[] = [];
-    const params: any[] = [];
-
-    const masterCode = String(mt.master_code ?? '').toUpperCase();
-    const includeInactive = query?.includeInactive === true || masterCode === 'COUNTRY' || masterCode === 'STATE';
-
-    if (!includeInactive && activeCol && activeVal) {
-      params.push(activeVal);
-      whereClauses.push(`"${activeCol}"::text = $${params.length}`);
-    }
-
-    if (mt.default_filter && typeof mt.default_filter === 'object') {
-      const df = mt.default_filter as any;
-      for (const [k, v] of Object.entries(df)) {
-        const col = cleanIdent(k);
-        if (!isSafeIdent(col)) continue;
-        params.push(v);
-        whereClauses.push(`"${col}" = $${params.length}`);
-      }
-    }
-
-    if (parentCol && parentValue !== undefined && parentValue !== null && parentValue !== '') {
-      if (Array.isArray(parentValue)) {
-        const vals = parentValue
-          .flatMap((x) => (typeof x === 'string' ? x.split(',') : [x]))
-          .map((x) => (typeof x === 'string' ? x.trim() : x))
-          .filter((x) => x !== '' && x !== null && x !== undefined);
-        if (vals.length) {
-          const placeholders: string[] = [];
-          for (const v of vals) {
-            params.push(String(v));
-            placeholders.push(`$${params.length}`);
-          }
-          whereClauses.push(`"${parentCol}"::text IN (${placeholders.join(', ')})`);
+      if (parentBigInts.length > 0) {
+        const parentIdSet = new Set(parentBigInts.map((id) => id.toString()));
+        const refs = await this.prisma.masterDataReference.findMany({
+          where: {
+            OR: [
+              { to_data_id: { in: parentBigInts } },
+              { from_data_id: { in: parentBigInts } },
+            ],
+          },
+          select: { from_data_id: true, to_data_id: true },
+        });
+        const childIds = Array.from(new Set(
+          refs
+            .map((r) => (parentIdSet.has(r.to_data_id.toString()) ? r.from_data_id : r.to_data_id))
+            .map((id) => id.toString()),
+        )).map((id) => BigInt(id));
+        if (childIds.length > 0) {
+          triedReferenceFilter = true;
+          where.id = { in: childIds };
+        } else {
+          shouldFilterByParentData = true;
         }
       } else {
-        params.push(String(parentValue));
-        whereClauses.push(`"${parentCol}"::text = $${params.length}`);
+        shouldFilterByParentData = true;
       }
     }
 
+    let records = await this.prisma.masterData.findMany({
+      where,
+      select: { id: true, data: true },
+      take,
+      orderBy: { id: 'asc' },
+    });
+
+    if (triedReferenceFilter && records.length === 0 && normalizedParentValues.length > 0) {
+      delete where.id;
+      shouldFilterByParentData = true;
+      records = await this.prisma.masterData.findMany({
+        where,
+        select: { id: true, data: true },
+        take,
+        orderBy: { id: 'asc' },
+      });
+    }
+
+    // Optional search filter
     const q = query?.q?.trim();
     if (q) {
-      params.push(`%${q}%`);
-      const p = `$${params.length}`;
-      if (secondaryLabel) {
-        whereClauses.push(`("${labelCol}"::text ILIKE ${p} OR "${secondaryLabel}"::text ILIKE ${p})`);
-      } else {
-        whereClauses.push(`"${labelCol}"::text ILIKE ${p}`);
-      }
+      const qLower = q.toLowerCase();
+      records = records.filter((r) => String((r.data as any)?.name ?? '').toLowerCase().includes(qLower));
     }
 
-    const whereSql = whereClauses.length ? `WHERE ${whereClauses.join(' AND ')}` : '';
-    const orderBy = mt.default_order_by && mt.default_order_by.trim() ? mt.default_order_by : `"${labelCol}" ASC`;
-    const labelExpr = secondaryLabel
-      ? `(COALESCE("${labelCol}"::text, '') || ' (' || COALESCE("${secondaryLabel}"::text, '') || ')') AS label`
-      : `"${labelCol}"::text AS label`;
-    const take = typeof query?.take === 'number' && query.take > 0 ? Math.min(query.take, 20000) : 5000;
+    if (shouldFilterByParentData && normalizedParentValues.length > 0) {
+      const parentValueSet = new Set(normalizedParentValues.map((v) => String(v).trim()));
+      const candidateKeys = new Set<string>(['parent_id', 'parentId', 'parent_master_id']);
+      parentCodes.forEach((code) => {
+        const compact = code.replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+        if (!compact) return;
+        candidateKeys.add(compact);
+        candidateKeys.add(`${compact}_id`);
+        candidateKeys.add(`${compact}Id`);
+      });
 
-    const sql = `
-      SELECT "${valueCol}"::text AS value, ${labelExpr}
-      FROM "${schema}"."${table}"
-      ${whereSql}
-      ORDER BY ${orderBy}
-      LIMIT ${take}
-    `;
-
-    try {
-      const rows = await this.prisma.$queryRawUnsafe<any[]>(sql, ...params);
-      return (rows ?? []).map((r) => ({ label: r?.label ?? String(r?.value ?? ''), value: r?.value }));
-    } catch {
-      return [];
+      records = records.filter((r) => {
+        const data = (r.data as any) ?? {};
+        return Array.from(candidateKeys).some((key) => {
+          const raw = data?.[key];
+          const vals = Array.isArray(raw) ? raw : [raw];
+          return vals.some((v) => parentValueSet.has(String(v ?? '').trim()));
+        });
+      });
     }
+
+    return records.map((r) => ({
+      label: (r.data as any)?.name ?? String(r.id),
+      value: String(r.id),
+    }));
   }
 
   // ✅ RESTORED: Helper to map UI category to DB values
@@ -1120,7 +1118,7 @@ export class InvestorServicesService {
 
     const user = await this.prisma.users.findUnique({
       where: { id: Number(userId) as any },
-      select: { role_id: true },
+      select: { role_id: true, tenant_id: true },
     });
 
     const processingLevel = String(submission.processingLevel || 'District');
@@ -1267,42 +1265,64 @@ export class InvestorServicesService {
       });
     }
 
-    await this.prisma.forwardApplication.create({
-      data: {
-        nextRoleId,
-        nextUserId,
-        verifierUserId: verifierUserId ? Number(verifierUserId) : null,
-        appSubId: dto.submissionId,
-        forwardedDeptId,
-        forwardedDistId: resolvedForwardedDistId || 0,
-        formId: dto.formTypeId || submission.formId || null,
-        postInfo: 'Application submitted by investor',
-        actionTaken: null,
-        actionStatus: 'P',
-        verifierUserComment: null,
-        supportiveDocument: null,
-        createdOn: now,
-        updatedDateTime: null,
-        userAgent: userAgent || '',
-        commentDate: null,
-        inspectionDate: null,
-        inspectionStartDate: null,
-        inspectionEndDate: null,
-        reasonForDelay: null,
-        supportDocument: null,
-        inspectionReport: null,
-        educationAakhyaDocument: null,
-        ipAddress: ipAddress || '',
-        approvStatus: 'P',
-        scrutinyCommitteeMeetingDate: null,
-        claimReceipt: null,
-        lineDeptCafApprovalStatus: null,
-        geoReport: null,
-        megaIncentiveClaimedAmount: null,
-        rowRejectionCode: null,
-        evaluationMatrixDocument: null,
-      },
-    });
+    // ── V2 Workflow Engine Trigger ─────────────────────────────────────────────
+    // Replace legacy forwardApplication insert with V2 engine startInstance.
+    // If no V2 workflow is published for this service, fall back to legacy.
+    let v2Started = false;
+    try {
+      await this.workflowEngine.startInstance({
+        tenantId: (user as any)?.tenant_id || 1,
+        departmentId: Number(service.department_id || 0),
+        serviceId: dto.serviceId,
+        applicationId: BigInt(dto.submissionId),
+        actorUserId: BigInt(userId),
+      });
+      v2Started = true;
+      this.logger.log(`V2 workflow started for submission ${dto.submissionId}, service ${dto.serviceId}`);
+    } catch (err: any) {
+      // If no published V2 workflow exists, fall back to legacy forwardApplication
+      this.logger.warn(`V2 workflow not available for service ${dto.serviceId}: ${err.message}. Falling back to legacy.`);
+    }
+
+    if (!v2Started) {
+      // Legacy fallback: create forwardApplication row
+      await this.prisma.forwardApplication.create({
+        data: {
+          nextRoleId,
+          nextUserId,
+          verifierUserId: verifierUserId ? Number(verifierUserId) : null,
+          appSubId: dto.submissionId,
+          forwardedDeptId,
+          forwardedDistId: resolvedForwardedDistId || 0,
+          formId: dto.formTypeId || submission.formId || null,
+          postInfo: 'Application submitted by investor',
+          actionTaken: null,
+          actionStatus: 'P',
+          verifierUserComment: null,
+          supportiveDocument: null,
+          createdOn: now,
+          updatedDateTime: null,
+          userAgent: userAgent || '',
+          commentDate: null,
+          inspectionDate: null,
+          inspectionStartDate: null,
+          inspectionEndDate: null,
+          reasonForDelay: null,
+          supportDocument: null,
+          inspectionReport: null,
+          educationAakhyaDocument: null,
+          ipAddress: ipAddress || '',
+          approvStatus: 'P',
+          scrutinyCommitteeMeetingDate: null,
+          claimReceipt: null,
+          lineDeptCafApprovalStatus: null,
+          geoReport: null,
+          megaIncentiveClaimedAmount: null,
+          rowRejectionCode: null,
+          evaluationMatrixDocument: null,
+        },
+      });
+    }
 
     await this.createBuilderHistory({
       sno: spApp?.sno ?? null,
@@ -1458,18 +1478,19 @@ export class InvestorServicesService {
     };
   }
 
-  private async loadMasterOptions(masterTableId: number) {
-    const mt = await this.prisma.master_tables.findUnique({ where: { id: masterTableId } });
-    if (!mt) return [];
-    const schema = mt.schema_name || 'public';
-    const table = mt.table_name;
-    const valueCol = mt.value_column;
-    const labelCol = mt.label_column;
-    const sql = `SELECT "${valueCol}"::text as value, "${labelCol}"::text as label FROM "${schema}"."${table}" WHERE is_active = true LIMIT 5000`;
-    try {
-      const rows = await this.prisma.$queryRawUnsafe<any[]>(sql);
-      return rows.map(r => ({ label: r.label, value: r.value }));
-    } catch { return []; }
+  private async loadMasterOptions(masterDefinitionId: number): Promise<Array<{ label: string; value: string }>> {
+    const def = await this.prisma.masterDefinition.findUnique({ where: { id: masterDefinitionId } });
+    if (!def) return [];
+    const records = await this.prisma.masterData.findMany({
+      where: { master_id: masterDefinitionId, is_active: true },
+      select: { id: true, data: true },
+      take: 5000,
+      orderBy: { id: 'asc' },
+    });
+    return records.map((r) => ({
+      label: (r.data as any)?.name ?? String(r.id),
+      value: String(r.id),
+    }));
   }
 
   async getMasterTableOptions(
@@ -1573,22 +1594,12 @@ export class InvestorServicesService {
                 })) : [];
               } catch { options = []; }
             } else if (f.optionConfig.source_type === OptionSourceType.MASTER && f.optionConfig.master_table_id) {
-
-              // 1. Fetch the master code (e.g. "DISTRICT", "STATE")
-              const mt = await this.prisma.master_tables.findUnique({ where: { id: f.optionConfig.master_table_id } });
-              masterCode = mt?.master_code || null;
-
-              // 2. Resolve cascading parent
-              if (f.optionConfig.parent_builder_field_id) {
-                const pField = await this.prisma.formBuilderField.findUnique({
-                  where: { id: f.optionConfig.parent_builder_field_id },
-                  include: { formField: true }
-                });
-                parentFieldCode = pField?.formField?.formCheckId || null;
-              } else {
-                // No parent, safe to preload options
+              // master_table_id now stores master_definition.id
+              if (!f.optionConfig.parent_builder_field_id) {
+                // No cascading parent — preload all options
                 options = await this.loadMasterOptions(f.optionConfig.master_table_id);
               }
+              // If cascading, options are fetched dynamically by the renderer via DynamicFieldDropdown
             }
           }
 
@@ -1621,16 +1632,8 @@ export class InvestorServicesService {
                           : [];
                       } catch { colOptions = []; }
                     } else if (bf.optionConfig.source_type === OptionSourceType.MASTER && bf.optionConfig.master_table_id) {
-                      const mt = await this.prisma.master_tables.findUnique({ where: { id: bf.optionConfig.master_table_id } });
-                      colMasterCode = mt?.master_code || null;
-
-                      if (bf.optionConfig.parent_builder_field_id) {
-                        const pField = await this.prisma.formBuilderField.findUnique({
-                          where: { id: bf.optionConfig.parent_builder_field_id },
-                          include: { formField: true }
-                        });
-                        colParentFieldCode = pField?.formField?.formCheckId || null;
-                      } else {
+                      // master_table_id now stores master_definition.id
+                      if (!bf.optionConfig.parent_builder_field_id) {
                         colOptions = await this.loadMasterOptions(bf.optionConfig.master_table_id);
                       }
                     }

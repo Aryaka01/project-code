@@ -53,6 +53,9 @@ Thumbs.db
 *.tsbuildinfo
 .vercel
 
+# Claude Code
+.claude/
+
 # Uploads
 uploads/
 uploads/documents/

@@ -4,6 +4,7 @@ import apiClient from '@/lib/api-client';
 export function useFormBuilderFields(params?: {
   serviceId?: string;
   formTypeId?: number;
+  mappingId?: string | null;
   pageId?: number | null;
   categoryId?: number | null;
   locale?: string;
@@ -17,10 +18,10 @@ export function useFormBuilderFields(params?: {
     gcTime: 5 * 60_000,
     placeholderData: (prev) => prev,
     queryFn: async () => {
-      const { serviceId, formTypeId, pageId, categoryId, locale } = params!;
+      const { serviceId, formTypeId, mappingId, pageId, categoryId, locale } = params!;
       const res = await apiClient.get(
         `/master/form-builder/pages/${pageId}/categories/${categoryId}/fields`,
-        { params: { serviceId, formTypeId, locale } },
+        { params: { serviceId, formTypeId, mappingId, locale } },
       );
       return res.data;
     },

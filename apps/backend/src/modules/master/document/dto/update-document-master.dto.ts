@@ -1,4 +1,5 @@
-import { IsString, IsInt, IsBoolean, IsOptional, Min, IsArray } from 'class-validator';
+import { IsString, IsInt, IsBoolean, IsOptional, Min, IsArray, IsNumber } from 'class-validator';
+import { Type } from 'class-transformer';
 
 export class UpdateDocumentMasterDto {
   @IsOptional()
@@ -65,4 +66,14 @@ export class UpdateDocumentMasterDto {
   @IsOptional()
   @IsInt()
   issuerById?: number;
+
+  @Type(() => Number)
+  @IsOptional()
+  @IsNumber()
+  tenant_id?: number | null;
+
+  @Type(() => Number)
+  @IsOptional()
+  @IsNumber()
+  tenant_project_id?: number | null;
 }

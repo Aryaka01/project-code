@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useParams, useRouter } from 'next/navigation';
+import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { Toast } from 'primereact/toast';
 import { Dropdown } from 'primereact/dropdown';
 import { Button } from 'primereact/button';
@@ -35,6 +35,9 @@ type ParentCandidate = { id: number; field_code: string; label: string; input_ty
 export function FormBuilderScreen({ serviceId, formTypeId }: Props) {
   const toast = useRef<Toast>(null);
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const mappingIdRaw = searchParams.get('mappingId');
+  const mappingId = (mappingIdRaw === 'undefined' || mappingIdRaw === 'null') ? null : mappingIdRaw;
   const params = useParams<{ locale: string }>();
   const locale = params?.locale ?? 'en';
 
@@ -43,6 +46,12 @@ export function FormBuilderScreen({ serviceId, formTypeId }: Props) {
     serviceName: string;
     formTypeId: number;
     formTypeName: string;
+    tenantId?: number | null;
+    projectId?: number | null;
+    roleId?: number | null;
+    tenantName?: string | null;
+    projectName?: string | null;
+    roleName?: string | null;
   } | null>(null);
 
   const [pages, setPages] = useState<FbPage[]>([]);
@@ -80,19 +89,21 @@ export function FormBuilderScreen({ serviceId, formTypeId }: Props) {
     try {
       const res = await apiClient.get(
         `/master/form-builder/services/${encodeURIComponent(serviceId)}/forms/${formTypeId}/pages`,
+        { params: { mappingId } }
       );
       setPages(Array.isArray(res.data) ? res.data : []);
     } catch { setPages([]); }
-  }, [serviceId, formTypeId]);
+  }, [serviceId, formTypeId, mappingId]);
 
   const loadMeta = useCallback(async () => {
     try {
       const res = await apiClient.get(
         `/master/form-builder/services/${encodeURIComponent(serviceId)}/forms/${formTypeId}/meta`,
+        { params: { mappingId } }
       );
       setBuilderMeta(res.data ?? null);
     } catch { setBuilderMeta(null); }
-  }, [serviceId, formTypeId]);
+  }, [serviceId, formTypeId, mappingId]);
 
   const loadPageCategories = useCallback(async (pageId: number) => {
     try {
@@ -116,7 +127,7 @@ export function FormBuilderScreen({ serviceId, formTypeId }: Props) {
   }, [selectedPageId, loadPageCategories]);
 
   const { data: builderRows = [], isLoading, refetch } = useFormBuilderFields({
-    serviceId, formTypeId, pageId: selectedPageId, categoryId: selectedCategoryId, locale,
+    serviceId, formTypeId, mappingId, pageId: selectedPageId, categoryId: selectedCategoryId, locale,
   });
 
   const { data: addMoreGroups = [], refetch: refetchAddMoreGroups } = useFormAddMoreGroups(
@@ -135,10 +146,24 @@ export function FormBuilderScreen({ serviceId, formTypeId }: Props) {
     return usedIds;
   }, [addMoreGroups]);
 
+  // Current page+category fields (used to prevent instant re-add after adding)
   const existingFormFieldIds = useMemo(
     () => (builderRows ?? []).map((r: any) => r.form_field_id).filter(Boolean),
     [builderRows],
   );
+
+  // ALL field IDs already used anywhere in this service's form (all pages, all categories)
+  const [allServiceFieldIds, setAllServiceFieldIds] = useState<number[]>([]);
+  useEffect(() => {
+    if (!serviceId) return;
+    apiClient
+      .get<{ fields: { form_field_id: number }[] }>(`/master/form-builder/fields?serviceId=${serviceId}`)
+      .then((res) => {
+        const ids = (res.data?.fields ?? []).map((f) => f.form_field_id).filter(Boolean);
+        setAllServiceFieldIds(ids);
+      })
+      .catch(() => setAllServiceFieldIds([]));
+  }, [serviceId, builderRows]); // re-fetch when builderRows change (field added/removed)
 
   useEffect(() => {
     const next: Record<number, number> = {};
@@ -316,6 +341,12 @@ export function FormBuilderScreen({ serviceId, formTypeId }: Props) {
         : <Tag value="Optional" severity="secondary" />,
     },
     {
+      field: 'user_email', header: 'User', filterType: 'text', width: '12%',
+      body: (row: any) => row.user_email
+        ? <Tag value={row.user_email} severity="warning" icon="pi pi-user" style={{ fontSize: '0.7rem', maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis' }} />
+        : <span style={{ color: '#9ca3af', fontSize: '0.75rem' }}>All Users</span>,
+    },
+    {
       field: 'actions', header: 'Actions', filterType: 'none', width: '11%',
       body: (row: any) => {
         const canOptions = OPTION_CAPABLE_TYPES.includes(row.input_type);
@@ -356,6 +387,9 @@ export function FormBuilderScreen({ serviceId, formTypeId }: Props) {
       <div className="d-flex gap-2 flex-wrap align-items-center">
         <code className="small text-muted">{serviceId}</code>
         <Tag value={builderMeta?.formTypeName || `Form Type ${formTypeId}`} severity="info" />
+        {builderMeta?.tenantName && <Tag value={`Tenant: ${builderMeta.tenantName}`} severity="success" icon="pi pi-building" />}
+        {builderMeta?.projectName && <Tag value={`Project: ${builderMeta.projectName}`} severity="info" icon="pi pi-folder" />}
+        {builderMeta?.roleName && <Tag value={`Role: ${builderMeta.roleName}`} severity="warning" icon="pi pi-users" />}
         <Tag value={`${builderRows.length} field${builderRows.length !== 1 ? 's' : ''}`} severity="secondary" />
         <Tag value={`${pages.length} page${pages.length !== 1 ? 's' : ''}`} severity="secondary" />
       </div>
@@ -442,8 +476,8 @@ export function FormBuilderScreen({ serviceId, formTypeId }: Props) {
             emptyMessage: !selectedPageId
               ? 'Select a page to view fields.'
               : !selectedCategoryId
-              ? 'Select a category to view fields.'
-              : 'No fields found. Click Add Field to get started.',
+                ? 'Select a category to view fields.'
+                : 'No fields found. Click Add Field to get started.',
           }}
         />
       </div>
@@ -453,17 +487,23 @@ export function FormBuilderScreen({ serviceId, formTypeId }: Props) {
         <AddInputModal open={addOpen} onClose={() => setAddOpen(false)}
           locale={locale} serviceId={serviceId} formTypeId={formTypeId}
           pageId={selectedPageId} categoryId={selectedCategoryId}
-          existingFormFieldIds={existingFormFieldIds} onCreated={() => refetch()} />
+          existingFormFieldIds={existingFormFieldIds}
+          allServiceFieldIds={allServiceFieldIds}
+          onCreated={() => { refetch(); }}
+          tenantId={builderMeta?.tenantId} projectId={builderMeta?.projectId}
+          mappingId={mappingId} />
       )}
 
       <EditInputModal open={editOpen} row={editRow} locale={locale}
         availableRuleFields={editRuleFieldOptions}
         currentRuleFieldCode={resolveFieldCode(editRow)}
+        tenantId={builderMeta?.tenantId} projectId={builderMeta?.projectId}
         onClose={() => { setEditOpen(false); setEditRow(null); }}
         onSaved={async () => { toast.current?.show({ severity: 'success', summary: 'Saved' }); await refetch(); }} />
 
       <FieldOptionsModal open={optionsOpen} onClose={() => setOptionsOpen(false)}
-        builderFieldId={optionsFieldId} parentCandidates={parentCandidates} />
+        builderFieldId={optionsFieldId} parentCandidates={parentCandidates}
+        tenantId={builderMeta?.tenantId} projectId={builderMeta?.projectId} />
 
       {selectedPageId && selectedCategoryId && (
         <AddMoreModal open={addMoreOpen} onClose={() => setAddMoreOpen(false)}

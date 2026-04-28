@@ -1,5 +1,6 @@
 'use client';
 
+import { CheckCircle, XCircle } from "lucide-react";
 import { useMemo, useRef, useState, useEffect } from 'react';
 import { Button } from 'primereact/button';
 import { Dialog } from 'primereact/dialog';
@@ -20,8 +21,9 @@ import {
   useDeleteService,
   useToggleService,
 } from '@/hooks/master/useServices';
-import { useDepartments } from '@/hooks/master/useDepartments';
 import { useIssuers } from '@/hooks/master/useIssuers';
+import { useMasterDefinitions } from '@/hooks/master/useMasterDefinitions';
+import { useMasterDataByDefinition } from '@/hooks/master/useMasterDataByDefinition';
 import { useRouter } from 'next/navigation';
 import { useServiceTypes } from '@/hooks/master/useServicetypes';
 import { useServiceIncidences } from '@/hooks/master/useServiceincidences';
@@ -30,6 +32,9 @@ import { ReusableDataTable } from '@/components/DataTable/ReusableDataTable';
 import { ReusableDataTableConfig, RowAction } from '@/components/DataTable/types';
 import { exportToCSV, exportToExcel, exportToPDF, prepareModuleExportData } from '@/lib/export-utils';
 import { serviceExportConfig } from '@/lib/export-configs';
+import { Dropdown } from 'primereact/dropdown';
+import { useTenants } from '@/hooks/common/useTenants';
+import { useTenantProjects } from '@/hooks/common/useTenantProjects';
 
 type ServiceStatus =
   | "NOT_APPLICABLE"
@@ -42,6 +47,7 @@ type ServiceStatus =
 
 interface Service {
   id: number;
+  uid?: string | null;
   service_id: string;
   department_id: number;
   department_name?: string;
@@ -66,35 +72,10 @@ interface Service {
   isActive: boolean;
   createdAt: string;
   updatedAt: string;
-}
-
-
-interface Service {
-  id: number;
-  service_id: string;
-  department_id: number;
-  department_name?: string;
-  issuer_id?: number | null;
-  issuer_name?: string | null;
-  service_level?: string | null;
-  document_checklist?: string | null;
-  document_checklist_mapping?: any[] | null;
-  document_type_mapping?: any[] | null;
-  document_checkpoint_mapping?: any[] | null;
-  comments?: string | null;
-  service_name: string;
-  nameInHindi?: string | null;
-  service_url?: string;
-  development_url?: string;
-  is_in_SWCS_act: boolean;
-  description?: string;
-  is_integrated_with_dms: boolean;
-  service_status: ServiceStatus;
-  service_go_live_date?: string | null;
-  service_end_date?: string | null;
-  isActive: boolean;
-  createdAt: string;
-  updatedAt: string;
+  tenantId?: number | null;
+  projectId?: number | null;
+  tenant?: { id: number; name: string; tenant_ID?: string | null } | null;
+  project?: { id: number; name: string; project_ID?: string | null; code: string } | null;
 }
 
 interface ServiceFormData {
@@ -106,41 +87,29 @@ interface ServiceFormData {
   service_name: string;
   nameInHindi: string;
   is_in_SWCS_act: boolean;
-  description?: string;
-  // service_status: ServiceStatus;
-  service_go_live_date?: string | null;
-  service_end_date?: string | null;
   isActive: boolean;
   sub_department?: string;
 
-  module_name: {
-    en: string;
-    bn?: string;
-    hi?: string;
-  };
-
-  form_type: "Applicant" | "Department";
-
   act_name?: string;
-  srs_module_id?: string;
-
-  service_stage?: string;
 
   service_status: ServiceStatus;
 
-  module_go_live_date?: string | null;
-  module_valid_till?: string | null;
+  service_go_live_date?: string | null;
+  service_end_date?: string | null;
 
+  tenantId?: number | null;
+  projectId?: number | null;
+  service_type_id?: number | null;
 }
 
 export const ServiceMaster = () => {
   /** 🔥 Fetch API Data */
   const { data: services = [], isLoading } = useServices();
-  const { data: departments = [] } = useDepartments();
   const { data: issuers = [] } = useIssuers();
   const router = useRouter();
   const { data: servicetypes = [] } = useServiceTypes();
   const { data: serviceincidences = [] } = useServiceIncidences();
+  const { data: tenants = [] } = useTenants();
   const createMutation = useCreateService();
   const updateMutation = useUpdateService();
   const deleteMutation = useDeleteService();
@@ -148,9 +117,67 @@ export const ServiceMaster = () => {
 
   const toastRef = useRef<Toast>(null);
   const [showDialog, setShowDialog] = useState(false);
+  const [selectedTenantId, setSelectedTenantId] = useState<number | null>(null);
+  const [selectedProjectId, setSelectedProjectId] = useState<number | null>(null);
+  const { data: tenantProjects = [] } = useTenantProjects(selectedTenantId);
+  const { data: masterDefinitions = [], isLoading: isMasterDefsLoading } = useMasterDefinitions(selectedTenantId, selectedProjectId);
+
+  // Auto-detect Department and Sub Department master definitions from the list
+  // Priority: exact code match → code contains → name contains → index fallback
+  const deptDefinition = useMemo(() => {
+    if (!masterDefinitions.length) return null;
+    const upper = (s: string) => (s || '').toUpperCase();
+    const lower = (s: string) => (s || '').toLowerCase();
+    return (
+      // 1. Exact code match: DEPARTMENT
+      masterDefinitions.find((d: any) => upper(d.code) === 'DEPARTMENT') ||
+      // 2. Code contains 'DEPT' but not 'SUB'
+      masterDefinitions.find(
+        (d: any) => upper(d.code).includes('DEPT') && !upper(d.code).includes('SUB'),
+      ) ||
+      // 3. Name contains 'department' but not 'sub'
+      masterDefinitions.find(
+        (d: any) => lower(d.name).includes('department') && !lower(d.name).includes('sub'),
+      ) ||
+      // 4. Fallback: first definition
+      masterDefinitions[0] ||
+      null
+    );
+  }, [masterDefinitions]);
+
+  const subDeptDefinition = useMemo(() => {
+    if (!masterDefinitions.length) return null;
+    const upper = (s: string) => (s || '').toUpperCase();
+    const lower = (s: string) => (s || '').toLowerCase();
+    return (
+      // 1. Exact code match: SUB_DEPARTMENT
+      masterDefinitions.find((d: any) => upper(d.code) === 'SUB_DEPARTMENT') ||
+      // 2. Code contains 'SUB'
+      masterDefinitions.find((d: any) => upper(d.code).includes('SUB')) ||
+      // 3. Name contains 'sub'
+      masterDefinitions.find((d: any) => lower(d.name).includes('sub')) ||
+      // 4. Fallback: second definition (different from dept)
+      masterDefinitions.find((d: any) => d.id !== deptDefinition?.id) ||
+      null
+    );
+  }, [masterDefinitions, deptDefinition]);
+
+  const { data: deptDataOptions = [], isLoading: isDeptLoading } = useMasterDataByDefinition(deptDefinition?.id ?? null);
+  const { data: subDeptDataOptions = [], isLoading: isSubDeptLoading } = useMasterDataByDefinition(subDeptDefinition?.id ?? null);
+
+  const tenantOptions = useMemo(
+    () => tenants.map((t: any) => ({ label: t.name, value: t.id })),
+    [tenants],
+  );
+  const projectOptions = useMemo(
+    () => tenantProjects.map((p: any) => ({ label: `${p.code} — ${p.name}`, value: p.id })),
+    [tenantProjects],
+  );
   const [showViewDialog, setShowViewDialog] = useState(false);
   const [selectedService, setSelectedService] = useState<Service | null>(null);
   const [editingId, setEditingId] = useState<number | null>(null);
+  const [isSubService, setIsSubService] = useState(false);
+  const [parentServiceBase, setParentServiceBase] = useState<number | null>(null);
   const [exporting, setExporting] = useState(false);
   const [serviceData, setformData] = useState<ServiceFormData>({
     service_id: "",
@@ -166,21 +193,9 @@ export const ServiceMaster = () => {
     service_end_date: null,
     isActive: true,
     sub_department: "",
-    service_stage: "",
-    module_go_live_date: null,
-    module_valid_till: null,
-
-
-    module_name: {
-      en: "",
-      bn: "",
-      hi: ""
-    },
-
-    form_type: "Applicant",
-
+    tenantId: null,
+    projectId: null,
     act_name: "",
-    srs_module_id: "",
   });
 
   const serviceStatusOptions = [
@@ -224,12 +239,27 @@ export const ServiceMaster = () => {
     return Math.max(...parts) + 1;
   };
 
-  const resolveServiceTypeDecimal = (serviceTypeId?: number | null) => {
-    if (serviceTypeId === null || serviceTypeId === undefined) return '0';
-    if (Number(serviceTypeId) === 0) return '0';
-    const value = Number(serviceTypeId);
-    if (!Number.isFinite(value)) return '0';
-    return String(value);
+  // Derive decimal suffix from service type NAME (not ID) so DB auto-increment doesn't break mapping
+  const resolveServiceTypeDecimal = (serviceTypeId?: number | null): string => {
+    if (!serviceTypeId) return '0';
+    const typeItem = servicetypes.find((t: any) => Number(t.id) === Number(serviceTypeId));
+    if (!typeItem) return '0';
+    const name = String(typeItem.name || '').toLowerCase();
+    const nameToDecimal: Record<string, string> = {
+      'amendment': '1',
+      'cancellation': '2',
+      'surrender': '3',
+      'transfer': '4',
+      'duplicate': '5',
+      'renewal': '6',
+      'return': '7',
+      'maintenance': '8',
+      'utilities': '9',
+    };
+    for (const [keyword, decimal] of Object.entries(nameToDecimal)) {
+      if (name.includes(keyword)) return decimal;
+    }
+    return '0';
   };
 
   const findServiceTypeIdByDecimal = (decimal?: string | null) => {
@@ -289,23 +319,17 @@ export const ServiceMaster = () => {
     [issuers]
   );
 
+  // Auto-set service_id when dialog opens for new service (no editingId)
   useEffect(() => {
     if (editingId) return;
+    if (!showDialog) return;
     if (serviceData.service_id) return;
-    if (!servicetypes.length) return;
-    const baseId = findBaseServiceTypeId();
-    if (baseId) {
-      applyServiceIdFromType(baseId);
-    }
-  }, [servicetypes, editingId, serviceData.service_id]);
+    // Compute next base from loaded services
+    const nextBase = getNextServiceIdBase();
+    setformData((prev) => ({ ...prev, service_id: `${nextBase}.0` }));
+  }, [showDialog, editingId]);
 
-  const filteredDepartments = useMemo(() => {
-    if (!serviceData.issuer_id) return departments;
-    return departments.filter((dept: any) => {
-      const issuerId = dept.issuerId ?? dept.issuer?.id ?? null;
-      return issuerId === serviceData.issuer_id;
-    });
-  }, [departments, serviceData.issuer_id]);
+  // masterDefinitions already filtered by selectedTenantId + selectedProjectId via useMasterDefinitions hook
 
   /** 🔥 Memoize incoming server data */
   const initialData = useMemo(() => services, [services]);
@@ -325,7 +349,35 @@ export const ServiceMaster = () => {
   const tableConfig: ReusableDataTableConfig<Service> = useMemo(
     () => ({
       columns: [
-        { field: 'id', header: 'ID', width: '5%', filterType: 'none' },
+        { field: 'id', header: 'ID', width: '4%', filterType: 'none' },
+        {
+          field: 'tenant',
+          header: 'Tenant Name',
+          width: '10%',
+          filterType: 'text',
+          body: (row) => row.tenant ? <span>{row.tenant.name}</span> : <span className="text-muted">—</span>,
+        },
+        {
+          field: 'tenantId',
+          header: 'Tenant Code',
+          width: '8%',
+          filterType: 'text',
+          body: (row) => row.tenant?.tenant_ID ? <span>{row.tenant.tenant_ID}</span> : <span className="text-muted">—</span>,
+        },
+        {
+          field: 'project',
+          header: 'Project Name',
+          width: '10%',
+          filterType: 'text',
+          body: (row) => row.project ? <span>{row.project.name}</span> : <span className="text-muted">—</span>,
+        },
+        {
+          field: 'projectId',
+          header: 'Project Code',
+          width: '8%',
+          filterType: 'text',
+          body: (row) => row.project ? <span>{row.project.project_ID || row.project.code}</span> : <span className="text-muted">—</span>,
+        },
         {
           field: 'service_id',
           header: 'Service ID',
@@ -442,6 +494,19 @@ export const ServiceMaster = () => {
           ? serviceData.service_level.join(',')
           : undefined,
       };
+      // remove frontend-only field — not stored in DB
+
+      // convert date strings to ISO format
+      if (serviceData.service_go_live_date) {
+        submitData.service_go_live_date = new Date(serviceData.service_go_live_date).toISOString();
+      } else {
+        delete submitData.service_go_live_date;
+      }
+      if (serviceData.service_end_date) {
+        submitData.service_end_date = new Date(serviceData.service_end_date).toISOString();
+      } else {
+        delete submitData.service_end_date;
+      }
 
       const nextServiceId = String(submitData.service_id || '');
       if (nextServiceId) {
@@ -459,24 +524,6 @@ export const ServiceMaster = () => {
           return;
         }
       }
-      if (serviceData.service_go_live_date) {
-        submitData.service_go_live_date = new Date(serviceData.service_go_live_date).toISOString();
-      } else {
-        delete submitData.service_go_live_date;
-      }
-      if (serviceData.service_end_date) {
-        submitData.service_end_date = new Date(serviceData.service_end_date).toISOString();
-      } else {
-        delete submitData.service_end_date;
-      }
-      if (serviceData.module_go_live_date) {
-        submitData.module_go_live_date = new Date(serviceData.module_go_live_date).toISOString();
-      }
-
-      if (serviceData.module_valid_till) {
-        submitData.module_valid_till = new Date(serviceData.module_valid_till).toISOString();
-      }
-
       if (editingId) {
         await updateMutation.mutateAsync({ id: editingId, data: submitData });
         toastRef.current?.show({ severity: 'success', summary: 'Success', detail: 'Service updated successfully' });
@@ -493,10 +540,8 @@ export const ServiceMaster = () => {
 
   /** 🔥 Edit */
   const handleEdit = (service: Service) => {
-    const formatDateForInput = (date?: string | null) => {
-      if (!date) return null;
-      return new Date(date).toISOString().split('T')[0]; // YYYY-MM-DD
-    };
+    const formatDate = (date?: string | null) =>
+      date ? new Date(date).toISOString().split('T')[0] : null;
 
     const parsedLevels = service.service_level
       ? service.service_level
@@ -512,8 +557,14 @@ export const ServiceMaster = () => {
       ? 0
       : findServiceTypeIdByDecimal(parts.decimal);
 
+    const tId = service.tenantId ? Number(service.tenantId) : null;
+    const pId = service.projectId ? Number(service.projectId) : null;
+    setSelectedTenantId(tId);
+    setSelectedProjectId(pId);
+    // (master definition auto-detected from tenant+project)
     setformData((prev) => ({
       ...prev,
+      service_id: service.service_id || '',
       department_id: service.department_id,
       issuer_id: issuerId,
       service_level: parsedLevels,
@@ -522,9 +573,11 @@ export const ServiceMaster = () => {
       nameInHindi: service.nameInHindi || '',
       is_in_SWCS_act: service.is_in_SWCS_act,
       service_status: service.service_status,
-      service_go_live_date: formatDateForInput(service.service_go_live_date),
-      service_end_date: formatDateForInput(service.service_end_date),
+      service_go_live_date: formatDate((service as any).service_go_live_date),
+      service_end_date: formatDate((service as any).service_end_date),
       isActive: service.isActive,
+      tenantId: tId,
+      projectId: pId,
     }));
 
     setEditingId(service.id);
@@ -566,6 +619,37 @@ export const ServiceMaster = () => {
     }
   };
 
+  /** 🔥 Add Sub Service (Amendment, Renewal etc.) */
+  const handleAddSubService = (service: Service) => {
+    const parts = getServiceIdParts(service.service_id);
+    const base = parts.base ?? getNextServiceIdBase();
+    setParentServiceBase(base);
+    setIsSubService(true);
+    setEditingId(null);
+    setSelectedTenantId(service.tenantId ?? null);
+    setSelectedProjectId(service.projectId ?? null);
+    setformData({
+      service_id: `${base}.`,          // incomplete — user must select type
+      department_id: service.department_id ?? 0,
+      issuer_id: service.issuer_id ?? null,
+      service_level: [],
+      comments: '',
+      service_name: '',
+      nameInHindi: '',
+      sub_department: '',
+      act_name: '',
+      is_in_SWCS_act: false,
+      service_status: 'NOT_APPLICABLE',
+      service_go_live_date: null,
+      service_end_date: null,
+      isActive: true,
+      tenantId: service.tenantId ?? null,
+      projectId: service.projectId ?? null,
+      service_type_id: null,
+    });
+    setShowDialog(true);
+  };
+
   /** 🔥 Toggle */
   const handleToggle = async (service: Service) => {
     try {
@@ -584,6 +668,14 @@ export const ServiceMaster = () => {
   const rowActions: RowAction<Service>[] = [
     { icon: 'pi pi-eye', label: 'View', severity: 'secondary', onClick: handleView, tooltip: 'View Details' },
     { icon: 'pi pi-pencil', label: 'Edit', severity: 'info', onClick: handleEdit, tooltip: 'Edit' },
+    {
+      icon: 'pi pi-sitemap',
+      label: 'Sub Service',
+      severity: 'success' as any,
+      onClick: handleAddSubService,
+      tooltip: 'Add Sub Service (Amendment / Renewal etc.)',
+      visible: (s) => String(s.service_id || '').endsWith('.0'),
+    },
     { icon: 'pi pi-plus', label: 'Add DMS', severity: 'secondary', onClick: handleAddDms, tooltip: 'Add DMS' },
     {
       icon: 'pi pi-sitemap',
@@ -616,6 +708,8 @@ export const ServiceMaster = () => {
   const resetForm = () => {
     const nextBase = getNextServiceIdBase();
 
+    setSelectedTenantId(null);
+    setSelectedProjectId(null);
     setformData({
       service_id: `${nextBase}.0`,   // simple default
 
@@ -626,31 +720,21 @@ export const ServiceMaster = () => {
       comments: '',
       service_name: '',
       nameInHindi: '',
-
-      // ✅ NEW FIELDS
       sub_department: '',
-      module_name: { en: '', bn: '', hi: '' },
-      form_type: 'Applicant',
       act_name: '',
-      srs_module_id: '',
-
       is_in_SWCS_act: false,
-
+      service_status: 'NOT_APPLICABLE',
       service_go_live_date: null,
       service_end_date: null,
-      service_stage: "",
-
-      service_status: 'NOT_APPLICABLE',
-      module_go_live_date: null,
-      module_valid_till: null,
-
       isActive: true,
+      tenantId: null,
+      projectId: null,
     });
 
     setEditingId(null);
+    setIsSubService(false);
+    setParentServiceBase(null);
   };
-  //   setEditingId(null);
-  // };
 
   /** 🔥 Export handlers */
   const handleExportCSV = () => {
@@ -730,14 +814,84 @@ export const ServiceMaster = () => {
 
       <Dialog
         visible={showDialog}
-        onHide={() => setShowDialog(false)}
-        header={editingId ? 'Edit Service' : 'Add New Service'}
+        onHide={() => { setShowDialog(false); setIsSubService(false); setParentServiceBase(null); }}
+        header={editingId ? 'Edit Service' : isSubService ? 'Add Sub Service' : 'Add New Service'}
         modal
         style={{ width: '50vw' }}
         breakpoints={{ '960px': '75vw', '640px': '90vw' }}
       >
         <form onSubmit={handleSubmit}>
           <div className="row">
+            {/* Auto-generated Service ID — read-only display */}
+            <div className="col-md-12 mb-3">
+              <div style={{ background: '#f0f4ff', border: '1px solid #c7d4f0', borderRadius: 6, padding: '8px 14px', display: 'flex', alignItems: 'center', gap: 12 }}>
+                <span style={{ fontWeight: 600, color: '#495057' }}>Service ID:</span>
+                <span style={{ fontFamily: 'monospace', fontSize: '1.05rem', color: '#0d6efd', fontWeight: 700 }}>
+                  {serviceData.service_id || 'Auto-generating...'}
+                </span>
+                {!editingId && (
+                  <span style={{ fontSize: '0.78rem', color: '#6c757d' }}>(auto-assigned on save)</span>
+                )}
+              </div>
+            </div>
+
+            {/* Service Type — only shown when adding a sub-service */}
+            {isSubService && (
+              <div className="col-md-12 mb-3">
+                <label className="form-label">Service Type *</label>
+                <Dropdown
+                  value={serviceData.service_type_id ?? null}
+                  options={servicetypes.map((t: any) => ({ label: t.name || t.service_type, value: t.id }))}
+                  onChange={(e) => applyServiceIdFromType(e.value, parentServiceBase)}
+                  placeholder="Select Service Type"
+                  className="w-100"
+                  filter
+                  showClear
+                  appendTo="self"
+                  required
+                />
+                {!serviceData.service_type_id && (
+                  <small className="text-muted">Selecting a type will auto-assign the Service ID</small>
+                )}
+              </div>
+            )}
+
+            <div className="col-md-6 mb-3">
+              <label className="form-label">Tenant</label>
+              <Dropdown
+                value={serviceData.tenantId}
+                options={tenantOptions}
+                onChange={(e) => {
+                  setSelectedTenantId(e.value ?? null);
+                  setSelectedProjectId(null);
+                                setformData((p) => ({ ...p, tenantId: e.value ?? null, projectId: null, department_id: 0, sub_department: '' }));
+                }}
+                placeholder="Select Tenant"
+                className="w-100"
+                filter
+                showClear
+                appendTo="self"
+              />
+            </div>
+
+            <div className="col-md-6 mb-3">
+              <label className="form-label">Project</label>
+              <Dropdown
+                value={serviceData.projectId}
+                options={projectOptions}
+                onChange={(e) => {
+                  setSelectedProjectId(e.value ?? null);
+                                setformData((p) => ({ ...p, projectId: e.value ?? null, department_id: 0, sub_department: '' }));
+                }}
+                placeholder={serviceData.tenantId ? 'Select Project' : 'Select Tenant first'}
+                className="w-100"
+                filter
+                showClear
+                appendTo="self"
+                disabled={!serviceData.tenantId}
+              />
+            </div>
+
             <div className="col-md-6 mb-3">
               <label className="form-label">Issuer Type *</label>
               <select
@@ -749,7 +903,6 @@ export const ServiceMaster = () => {
                   setformData({
                     ...serviceData,
                     issuer_id: issuerId,
-                    department_id: 0,
                   });
                 }}
                 required
@@ -764,19 +917,34 @@ export const ServiceMaster = () => {
             </div>
 
             <div className="col-md-6 mb-3">
-              <label className="form-label">Department *</label>
+              <label className="form-label">
+                Department *
+                {deptDefinition && (
+                  <span style={{ fontSize: '0.75rem', color: '#6c757d', marginLeft: 6 }}>
+                    ({deptDefinition.name})
+                  </span>
+                )}
+              </label>
               <select
                 name="department_id"
                 className="form-select"
                 value={serviceData.department_id ?? ''}
                 onChange={handleInputChange}
                 required
-                disabled={!serviceData.issuer_id}
+                disabled={!serviceData.tenantId || isDeptLoading}
               >
                 <option value="">
-                  {serviceData.issuer_id ? 'Select Department' : 'Select Issuer Type first'}
+                  {!serviceData.tenantId
+                    ? 'Select Tenant first'
+                    : isMasterDefsLoading || isDeptLoading
+                    ? 'Loading...'
+                    : masterDefinitions.length === 0
+                    ? 'No masters configured for this tenant/project'
+                    : deptDataOptions.length === 0
+                    ? `No data in "${deptDefinition?.name || 'definition'}"`
+                    : 'Select Department'}
                 </option>
-                {filteredDepartments?.map((d: any) => (
+                {deptDataOptions?.map((d: any) => (
                   <option key={d.id} value={d.id}>
                     {d.name}
                   </option>
@@ -784,15 +952,39 @@ export const ServiceMaster = () => {
               </select>
             </div>
 
-                <div className="col-md-6 mb-3">
-              <label className="form-label">Sub Department</label>
-              <InputText
+            <div className="col-md-6 mb-3">
+              <label className="form-label">
+                Sub Department
+                {subDeptDefinition && (
+                  <span style={{ fontSize: '0.75rem', color: '#6c757d', marginLeft: 6 }}>
+                    ({subDeptDefinition.name})
+                  </span>
+                )}
+              </label>
+              <select
                 name="sub_department"
-                value={serviceData.sub_department}
+                className="form-select"
+                value={serviceData.sub_department ?? ''}
                 onChange={handleInputChange}
-                placeholder="Enter Sub Department"
-                className="w-100"
-              />
+                disabled={!serviceData.tenantId || isSubDeptLoading}
+              >
+                <option value="">
+                  {!serviceData.tenantId
+                    ? 'Select Tenant first'
+                    : isMasterDefsLoading || isSubDeptLoading
+                    ? 'Loading...'
+                    : masterDefinitions.length === 0
+                    ? 'No masters configured for this tenant/project'
+                    : subDeptDataOptions.length === 0
+                    ? 'No sub-department data'
+                    : 'Select Sub Department'}
+                </option>
+                {subDeptDataOptions?.map((d: any) => (
+                  <option key={d.id} value={d.id}>
+                    {d.name}
+                  </option>
+                ))}
+              </select>
             </div>
             <div className="col-md-6 mb-3">
               <label htmlFor="name" className="form-label">Service Name *</label>
@@ -815,135 +1007,10 @@ export const ServiceMaster = () => {
             
 
             <div className="col-md-6 mb-3">
-              <label className="form-label">Module Name (English) *</label>
-              <InputText
-                value={serviceData.module_name?.en}
-                onChange={(e) =>
-                  setformData({
-                    ...serviceData,
-                    module_name: { ...serviceData.module_name, en: e.target.value }
-                  })
-                }
-                className="w-100"
-              />
-            </div>
-
-            <div className="col-md-6 mb-3">
-              <label className="form-label">Module Name (Hindi)</label>
-              <InputText
-                value={serviceData.module_name?.hi}
-                onChange={(e) =>
-                  setformData({
-                    ...serviceData,
-                    module_name: { ...serviceData.module_name, hi: e.target.value }
-                  })
-                }
-                className="w-100"
-              />
-            </div>
-
-            <div className="col-md-6 mb-3">
-              <label className="form-label">Form Type *</label>
-              <select
-                name="form_type"
-                className="form-select"
-                value={serviceData.form_type}
-                onChange={handleInputChange}
-                required
-              >
-                <option value="Applicant">Applicant</option>
-                <option value="Department">Department</option>
-              </select>
-            </div>
-
-            {/* Service Stage */}
-            <div className="col-md-6 mb-3">
-              <label className="form-label">Service Stage</label>
-              <InputText
-                name="service_stage"
-                value={serviceData.service_stage}
-                onChange={handleInputChange}
-                placeholder="Enter Service Stage"
-                className="w-100"
-              />
-            </div>
-
-            {/* Service Status */}
-            <div className="col-md-6 mb-3">
-              <label className="form-label">Service Status</label>
-
-              <select
-                name="service_status"
-                className="form-select"
-                value={serviceData.service_status}
-                onChange={handleInputChange}
-              >
-
-                <option value="NOT_APPLICABLE">
-                  Not Applicable
-                </option>
-
-                <option value="INTEGRATED">
-                  Integrated
-                </option>
-
-                <option value="ONBOARDED">
-                  Onboarded
-                </option>
-
-              </select>
-
-            </div>
-
-            {/* Module Go Live Date */}
-            <div className="col-md-6 mb-3">
-              <label className="form-label">Module Go-Live Date</label>
-              <input
-                type="date"
-                name="module_go_live_date"
-                className="form-control"
-                value={serviceData.module_go_live_date ?? ''}
-                onChange={(e) =>
-                  setformData({
-                    ...serviceData,
-                    module_go_live_date: e.target.value || null,
-                  })
-                }
-              />
-            </div>
-
-            {/* Module Valid Till */}
-            <div className="col-md-6 mb-3">
-              <label className="form-label">Module Valid Till</label>
-              <input
-                type="date"
-                name="module_valid_till"
-                className="form-control"
-                value={serviceData.module_valid_till ?? ''}
-                onChange={(e) =>
-                  setformData({
-                    ...serviceData,
-                    module_valid_till: e.target.value || null,
-                  })
-                }
-              />
-            </div>
-
-            <div className="col-md-6 mb-3">
               <label className="form-label">Act / Rules</label>
               <InputText
                 name="act_name"
                 value={serviceData.act_name}
-                onChange={handleInputChange}
-                className="w-100"
-              />
-            </div>
-
-            <div className="col-md-6 mb-3">
-              <label className="form-label">SRS Module ID</label>
-              <InputText
-                name="srs_module_id"
-                value={serviceData.srs_module_id}
                 onChange={handleInputChange}
                 className="w-100"
               />

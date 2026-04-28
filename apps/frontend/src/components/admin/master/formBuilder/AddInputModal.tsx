@@ -23,6 +23,7 @@ const INPUT_TYPES = [
   { label: 'Checkbox', value: 'checkbox' },
   { label: 'Text Area', value: 'textarea' },
   { label: 'Add More (Repeating Group)', value: 'addmore' },
+  { label: 'Button', value: 'button' },
 ];
 
 type Props = {
@@ -34,7 +35,11 @@ type Props = {
   pageId: number;
   categoryId: number;
   existingFormFieldIds: number[];
+  allServiceFieldIds: number[];
   onCreated: () => void;
+  tenantId?: number | null;
+  projectId?: number | null;
+  mappingId?: string | null;
 };
 
 const ui = {
@@ -111,7 +116,11 @@ export function AddInputModal({
   pageId,
   categoryId,
   existingFormFieldIds,
+  allServiceFieldIds,
   onCreated,
+  tenantId,
+  projectId,
+  mappingId,
 }: Props) {
   const editingLang = String(locale || 'en').toLowerCase().startsWith('hi') ? 'HI' : 'EN';
   const [loading, setLoading] = useState(false);
@@ -119,7 +128,12 @@ export function AddInputModal({
   const [customLabel, setCustomLabel] = useState('');
   const [inputType, setInputType] = useState('text');
 
-  const { data: allFields = [] } = useFormFields();
+  // ✅ User assignment state
+  const [assignedUserId, setAssignedUserId] = useState<number | null>(null);
+  const [tenantUsers, setTenantUsers] = useState<{ id: number; email: string }[]>([]);
+  const [loadingUsers, setLoadingUsers] = useState(false);
+
+  const { data: allFields = [] } = useFormFields({ tenantId, projectId });
   const appendTo = useMemo(() => (typeof window === 'undefined' ? undefined : document.body), []);
 
   useEffect(() => {
@@ -127,25 +141,56 @@ export function AddInputModal({
     setSelectedFieldId(null);
     setCustomLabel('');
     setInputType('text');
+    setAssignedUserId(null);
   }, [open]);
 
-  const availableFields = useMemo(() => {
-    return (allFields || [])
-      .filter((f: any) => !existingFormFieldIds.includes(f.id))
-      .map((f: any) => {
-        const hindiName = f.nameInHindi || f.name_in_hindi;
-        const safeName =
-          (locale === 'hi' ? hindiName : null) ||
-          f.name ||
-          f.field_label ||
-          `Field-${f.id}`;
-        return {
-          label: `${safeName} (${f.formCheckId || f.id})`,
-          value: f.id,
-          defaultType: safeName.toLowerCase().includes('date') ? 'date' : 'text',
-        };
+  // ✅ Fetch tenant users for user assignment dropdown
+  useEffect(() => {
+    if (!open || !tenantId) { setTenantUsers([]); return; }
+    setLoadingUsers(true);
+    apiClient.get('/users', { params: { tenant_id: tenantId, user_type: 'DEPARTMENT' } })
+      .then((res) => {
+        const users = Array.isArray(res.data) ? res.data : (res.data?.data ?? []);
+        setTenantUsers(users.map((u: any) => ({ id: Number(u.id), email: u.email || '' })).filter((u: any) => u.email));
+      })
+      .catch(() => setTenantUsers([]))
+      .finally(() => setLoadingUsers(false));
+  }, [open, tenantId]);
+
+  // Build a combined set: fields used anywhere in the service form (all pages/categories)
+  // falls back to just the current page/category if allServiceFieldIds not yet loaded
+  const usedFieldIds = useMemo(
+    () => new Set([...existingFormFieldIds, ...allServiceFieldIds]),
+    [existingFormFieldIds, allServiceFieldIds],
+  );
+
+  const { availableFields, hiddenCount } = useMemo(() => {
+    const all = allFields || [];
+    const available: { label: string; value: number; defaultType: string }[] = [];
+    let hidden = 0;
+
+    all.forEach((f: any) => {
+      const hindiName = f.nameInHindi || f.name_in_hindi;
+      const safeName =
+        (locale === 'hi' ? hindiName : null) ||
+        f.name ||
+        f.field_label ||
+        `Field-${f.id}`;
+
+      if (usedFieldIds.has(f.id)) {
+        hidden++;
+        return; // already in form — skip from dropdown
+      }
+
+      available.push({
+        label: `${safeName} (${f.formCheckId || f.id})`,
+        value: f.id,
+        defaultType: safeName.toLowerCase().includes('date') ? 'date' : 'text',
       });
-  }, [allFields, existingFormFieldIds, locale]);
+    });
+
+    return { availableFields: available, hiddenCount: hidden };
+  }, [allFields, usedFieldIds, locale]);
 
   const selectedFieldLabel =
     availableFields.find((f: any) => f.value === selectedFieldId)?.label ?? 'No field selected';
@@ -157,6 +202,7 @@ export function AddInputModal({
       await apiClient.post(`/master/form-builder/pages/${pageId}/categories/${categoryId}/fields`, {
         serviceId,
         formTypeId,
+        mappingId: (mappingId === 'undefined' || mappingId === 'null') ? undefined : mappingId,
         locale,
         formFieldId: selectedFieldId,
         inputType,
@@ -164,6 +210,7 @@ export function AddInputModal({
         isRequired: 'N',
         gridSpan: 12,
         isActive: 'Y',
+        userId: assignedUserId ?? null,
       });
       onCreated();
       onClose();
@@ -267,7 +314,12 @@ export function AddInputModal({
               }
             />
             <div style={ui.helper}>
-              Only fields not already added to this page/category are shown here.
+              Only fields not already added anywhere in this form are shown.
+              {hiddenCount > 0 && (
+                <span style={{ marginLeft: 6, color: '#b45309', fontWeight: 600 }}>
+                  {hiddenCount} field{hiddenCount > 1 ? 's' : ''} already used in this form {hiddenCount > 1 ? 'are' : 'is'} hidden.
+                </span>
+              )}
             </div>
           </div>
 
@@ -306,6 +358,33 @@ export function AddInputModal({
             </div>
           </div>
         </div>
+
+        {/* ✅ User Assignment Section */}
+        <div style={{ ...ui.section, background: '#fffbeb', borderColor: '#fde68a' }}>
+          <div style={{ fontWeight: 700, color: '#92400e', marginBottom: 12, display: 'flex', alignItems: 'center', gap: 6 }}>
+            <i className="pi pi-user" style={{ fontSize: 14 }} />
+            Assign to Specific User (Optional)
+          </div>
+          <div>
+            <label style={ui.label}>User</label>
+            <Dropdown
+              value={assignedUserId}
+              options={tenantUsers.map(u => ({ label: u.email, value: u.id }))}
+              onChange={(e) => setAssignedUserId(e.value)}
+              placeholder={loadingUsers ? 'Loading users...' : tenantId ? '-- All Users (no override) --' : 'Select a tenant first'}
+              className="w-100"
+              filter
+              showClear
+              disabled={loadingUsers || !tenantId}
+              appendTo={appendTo}
+            />
+            <div style={{ ...ui.helper, fontStyle: 'italic', marginTop: 8 }}>
+              Leave empty → this field shows for <strong>all</strong> users with the mapped role. Select a user → this field shows <strong>only</strong> for that user.
+            </div>
+          </div>
+        </div>
+
+
 
         <div style={ui.footer}>
           <div style={{ color: '#64748b', fontSize: 12 }}>

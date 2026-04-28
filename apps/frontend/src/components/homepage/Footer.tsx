@@ -2,27 +2,28 @@
 
 import "./footer.css";
 
-export default function Footer() {
+type FooterProps = {
+  tenantTheme?: string;
+};
+
+export default function Footer({ tenantTheme = "default" }: FooterProps) {
+  const safeTenantTheme = String(tenantTheme || "default").toLowerCase();
+
   return (
-    <footer className="footer">
-
+    <footer className={`footer tenant-${safeTenantTheme}`} data-tenant-theme={safeTenantTheme}>
       <div className="footer-bottom">
-
-        {/* LEFT - CONTACT */}
         <div className="contact">
-          <p>📧 ranjeet.jha@in.ey.com | shishir.sharma@in.ey.com</p>
-          <p>📞 9716818524 | 9829614073</p>
+          <p className="tenant-footer-email">ranjeet.jha@in.ey.com | shishir.sharma@in.ey.com</p>
+          <p className="tenant-footer-phone">9716818524 | 9829614073</p>
         </div>
 
-        {/* CENTER - BADGE */}
         <div className="ey-badge">
-          <div className="circle">
+          <div className="circle tenant-footer-badge">
             <span>EY</span>
             <small>Global</small>
           </div>
         </div>
 
-        {/* RIGHT - LINKS */}
         <div className="links">
           <span>Privacy Policy</span>
           <span>|</span>
@@ -30,14 +31,11 @@ export default function Footer() {
           <span>|</span>
           <span>Contact Us</span>
         </div>
-
       </div>
 
-      {/* COPYRIGHT */}
       <div className="copyright">
-        © Copyright 2025. All rights reserved by Global Services.
+        <span className="tenant-footer-copy">Copyright 2025. All rights reserved by Global Services.</span>
       </div>
-
     </footer>
   );
 }

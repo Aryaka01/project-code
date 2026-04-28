@@ -17,6 +17,13 @@ type Props = {
   serviceId: string;
   formTypeId: number;
   formName: string;
+  tenantId?: number | null;
+  projectId?: number | null;
+  roleId?: number | null;
+  tenantName?: string | null;
+  tenantCode?: string | null;
+  projectName?: string | null;
+  projectCode?: string | null;
 };
 
 const ui = {
@@ -76,11 +83,37 @@ const ui = {
   } as const,
 };
 
-export function ManagePagesModal({ open, onClose, serviceId, formTypeId, formName }: Props) {
+export function ManagePagesModal({ open, onClose, serviceId, formTypeId, formName, tenantId: tenantIdProp, projectId: projectIdProp, roleId: roleIdProp, tenantName: tenantNameProp, tenantCode: tenantCodeProp, projectName: projectNameProp, projectCode: projectCodeProp }: Props) {
   const toast = useRef<Toast>(null);
 
   const [pages, setPages] = useState<FbPage[]>([]);
   const [loading, setLoading] = useState(false);
+
+  // Fallback: fetch tenant/project from service API if IDs are not passed as props
+  const [fetchedTenantId, setFetchedTenantId] = useState<number | null>(null);
+  const [fetchedProjectId, setFetchedProjectId] = useState<number | null>(null);
+  const [fetchedTenant, setFetchedTenant] = useState<{ name: string | null; code: string | null } | null>(null);
+  const [fetchedProject, setFetchedProject] = useState<{ name: string | null; code: string | null } | null>(null);
+
+  useEffect(() => {
+    if (!open || !serviceId) return;
+    if (tenantIdProp && projectIdProp) return; // IDs already provided via props
+    apiClient.get('/master/service').then((res) => {
+      const svc = (res.data ?? []).find((s: any) => String(s.service_id) === String(serviceId));
+      if (svc?.tenantId) setFetchedTenantId(Number(svc.tenantId));
+      if (svc?.projectId) setFetchedProjectId(Number(svc.projectId));
+      if (svc?.tenant) setFetchedTenant({ name: svc.tenant.name ?? null, code: svc.tenant.tenant_ID ?? null });
+      if (svc?.project) setFetchedProject({ name: svc.project.name ?? null, code: svc.project.project_ID ?? svc.project.code ?? null });
+    }).catch(() => {});
+  }, [open, serviceId, tenantIdProp, projectIdProp]);
+
+  const resolvedTenantId = tenantIdProp ?? fetchedTenantId ?? null;
+  const resolvedProjectId = projectIdProp ?? fetchedProjectId ?? null;
+  const resolvedRoleId = roleIdProp ?? null;
+  const displayTenantName = tenantNameProp ?? fetchedTenant?.name ?? null;
+  const displayTenantCode = tenantCodeProp ?? fetchedTenant?.code ?? null;
+  const displayProjectName = projectNameProp ?? fetchedProject?.name ?? null;
+  const displayProjectCode = projectCodeProp ?? fetchedProject?.code ?? null;
 
   const [selectedPage, setSelectedPage] = useState<FbPage | null>(null);
   const [pageName, setPageName] = useState('');
@@ -89,7 +122,7 @@ export function ManagePagesModal({ open, onClose, serviceId, formTypeId, formNam
   const [pageCategories, setPageCategories] = useState<FbPageCategory[]>([]);
   const [savingCats, setSavingCats] = useState(false);
 
-  const { data: categories } = useFormCategories();
+  const { data: categories } = useFormCategories({ tenantId: resolvedTenantId, projectId: resolvedProjectId });
 
   const categoryOptions = useMemo(() => {
     return (categories ?? []).map((c: any) => ({
@@ -101,7 +134,13 @@ export function ManagePagesModal({ open, onClose, serviceId, formTypeId, formNam
   async function loadPages(keepSelectedId?: number) {
     setLoading(true);
     try {
-      const res = await apiClient.get(`/master/form-builder/services/${serviceId}/forms/${formTypeId}/pages`);
+      const res = await apiClient.get(`/master/form-builder/services/${serviceId}/forms/${formTypeId}/pages`, {
+        params: {
+          tenantId: resolvedTenantId,
+          projectId: resolvedProjectId,
+          roleId: resolvedRoleId
+        }
+      });
       const newPages: FbPage[] = res.data ?? [];
       setPages(newPages);
 
@@ -146,6 +185,9 @@ export function ManagePagesModal({ open, onClose, serviceId, formTypeId, formNam
         pageName: undefined,
         nameInHindi: undefined,
         formCode: null,
+        tenantId: resolvedTenantId,
+        projectId: resolvedProjectId,
+        roleId: resolvedRoleId
       });
 
       toast.current?.show({ severity: 'success', summary: 'Added', detail: 'New page created.', life: 2500 });
@@ -324,6 +366,24 @@ export function ManagePagesModal({ open, onClose, serviceId, formTypeId, formNam
               <div style={ui.muted}>
                 Select a page on the left, update its names, and assign the categories shown in the form.
               </div>
+              {(displayTenantName || displayProjectName) && (
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
+                  {displayTenantName && (
+                    <span style={{ ...ui.badge, background: '#f0fdf4', borderColor: '#bbf7d0', color: '#166534' }}>
+                      <i className="pi pi-building" style={{ fontSize: 10 }} />
+                      {displayTenantName}
+                      {displayTenantCode && <span style={{ opacity: 0.7 }}>&nbsp;({displayTenantCode})</span>}
+                    </span>
+                  )}
+                  {displayProjectName && (
+                    <span style={{ ...ui.badge, background: '#fdf4ff', borderColor: '#e9d5ff', color: '#6b21a8' }}>
+                      <i className="pi pi-folder" style={{ fontSize: 10 }} />
+                      {displayProjectName}
+                      {displayProjectCode && <span style={{ opacity: 0.7 }}>&nbsp;({displayProjectCode})</span>}
+                    </span>
+                  )}
+                </div>
+              )}
             </div>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
               <span style={ui.badge}>
@@ -363,10 +423,12 @@ export function ManagePagesModal({ open, onClose, serviceId, formTypeId, formNam
               {pages.map((p) => {
                 const selected = selectedPage?.id === p.id;
                 return (
-                  <button
+                  <div
                     key={p.id}
-                    type="button"
+                    role="button"
+                    tabIndex={0}
                     onClick={() => selectPage(p)}
+                    onKeyDown={(e) => e.key === 'Enter' && selectPage(p)}
                     style={{
                       textAlign: 'left',
                       border: selected ? '1px solid #93c5fd' : '1px solid #e2e8f0',
@@ -408,7 +470,7 @@ export function ManagePagesModal({ open, onClose, serviceId, formTypeId, formNam
                         disabled={loading}
                       />
                     </div>
-                  </button>
+                  </div>
                 );
               })}
 

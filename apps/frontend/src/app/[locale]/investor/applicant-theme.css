@@ -1,0 +1,39 @@
+:root {
+  --primary-color: #2563eb;
+  --primary-light-color: #EFF6FF;
+  --background-color: #ffffff;
+  --text-color: #111827;
+  --border-color: #e5e7eb;
+}
+
+/* Default Theme */
+[data-theme="default"] {
+  --primary-color:#FFDB00;
+  --primary-light-color:#333333;
+  --font-family:'Montserrat', sans-serif;
+  --bg-pattern: url("/img/bg-pattern/default.png");
+}
+
+/* NMC Theme */
+[data-theme="nmc"] {
+    --primary-color:#7a1e1c;
+    --primary-light-color:#F6EDE9;
+    --font-family:'Montserrat', sans-serif;
+    --bg-pattern: url("/img/bg-pattern/nmc.png");
+}
+
+/* RERA Theme */
+[data-theme="rera"] {
+  --primary-color:#8F1F74;
+  --primary-light-color:#FAF0F6;
+  --font-family:'Montserrat', sans-serif;
+  --bg-pattern: url("/img/bg-pattern/rera.png");
+}
+
+/* CPCB Theme */
+[data-theme="cpcb"] {
+  --primary-color:#047857;
+  --primary-light-color:#EFF6E7;
+  --font-family:'Montserrat', sans-serif;
+  --bg-pattern: url("/img/bg-pattern/cpcb.png");
+}

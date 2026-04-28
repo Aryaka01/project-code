@@ -1,7 +1,7 @@
 'use client';
 
-import { useState, useEffect } from 'react';
-import { useParams, useRouter } from 'next/navigation';
+import { useState, useEffect, useRef } from 'react';
+import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { DataTable } from 'primereact/datatable';
 import { Column } from 'primereact/column';
 import { Button } from 'primereact/button';
@@ -10,6 +10,7 @@ import { InputText } from 'primereact/inputtext';
 import { Dropdown } from 'primereact/dropdown';
 import { IconField } from 'primereact/iconfield';
 import { InputIcon } from 'primereact/inputicon';
+import { Toast } from 'primereact/toast';
 import apiClient from '@/lib/api-client';
 
 type SubmissionRow = {
@@ -43,6 +44,8 @@ const STATUS_MAP: Record<string, { label: string; bg: string; color: string }> =
 export default function TrackApplicationsPage() {
   const router = useRouter();
   const params = useParams();
+  const searchParams = useSearchParams();
+  const toast = useRef<Toast>(null);
 
   const [submissions, setSubmissions] = useState<SubmissionRow[]>([]);
   const [loading, setLoading] = useState(true);
@@ -56,6 +59,16 @@ export default function TrackApplicationsPage() {
       .catch(() => setSubmissions([]))
       .finally(() => setLoading(false));
   }, []);
+
+  useEffect(() => {
+    if (searchParams?.get('submitted') !== '1') return;
+    toast.current?.show({
+      severity: 'success',
+      summary: 'Submitted',
+      detail: 'Application submitted successfully.',
+    });
+    router.replace(`/${params?.locale ?? 'en'}/investor/applications`);
+  }, [params, router, searchParams]);
 
   const filteredData = submissions.filter((row) => {
     const matchesStatus = !statusFilter || row.status === statusFilter;
@@ -142,6 +155,7 @@ export default function TrackApplicationsPage() {
 
   return (
     <div style={{ padding: '1.5rem' }}>
+      <Toast ref={toast} />
 
       {/* Page Header */}
       <div style={{ marginBottom: '1.25rem' }}>

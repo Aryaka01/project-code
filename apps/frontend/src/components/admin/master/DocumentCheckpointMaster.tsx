@@ -1,5 +1,6 @@
 'use client';
 
+import { CheckCircle, XCircle } from "lucide-react";
 import { useRef, useState, useMemo, useCallback, useEffect } from 'react';
 import { Button } from 'primereact/button';
 import { Dialog } from 'primereact/dialog';
@@ -20,6 +21,8 @@ import {
   useToggleDocumentCheckpoint,
 } from '@/hooks/master/useDocumentCheckpoints';
 import { useStates } from '@/hooks/master/useStates';
+import { useTenants } from '@/hooks/common/useTenants';
+import { useTenantProjects } from '@/hooks/common/useTenantProjects';
 import { useDataTableManager } from '@/hooks/useDataTableManager';
 import { ReusableDataTable } from '@/components/DataTable/ReusableDataTable';
 import { ReusableDataTableConfig, RowAction } from '@/components/DataTable/types';
@@ -28,12 +31,15 @@ import { documentCheckpointExportConfig } from '@/lib/export-configs';
 
 interface DocumentCheckpoint {
   id: number;
+  uid?: string;
   name: string;
   code: string;
   isActive: boolean;
   created?: string;
   modified?: string;
   filePath?: string;
+  tenant_id?: number | null;
+  tenant_project_id?: number | null;
   createdAt: string;
   updatedAt: string;
   stateName?: string;
@@ -47,9 +53,26 @@ interface State {
   isActive: boolean;
 }
 
+interface Tenant {
+  id: number;
+  name: string;
+  is_active: boolean;
+}
+
+interface TenantProject {
+  id: number;
+  name: string;
+  code: string;
+  is_active: boolean;
+  tenant_id: number;
+}
+
 export const DocumentCheckpointMaster = () => {
   const { data: checkpoints = [], isLoading } = useDocumentCheckpoints();
   const { data: states = [], isLoading: statesLoading } = useStates();
+  const { data: tenants = [], isLoading: tenantsLoading } = useTenants({ isActive: true });
+  const [selectedTenantId, setSelectedTenantId] = useState<number | null>(null);
+  const { data: tenantProjects = [], isLoading: projectsLoading } = useTenantProjects(selectedTenantId);
   const createMutation = useCreateDocumentCheckpoint();
   const updateMutation = useUpdateDocumentCheckpoint();
   const deleteMutation = useDeleteDocumentCheckpoint();
@@ -69,6 +92,8 @@ export const DocumentCheckpointMaster = () => {
     code: '',
     isActive: true,
     filePath: '',
+    tenant_id: null as number | null,
+    tenant_project_id: null as number | null,
   });
 
   useEffect(() => {
@@ -104,6 +129,16 @@ export const DocumentCheckpointMaster = () => {
   const stateOptions = useMemo(
     () => activeStates.map((s: { id: number; name: string }) => ({ label: s.name, value: s.id })),
     [activeStates]
+  );
+
+  const tenantOptions = useMemo(
+    () => tenants.map((t: Tenant) => ({ label: t.name, value: t.id })),
+    [tenants]
+  );
+
+  const tenantProjectOptions = useMemo(
+    () => tenantProjects.map((tp: TenantProject) => ({ label: tp.name, value: tp.id })),
+    [tenantProjects]
   );
 
 
@@ -253,6 +288,10 @@ export const DocumentCheckpointMaster = () => {
       code: checkpoint.code,
       isActive: checkpoint.isActive,
       filePath: checkpoint.filePath || '',
+
+      tenant_id: checkpoint.tenant_id ?? null,
+      tenant_project_id: checkpoint.tenant_project_id ?? null,
+
     });
     setEditingId(checkpoint.id);
     setShowDialog(true);
@@ -376,16 +415,28 @@ export const DocumentCheckpointMaster = () => {
         return;
       }
 
+      if (!formData.tenant_id) {
+        toastRef.current?.show({
+          severity: 'error',
+          summary: 'Validation Error',
+          detail: 'Tenant is required',
+        });
+        return;
+      }
+
       try {
         const submitData = {
           name: formData.name,
           code: formData.code,
           isActive: formData.isActive,
           filePath: formData.filePath || null,
+          tenant_id: formData.tenant_id,
+          tenant_project_id: formData.tenant_project_id || null,
         };
-
+        console.log('📤 Submitting Document Checkpoint Data:', submitData);
+        console.log('🔍 Tenant ID:', formData.tenant_id, ' | Tenant Project ID:', formData.tenant_project_id);
         if (editingId) {
-          await updateMutation.mutateAsync({ id: editingId, data: submitData });
+          await updateMutation.mutateAsync({ id: editingId, data: submitData })
           toastRef.current?.show({
             severity: 'success',
             summary: 'Success',
@@ -418,11 +469,14 @@ export const DocumentCheckpointMaster = () => {
       code: '',
       isActive: true,
       filePath: '',
+      tenant_id: null,
+      tenant_project_id: null,
     });
     setSelectedStateId(null);
+    setSelectedTenantId(null);
     setNextCodeNumber(1);
     setEditingId(null);
-  }, []);
+  }, [])
 
   // ✅ FIXED: Export handlers (same naming fix as before)
   const triggerCSVExport = useCallback(async () => {
@@ -542,6 +596,51 @@ export const DocumentCheckpointMaster = () => {
         breakpoints={{ '960px': '80vw', '640px': '95vw' }}
       >
         <form onSubmit={handleSubmit}>
+          <div className="mb-3">
+            <label htmlFor="tenant" className="form-label">
+              Tenant *
+            </label>
+            <Dropdown
+              id="tenant"
+              name="tenant"
+              value={formData.tenant_id}
+              onChange={(e) => {
+                setFormData((prev) => ({
+                  ...prev,
+                  tenant_id: e.value,
+                  tenant_project_id: null,
+                }));
+                setSelectedTenantId(e.value);
+              }}
+              options={tenantOptions}
+              placeholder="Select Tenant"
+              disabled={tenantsLoading}
+              virtualScrollerOptions={{ itemSize: 38 }}
+              className="w-100"
+              showClear
+              filter
+            />
+          </div>
+
+          <div className="mb-3">
+            <label htmlFor="tenantProject" className="form-label">
+              Tenant Project
+            </label>
+            <Dropdown
+              id="tenantProject"
+              name="tenantProject"
+              value={formData.tenant_project_id}
+              onChange={(e) => setFormData((prev) => ({ ...prev, tenant_project_id: e.value }))}
+              options={tenantProjectOptions}
+              placeholder="Select Tenant Project (Optional)"
+              disabled={projectsLoading || !formData.tenant_id}
+              virtualScrollerOptions={{ itemSize: 38 }}
+              className="w-100"
+              showClear
+              filter
+            />
+          </div>
+
           <div className="mb-3">
             <label htmlFor="state" className="form-label">
               State * {editingId && <span className="text-muted">(Read-only)</span>}

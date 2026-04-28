@@ -104,8 +104,8 @@ async function truncateAllTables(prisma: PrismaClient) {
 
   const tablesToTruncate = [
     // Workflow V2 tables (must come before tenants, departments, roles)
-    'wf_audit_v2',
-    'wf_instances_v2',
+    'wf_audit',
+    'wf_instances',
     'wf_fork_join_branches',
     'wf_fork_joins',
     'wf_transitions',
@@ -215,10 +215,6 @@ async function resetAllSequences(prisma: PrismaClient) {
       seqName: 'user_role_assignments_id_seq',
     },
     {
-      tableName: 'user_assignment_scopes',
-      seqName: 'user_assignment_scopes_id_seq',
-    },
-    {
       tableName: 'user_assignment_permission_overrides',
       seqName: 'user_assignment_permission_overrides_id_seq',
     },
@@ -262,8 +258,6 @@ async function resetAllSequences(prisma: PrismaClient) {
     { tableName: 'm_project_status', seqName: 'm_project_status_id_seq' },
     { tableName: 'm_land_allotment_stage', seqName: 'm_land_allotment_stage_id_seq' },
     { tableName: 'm_policy', seqName: 'm_policy_id_seq' },
-    { tableName: 'm_nic_code', seqName: 'm_nic_code_id_seq' },
-    { tableName: 'm_hsn_code', seqName: 'm_hsn_code_id_seq' },
     { tableName: 'm_information_wizard', seqName: 'm_information_wizard_id_seq' },
     { tableName: 'm_act_policy_notification', seqName: 'm_act_policy_notification_id_seq' },
     { tableName: 'm_act_policy_notification_departments', seqName: 'm_act_policy_notification_departments_id_seq' },
@@ -315,10 +309,6 @@ async function main() {
         seqName: 'user_role_assignments_id_seq',
       },
       {
-        tableName: 'user_assignment_scopes',
-        seqName: 'user_assignment_scopes_id_seq',
-      },
-      {
         tableName: 'user_assignment_permission_overrides',
         seqName: 'user_assignment_permission_overrides_id_seq',
       },
@@ -353,8 +343,6 @@ async function main() {
       { tableName: 'm_project_status', seqName: 'm_project_status_id_seq' },
       { tableName: 'm_land_allotment_stage', seqName: 'm_land_allotment_stage_id_seq' },
       { tableName: 'm_policy', seqName: 'm_policy_id_seq' },
-      { tableName: 'm_nic_code', seqName: 'm_nic_code_id_seq' },
-      { tableName: 'm_hsn_code', seqName: 'm_hsn_code_id_seq' },
       { tableName: 'm_information_wizard', seqName: 'm_information_wizard_id_seq' },
       { tableName: 'users', seqName: 'users_id_seq' },
       { tableName: 'm_act_policy_notification', seqName: 'm_act_policy_notification_id_seq' },

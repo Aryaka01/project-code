@@ -1,5 +1,5 @@
 
-import { Controller, Get, Post, Body, Patch, Param, Delete, ParseIntPipe } from '@nestjs/common';
+import { Controller, Get, Post, Body, Patch, Param, Delete, ParseIntPipe, Query } from '@nestjs/common';
 import { RolesService } from './roles.service';
 import { PrismaClient } from '@prisma/client';
 import { Resource } from '../../common/resource.decorator';
@@ -8,7 +8,7 @@ import { Resource } from '../../common/resource.decorator';
 type RolesCreateData = Parameters<PrismaClient['roles']['create']>[0] extends { data: infer D } ? D : never;
 type RolesUpdateData = Parameters<PrismaClient['roles']['update']>[0] extends { data: infer D } ? D : never;
 
-@Controller('roles')
+@Controller('rbac')
 @Resource('MASTER_ROLES')
 export class RolesController {
   constructor(private readonly rolesService: RolesService) {}
@@ -19,8 +19,8 @@ export class RolesController {
   }
 
   @Get()
-  findAll() {
-    return this.rolesService.findAll();
+  findAll(@Query('tenant_id') tenantId?: string) {
+    return this.rolesService.findAll(tenantId ? parseInt(tenantId, 10) : undefined);
   }
 
   @Get(':id')

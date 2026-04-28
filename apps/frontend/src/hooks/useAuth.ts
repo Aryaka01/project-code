@@ -7,6 +7,7 @@ import { useAuthStore } from '@/store/authStore';
 import { useRouter } from '@/navigation';
 import { usePathname } from 'next/navigation';
 import { useLocale } from 'next-intl';
+import { ACTIVE_TENANT_SLUG_STORAGE_KEY } from './useTheme';
 
 export function useAuth() {
   const router = useRouter();
@@ -72,6 +73,36 @@ export function useAuth() {
 
   const isActuallyUnauthorized = profileData?.unauthenticated || (profileAuthError as any)?.response?.status === 401;
 
+  const getLoginTenantParam = useCallback((tenantSlug?: string | null) => {
+    const normalizedTenantSlug = String(tenantSlug || "").trim().toLowerCase();
+
+    if (normalizedTenantSlug === 'cp' || normalizedTenantSlug === 'cpcb') {
+      return 'cpcb';
+    }
+
+    if (
+      normalizedTenantSlug === 'rera' ||
+      normalizedTenantSlug === 'trera' ||
+      normalizedTenantSlug === 'trsra' ||
+      normalizedTenantSlug === 'tsra'
+    ) {
+      return 'trera';
+    }
+
+    if (normalizedTenantSlug === 'nmc') {
+      return 'nmc';
+    }
+
+    return normalizedTenantSlug;
+  }, []);
+
+  const getTenantAwareLoginPath = useCallback((tenantSlug?: string | null) => {
+    const normalizedTenantSlug = getLoginTenantParam(tenantSlug);
+    return normalizedTenantSlug
+      ? `/${locale}/login?tenant=${encodeURIComponent(normalizedTenantSlug)}`
+      : `/${locale}/login`;
+  }, [getLoginTenantParam, locale]);
+
   // Fetch Roles Query
   const { data: rolesData, refetch: fetchRolesQuery } = useQuery({
     queryKey: ['auth', 'roles'],
@@ -95,6 +126,22 @@ export function useAuth() {
     setHasFetched(true);
 
     if (profileData && !profileData.unauthenticated) {
+      const existingUser = useAuthStore.getState().user;
+      const storedTenantSlug =
+        typeof window !== 'undefined'
+          ? localStorage.getItem(ACTIVE_TENANT_SLUG_STORAGE_KEY)
+          : null;
+      const resolvedTenantSlug =
+        profileData.user.tenantSlug ?? existingUser?.tenantSlug ?? storedTenantSlug ?? null;
+
+      if (typeof window !== 'undefined') {
+        if (resolvedTenantSlug) {
+          localStorage.setItem(ACTIVE_TENANT_SLUG_STORAGE_KEY, resolvedTenantSlug);
+        } else {
+          localStorage.removeItem(ACTIVE_TENANT_SLUG_STORAGE_KEY);
+        }
+      }
+
       setUser({
         id: profileData.user.id,
         email: profileData.user.email,
@@ -106,6 +153,18 @@ export function useAuth() {
         firstName: profileData.profile?.firstName || profileData.profile?.fullName || '',
         lastName: profileData.profile?.lastName || '',
         deptId: profileData.profile?.deptId,
+        tenantId: profileData.user.tenantId ?? existingUser?.tenantId ?? null,
+        projectId: profileData.user.projectId ?? existingUser?.projectId ?? null,
+        tenantSlug: resolvedTenantSlug,
+        tenantName: profileData.user.tenantName ?? existingUser?.tenantName ?? null,
+        logoUrl: profileData.user.logoUrl ?? existingUser?.logoUrl ?? null,
+        availableThemes: profileData.user.availableThemes ?? existingUser?.availableThemes ?? [],
+        tenantSource: profileData.user.tenantSource ?? existingUser?.tenantSource ?? null,
+        userTenantId: profileData.user.userTenantId ?? existingUser?.userTenantId ?? null,
+        userProjectId: profileData.user.userProjectId ?? existingUser?.userProjectId ?? null,
+        assignmentTenantId: profileData.user.assignmentTenantId ?? existingUser?.assignmentTenantId ?? null,
+        assignmentProjectId:
+          profileData.user.assignmentProjectId ?? existingUser?.assignmentProjectId ?? null,
       });
 
       if (profileData.resources) {
@@ -125,6 +184,10 @@ export function useAuth() {
       // Guard: if the store already has a user from a prior successful fetch,
       // do NOT clear state — trigger a refetch instead to re-verify.
       const existingUser = useAuthStore.getState().user;
+      const storedTenantSlug =
+        typeof window !== 'undefined'
+          ? localStorage.getItem(ACTIVE_TENANT_SLUG_STORAGE_KEY)
+          : null;
       if (existingUser) {
         queryClient.invalidateQueries({ queryKey: ['auth', 'profile'] });
         return;
@@ -136,13 +199,15 @@ export function useAuth() {
       setError(isActuallyUnauthorized ? 'Not authenticated' : 'Access denied');
 
       if (isActuallyUnauthorized && !isPublicRoute) {
-        router.replace('/login');
+        router.replace(getTenantAwareLoginPath());
       }
     }
-  }, [isProfileError, isActuallyUnauthorized, profileData, setUser, setResources, setError, isPublicRoute, router, queryClient]);
+  }, [getTenantAwareLoginPath, isProfileError, isActuallyUnauthorized, profileData, setUser, setResources, setError, isPublicRoute, router, queryClient]);
 
   // Logout Function
   const logout = useCallback(async () => {
+    const currentUser = useAuthStore.getState().user;
+    const loginPath = getTenantAwareLoginPath(currentUser?.tenantSlug);
     try {
       await apiClient.post('/auth/logout');
     } catch (error) {
@@ -157,12 +222,12 @@ export function useAuth() {
       setLoading(false);
 
       if (typeof window !== 'undefined') {
-        window.location.href = `/${locale}/login`;
+        window.location.href = loginPath;
         return;
       }
-      router.replace('/login');
+      router.replace(loginPath);
     }
-  }, [queryClient, setUser, setRoles, setResources, setError, setLoading, setHasFetched, router, locale]);
+  }, [getTenantAwareLoginPath, queryClient, setUser, setRoles, setResources, setError, setLoading, setHasFetched, router]);
 
   // Handle Auto-Logout
   // Guard: skip auto-logout if the Zustand store already holds a valid user.

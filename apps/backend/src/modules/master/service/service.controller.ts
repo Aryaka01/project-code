@@ -28,7 +28,7 @@ import { extname, join } from 'path';
 @Controller('master/service')
 export class ServiceController {
 
-  constructor(private readonly serviceService: ServiceService) {}
+  constructor(private readonly serviceService: ServiceService) { }
 
 
 
@@ -123,6 +123,25 @@ export class ServiceController {
   }
 
 
+
+  // ================= DMS by service_id (string, e.g. "12222.0") =================
+  // MUST be declared before :id/dms so NestJS doesn't match "dms" as :id
+
+  // ================= DMS by service_id (string, e.g. "12222.0") =================
+  // MUST be declared before :id/dms so NestJS doesn't match "dms" as :id
+
+  @Get('dms/by-service-id')
+  async getDmsByServiceId(@Query('serviceId') serviceId: string) {
+    return this.serviceService.getDmsByServiceId(serviceId);
+  }
+
+  @Put('dms/by-service-id')
+  async saveDmsByServiceId(
+    @Query('serviceId') serviceId: string,
+    @Body() data: any,
+  ) {
+    return this.serviceService.saveDmsByServiceId(serviceId, data);
+  }
 
   // ================= DMS =================
 

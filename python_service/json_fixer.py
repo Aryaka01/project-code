@@ -14,6 +14,7 @@ Fixes applied:
 9. field_options source_type=MASTER: clear static_options → null
 10. select/radio/checkbox/multiselect missing field_options: add placeholder STATIC entry
 11. field_options invalid source_type (e.g. "USE_EXISTING"): coerce to STATIC or MASTER
+12. page_masters empty: create deterministic fallback pages from categories
 """
 
 
@@ -49,6 +50,55 @@ def fix_generated_json(data: dict) -> tuple[dict, list[str]]:
         if key not in data:
             data[key] = []
             fixes.append(f"Added missing root key: {key}: []")
+
+    # Fix 2b: If the model omits page_masters entirely, derive a usable page
+    # structure from categories so validation/insert is not blocked.
+    if not isinstance(data.get("page_masters"), list):
+        data["page_masters"] = []
+        fixes.append("page_masters was not an array - replaced with []")
+    if not isinstance(data.get("page_category_mappings"), list):
+        data["page_category_mappings"] = []
+        fixes.append("page_category_mappings was not an array - replaced with []")
+
+    if len(data.get("page_masters", [])) == 0:
+        category_rows = [
+            c for c in data.get("categories", [])
+            if isinstance(c, dict) and c.get("ref")
+        ]
+        if category_rows:
+            data["page_masters"] = []
+            data["page_category_mappings"] = []
+            for idx, cat in enumerate(category_rows, 1):
+                page_ref = f"$P{idx}"
+                page_name = (
+                    cat.get("category_name")
+                    or cat.get("name")
+                    or cat.get("name_in_hindi")
+                    or f"Page {idx}"
+                )
+                data["page_masters"].append({
+                    "ref": page_ref,
+                    "page_name": str(page_name),
+                    "name_in_hindi": cat.get("name_in_hindi"),
+                    "preference": idx,
+                })
+                data["page_category_mappings"].append({
+                    "page_ref": page_ref,
+                    "category_ref": cat["ref"],
+                    "preference": idx,
+                    "help_text": None,
+                })
+            fixes.append(
+                f"page_masters was empty - created {len(category_rows)} fallback page(s) from categories"
+            )
+        elif data.get("form_fields"):
+            data["page_masters"] = [{
+                "ref": "$P1",
+                "page_name": "Application Details",
+                "name_in_hindi": None,
+                "preference": 1,
+            }]
+            fixes.append("page_masters was empty - created fallback page $P1")
 
     # ── Fix 3a: Detect AI output truncation ────────────────────────────────────
     bf_count = len(data.get("builder_fields", []))
@@ -99,6 +149,11 @@ def fix_generated_json(data: dict) -> tuple[dict, list[str]]:
     for pcm in data.get("page_category_mappings", []):
         if isinstance(pcm, dict) and pcm.get("category_ref") and pcm.get("page_ref"):
             cat_to_page[pcm["category_ref"]] = pcm["page_ref"]
+    valid_page_refs = {
+        pm.get("ref")
+        for pm in data.get("page_masters", [])
+        if isinstance(pm, dict) and pm.get("ref")
+    }
 
     # Current max preference per category_ref
     pref_counter = {}
@@ -155,6 +210,12 @@ def fix_generated_json(data: dict) -> tuple[dict, list[str]]:
                 first_page = data["page_masters"][0]["ref"] if data.get("page_masters") else "$P1"
                 bf["page_ref"] = first_page
                 fixes.append(f"builder_field {ref}: page_ref set to fallback {first_page}")
+        elif valid_page_refs and bf.get("page_ref") not in valid_page_refs:
+            derived_page = cat_to_page.get(bf.get("category_ref", ""))
+            fallback_page = derived_page or next(iter(valid_page_refs))
+            old_page = bf.get("page_ref")
+            bf["page_ref"] = fallback_page
+            fixes.append(f"builder_field {ref}: invalid page_ref {old_page} -> {fallback_page}")
 
         # field_ref: should already exist, but guard
         if "field_ref" not in bf or not bf.get("field_ref"):
@@ -300,5 +361,31 @@ def fix_generated_json(data: dict) -> tuple[dict, list[str]]:
                 f"field_options for {bf['ref']} ({bf.get('input_type')}): "
                 f"added placeholder STATIC entry — replace with real options"
             )
+
+    # ── Fix 11: auto-map categories missing from page_category_mappings ──────────
+    pcm_list      = data.get("page_category_mappings", [])
+    page_masters  = data.get("page_masters", [])
+    mapped_refs   = {m.get("category_ref") for m in pcm_list if isinstance(m, dict)}
+    all_cat_refs  = [c.get("ref") for c in data.get("categories", []) if isinstance(c, dict) and c.get("ref")]
+    unmapped      = [r for r in all_cat_refs if r not in mapped_refs]
+
+    if unmapped and page_masters:
+        # pick the last page as fallback target
+        last_page_ref = None
+        for pm in reversed(page_masters):
+            if isinstance(pm, dict) and pm.get("ref"):
+                last_page_ref = pm["ref"]
+                break
+        if last_page_ref:
+            for cat_ref in unmapped:
+                pcm_list.append({
+                    "page_ref":    last_page_ref,
+                    "category_ref": cat_ref,
+                    "help_text":   None,
+                })
+                fixes.append(
+                    f"page_category_mappings: {cat_ref} was unmapped → auto-assigned to {last_page_ref}"
+                )
+            data["page_category_mappings"] = pcm_list
 
     return data, fixes

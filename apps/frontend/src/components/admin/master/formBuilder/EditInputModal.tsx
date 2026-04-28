@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Dialog } from 'primereact/dialog';
 import { Button } from 'primereact/button';
 import { InputText } from 'primereact/inputtext';
@@ -8,6 +8,17 @@ import { Checkbox } from 'primereact/checkbox';
 import { MultiSelect } from 'primereact/multiselect';
 import apiClient from '@/lib/api-client';
 import { useFormFields } from '@/hooks/master/useFormFields';
+import { isValidAadhaarNumber } from '@/utils/formFieldRuntime';
+import {
+  extractFieldTokens,
+  evaluateFormulaSync,
+  preloadMathjs,
+  formulaHasDateFunctions,
+  FORMULA_OPERATORS,
+  FORMULA_FUNCTIONS,
+  type FormulaTrigger,
+  type FormulaOnError,
+} from '@/utils/formulaEngine';
 
 const INPUT_TYPES = [
   { label: 'Text Input', value: 'text' },
@@ -24,7 +35,23 @@ const INPUT_TYPES = [
   { label: 'Checkbox', value: 'checkbox' },
   { label: 'Text Area', value: 'textarea' },
   { label: 'Add More (Repeating Group)', value: 'addmore' },
+  { label: 'Button', value: 'button' },
 ];
+
+const DATE_INPUT_TYPES = ['date', 'datetime-local'];
+
+const isDateInputType = (value: string) =>
+  DATE_INPUT_TYPES.includes(String(value || '').toLowerCase().trim());
+
+const parseBooleanRule = (value: unknown, fallback: boolean) => {
+  if (value === undefined || value === null || value === '') return fallback;
+  if (typeof value === 'boolean') return value;
+  if (typeof value === 'number') return value !== 0;
+  const normalized = String(value).trim().toLowerCase();
+  if (['false', '0', 'n', 'no'].includes(normalized)) return false;
+  if (['true', '1', 'y', 'yes'].includes(normalized)) return true;
+  return fallback;
+};
 
 const GRID_OPTIONS = [
   { label: 'Full Width (12/12)', value: 12 },
@@ -68,6 +95,8 @@ type Props = {
   onSaved: () => void;
   availableRuleFields?: RuleFieldOption[];
   currentRuleFieldCode?: string;
+  tenantId?: number | null;
+  projectId?: number | null;
 };
 
 const safeParseJson = (input: any) => {
@@ -97,11 +126,11 @@ const parseRuleValueForSave = (operator: string, rawValue: string) => {
 const resolveFieldCode = (obj: any): string => {
   return String(
     obj?.field_code ??
-      obj?.fieldCode ??
-      obj?.formchk_id ??
-      obj?.form_check_id ??
-      obj?.formCheckId ??
-      '',
+    obj?.fieldCode ??
+    obj?.formchk_id ??
+    obj?.form_check_id ??
+    obj?.formCheckId ??
+    '',
   ).trim();
 };
 
@@ -145,10 +174,16 @@ export function EditInputModal({
   onSaved,
   availableRuleFields = [],
   currentRuleFieldCode,
+  tenantId,
 }: Props) {
   const editingLang = String(locale || 'en').toLowerCase().startsWith('hi') ? 'HI' : 'EN';
   const [loading, setLoading] = useState(false);
   const { data: allFields = [] } = useFormFields();
+
+  // ✅ User assignment state
+  const [assignedUserId, setAssignedUserId] = useState<number | null>(null);
+  const [tenantUsers, setTenantUsers] = useState<{ id: number; email: string }[]>([]);
+  const [loadingUsers, setLoadingUsers] = useState(false);
 
   const [formFieldId, setFormFieldId] = useState<number | null>(null);
   const [customLabel, setCustomLabel] = useState('');
@@ -162,6 +197,11 @@ export function EditInputModal({
   const [minLength, setMinLength] = useState<number | null>(null);
   const [maxLength, setMaxLength] = useState<number | null>(null);
   const [regex, setRegex] = useState('');
+  const [regexTestValue, setRegexTestValue] = useState('');
+  const [enableAadhaarVerhoeff, setEnableAadhaarVerhoeff] = useState(false);
+  const [allowFutureDate, setAllowFutureDate] = useState(true);
+  const [allowPreviousDate, setAllowPreviousDate] = useState(true);
+  const [defaultCurrentDate, setDefaultCurrentDate] = useState(false);
   const [fileMimeTypes, setFileMimeTypes] = useState<string[]>([]);
 
   const [enableRequiredAnyOfRule, setEnableRequiredAnyOfRule] = useState(false);
@@ -184,6 +224,18 @@ export function EditInputModal({
     Array<{ targetField: string; responsePath: string; valueKey: string }>
   >([]);
   const [extraComponentProps, setExtraComponentProps] = useState<any>({});
+
+  // ── Section 6: Calculation Formula ──────────────────────────────────────
+  const [enableFormula, setEnableFormula] = useState(false);
+  const [formulaExpression, setFormulaExpression] = useState('');
+  const [formulaTrigger, setFormulaTrigger] = useState<FormulaTrigger>('onChange');
+  const [formulaDecimals, setFormulaDecimals] = useState(2);
+  const [formulaPrefix, setFormulaPrefix] = useState('');
+  const [formulaSuffix, setFormulaSuffix] = useState('');
+  const [formulaOnError, setFormulaOnError] = useState<FormulaOnError>('showZero');
+  const [formulaInsertField, setFormulaInsertField] = useState('');
+  const [formulaTestValues, setFormulaTestValues] = useState<Record<string, string>>({});
+  const formulaTextareaRef = useRef<HTMLTextAreaElement>(null);
 
   const masterFieldOptions = useMemo(() => {
     return (allFields || []).map((f: any) => ({
@@ -226,6 +278,24 @@ export function EditInputModal({
     return resolveFieldCode(matched);
   }, [allFields, row, currentRuleFieldCode]);
 
+  // Extract unique field codes referenced in formula
+  const formulaFields = useMemo(
+    () => (enableFormula && formulaExpression ? extractFieldTokens(formulaExpression) : []),
+    [enableFormula, formulaExpression],
+  );
+
+  // Live test result
+  const formulaLiveResult = useMemo(() => {
+    if (!enableFormula || !formulaExpression.trim() || formulaFields.length === 0) {
+      return { value: null, formatted: '', error: null };
+    }
+    return evaluateFormulaSync(formulaExpression, formulaTestValues, {
+      decimals: formulaDecimals,
+      prefix: formulaPrefix,
+      suffix: formulaSuffix,
+    });
+  }, [enableFormula, formulaExpression, formulaTestValues, formulaDecimals, formulaPrefix, formulaSuffix, formulaFields]);
+
   const requiredAnyOfPreviewJson = useMemo(() => {
     if (!enableRequiredAnyOfRule) return '';
     const payload = {
@@ -249,8 +319,27 @@ export function EditInputModal({
     requiredAnyOfMessage,
   ]);
 
+  // Pre-load mathjs so evaluateFormulaSync works synchronously
+  useEffect(() => { preloadMathjs(); }, []);
+
+  // ✅ Fetch tenant users for user assignment dropdown
+  useEffect(() => {
+    if (!open || !tenantId) { setTenantUsers([]); return; }
+    setLoadingUsers(true);
+    apiClient.get('/users', { params: { tenant_id: tenantId, user_type: 'DEPARTMENT' } })
+      .then((res) => {
+        const users = Array.isArray(res.data) ? res.data : (res.data?.data ?? []);
+        setTenantUsers(users.map((u: any) => ({ id: Number(u.id), email: u.email || '' })).filter((u: any) => u.email));
+      })
+      .catch(() => setTenantUsers([]))
+      .finally(() => setLoadingUsers(false));
+  }, [open, tenantId]);
+
   useEffect(() => {
     if (!open || !row) return;
+
+    // ✅ Initialize user assignment
+    setAssignedUserId(row.user_id || null);
 
     setFormFieldId(row.form_field_id);
     setCustomLabel(row.custom_label || '');
@@ -266,7 +355,34 @@ export function EditInputModal({
     const componentProps = safeParseJson(row.component_props);
     setMinLength(rules.min_length ?? null);
     setMaxLength(rules.max_length ?? null);
-    setRegex(rules.regex ?? '');
+    setRegex(
+      row.pattern !== undefined && row.pattern !== null
+        ? String(row.pattern)
+        : String(rules.regex ?? ''),
+    );
+    setRegexTestValue('');
+    setEnableAadhaarVerhoeff(
+      parseBooleanRule(
+        rules.aadhaar_verhoeff ??
+          rules.aadhaarVerhoeff ??
+          rules.enable_aadhaar_verhoeff ??
+          rules.enableAadhaarVerhoeff,
+        false,
+      ),
+    );
+    setAllowFutureDate(parseBooleanRule(rules.allow_future_date ?? rules.allowFutureDate, true));
+    setAllowPreviousDate(
+      parseBooleanRule(rules.allow_previous_date ?? rules.allowPreviousDate, true),
+    );
+    setDefaultCurrentDate(
+      parseBooleanRule(
+        rules.default_current_date ??
+          rules.defaultCurrentDate ??
+          rules.default_to_current_date ??
+          rules.defaultToCurrentDate,
+        false,
+      ),
+    );
 
     const acceptStr = rules.accept ?? '';
     setFileMimeTypes(
@@ -284,8 +400,8 @@ export function EditInputModal({
       setRequiredAnyOfFields(
         Array.isArray(extractedRequiredAnyOf.fields)
           ? extractedRequiredAnyOf.fields.map((v: any) =>
-              reconcileCodeWithOptions(String(v), fieldCodeOptions),
-            )
+            reconcileCodeWithOptions(String(v), fieldCodeOptions),
+          )
           : [],
       );
       setRequiredAnyOfWhenField(
@@ -314,9 +430,22 @@ export function EditInputModal({
     }
 
     const preservedRules = { ...rules };
+    delete preservedRules.regex;
     delete preservedRules.required_any_of;
     delete preservedRules.conditional_any_of;
     delete preservedRules.at_least_one_of;
+    delete preservedRules.allow_future_date;
+    delete preservedRules.allowFutureDate;
+    delete preservedRules.allow_previous_date;
+    delete preservedRules.allowPreviousDate;
+    delete preservedRules.aadhaar_verhoeff;
+    delete preservedRules.aadhaarVerhoeff;
+    delete preservedRules.enable_aadhaar_verhoeff;
+    delete preservedRules.enableAadhaarVerhoeff;
+    delete preservedRules.default_current_date;
+    delete preservedRules.defaultCurrentDate;
+    delete preservedRules.default_to_current_date;
+    delete preservedRules.defaultToCurrentDate;
     setExtraAdvancedRules(preservedRules);
 
     const textApi =
@@ -343,11 +472,11 @@ export function EditInputModal({
           rawMappings.map((m: any) => ({
             targetField: String(
               m?.targetField ??
-                m?.target_field ??
-                m?.targetFieldCode ??
-                m?.target_field_code ??
-                m?.field ??
-                '',
+              m?.target_field ??
+              m?.targetFieldCode ??
+              m?.target_field_code ??
+              m?.field ??
+              '',
             ),
             responsePath: String(m?.responsePath ?? m?.response_path ?? ''),
             valueKey: String(m?.valueKey ?? m?.value_key ?? ''),
@@ -357,12 +486,12 @@ export function EditInputModal({
         setTextApiMappings(
           legacyValueKey
             ? [
-                {
-                  targetField: String(currentFieldCode || ''),
-                  responsePath: legacyResponsePath,
-                  valueKey: legacyValueKey,
-                },
-              ]
+              {
+                targetField: String(currentFieldCode || ''),
+                responsePath: legacyResponsePath,
+                valueKey: legacyValueKey,
+              },
+            ]
             : [],
         );
       }
@@ -377,12 +506,35 @@ export function EditInputModal({
       setTextApiMappings([]);
     }
 
+    // Load formula config
+    const formula = componentProps?.formula;
+    if (formula?.enabled) {
+      setEnableFormula(true);
+      setFormulaExpression(String(formula.expression ?? ''));
+      setFormulaTrigger((formula.trigger as FormulaTrigger) ?? 'onChange');
+      setFormulaDecimals(formula.resultFormat?.decimals ?? 2);
+      setFormulaPrefix(formula.resultFormat?.prefix ?? '');
+      setFormulaSuffix(formula.resultFormat?.suffix ?? '');
+      setFormulaOnError((formula.onError as FormulaOnError) ?? 'showZero');
+    } else {
+      setEnableFormula(false);
+      setFormulaExpression('');
+      setFormulaTrigger('onChange');
+      setFormulaDecimals(2);
+      setFormulaPrefix('');
+      setFormulaSuffix('');
+      setFormulaOnError('showZero');
+    }
+    setFormulaTestValues({});
+    setFormulaInsertField('');
+
     const preservedComponentProps = { ...componentProps };
     delete preservedComponentProps.textApi;
     delete preservedComponentProps.text_api;
     delete preservedComponentProps.autoFetch;
     delete preservedComponentProps.autofill;
     delete preservedComponentProps.prefill;
+    delete preservedComponentProps.formula;
     setExtraComponentProps(preservedComponentProps);
   }, [open, row, currentFieldCode, fieldCodeOptions]);
 
@@ -412,6 +564,25 @@ export function EditInputModal({
       reconciled.some((v, i) => v !== requiredAnyOfFields[i]);
     if (changed) setRequiredAnyOfFields(reconciled);
   }, [open, enableRequiredAnyOfRule, requiredAnyOfFields, fieldCodeOptions]);
+
+  // Insert text at current cursor position in formula textarea
+  const insertAtCursor = (text: string) => {
+    const ta = formulaTextareaRef.current;
+    if (!ta) {
+      setFormulaExpression((prev) => prev + text);
+      return;
+    }
+    const start = ta.selectionStart ?? formulaExpression.length;
+    const end = ta.selectionEnd ?? formulaExpression.length;
+    const next = formulaExpression.slice(0, start) + text + formulaExpression.slice(end);
+    setFormulaExpression(next);
+    // Restore cursor after React re-render
+    setTimeout(() => {
+      ta.focus();
+      ta.selectionStart = start + text.length;
+      ta.selectionEnd = start + text.length;
+    }, 0);
+  };
 
   const handleSave = async () => {
     if (!row) return;
@@ -457,6 +628,22 @@ export function EditInputModal({
       }
 
       const generatedComponentProps: any = { ...extraComponentProps };
+
+      // Save formula config
+      if (enableFormula && formulaExpression.trim()) {
+        generatedComponentProps.formula = {
+          enabled: true,
+          expression: formulaExpression.trim(),
+          trigger: formulaTrigger,
+          resultFormat: {
+            decimals: formulaDecimals,
+            prefix: formulaPrefix,
+            suffix: formulaSuffix,
+          },
+          onError: formulaOnError,
+        };
+      }
+
       if (enableTextApiPrefill && String(textApiUrl || '').trim()) {
         const cleanedMappings = textApiMappings
           .filter((m) => String(m.targetField || '').trim() && String(m.valueKey || '').trim())
@@ -476,6 +663,33 @@ export function EditInputModal({
           mappings: cleanedMappings,
         };
       }
+      const regexForSave = String(regex ?? '');
+      const validationRule: any = {
+        ...extraAdvancedRules,
+        ...generatedAdvancedRules,
+        accept: fileMimeTypes.join(","),
+      };
+      if (regexForSave.trim() !== '') {
+        validationRule.regex = regexForSave;
+      }
+
+      if (typeof minLength === "number") {
+        validationRule.min_length = minLength;
+      }
+
+      if (typeof maxLength === "number") {
+        validationRule.max_length = maxLength;
+      }
+
+      if (enableAadhaarVerhoeff && ['text', 'textarea', 'tel', 'number'].includes(inputType)) {
+        validationRule.aadhaar_verhoeff = true;
+      }
+
+      if (isDateInputType(inputType)) {
+        validationRule.allow_future_date = allowFutureDate;
+        validationRule.allow_previous_date = allowPreviousDate;
+        validationRule.default_current_date = defaultCurrentDate;
+      }
 
       const payload = {
         ...(formFieldId ? { formFieldId } : {}),
@@ -486,18 +700,18 @@ export function EditInputModal({
         inputType,
         gridSpan,
         preference,
-        isRequired: isRequired ? 'Y' : 'N',
-        isReadonly: isReadonly ? 'Y' : 'N',
-        validationRule: {
-          min_length: minLength,
-          max_length: maxLength,
-          regex: regex,
-          ...extraAdvancedRules,
-          ...generatedAdvancedRules,
-          accept: fileMimeTypes.join(','),
-        },
+        isRequired: isRequired ? "Y" : "N",
+        isReadonly: isReadonly ? "Y" : "N",
+
+        minLength: typeof minLength === "number" ? minLength : null,
+        maxLength: typeof maxLength === "number" ? maxLength : null,
+        pattern: regexForSave.trim() === '' ? null : regexForSave,
+        validationRule,
         componentProps: generatedComponentProps,
+        // ✅ User assignment
+        userId: assignedUserId ?? null,
       };
+
 
       await apiClient.patch(`/master/form-builder/fields/${row.id}`, payload);
       onSaved();
@@ -645,6 +859,32 @@ export function EditInputModal({
           </div>
         </div>
 
+        {/* ✅ User Assignment Section */}
+        <div className="border rounded p-3 shadow-sm" style={{ background: '#fffbeb', borderColor: '#fde68a' }}>
+          <h6 className="fw-bold mb-3 border-bottom pb-2" style={{ color: '#92400e' }}>
+            <i className="pi pi-user me-2" style={{ fontSize: 12 }} />
+            Assign to Specific User (Optional)
+          </h6>
+          <div className="row g-3">
+            <div className="col-12">
+              <label className="form-label fw-bold small">User</label>
+              <Dropdown
+                value={assignedUserId}
+                options={tenantUsers.map(u => ({ label: u.email, value: u.id }))}
+                onChange={(e) => setAssignedUserId(e.value)}
+                placeholder={loadingUsers ? 'Loading users...' : tenantId ? '-- All Users (no override) --' : 'Select a tenant first'}
+                className="w-100"
+                filter
+                showClear
+                disabled={loadingUsers || !tenantId}
+              />
+              <div style={{ marginTop: 6, fontSize: 11, color: '#78716c', fontStyle: 'italic' }}>
+                Leave empty → this field shows for <strong>all</strong> users with the mapped role. Select a user → this field shows <strong>only</strong> for that user.
+              </div>
+            </div>
+          </div>
+        </div>
+
         <div className="border rounded p-3 bg-light shadow-sm">
           <h6 className="fw-bold mb-3 text-primary border-bottom pb-2">3. Advanced & Validation</h6>
           <div className="row g-3">
@@ -664,13 +904,180 @@ export function EditInputModal({
                 className="w-100"
               />
             </div>
+            {isDateInputType(inputType) && (
+              <>
+                <div className="col-12">
+                  <div className="d-flex align-items-start p-2 rounded border bg-white">
+                    <Checkbox
+                      inputId="allowPreviousDate"
+                      checked={allowPreviousDate}
+                      onChange={(e) => setAllowPreviousDate(e.checked ?? false)}
+                    />
+                    <div className="ms-2">
+                      <label htmlFor="allowPreviousDate" className="form-label fw-bold small mb-1 cursor-pointer">
+                        Accept previous date / time
+                      </label>
+                      <small className="text-muted d-block">
+                        Uncheck this to block dates before today for Date Picker, or past date-time values for Date & Time Picker.
+                      </small>
+                    </div>
+                  </div>
+                </div>
+                <div className="col-12">
+                  <div className="d-flex align-items-start p-2 rounded border bg-white">
+                    <Checkbox
+                      inputId="allowFutureDate"
+                      checked={allowFutureDate}
+                      onChange={(e) => setAllowFutureDate(e.checked ?? false)}
+                    />
+                    <div className="ms-2">
+                      <label htmlFor="allowFutureDate" className="form-label fw-bold small mb-1 cursor-pointer">
+                        Accept future date / time
+                      </label>
+                      <small className="text-muted d-block">
+                        Uncheck this to block dates after today for Date Picker, or future date-time values for Date & Time Picker.
+                      </small>
+                    </div>
+                  </div>
+                </div>
+                <div className="col-12">
+                  <div className="d-flex align-items-start p-2 rounded border bg-white">
+                    <Checkbox
+                      inputId="defaultCurrentDate"
+                      checked={defaultCurrentDate}
+                      onChange={(e) => setDefaultCurrentDate(e.checked ?? false)}
+                    />
+                    <div className="ms-2">
+                      <label htmlFor="defaultCurrentDate" className="form-label fw-bold small mb-1 cursor-pointer">
+                        Select current {inputType === 'datetime-local' ? 'date & time' : 'date'} by default
+                      </label>
+                      <small className="text-muted d-block">
+                        When enabled, this field will open with today{inputType === 'datetime-local' ? '\'s current time' : '\'s date'} already selected.
+                      </small>
+                    </div>
+                  </div>
+                </div>
+              </>
+            )}
+            {['text', 'textarea', 'tel', 'number'].includes(inputType) && (
+              <div className="col-12">
+                <div className="d-flex align-items-start p-2 rounded border bg-white">
+                  <Checkbox
+                    inputId="enableAadhaarVerhoeff"
+                    checked={enableAadhaarVerhoeff}
+                    onChange={(e) => setEnableAadhaarVerhoeff(e.checked ?? false)}
+                  />
+                  <div className="ms-2">
+                    <label htmlFor="enableAadhaarVerhoeff" className="form-label fw-bold small mb-1 cursor-pointer">
+                      Enable Aadhaar Verhoeff validation
+                    </label>
+                    <small className="text-muted d-block">
+                      Regex sirf 12-digit Aadhaar format check karta hai. Is option se UIDAI checksum bhi validate hoga.
+                    </small>
+                  </div>
+                </div>
+              </div>
+            )}
             <div className="col-12">
               <label className="form-label fw-bold small">Regex Pattern</label>
               <InputText
                 value={regex}
                 onChange={(e) => setRegex(e.target.value)}
                 className="w-100 font-monospace"
+                placeholder="e.g. ^\d+$ for numbers only"
               />
+              {/* Preset quick-pick buttons */}
+              <div className="d-flex flex-wrap gap-1 mt-2">
+                {[
+                  { label: 'Numbers only',      pattern: '^[0-9]+$' },
+                  { label: 'Letters only',       pattern: '^[a-zA-Z]+$' },
+                  { label: 'Alphanumeric',       pattern: '^[a-zA-Z0-9]+$' },
+                  { label: 'Mobile (10 digit)', pattern: '^[6-9][0-9]{9}$' },
+                  { label: 'Email',              pattern: '^[a-zA-Z0-9._%+\\-]+@[a-zA-Z0-9.\\-]+\\.[a-zA-Z]{2,}$' },
+                  { label: 'PIN code (6 digit)', pattern: '^[1-9][0-9]{5}$' },
+                  { label: 'Aadhaar (12 digit)', pattern: '^[2-9][0-9]{11}$' },
+                  { label: 'PAN',                pattern: '^[A-Z]{5}[0-9]{4}[A-Z]$' },
+                  { label: 'Clear',              pattern: '' },
+                ].map(({ label, pattern }) => (
+                  <button
+                    key={label}
+                    type="button"
+                    onClick={() => {
+                      setRegex(pattern);
+                      if (label === 'Aadhaar (12 digit)') {
+                        setEnableAadhaarVerhoeff(true);
+                      }
+                    }}
+                    style={{
+                      fontSize: 11, padding: '2px 8px', borderRadius: 4,
+                      border: `1px solid ${regex === pattern && pattern !== '' ? '#0d6efd' : '#dee2e6'}`,
+                      background: regex === pattern && pattern !== '' ? '#e7f1ff' : '#f8f9fa',
+                      color: label === 'Clear' ? '#dc3545' : regex === pattern && pattern !== '' ? '#0d6efd' : '#495057',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              {/* Live regex syntax check + interactive test */}
+              {regex && (() => {
+                let syntaxValid = true;
+                let syntaxErr = '';
+                try { new RegExp(regex); } catch { syntaxValid = false; syntaxErr = 'Invalid regex syntax'; }
+                if (!syntaxValid) return <small className="text-danger mt-1 d-block">{syntaxErr}</small>;
+
+                const regexMatches = regexTestValue !== ''
+                  ? new RegExp(regex).test(regexTestValue)
+                  : null;
+                const aadhaarChecksumMatches =
+                  enableAadhaarVerhoeff && regexTestValue !== ''
+                    ? isValidAadhaarNumber(regexTestValue)
+                    : null;
+                const testResult =
+                  regexTestValue === ''
+                    ? null
+                    : regexMatches && (aadhaarChecksumMatches === null || aadhaarChecksumMatches)
+                      ? 'match'
+                      : 'no-match';
+
+                return (
+                  <div className="mt-2">
+                    <div className="p-2 rounded mb-2" style={{ background: '#f0f4ff', border: '1px solid #c7d4f0', fontSize: 12 }}>
+                      <span className="fw-bold text-primary me-2">Pattern:</span>
+                      <code>{regex}</code>
+                      <span className="ms-3 text-muted">
+                        — Matches: <strong>
+                          {regex === '^[0-9]+$' || regex === '^[0-9]*$' ? 'digits only (123 ✓, abc ✗)'
+                            : regex === '^[a-zA-Z]+$' ? 'letters only (abc ✓, 123 ✗)'
+                            : regex === '^[a-zA-Z0-9]+$' ? 'letters & digits (abc123 ✓, @#$ ✗)'
+                            : regex.includes('[6-9]') && regex.includes('{9}') ? '10-digit mobile numbers'
+                            : 'custom pattern'}
+                        </strong>
+                      </span>
+                    </div>
+                    {/* Interactive test input */}
+                    <div className="d-flex align-items-center gap-2">
+                      <InputText
+                        value={regexTestValue}
+                        onChange={(e) => setRegexTestValue(e.target.value)}
+                        placeholder="Type a test value to check regex…"
+                        className="w-100 font-monospace"
+                        style={{ fontSize: 12 }}
+                      />
+                      {testResult === 'match' && (
+                        <span className="text-success fw-bold text-nowrap" style={{ fontSize: 12 }}>✓ Valid</span>
+                      )}
+                      {testResult === 'no-match' && (
+                        <span className="text-danger fw-bold text-nowrap" style={{ fontSize: 12 }}>✗ Invalid</span>
+                      )}
+                    </div>
+                  </div>
+                );
+              })()}
+              <small className="text-muted d-block mt-1">
+                Regex must <strong>match valid values</strong>. e.g. <code>^[0-9]+$</code> allows only digits.
+              </small>
             </div>
             {inputType === 'file' && (
               <div className="col-12">
@@ -971,6 +1378,377 @@ export function EditInputModal({
           </div>
         </div>
       </div>
+
+      {/* ── Section 6: Calculation Formula ─────────────────────────────── */}
+      <div className="border rounded p-3 bg-light shadow-sm">
+        <div className="d-flex justify-content-between align-items-center border-bottom pb-2 mb-3">
+          <h6 className="fw-bold mb-0 text-primary">6. Calculation Formula</h6>
+          <div className="d-flex align-items-center gap-2">
+            <Checkbox
+              inputId="enableFormula"
+              checked={enableFormula}
+              onChange={(e) => setEnableFormula(e.checked ?? false)}
+            />
+            <label htmlFor="enableFormula" className="small mb-0 cursor-pointer">
+              Enable
+            </label>
+          </div>
+        </div>
+
+        {!enableFormula && (
+          <div className="text-muted small">
+            <div className="mb-2">Enable this to auto-calculate this field value using other fields in the form.</div>
+            <div className="mb-1 fw-bold" style={{ color: '#555' }}>Examples:</div>
+            <div className="d-flex flex-wrap gap-2">
+              <span className="border rounded px-2 py-1" style={{ fontSize: '11px', background: '#f8f9fa', color: '#333' }}>
+                Male + Female = <strong>Total Employees</strong>
+              </span>
+              <span className="border rounded px-2 py-1" style={{ fontSize: '11px', background: '#f8f9fa', color: '#333' }}>
+                Basic + DA + HRA = <strong>Total Salary</strong>
+              </span>
+              <span className="border rounded px-2 py-1" style={{ fontSize: '11px', background: '#f8f9fa', color: '#333' }}>
+                (Female / Total) × 100 = <strong>Female %</strong>
+              </span>
+              <span className="border rounded px-2 py-1" style={{ fontSize: '11px', background: '#f8f9fa', color: '#333' }}>
+                Area × Rate = <strong>Tax Amount</strong>
+              </span>
+            </div>
+          </div>
+        )}
+
+        {enableFormula && (
+          <div className="row g-3">
+
+            {/* Formula Expression */}
+            <div className="col-12">
+              <label className="form-label fw-bold small">
+                Formula Expression
+                <span className="text-muted fw-normal ms-2">
+                  — use <code>{'{{fieldCode}}'}</code> as field variables
+                </span>
+              </label>
+              <textarea
+                ref={formulaTextareaRef}
+                value={formulaExpression}
+                onChange={(e) => setFormulaExpression(e.target.value)}
+                className="form-control font-monospace"
+                rows={3}
+                spellCheck={false}
+                placeholder={'e.g. round(({{Area}} + {{ExtraArea}}) * {{Rate}} / 12, 2)'}
+                style={{ fontSize: '13px', letterSpacing: '0.02em' }}
+              />
+            </div>
+
+            {/* Field Picker */}
+            <div className="col-12">
+              <label className="form-label small fw-bold">Insert Field Token</label>
+              <div className="d-flex gap-2">
+                <div className="flex-grow-1">
+                  <Dropdown
+                    value={formulaInsertField}
+                    options={fieldCodeOptions}
+                    onChange={(e) => setFormulaInsertField(String(e.value ?? ''))}
+                    filter
+                    showClear
+                    placeholder="Select a field…"
+                    className="w-100"
+                  />
+                </div>
+                <Button
+                  type="button"
+                  label="Insert"
+                  icon="pi pi-plus"
+                  size="small"
+                  severity="secondary"
+                  disabled={!formulaInsertField}
+                  onClick={() => {
+                    if (formulaInsertField) {
+                      insertAtCursor(`{{${formulaInsertField}}}`);
+                      setFormulaInsertField('');
+                    }
+                  }}
+                />
+              </div>
+            </div>
+
+            {/* Operators */}
+            <div className="col-12">
+              <label className="form-label small fw-bold">Operators</label>
+              <div className="d-flex flex-wrap gap-1">
+                {FORMULA_OPERATORS.map((op) => (
+                  <button
+                    key={op.label}
+                    type="button"
+                    title={op.title}
+                    className="btn btn-outline-secondary btn-sm font-monospace px-2"
+                    style={{ minWidth: '36px', fontSize: '15px' }}
+                    onClick={() => insertAtCursor(op.insert)}
+                  >
+                    {op.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Functions */}
+            <div className="col-12">
+              <label className="form-label small fw-bold">Functions</label>
+              <div className="d-flex flex-wrap gap-1">
+                {FORMULA_FUNCTIONS.map((fn) => (
+                  <button
+                    key={fn.label}
+                    type="button"
+                    title={fn.title}
+                    className={`btn btn-sm font-monospace px-2 ${'isDate' in fn && fn.isDate ? 'btn-outline-info' : 'btn-outline-dark'}`}
+                    style={{ fontSize: '11px' }}
+                    onClick={() => insertAtCursor(fn.insert)}
+                  >
+                    {fn.label}
+                  </button>
+                ))}
+              </div>
+              <small className="text-muted mt-1 d-block">
+                <span className="border border-info rounded px-1 me-1" style={{ fontSize: '10px', color: '#0dcaf0' }}>DATE</span>
+                functions use date fields — insert <code style={{ fontSize: '10px' }}>{'{{fieldCode}}'}</code> as arguments
+              </small>
+            </div>
+
+            {/* Live Test */}
+            <div className="col-12">
+              <div className="border rounded p-2 bg-white">
+                <label className="form-label small fw-bold text-success mb-2">
+                  <i className="pi pi-play-circle me-1" />
+                  Live Test
+                </label>
+
+                {formulaFields.length === 0 ? (
+                  <small className="text-muted d-block">
+                    Add field tokens to the formula above to test it here.
+                  </small>
+                ) : (
+                  <>
+                    <div className="row g-2 mb-2">
+                      {formulaFields.map((fieldCode) => {
+                        const opt = fieldCodeOptions.find((o) => o.value === fieldCode);
+                        const shortLabel = opt
+                          ? opt.label.split('(')[0].trim()
+                          : fieldCode;
+                        const isDateInput = formulaHasDateFunctions(formulaExpression);
+                        return (
+                          <div key={fieldCode} className="col-6">
+                            <label className="form-label small mb-1">
+                              {shortLabel}
+                              <code className="ms-1 text-muted" style={{ fontSize: '10px' }}>
+                                {`{{${fieldCode}}}`}
+                              </code>
+                              {isDateInput && (
+                                <span className="ms-1 badge bg-info text-white" style={{ fontSize: '9px' }}>DATE</span>
+                              )}
+                            </label>
+                            <InputText
+                              value={formulaTestValues[fieldCode] ?? ''}
+                              onChange={(e) =>
+                                setFormulaTestValues((prev) => ({
+                                  ...prev,
+                                  [fieldCode]: e.target.value,
+                                }))
+                              }
+                              className="w-100 p-inputtext-sm"
+                              placeholder={isDateInput ? 'YYYY-MM-DD' : '0'}
+                            />
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    <div
+                      className={`p-2 rounded d-flex align-items-center gap-2 ${formulaLiveResult.error
+                        ? 'bg-danger bg-opacity-10 border border-danger border-opacity-25'
+                        : 'bg-success bg-opacity-10 border border-success border-opacity-25'
+                        }`}
+                    >
+                      {formulaLiveResult.error ? (
+                        <>
+                          <i className="pi pi-times-circle text-danger" />
+                          <small className="text-danger">{formulaLiveResult.error}</small>
+                        </>
+                      ) : (
+                        <>
+                          <i className="pi pi-check-circle text-success" />
+                          <small className="text-success fw-bold">
+                            Result:{' '}
+                            <span style={{ fontSize: '14px' }}>
+                              {formulaLiveResult.formatted || '—'}
+                            </span>
+                          </small>
+                        </>
+                      )}
+                    </div>
+                  </>
+                )}
+              </div>
+            </div>
+
+            {/* Settings Row */}
+            <div className="col-12">
+              <div className="border rounded p-2 bg-white">
+                <label className="form-label small fw-bold mb-3 d-block">Result Settings</label>
+                <div className="row g-3">
+
+                  {/* Trigger */}
+                  <div className="col-12">
+                    <label className="form-label small fw-bold mb-1">
+                      When to Calculate?
+                      <span className="text-muted fw-normal ms-1">— choose when the formula runs</span>
+                    </label>
+                    <Dropdown
+                      value={formulaTrigger}
+                      options={[
+                        { label: 'On Every Change — recalculates as user types (Recommended)', value: 'onChange' },
+                        { label: 'On Field Blur — recalculates when user leaves the input field', value: 'onBlur' },
+                        { label: 'On Form Submit — calculates only when form is submitted', value: 'onSubmit' },
+                      ]}
+                      onChange={(e) => setFormulaTrigger(e.value)}
+                      className="w-100"
+                    />
+                  </div>
+
+                  {/* Decimals */}
+                  <div className="col-12">
+                    <label className="form-label small fw-bold mb-1">
+                      Decimal Places
+                      <span className="text-muted fw-normal ms-1">— how many digits to show after the decimal point</span>
+                    </label>
+                    <div className="d-flex align-items-center gap-3">
+                      <InputNumber
+                        value={formulaDecimals}
+                        onValueChange={(e) => setFormulaDecimals(e.value ?? 0)}
+                        min={0}
+                        max={10}
+                        style={{ width: '100px' }}
+                      />
+                      <div className="d-flex gap-2 flex-wrap">
+                        <span className="border rounded px-2 py-1" style={{ fontSize: '11px', background: '#f8f9fa', color: '#333' }}>
+                          0 → <strong>50</strong> &nbsp;(Employee count, Quantity)
+                        </span>
+                        <span className="border rounded px-2 py-1" style={{ fontSize: '11px', background: '#f8f9fa', color: '#333' }}>
+                          2 → <strong>50.75</strong> &nbsp;(Salary, Area in sqft)
+                        </span>
+                        <span className="border rounded px-2 py-1" style={{ fontSize: '11px', background: '#f8f9fa', color: '#333' }}>
+                          2 → <strong>85.50</strong> &nbsp;(Percentage)
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Prefix & Suffix */}
+                  <div className="col-12">
+                    <label className="form-label small fw-bold mb-1">
+                      Prefix &amp; Suffix
+                      <span className="text-muted fw-normal ms-1">— symbol to display before / after the result</span>
+                    </label>
+                    <div className="d-flex align-items-center gap-2 mb-2">
+                      <div style={{ width: '130px' }}>
+                        <small className="text-muted d-block mb-1">Prefix (before number)</small>
+                        <InputText
+                          value={formulaPrefix}
+                          onChange={(e) => setFormulaPrefix(e.target.value)}
+                          className="w-100"
+                          placeholder="e.g. ₹"
+                        />
+                      </div>
+                      <div className="text-center pt-3 px-1">
+                        <small className="text-muted">Number</small>
+                      </div>
+                      <div style={{ width: '130px' }}>
+                        <small className="text-muted d-block mb-1">Suffix (after number)</small>
+                        <InputText
+                          value={formulaSuffix}
+                          onChange={(e) => setFormulaSuffix(e.target.value)}
+                          className="w-100"
+                          placeholder="e.g. %"
+                        />
+                      </div>
+                    </div>
+                    <div className="d-flex gap-2 flex-wrap">
+                      <span className="border rounded px-2 py-1" style={{ fontSize: '11px', background: '#f8f9fa', color: '#333' }}>
+                        Prefix ₹ → <strong>₹15000</strong> &nbsp;(Salary / Amount)
+                      </span>
+                      <span className="border rounded px-2 py-1" style={{ fontSize: '11px', background: '#f8f9fa', color: '#333' }}>
+                        Suffix % → <strong>85%</strong> &nbsp;(Percentage)
+                      </span>
+                      <span className="border rounded px-2 py-1" style={{ fontSize: '11px', background: '#f8f9fa', color: '#333' }}>
+                        Both empty → <strong>50</strong> &nbsp;(Employee count)
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* On Error */}
+                  <div className="col-12">
+                    <label className="form-label small fw-bold mb-1">
+                      If a field is empty, what should Total show?
+                    </label>
+                    <div className="border rounded p-2 mb-2" style={{ background: '#fffbeb', borderColor: '#fcd34d' }}>
+                      <small style={{ color: '#92400e' }}>
+                        <strong>Example:</strong> Formula is <code>Male + Female = Total</code>.
+                        If user has not filled Male yet — Total cannot be calculated.
+                        What should Total display at that moment?
+                      </small>
+                    </div>
+                    <Dropdown
+                      value={formulaOnError}
+                      options={[
+                        { label: 'Show 0  →  Total displays: 0  (Recommended)', value: 'showZero' },
+                        { label: 'Show Blank  →  Total displays: empty  (nothing shown)', value: 'showBlank' },
+                        { label: 'Show #ERROR  →  Total displays: #ERROR  (for debugging)', value: 'showError' },
+                      ]}
+                      onChange={(e) => setFormulaOnError(e.value)}
+                      className="w-100"
+                    />
+                  </div>
+
+                </div>
+              </div>
+            </div>
+
+            {/* Generated JSON Preview */}
+            <div className="col-12">
+              <label className="form-label fw-bold small text-primary">
+                Generated Config (Read Only)
+              </label>
+              <textarea
+                value={
+                  enableFormula && formulaExpression.trim()
+                    ? JSON.stringify(
+                      {
+                        enabled: true,
+                        expression: formulaExpression.trim(),
+                        trigger: formulaTrigger,
+                        resultFormat: {
+                          decimals: formulaDecimals,
+                          prefix: formulaPrefix,
+                          suffix: formulaSuffix,
+                        },
+                        onError: formulaOnError,
+                      },
+                      null,
+                      2,
+                    )
+                    : ''
+                }
+                rows={6}
+                className="form-control font-monospace"
+                readOnly
+                placeholder="Enable formula and enter expression to see config."
+                style={{ fontSize: '11px' }}
+              />
+            </div>
+
+          </div>
+        )}
+      </div>
+      {/* ── End Section 6 ─────────────────────────────────────────────── */}
+
       <style jsx global>{`
         .fb-rule-dd-panel,
         .fb-rule-ms-panel {

@@ -1,6 +1,7 @@
 'use client';
+/* eslint-disable @typescript-eslint/no-explicit-any */
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState, useRef } from 'react';
 import { Button } from 'primereact/button';
 import { InputText } from 'primereact/inputtext';
 import { InputTextarea } from 'primereact/inputtextarea';
@@ -12,24 +13,31 @@ import { RadioButton } from 'primereact/radiobutton';
 import { Calendar } from 'primereact/calendar';
 import { Tooltip } from 'primereact/tooltip';
 import apiClient from '@/lib/api-client';
+import { evaluateFormulaSync, preloadMathjs } from '@/utils/formulaEngine';
+import {
+    buildDefaultValuesForFields,
+    isAadhaarVerhoeffEnabled,
+    isValidAadhaarNumber,
+} from '@/utils/formFieldRuntime';
+import { useServicePlugin } from '@/service-plugins/_loader';
 
 const BOOTSTRAP_SPANS: Record<number, string> = { 1: "col-md-1", 2: "col-md-2", 3: "col-md-3", 4: "col-md-4", 5: "col-md-5", 6: "col-md-6", 7: "col-md-7", 8: "col-md-8", 9: "col-md-9", 10: "col-md-10", 11: "col-md-11", 12: "col-md-12" };
 
 const ACTION_BUTTON_STYLES: Record<string, { bg: string; border: string }> = {
-    APPROVE:               { bg: '#16a34a', border: '#15803d' },
-    SUBMIT:                { bg: '#2563eb', border: '#1d4ed8' },
-    SUBMIT_REPORT:         { bg: '#2563eb', border: '#1d4ed8' },
-    SUBMIT_TO_NODAL:       { bg: '#2563eb', border: '#1d4ed8' },
-    FORWARD:               { bg: '#2563eb', border: '#1d4ed8' },
-    FORWARD_TO_APPROVER:   { bg: '#2563eb', border: '#1d4ed8' },
+    APPROVE: { bg: '#16a34a', border: '#15803d' },
+    SUBMIT: { bg: '#2563eb', border: '#1d4ed8' },
+    SUBMIT_REPORT: { bg: '#2563eb', border: '#1d4ed8' },
+    SUBMIT_TO_NODAL: { bg: '#2563eb', border: '#1d4ed8' },
+    FORWARD: { bg: '#2563eb', border: '#1d4ed8' },
+    FORWARD_TO_APPROVER: { bg: '#2563eb', border: '#1d4ed8' },
     FORWARD_TO_DEPARTMENT: { bg: '#2563eb', border: '#1d4ed8' },
-    REJECT:                { bg: '#dc2626', border: '#b91c1c' },
-    REVERT_TO_APPLICANT:   { bg: '#ea580c', border: '#c2410c' },
-    REVERT_TO_INVESTOR:    { bg: '#ea580c', border: '#c2410c' },
-    REVERT_TO_NODAL:       { bg: '#ea580c', border: '#c2410c' },
-    QUERY:                 { bg: '#d97706', border: '#b45309' },
-    SAVE_DRAFT:            { bg: '#64748b', border: '#475569' },
-    HOLD:                  { bg: '#64748b', border: '#475569' },
+    REJECT: { bg: '#dc2626', border: '#b91c1c' },
+    REVERT_TO_APPLICANT: { bg: '#ea580c', border: '#c2410c' },
+    REVERT_TO_INVESTOR: { bg: '#ea580c', border: '#c2410c' },
+    REVERT_TO_NODAL: { bg: '#ea580c', border: '#c2410c' },
+    QUERY: { bg: '#d97706', border: '#b45309' },
+    SAVE_DRAFT: { bg: '#64748b', border: '#475569' },
+    HOLD: { bg: '#64748b', border: '#475569' },
 };
 
 type Props = {
@@ -82,6 +90,75 @@ function isEmptyValue(v: any) {
     return false;
 }
 
+function allowsFutureDate(rules: unknown) {
+    const ruleMap = rules && typeof rules === 'object' ? rules as Record<string, unknown> : {};
+    const raw = ruleMap.allow_future_date ?? ruleMap.allowFutureDate;
+    if (raw === undefined || raw === null || raw === '') return true;
+    if (typeof raw === 'boolean') return raw;
+    if (typeof raw === 'number') return raw !== 0;
+    return !['false', '0', 'n', 'no'].includes(String(raw).trim().toLowerCase());
+}
+
+function allowsPreviousDate(rules: unknown) {
+    const ruleMap = rules && typeof rules === 'object' ? rules as Record<string, unknown> : {};
+    const raw = ruleMap.allow_previous_date ?? ruleMap.allowPreviousDate;
+    if (raw === undefined || raw === null || raw === '') return true;
+    if (typeof raw === 'boolean') return raw;
+    if (typeof raw === 'number') return raw !== 0;
+    return !['false', '0', 'n', 'no'].includes(String(raw).trim().toLowerCase());
+}
+
+function getDateValidationBounds(inputType: string, rules: unknown) {
+    const now = new Date();
+    const isDateOnly = inputType === 'date';
+    const minDate = allowsPreviousDate(rules)
+        ? undefined
+        : (() => {
+            const date = new Date(now);
+            if (isDateOnly) date.setHours(0, 0, 0, 0);
+            return date;
+        })();
+    const maxDate = allowsFutureDate(rules)
+        ? undefined
+        : (() => {
+            const date = new Date(now);
+            if (isDateOnly) date.setHours(23, 59, 59, 999);
+            return date;
+        })();
+
+    return { minDate, maxDate };
+}
+
+function isFutureDateValue(value: unknown, inputType: string) {
+    if (isEmptyValue(value)) return false;
+    if (!(value instanceof Date) && typeof value !== 'string' && typeof value !== 'number') return false;
+    const date = value instanceof Date ? value : new Date(value);
+    if (Number.isNaN(date.getTime())) return false;
+
+    if (inputType === 'date') {
+        const today = new Date();
+        today.setHours(23, 59, 59, 999);
+        return date.getTime() > today.getTime();
+    }
+
+    return date.getTime() > Date.now();
+}
+
+function isPreviousDateValue(value: unknown, inputType: string) {
+    if (isEmptyValue(value)) return false;
+    if (!(value instanceof Date) && typeof value !== 'string' && typeof value !== 'number') return false;
+    const date = value instanceof Date ? value : new Date(value);
+    if (Number.isNaN(date.getTime())) return false;
+
+    if (inputType === 'date') {
+        const today = new Date();
+        today.setHours(0, 0, 0, 0);
+        return date.getTime() < today.getTime();
+    }
+
+    return date.getTime() < Date.now();
+}
+
 const EXTENSION_ALIASES: Record<string, string[]> = {
     '.jpg': ['.jpg', '.jpeg'],
     '.jpeg': ['.jpg', '.jpeg'],
@@ -113,7 +190,7 @@ function getFileExt(fileName?: string): string {
 }
 
 function safeParseJSON(input: any) {
-    if (typeof input === 'string') { try { return JSON.parse(input); } catch (e) { return null; } }
+    if (typeof input === 'string') { try { return JSON.parse(input); } catch { return null; } }
     return input;
 }
 
@@ -451,9 +528,13 @@ function buildAddMoreRowRules(
 // ✅ ISOLATED DYNAMIC DROPDOWN FOR ADD-MORE ROWS
 function AddMoreDynamicDropdown({ masterId, parentValue, value, onChange, disabled, placeholder, className, appendTo, isMulti }: any) {
     const [opts, setOpts] = useState<any[]>([]);
+    const shouldFetchRef = useRef(true);
 
     useEffect(() => {
         if (!masterId) return;
+
+        shouldFetchRef.current = true;
+
         if (parentValue !== undefined && isEmptyValue(parentValue)) {
             setOpts([]);
             return;
@@ -463,7 +544,15 @@ function AddMoreDynamicDropdown({ masterId, parentValue, value, onChange, disabl
 
         apiClient.get(`/investor/services/master-tables/${masterId}/options`, {
             params: { parentValue: parentValueParam, includeInactive: 1, take: 20000 }
-        }).then(res => setOpts(res.data || [])).catch(() => setOpts([]));
+        }).then(res => {
+            if (shouldFetchRef.current) setOpts(res.data || []);
+        }).catch(() => {
+            if (shouldFetchRef.current) setOpts([]);
+        });
+
+        return () => {
+            shouldFetchRef.current = false;
+        };
 
     }, [masterId, parentValue]);
 
@@ -480,6 +569,7 @@ function MasterDropdown({ masterCode, parentValue, value, onChange, disabled, pl
     useEffect(() => {
         if (!masterCode) return;
         if (parentValue !== undefined && isEmptyValue(parentValue)) {
+            // eslint-disable-next-line
             setOpts([]);
             return;
         }
@@ -504,6 +594,7 @@ function DynamicFieldDropdown({ masterId, parentValue, value, onChange, disabled
     useEffect(() => {
         if (!masterId) return;
         if (parentValue !== undefined && isEmptyValue(parentValue)) {
+            // eslint-disable-next-line
             setOpts([]);
             return;
         }
@@ -535,7 +626,23 @@ export function FormRenderer({
     finalActionLabel,
     onActionButton,
 }: Props) {
+    const scrollToFirstInvalidField = useCallback(() => {
+        if (typeof window === 'undefined') return;
+        window.requestAnimationFrame(() => {
+            const target = document.querySelector('.p-invalid, .is-invalid') as HTMLElement | null;
+            if (!target) return;
+            target.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' });
+            if (typeof target.focus === 'function') {
+                target.focus({ preventScroll: true });
+            }
+        });
+    }, []);
+
     const [activePageIndex, setActivePageIndex] = useState(initialPageIndex);
+    // Track which pages have been completed (saved & next'd). Pre-fill based on initialPageIndex.
+    const [completedPages, setCompletedPages] = useState<Set<number>>(
+        () => new Set(Array.from({ length: initialPageIndex }, (_, i) => i))
+    );
     const [values, setValues] = useState<Record<string, any>>(initialData?.fields || {});
     const [errors, setErrors] = useState<Record<string, string>>({});
     const [touched, setTouched] = useState<Set<string>>(new Set());
@@ -552,6 +659,7 @@ export function FormRenderer({
 
     const pages = config?.pages ?? [];
     const rules = Array.isArray(config?.rules) ? config.rules : [];
+    const plugin = useServicePlugin(serviceId);
     const activePage = pages[activePageIndex];
     const isLastPage = activePageIndex === pages.length - 1;
 
@@ -561,6 +669,7 @@ export function FormRenderer({
     }, [initialData]);
 
     useEffect(() => {
+        setCompletedPages(new Set(Array.from({ length: initialPageIndex }, (_, i) => i)));
         setActivePageIndex(initialPageIndex);
     }, [initialPageIndex]);
 
@@ -569,6 +678,100 @@ export function FormRenderer({
         (pages || []).forEach((p: any) => p.categories?.forEach((c: any) => c.fields?.forEach((f: any) => out.push(f))));
         return out;
     }, [pages]);
+
+    useEffect(() => {
+        const defaults = buildDefaultValuesForFields(allFields);
+        if (Object.keys(defaults).length === 0) return;
+
+        setValues((prev) => {
+            let changed = false;
+            const next = { ...prev };
+            for (const [fieldCode, defaultValue] of Object.entries(defaults)) {
+                if (!isEmptyValue(next[fieldCode])) continue;
+                next[fieldCode] = defaultValue;
+                changed = true;
+            }
+            return changed ? next : prev;
+        });
+    }, [allFields, initialData]);
+
+    // ── Formula Engine: scan all fields for component_props.formula ──────────
+    const formulaFields = useMemo(() => {
+        const map: Record<string, {
+            expression: string;
+            decimals: number;
+            prefix: string;
+            suffix: string;
+            onError: string;
+        }> = {};
+        allFields.forEach((f: any) => {
+            let cp = f?.component_props;
+            if (typeof cp === 'string') { try { cp = JSON.parse(cp); } catch { cp = {}; } }
+            const formula = cp?.formula;
+            if (formula?.enabled && String(formula?.expression ?? '').trim()) {
+                map[f.field_code] = {
+                    expression: String(formula.expression).trim(),
+                    decimals: formula.resultFormat?.decimals ?? 0,
+                    prefix: formula.resultFormat?.prefix ?? '',
+                    suffix: formula.resultFormat?.suffix ?? '',
+                    onError: formula.onError ?? 'showZero',
+                };
+            }
+        });
+        return map;
+    }, [allFields]);
+
+    // Stores formatted display values (with prefix/suffix) separately from raw values
+    // so that raw numeric values in `values` remain usable for chained formula calculations.
+    const [formulaDisplayValues, setFormulaDisplayValues] = useState<Record<string, string>>({});
+
+    // Pre-load mathjs on mount; track readiness so formula effect re-runs after load
+    const [mathjsReady, setMathjsReady] = useState(false);
+    useEffect(() => { preloadMathjs().then(() => setMathjsReady(true)); }, []);
+
+    // ── Formula Engine: auto-calculate whenever form values change ───────────
+    useEffect(() => {
+        if (!mathjsReady) return;                    // wait until mathjs is loaded
+        const codes = Object.keys(formulaFields);
+        if (codes.length === 0) return;
+
+        const rawUpdates: Record<string, string> = {};
+        const displayUpdates: Record<string, string> = {};
+        let hasRawChanges = false;
+        let hasDisplayChanges = false;
+
+        codes.forEach((fieldCode) => {
+            const { expression, decimals, prefix, suffix, onError } = formulaFields[fieldCode];
+            const result = evaluateFormulaSync(expression, values, { decimals, prefix, suffix });
+
+            let rawVal: string;
+            let displayVal: string;
+
+            if (result.error !== null) {
+                rawVal = onError === 'showZero' ? Number(0).toFixed(decimals) : onError === 'showError' ? '#ERROR' : '';
+                displayVal = onError === 'showZero' ? `${prefix}${Number(0).toFixed(decimals)}${suffix}` : onError === 'showError' ? '#ERROR' : '';
+            } else if (result.value !== null) {
+                rawVal = Number(result.value).toFixed(decimals);
+                displayVal = result.formatted;          // includes prefix + suffix
+            } else {
+                rawVal = '';
+                displayVal = '';
+            }
+
+            if (String(values[fieldCode] ?? '') !== rawVal) {
+                rawUpdates[fieldCode] = rawVal;
+                hasRawChanges = true;
+            }
+            if ((formulaDisplayValues[fieldCode] ?? '') !== displayVal) {
+                displayUpdates[fieldCode] = displayVal;
+                hasDisplayChanges = true;
+            }
+        });
+
+        if (hasRawChanges) setValues((prev) => ({ ...prev, ...rawUpdates }));
+        if (hasDisplayChanges) setFormulaDisplayValues((prev) => ({ ...prev, ...displayUpdates }));
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [values, formulaFields, mathjsReady]);
 
     const fieldIdToCode = useMemo(() => {
         const map = new Map<number, string>();
@@ -616,8 +819,20 @@ export function FormRenderer({
             }
         }
 
+        // ✅ Apply plugin-level visibility overrides
+        if (plugin?.isFieldVisible) {
+            for (const field of allFields) {
+                const fieldCode = field.field_code;
+                const pluginVis = plugin.isFieldVisible(fieldCode, values);
+                if (pluginVis !== undefined) {
+                    if (!out[fieldCode]) out[fieldCode] = {};
+                    out[fieldCode].visible = pluginVis;
+                }
+            }
+        }
+
         return out;
-    }, [rules, values, resolveFieldCode]);
+    }, [rules, values, resolveFieldCode, plugin, allFields]);
 
     const conditionalAnyOfRules = useMemo(
         () => buildConditionalAnyOfRules(allFields, resolveFieldCode),
@@ -768,7 +983,7 @@ export function FormRenderer({
 
                         mappings.forEach((m: any) => {
                             const byPath = m.responsePath ? getByPath(payload, m.responsePath) : payload;
-                            let picked = getByPath(byPath, m.valueKey);
+                            const picked = getByPath(byPath, m.valueKey);
                             if (picked === undefined || picked === null) return;
 
                             const normalized = typeof picked === 'string' ? picked : String(picked);
@@ -937,8 +1152,10 @@ export function FormRenderer({
                 c.fields.forEach((f: any) => {
                     if (f.input_type === 'addmore' && f.add_more_groups) {
                         f.add_more_groups.forEach((g: any) => {
-                            const min = typeof g.min_rows === 'number' && g.min_rows > 0 ? g.min_rows : 0;
-                            initialAddMore[g.id] = Array.from({ length: min }).map(() => ({}));
+                            const min = typeof g.min_rows === 'number' && g.min_rows > 0 ? g.min_rows : 1;
+                            initialAddMore[g.id] = Array.from({ length: min }).map(() =>
+                                buildDefaultValuesForFields(g.columns || []),
+                            );
                         });
                     }
                 });
@@ -952,6 +1169,91 @@ export function FormRenderer({
         if (required && isEmptyValue(value)) return `${field.label || 'This field'} is required`;
 
         const rules = (typeof field.validation_rule === 'string' ? safeParseJSON(field.validation_rule) : field.validation_rule) || {};
+        //  ADD: min / max support (from DB columns OR validation_rule JSON)
+        const min =
+            typeof field.min_length === 'number'
+                ? field.min_length
+                : (typeof rules.min_length === 'number' ? rules.min_length : undefined);
+
+        const max =
+            typeof field.max_length === 'number'
+                ? field.max_length
+                : (typeof rules.max_length === 'number' ? rules.max_length : undefined);
+
+        const inputType = String(field.input_type || '').toLowerCase();
+
+        if (['date', 'datetime-local'].includes(inputType) && !allowsPreviousDate(rules) && isPreviousDateValue(value, inputType)) {
+            return inputType === 'date'
+                ? `${field.label || 'This field'} cannot be a previous date`
+                : `${field.label || 'This field'} cannot be a previous date/time`;
+        }
+
+        if (['date', 'datetime-local'].includes(inputType) && !allowsFutureDate(rules) && isFutureDateValue(value, inputType)) {
+            return inputType === 'date'
+                ? `${field.label || 'This field'} cannot be a future date`
+                : `${field.label || 'This field'} cannot be a future date/time`;
+        }
+
+        if (
+            ['text', 'textarea', 'tel', 'number'].includes(inputType) &&
+            isAadhaarVerhoeffEnabled(rules) &&
+            !isEmptyValue(value) &&
+            !isValidAadhaarNumber(value)
+        ) {
+            return rules.message || `${field.label || 'This field'} must be a valid Aadhaar number`;
+        }
+
+        // Number field: digit-count based min/max + regex
+        if (inputType === 'number' && value !== null && value !== undefined && value !== '') {
+            // Value may be stored as string (when max_length InputText mode) or as number
+            const strVal = String(value).replace(/\D/g, ''); // keep only digits
+            if (strVal === '' && String(value).trim() !== '') {
+                return `${field.label || 'This field'} must be a valid number`;
+            }
+            const digitCount = strVal.length;
+            if (typeof min === 'number' && digitCount < min) {
+                return `${field.label || 'This field'} must be at least ${min} digit${min > 1 ? 's' : ''}`;
+            }
+            if (typeof max === 'number' && digitCount > max) {
+                return `${field.label || 'This field'} must be at most ${max} digit${max > 1 ? 's' : ''}`;
+            }
+            const numPattern = rules.regex || rules.pattern || field.pattern;
+            if (numPattern) {
+                try {
+                    if (!new RegExp(numPattern).test(String(value))) {
+                        return `${field.label || 'This field'} format is invalid`;
+                    }
+                } catch { /* invalid regex — skip */ }
+            }
+        }
+
+        // Text / textarea / email / tel: character-count based min/max + regex
+        if (['text', 'textarea', 'email', 'tel'].includes(inputType) && typeof value === 'string' && value !== '') {
+            const length = value.length;
+            if (typeof min === 'number' && length < min) {
+                return `${field.label || 'This field'} must be at least ${min} character${min > 1 ? 's' : ''}`;
+            }
+            if (typeof max === 'number' && length > max) {
+                return `${field.label || 'This field'} must be at most ${max} character${max > 1 ? 's' : ''}`;
+            }
+            // Email: automatic format validation (unless user already set a custom regex)
+            const pattern = rules.regex || rules.pattern || field.pattern;
+            if (inputType === 'email' && !pattern && value.trim() !== '') {
+                const emailRx = /^[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}$/;
+                if (!emailRx.test(value)) {
+                    return `${field.label || 'This field'} must be a valid email address`;
+                }
+            }
+            if (pattern && value.trim() !== '') {
+                try {
+                    if (!new RegExp(pattern).test(value)) {
+                        return `${field.label || 'This field'} format is invalid`;
+                    }
+                } catch {
+                    console.error('Invalid regex pattern:', pattern);
+                }
+            }
+        }
 
         if (value instanceof File || (value && typeof value === 'object' && value.name)) {
             const accept = rules.accept;
@@ -970,9 +1272,19 @@ export function FormRenderer({
 
     const handleChange = (code: string, val: any) => {
         if (readOnly) return;
+        // Block direct editing of formula-computed fields
+        if (formulaFields[code]) return;
         setAddMoreGroupErrors({});
         setValues(p => {
             const next = { ...p, [code]: val };
+
+            // ── Apply plugin field changes (e.g., auto-copy address fields) ─────────
+            if (plugin?.onFieldChange) {
+                const pluginResult = plugin.onFieldChange(code, val, next);
+                if (pluginResult && typeof pluginResult === 'object') {
+                    Object.assign(next, pluginResult);
+                }
+            }
 
             // Clear cascading children when parent changes (Country -> State -> District)
             const queue = [code];
@@ -1065,11 +1377,23 @@ export function FormRenderer({
                         }
                     }
                     rows.forEach((row: any, rIdx: number) => {
+                        const isRowEmpty = g.columns.every((col: any) => isEmptyValue(row[col.field_code]));
+                        const isDefaultRow = rIdx === 0 && !g.min_rows && isRowEmpty;
+                        if (isDefaultRow) return;
                         g.columns.forEach((col: any) => {
                             const val = row[col.field_code];
+                            const fieldKey = `${g.id}_${rIdx}_${col.field_code}`;
                             if (col.is_required === 'Y' && isEmptyValue(val)) {
                                 valid = false;
-                                newTouched.add(`${g.id}_${rIdx}_${col.field_code}`);
+                                newErrors[fieldKey] = `${col.label || 'This field'} is required`;
+                                newTouched.add(fieldKey);
+                                return;
+                            }
+                            const err = validateField(col, val);
+                            if (err) {
+                                valid = false;
+                                newErrors[fieldKey] = err;
+                                newTouched.add(fieldKey);
                             }
                         });
                     });
@@ -1096,7 +1420,10 @@ export function FormRenderer({
         setTouched(newTouched);
         setErrors(newErrors);
 
-        if (!valid) return;
+        if (!valid) {
+            scrollToFirstInvalidField();
+            return;
+        }
         if (isLastPage) {
             if (onSubmit) await onSubmit(values, addMoreValues);
             return;
@@ -1112,6 +1439,7 @@ export function FormRenderer({
             if (result === false) return;
         }
 
+        setCompletedPages(prev => new Set(prev).add(activePageIndex));
         setActivePageIndex(p => p + 1);
         setTouched(new Set());
         setErrors({});
@@ -1122,14 +1450,61 @@ export function FormRenderer({
         const hasErr = errors[field.field_code] && (touched.has(field.field_code) || touched.has('ALL_PAGE'));
         const css = `w-100 ${hasErr ? 'p-invalid' : ''}`;
         const ov = computedOverrides[field.field_code] || {};
-        const disabled = readOnly || ov.readonly === true || ov.editable === false || field.is_readonly === 'Y';
+        const isFormulaField = !!formulaFields[field.field_code];
+        let disabled = readOnly || isFormulaField || ov.readonly === true || ov.editable === false || field.is_readonly === 'Y';
+
+        // Check plugin's isFieldReadonly override
+        if (plugin?.isFieldReadonly) {
+            const pluginReadonly = plugin.isFieldReadonly(field.field_code, values);
+            if (pluginReadonly === true) {
+                disabled = true;
+            }
+        }
+
         const placeholder = field.placeholder || '';
         const opts = Array.isArray(field.options) ? field.options : [];
         const inputType = String(field.input_type || 'text').toLowerCase().trim();
 
+        // Formula fields: render as a styled read-only display showing prefix+value+suffix
+        if (isFormulaField) {
+            const displayVal = formulaDisplayValues[field.field_code] ?? '';
+            return (
+                <div
+                    className={`form-control ${hasErr ? 'is-invalid' : ''}`}
+                    style={{ background: '#f8f9fa', color: '#495057', cursor: 'not-allowed', minHeight: '38px', display: 'flex', alignItems: 'center', fontWeight: 500 }}
+                >
+                    {displayVal !== '' ? displayVal : <span style={{ color: '#adb5bd' }}>Auto-calculated</span>}
+                </div>
+            );
+        }
+
         switch (inputType) {
-            case 'textarea': return <InputTextarea className={css} value={val ?? ''} rows={3} onChange={(e) => handleChange(field.field_code, e.target.value)} disabled={disabled} placeholder={placeholder} />;
-            case 'number': return <InputNumber className={css} value={typeof val === 'number' ? val : null} onValueChange={(e) => handleChange(field.field_code, e.value)} disabled={disabled} useGrouping={false} placeholder={placeholder} />;
+            case 'textarea': return <InputTextarea className={css} value={val ?? ''} rows={3} onChange={(e) => { const next = e.target.value; if (typeof field.max_length === 'number' && next.length > field.max_length) { return; } handleChange(field.field_code, next); }} disabled={disabled} placeholder={placeholder} />;
+            case 'number': {
+                const vRule = (typeof field.validation_rule === 'string' ? safeParseJSON(field.validation_rule) : field.validation_rule) || {};
+                const maxDigits = typeof field.max_length === 'number' ? field.max_length : (typeof vRule.max_length === 'number' ? vRule.max_length : undefined);
+                // When max_length is set: use InputText with digit-only filter — hard character limit
+                if (maxDigits !== undefined) {
+                    return <InputText
+                        className={css}
+                        value={val !== null && val !== undefined ? String(val) : ''}
+                        onChange={(e) => {
+                            const raw = e.target.value.replace(/\D/g, ''); // digits only
+                            if (raw.length > maxDigits) return;            // hard block
+                            handleChange(field.field_code, raw === '' ? null : raw);
+                        }}
+                        onBlur={() => {
+                            setTouched(prev => new Set(prev).add(field.field_code));
+                            const err = validateField(field, values[field.field_code]);
+                            setErrors(prev => { const c = { ...prev }; if (err) c[field.field_code] = err; else delete c[field.field_code]; return c; });
+                        }}
+                        disabled={disabled}
+                        placeholder={placeholder}
+                        inputMode="numeric"
+                    />;
+                }
+                return <InputNumber className={css} value={val !== null && val !== undefined && val !== '' ? parseFloat(String(val)) : null} onValueChange={(e) => handleChange(field.field_code, e.value)} disabled={disabled} useGrouping={false} placeholder={placeholder} />;
+            }
             case 'select':
                 if (field.option_config?.master_table_id) {
                     const pId = field.option_config?.parent_builder_field_id;
@@ -1188,8 +1563,16 @@ export function FormRenderer({
                     );
                 }
                 return <div className="mt-2"><Checkbox checked={!!val} onChange={(e) => handleChange(field.field_code, e.checked)} disabled={disabled} /></div>;
-            case 'date': return <Calendar className={css} value={val ? new Date(val) : null} onChange={(e) => handleChange(field.field_code, e.value)} showIcon disabled={disabled} placeholder={placeholder} />;
-            case 'datetime-local': return <Calendar className={css} value={val ? new Date(val) : null} onChange={(e) => handleChange(field.field_code, e.value)} showIcon showTime disabled={disabled} placeholder={placeholder} />;
+            case 'date': {
+                const rules = (typeof field.validation_rule === 'string' ? safeParseJSON(field.validation_rule) : field.validation_rule) || {};
+                const { minDate, maxDate } = getDateValidationBounds('date', rules);
+                return <Calendar className={css} value={val ? new Date(val) : null} onChange={(e) => handleChange(field.field_code, e.value)} showIcon disabled={disabled} placeholder={placeholder} minDate={minDate} maxDate={maxDate} />;
+            }
+            case 'datetime-local': {
+                const rules = (typeof field.validation_rule === 'string' ? safeParseJSON(field.validation_rule) : field.validation_rule) || {};
+                const { minDate, maxDate } = getDateValidationBounds('datetime-local', rules);
+                return <Calendar className={css} value={val ? new Date(val) : null} onChange={(e) => handleChange(field.field_code, e.value)} showIcon showTime disabled={disabled} placeholder={placeholder} minDate={minDate} maxDate={maxDate} />;
+            }
             case 'file': {
                 const rules = (typeof field.validation_rule === 'string' ? safeParseJSON(field.validation_rule) : field.validation_rule) || {};
                 return (
@@ -1216,11 +1599,11 @@ export function FormRenderer({
                     </button>
                 );
             }
-            default: return <InputText className={css} value={val ?? ''} onChange={(e) => handleChange(field.field_code, e.target.value)} disabled={disabled} placeholder={placeholder} />;
+            default: return <InputText className={css} value={val ?? ''} onChange={(e) => { const next = e.target.value; if (typeof field.max_length === 'number' && next.length > field.max_length) { return; } handleChange(field.field_code, next); }} disabled={disabled} placeholder={placeholder} />;
         }
     };
 
-    const addRow = (gId: number, maxRows: number | null) => {
+    const addRow = (gId: number, maxRows: number | null, columns: any[] = []) => {
         setAddMoreValues(prev => {
             const current = prev[gId] || [];
             const dynamic = getEffectiveAddMoreConstraint(gId, 'add');
@@ -1246,7 +1629,10 @@ export function FormRenderer({
                 delete next[gId];
                 return next;
             });
-            return { ...prev, [gId]: [...current, {}] };
+            return {
+                ...prev,
+                [gId]: [...current, buildDefaultValuesForFields(columns || [])],
+            };
         });
     };
 
@@ -1311,8 +1697,10 @@ export function FormRenderer({
         const key = col.field_code;
         const value = rowValues[key];
         const disabled = readOnly || col.is_readonly === 'Y';
-        const hasErr = touched.has(`${groupId}_${rowIndex}_${key}`) && col.is_required === 'Y' && isEmptyValue(value);
-        const css = `w-100 ${hasErr ? 'p-invalid' : ''}`;
+        const fieldKey = `${groupId}_${rowIndex}_${key}`;
+        const err = validateField(col, value);
+        const showErr = Boolean(err) && (touched.has(fieldKey) || touched.has('ALL_PAGE'));
+        const css = `w-100 ${showErr ? 'p-invalid' : ''}`;
 
         const isCascading = !!col.option_config?.master_table_id;
         if (isCascading) {
@@ -1327,17 +1715,20 @@ export function FormRenderer({
 
             const isMulti = col.input_type === 'multiselect';
             return (
-                <AddMoreDynamicDropdown
-                    masterId={col.option_config.master_table_id}
-                    parentValue={parentValue}
-                    value={value}
-                    onChange={(v: any) => onAddMoreCellChange(groupId, rowIndex, col, v, groupColumns)}
-                    disabled={disabled}
-                    placeholder={col.placeholder || "Select"}
-                    className={css}
-                    appendTo={appendTo}
-                    isMulti={isMulti}
-                />
+                <div>
+                    <AddMoreDynamicDropdown
+                        masterId={col.option_config.master_table_id}
+                        parentValue={parentValue}
+                        value={value}
+                        onChange={(v: any) => onAddMoreCellChange(groupId, rowIndex, col, v, groupColumns)}
+                        disabled={disabled}
+                        placeholder={col.placeholder || "Select"}
+                        className={css}
+                        appendTo={appendTo}
+                        isMulti={isMulti}
+                    />
+                    {showErr ? <small className="text-danger d-block mt-1">{err}</small> : null}
+                </div>
             );
         }
 
@@ -1350,94 +1741,117 @@ export function FormRenderer({
         if (col.master_code && (inputType === 'select' || inputType === 'multiselect')) {
             const parentVal = col.parent_field_code ? (rowValues[col.parent_field_code] ?? values[col.parent_field_code]) : undefined;
             return (
-                <MasterDropdown
-                    masterCode={col.master_code}
-                    parentValue={parentVal}
-                    value={inputType === 'multiselect' ? (value ?? []) : value}
-                    onChange={(v: any) => onAddMoreCellChange(groupId, rowIndex, col, v, groupColumns)}
-                    disabled={disabled}
-                    placeholder={col.placeholder || 'Select'}
-                    className={css}
-                    appendTo={appendTo}
-                    isMulti={inputType === 'multiselect'}
-                />
+                <div>
+                    <MasterDropdown
+                        masterCode={col.master_code}
+                        parentValue={parentVal}
+                        value={inputType === 'multiselect' ? (value ?? []) : value}
+                        onChange={(v: any) => onAddMoreCellChange(groupId, rowIndex, col, v, groupColumns)}
+                        disabled={disabled}
+                        placeholder={col.placeholder || 'Select'}
+                        className={css}
+                        appendTo={appendTo}
+                        isMulti={inputType === 'multiselect'}
+                    />
+                    {showErr ? <small className="text-danger d-block mt-1">{err}</small> : null}
+                </div>
             );
         }
 
         switch (inputType) {
-            case 'textarea': return <InputTextarea className={css} value={value ?? ''} onChange={e => onAddMoreCellChange(groupId, rowIndex, col, e.target.value, groupColumns)} disabled={disabled} placeholder={col.placeholder} rows={2} autoResize />;
-            case 'number': return <InputNumber className={css} value={typeof value === 'number' ? value : null} onValueChange={e => onAddMoreCellChange(groupId, rowIndex, col, e.value, groupColumns)} disabled={disabled} useGrouping={false} placeholder={col.placeholder} />;
-            case 'date': return <Calendar className={css} value={value ? new Date(value) : null} onChange={e => onAddMoreCellChange(groupId, rowIndex, col, e.value, groupColumns)} disabled={disabled} showIcon placeholder={col.placeholder} />;
-            case 'datetime-local': return <Calendar className={css} value={value ? new Date(value) : null} onChange={e => onAddMoreCellChange(groupId, rowIndex, col, e.value, groupColumns)} disabled={disabled} showIcon showTime placeholder={col.placeholder} />;
-            case 'select': return <Dropdown className={css} value={value ? String(value) : null} options={opts} onChange={e => onAddMoreCellChange(groupId, rowIndex, col, e.value, groupColumns)} disabled={disabled} placeholder={col.placeholder || "Select"} filter appendTo={appendTo} showClear />;
-            case 'multiselect': return <MultiSelect className={css} value={value ?? []} options={opts} onChange={e => onAddMoreCellChange(groupId, rowIndex, col, e.value, groupColumns)} disabled={disabled} placeholder={col.placeholder || "Select"} filter display="chip" appendTo={appendTo} />;
-            case 'checkbox': return <Checkbox checked={Boolean(value)} onChange={e => onAddMoreCellChange(groupId, rowIndex, col, e.checked, groupColumns)} disabled={disabled} />;
+            case 'textarea': return (
+                <div>
+                    <InputTextarea className={css} value={value ?? ''} onChange={e => onAddMoreCellChange(groupId, rowIndex, col, e.target.value, groupColumns)} disabled={disabled} placeholder={col.placeholder} rows={2} autoResize />
+                    {showErr ? <small className="text-danger d-block mt-1">{err}</small> : null}
+                </div>
+            );
+            case 'number': {
+                const vRule = (typeof col.validation_rule === 'string' ? safeParseJSON(col.validation_rule) : col.validation_rule) || {};
+                const maxDigits = typeof col.max_length === 'number' ? col.max_length : (typeof vRule.max_length === 'number' ? vRule.max_length : undefined);
+                if (maxDigits !== undefined) {
+                    return (
+                        <div>
+                            <InputText
+                                className={css}
+                                value={value !== null && value !== undefined ? String(value) : ''}
+                                onChange={e => {
+                                    const raw = e.target.value.replace(/\D/g, '');
+                                    if (raw.length > maxDigits) return;
+                                    onAddMoreCellChange(groupId, rowIndex, col, raw === '' ? null : raw, groupColumns);
+                                }}
+                                disabled={disabled}
+                                placeholder={col.placeholder}
+                                inputMode="numeric"
+                            />
+                            {showErr ? <small className="text-danger d-block mt-1">{err}</small> : null}
+                        </div>
+                    );
+                }
+                return (
+                    <div>
+                        <InputNumber className={css} value={value !== null && value !== undefined && value !== '' ? Number(value) : null} onValueChange={e => onAddMoreCellChange(groupId, rowIndex, col, e.value, groupColumns)} disabled={disabled} useGrouping={false} placeholder={col.placeholder} />
+                        {showErr ? <small className="text-danger d-block mt-1">{err}</small> : null}
+                    </div>
+                );
+            }
+            case 'date': {
+                const rules = (typeof col.validation_rule === 'string' ? safeParseJSON(col.validation_rule) : col.validation_rule) || {};
+                const { minDate, maxDate } = getDateValidationBounds('date', rules);
+                return (
+                    <div>
+                        <Calendar className={css} value={value ? new Date(value) : null} onChange={e => onAddMoreCellChange(groupId, rowIndex, col, e.value, groupColumns)} disabled={disabled} showIcon placeholder={col.placeholder} minDate={minDate} maxDate={maxDate} />
+                        {showErr ? <small className="text-danger d-block mt-1">{err}</small> : null}
+                    </div>
+                );
+            }
+            case 'datetime-local': {
+                const rules = (typeof col.validation_rule === 'string' ? safeParseJSON(col.validation_rule) : col.validation_rule) || {};
+                const { minDate, maxDate } = getDateValidationBounds('datetime-local', rules);
+                return (
+                    <div>
+                        <Calendar className={css} value={value ? new Date(value) : null} onChange={e => onAddMoreCellChange(groupId, rowIndex, col, e.value, groupColumns)} disabled={disabled} showIcon showTime placeholder={col.placeholder} minDate={minDate} maxDate={maxDate} />
+                        {showErr ? <small className="text-danger d-block mt-1">{err}</small> : null}
+                    </div>
+                );
+            }
+            case 'select': return (
+                <div>
+                    <Dropdown className={css} value={value ? String(value) : null} options={opts} onChange={e => onAddMoreCellChange(groupId, rowIndex, col, e.value, groupColumns)} disabled={disabled} placeholder={col.placeholder || "Select"} filter appendTo={appendTo} showClear />
+                    {showErr ? <small className="text-danger d-block mt-1">{err}</small> : null}
+                </div>
+            );
+            case 'multiselect': return (
+                <div>
+                    <MultiSelect className={css} value={value ?? []} options={opts} onChange={e => onAddMoreCellChange(groupId, rowIndex, col, e.value, groupColumns)} disabled={disabled} placeholder={col.placeholder || "Select"} filter display="chip" appendTo={appendTo} />
+                    {showErr ? <small className="text-danger d-block mt-1">{err}</small> : null}
+                </div>
+            );
+            case 'checkbox': return (
+                <div>
+                    <Checkbox checked={Boolean(value)} onChange={e => onAddMoreCellChange(groupId, rowIndex, col, e.checked, groupColumns)} disabled={disabled} />
+                    {showErr ? <small className="text-danger d-block mt-1">{err}</small> : null}
+                </div>
+            );
             case 'file': {
                 const rules = (typeof col.validation_rule === 'string' ? safeParseJSON(col.validation_rule) : col.validation_rule) || {};
                 return (
                     <div className="d-flex flex-column gap-1">
                         <input type="file" className={`form-control ${css}`} accept={rules.accept || '*'} onChange={(e) => onAddMoreCellChange(groupId, rowIndex, col, e.target.files?.[0], groupColumns)} disabled={disabled} />
                         {value instanceof File && <small className="text-success fw-bold"><i className="pi pi-check-circle me-1" /> {value.name}</small>}
+                        {showErr ? <small className="text-danger d-block">{err}</small> : null}
                     </div>
                 );
             }
-            default: return <InputText className={css} value={value ?? ''} onChange={e => onAddMoreCellChange(groupId, rowIndex, col, e.target.value, groupColumns)} disabled={disabled} placeholder={col.placeholder} />;
+            default: return (
+                <div>
+                    <InputText className={css} value={value ?? ''} onChange={e => onAddMoreCellChange(groupId, rowIndex, col, e.target.value, groupColumns)} disabled={disabled} placeholder={col.placeholder} />
+                    {showErr ? <small className="text-danger d-block mt-1">{err}</small> : null}
+                </div>
+            );
         }
     };
 
-    const renderAddMoreGroup = (group: any, parentFieldLabel: string) => {
-        const rows = addMoreValues[group.id] || [];
-
-        let displayLabel = group.label || 'Add Entry';
-        if (displayLabel.toLowerCase().includes('add more')) {
-            displayLabel = parentFieldLabel || 'Add Entry';
-        }
-
-        return (
-            // ✅ FIX: Added key={group.id} to satisfy React warning
-            <div key={group.id} className="card border border-primary-subtle shadow-sm mt-3 mb-4">
-                <div className="card-header bg-primary-subtle bg-opacity-10 d-flex justify-content-between align-items-center py-3">
-                    <h6 className="m-0 fw-bold text-primary"><i className="pi pi-list me-2"></i>{displayLabel}</h6>
-                    {!readOnly && (
-                        <Button type="button" label={`Add ${displayLabel}`} icon="pi pi-plus" size="small" severity="success" outlined onClick={() => addRow(group.id, group.max_rows)} disabled={group.max_rows > 0 ? rows.length >= group.max_rows : false} />
-                    )}
-                </div>
-
-                <div className="card-body d-flex flex-column gap-4 bg-light">
-                    {rows.length === 0 ? <p className="text-muted text-center m-0 py-3">No entries added.</p> : rows.map((row: any, rIdx: number) => (
-                        <div key={rIdx} className="bg-white border rounded p-4 position-relative shadow-sm">
-                            <div className="d-flex justify-content-between border-bottom pb-2 mb-3">
-                                <span className="fw-bold text-secondary text-uppercase" style={{ letterSpacing: '1px', fontSize: '0.8rem' }}>Entry #{rIdx + 1}</span>
-                                {!readOnly && (
-                                    <Button type="button" icon="pi pi-trash" severity="danger" text size="small" onClick={() => removeRow(group.id, rIdx, group.min_rows || 0)} disabled={rows.length <= (group.min_rows || 0)} />
-                                )}
-                            </div>
-                            <div className="row g-4">
-                                {group.columns.map((col: any) => {
-                                    const cSpan = BOOTSTRAP_SPANS[col.grid_span || 12];
-                                    return (
-                                        <div key={col.id} className={`col-12 ${cSpan}`}>
-                                            <label className="form-label fw-semibold d-flex align-items-center mb-2">
-                                                <span className="me-1">{col.label}</span>
-                                                {col.is_required === 'Y' && !readOnly && <span className="text-danger me-2">*</span>}
-                                                {col.help_text && (
-                                                    <>
-                                                        <i className="pi pi-question-circle text-primary cursor-pointer ms-1" id={`tt_col_${group.id}_${rIdx}_${col.field_code}`} data-pr-tooltip={col.help_text} data-pr-position="top" style={{ fontSize: '1.1rem' }} />
-                                                        <Tooltip target={`#tt_col_${group.id}_${rIdx}_${col.field_code}`} />
-                                                    </>
-                                                )}
-                                            </label>
-                                            {renderAddMoreColumnInput(group.id, rIdx, col, row, group.columns)}
-                                        </div>
-                                    )
-                                })}
-                            </div>
-                        </div>
-                    ))}
-                </div>
-            </div>
-        );
-    };
+    // NOTE: renderAddMoreGroup function removed (unused) - use renderAddMoreGroupCompact instead
 
     const renderAddMoreGroupCompact = (group: any, parentFieldLabel: string) => {
         const rows = addMoreValues[group.id] || [];
@@ -1514,7 +1928,7 @@ export function FormRenderer({
                     <div className="d-flex align-items-center gap-3 flex-wrap mt-3">
                         <button
                             type="button"
-                            onClick={() => addRow(group.id, group.max_rows)}
+                            onClick={() => addRow(group.id, group.max_rows, columns)}
                             disabled={typeof finalMax === 'number' ? rows.length >= finalMax : false}
                             className="border bg-white rounded-2 px-4 py-2 fw-medium"
                             style={{
@@ -1672,114 +2086,11 @@ export function FormRenderer({
     return (
         <div className="p-fluid investor-runtime-form">
             <style jsx global>{`
-                .investor-runtime-form .form-label {
-                    color: #5f6b7a !important;
-                    font-weight: 600 !important;
-                    font-size: 14px !important;
-                    margin-bottom: 8px !important;
-                }
-                .investor-runtime-form .p-inputtext,
-                .investor-runtime-form .p-inputtextarea,
-                .investor-runtime-form .p-inputnumber-input,
-                .investor-runtime-form .p-calendar .p-inputtext,
-                .investor-runtime-form input.form-control {
-                    border: 1px solid #d9dee7 !important;
-                    border-radius: 10px !important;
-                    background: #ffffff !important;
-                    box-shadow: none !important;
-                    min-height: 42px;
-                }
-                .investor-runtime-form .p-inputtextarea {
-                    min-height: 92px;
-                }
-                .investor-runtime-form .p-inputtext,
-                .investor-runtime-form .p-inputnumber-input {
-                    padding: 10px 12px !important;
-                    font-size: 14px !important;
-                    color: #111827 !important;
-                }
-                .investor-runtime-form .field-input-with-upload .field-input-holder .p-inputtext,
-                .investor-runtime-form .field-input-with-upload .field-input-holder .p-inputtextarea,
-                .investor-runtime-form .field-input-with-upload .field-input-holder .p-inputnumber-input,
-                .investor-runtime-form .field-input-with-upload .field-input-holder input.form-control,
-                .investor-runtime-form .field-input-with-upload .field-input-holder .p-dropdown,
-                .investor-runtime-form .field-input-with-upload .field-input-holder .p-multiselect {
-                    border-top-right-radius: 0 !important;
-                    border-bottom-right-radius: 0 !important;
-                }
-                .investor-runtime-form .upload-affix-group .upload-affix-btn {
-                    width: 42px;
-                    min-width: 42px;
-                    height: 42px;
-                    border-left: 0 !important;
-                    border-top-right-radius: 10px;
-                    border-bottom-right-radius: 10px;
-                    border-top-left-radius: 0;
-                    border-bottom-left-radius: 0;
-                    margin-left: -1px;
-                }
-                .investor-runtime-form .p-inputtext:hover,
-                .investor-runtime-form .p-inputtextarea:hover,
-                .investor-runtime-form .p-inputnumber-input:hover {
-                    border-color: #c9d2df !important;
-                }
-                .investor-runtime-form .p-inputtext:enabled:focus,
-                .investor-runtime-form .p-inputtextarea:enabled:focus,
-                .investor-runtime-form .p-inputnumber-input:enabled:focus {
-                    border-color: #f87171 !important;
-                    box-shadow: 0 0 0 3px rgba(248, 113, 113, 0.15) !important;
-                }
-                .investor-runtime-form .p-invalid,
-                .investor-runtime-form .p-invalid .p-inputtext,
-                .investor-runtime-form .p-inputtext.p-invalid {
-                    border-color: #ef4444 !important;
-                }
-                @media (max-width: 767.98px) {
-                    .investor-runtime-form .investor-addmore-table {
-                        min-width: 100% !important;
-                    }
-                    .investor-runtime-form .investor-addmore-table thead {
-                        display: none;
-                    }
-                    .investor-runtime-form .investor-addmore-table tbody,
-                    .investor-runtime-form .investor-addmore-table tr,
-                    .investor-runtime-form .investor-addmore-table td {
-                        display: block;
-                        width: 100%;
-                    }
-                    .investor-runtime-form .investor-addmore-table tr {
-                        border-bottom: 1px solid #e5e7eb;
-                        padding: 8px;
-                        background: #fff;
-                    }
-                    .investor-runtime-form .investor-addmore-table tr:last-child {
-                        border-bottom: 0;
-                    }
-                    .investor-runtime-form .investor-addmore-table td {
-                        border: 0 !important;
-                        padding: 6px 4px !important;
-                        text-align: left !important;
-                    }
-                    .investor-runtime-form .investor-addmore-table td::before {
-                        content: attr(data-label);
-                        display: block;
-                        font-size: 12px;
-                        font-weight: 600;
-                        color: #64748b;
-                        margin-bottom: 6px;
-                        line-height: 1.2;
-                    }
-                    .investor-runtime-form .investor-addmore-table td[data-label="Action"] {
-                        padding-top: 2px !important;
-                    }
-                    .investor-runtime-form .investor-addmore-table td[data-label="Action"]::before {
-                        margin-bottom: 2px;
-                    }
-                }
+                
             `}</style>
             <div className="row g-4">
-                <div className="col-12 col-lg-3">
-                    <div className="rounded-xl p-4" style={{ background: '#FFEFEF' }}>
+                <div className="col-12">
+                    <div className="rounded-xl p-4 border shadow-sm bg-white">
                         <div className="mb-3 d-flex justify-content-end">
                             <div className="d-flex flex-column align-items-end gap-2 w-100">
                                 <span className="text-xs fw-semibold text-secondary">
@@ -1790,7 +2101,7 @@ export function FormRenderer({
                                         style={{
                                             width: `${completionPercent}%`,
                                             height: '100%',
-                                            background: '#ef4444',
+                                            background: '#2E7D32',
                                             transition: 'width 0.2s ease',
                                         }}
                                     />
@@ -1798,66 +2109,71 @@ export function FormRenderer({
                             </div>
                         </div>
                         <div className="mb-2">
-                            <div className="fw-semibold text-dark">Application Pages</div>
+                            <div className="fw-semibold text-dark">Application Pages 1</div>
                             <small className="text-muted">Select a page to navigate the form</small>
                         </div>
                         {pages.length === 0 ? (
                             <div className="p-3 text-muted bg-white rounded-3 border">No pages configured.</div>
                         ) : (
-                            <div>
+                            <div className="d-flex justify-content-between align-items-top process-wrap mt-5">
                                 {pages.map((p: any, idx: number) => {
                                     const isCurrent = idx === activePageIndex;
+                                    const isCompleted = completedPages.has(idx);
+                                    // Colors
+                                    const circleBg = isCompleted ? '#2E7D32' : isCurrent ? '#E5E7EB' : '#FFFFFF';
+                                    const circleColor = isCompleted ? '#fff' : isCurrent ? '#374151' : '#BBC3C8';
+                                    const circleBorder = isCompleted ? '#2E7D32' : isCurrent ? '#9CA3AF' : '#BBC3C8';
+                                    const labelColor = isCompleted ? '#2E7D32' : isCurrent ? '#374151' : '#BBC3C8';
                                     return (
-                                        <div key={`page-nav-wrap:${p.id ?? idx}`} className="d-flex">
-                                            <div className="d-flex flex-column align-items-center me-3" style={{ width: 36 }}>
+                                        <React.Fragment key={`page-nav-wrap:${p.id ?? idx}`}>
+                                            <div className="flex-shrink-0">
+                                                <div className="d-flex align-items-center justify-content-center">
+                                                    <button
+                                                        key={`page-nav:${p.id ?? idx}`}
+                                                        type="button"
+                                                        onClick={() => setActivePageIndex(idx)}
+                                                        className="rounded-pill fw-semibold text-sm shrink-0"
+                                                        style={{
+                                                            width: 36,
+                                                            height: 36,
+                                                            background: circleBg,
+                                                            color: circleColor,
+                                                            cursor: 'pointer',
+                                                            borderColor: circleBorder,
+                                                            borderWidth: 2,
+                                                            borderStyle: 'solid',
+                                                            display: 'flex',
+                                                            alignItems: 'center',
+                                                            justifyContent: 'center',
+                                                            transition: 'all 0.2s ease',
+                                                        }}
+                                                    >
+                                                        {isCompleted
+                                                            ? <i className="pi pi-check" style={{ fontSize: '14px' }} />
+                                                            : idx + 1}
+                                                    </button>
+                                                </div>
                                                 <button
-                                                    key={`page-nav:${p.id ?? idx}`}
                                                     type="button"
                                                     onClick={() => setActivePageIndex(idx)}
-                                                    className="border-0 rounded-pill fw-semibold text-sm"
-                                                    style={{
-                                                        width: 36,
-                                                        height: 36,
-                                                        background: isCurrent ? '#ef4444' : '#e5e7eb',
-                                                        color: isCurrent ? '#fff' : '#6b7280',
-                                                        cursor: 'pointer',
-                                                    }}
+                                                    className="text-center border-0 bg-transparent p-0"
+                                                    style={{ cursor: 'pointer' }}
                                                 >
-                                                    {idx + 1}
-                                                </button>
-                                                {idx < pages.length - 1 && (
                                                     <div
-                                                        style={{
-                                                            width: 2,
-                                                            height: 26,
-                                                            marginTop: 8,
-                                                            marginBottom: 8,
-                                                            background: '#d3b3b3',
-                                                            borderRadius: 999,
-                                                        }}
-                                                    />
-                                                )}
-                                            </div>
-                                            <button
-                                                type="button"
-                                                onClick={() => setActivePageIndex(idx)}
-                                                className="flex-grow-1 text-start border-0 bg-transparent p-0"
-                                                style={{ cursor: 'pointer' }}
-                                            >
-                                                <div
-                                                    className="rounded-3 px-3 py-2 mb-2"
-                                                    style={{
-                                                        background: isCurrent ? 'rgba(239, 68, 68, 0.08)' : 'transparent',
-                                                        border: isCurrent ? '1px solid rgba(239, 68, 68, 0.2)' : '1px solid transparent',
-                                                    }}
-                                                >
-                                                    <div className="fw-semibold" style={{ color: isCurrent ? '#b91c1c' : '#374151', lineHeight: 1.25 }}>
-                                                        {p.name || `Page ${idx + 1}`}
+                                                        className="mt-2"
+                                                    >
+                                                        <div className="fw-semibold" style={{ color: isCurrent ? '#2E7D32' : '#BBC3C8', lineHeight: 1.25 }}>
+                                                            {p.name || `Page ${idx + 1}`}
+                                                        </div>
+                                                        <small style={{ color: labelColor, transition: 'color 0.2s ease' }}>Step {idx + 1}</small>
                                                     </div>
-                                                    <small className="text-muted">Step {idx + 1}</small>
-                                                </div>
-                                            </button>
-                                        </div>
+                                                </button>
+                                            </div>
+                                            {idx < pages.length - 1 && (
+                                                <div className="flex-shrink-0"
+                                                />
+                                            )}
+                                        </React.Fragment>
                                     );
                                 })}
                             </div>
@@ -1865,7 +2181,7 @@ export function FormRenderer({
                     </div>
                 </div>
 
-                <div className="col-12 col-lg-9">
+                <div className="col-12">
                     <div className="border rounded-xl bg-white overflow-hidden" style={{ borderColor: '#e5e7eb' }}>
                         <div className="px-4 py-3 border-bottom d-flex justify-content-between align-items-start flex-wrap gap-2" style={{ borderColor: '#e5e7eb' }}>
                             <div>
@@ -1908,14 +2224,14 @@ export function FormRenderer({
                 </div>
             </div>
 
-            <div className="d-flex justify-content-between align-items-center mt-4 pt-4 border-top" style={{ borderColor: '#e5e7eb' }}>
-                <div>
+            <div className="d-flex justify-content-end align-items-center mt-4 pt-4" style={{ borderColor: '#e5e7eb' }}>
+                <div className="me-3">
                     {activePageIndex > 0 ? (
                         <button
                             type="button"
                             onClick={() => setActivePageIndex(p => p - 1)}
                             disabled={isSubmitting}
-                            className="px-4 py-2 border-0 rounded-lg fw-medium text-sm"
+                            className="px-4 py-2 border-1 rounded fw-medium text-sm"
                             style={{ background: '#f3f4f6', color: '#374151', opacity: isSubmitting ? 0.6 : 1 }}
                         >
                             Previous
@@ -1925,8 +2241,8 @@ export function FormRenderer({
                             type="button"
                             onClick={onCancel}
                             disabled={isSubmitting}
-                            className="px-4 py-2 border-0 rounded-lg fw-medium text-sm"
-                            style={{ background: '#f3f4f6', color: '#374151', opacity: isSubmitting ? 0.6 : 1 }}
+                            className="px-4 py-2 border-1 rounded fw-medium text-sm"
+                            style={{ background: '#FFFFFF', color: '#374151', opacity: isSubmitting ? 0.6 : 1 }}
                         >
                             Cancel
                         </button>
@@ -1938,10 +2254,8 @@ export function FormRenderer({
                         type="button"
                         onClick={onNext}
                         disabled={isSubmitting}
-                        className="px-4 py-2 border-0 rounded-lg fw-medium text-sm d-flex align-items-center gap-2"
+                        className={`px-4 py-2 border-0 rounded fw-medium text-sm text-white d-flex align-items-center gap-2 ${isLastPage && !readOnly ? 'bg-success' : 'bg-primary'}`}
                         style={{
-                            background: isLastPage && !readOnly ? '#16a34a' : '#ef4444',
-                            color: '#fff',
                             opacity: isSubmitting ? 0.7 : 1,
                         }}
                     >

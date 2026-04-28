@@ -2,8 +2,14 @@
 import axios, { AxiosError, AxiosInstance } from 'axios';
 import { useAuthStore } from '@/store/authStore';
 
+const configuredApiBaseUrl = process.env.NEXT_PUBLIC_API_URL?.trim();
+const apiBaseUrl =
+  configuredApiBaseUrl && configuredApiBaseUrl.length > 0
+    ? configuredApiBaseUrl
+    : '/api';
+
 const apiClient: AxiosInstance = axios.create({
-  baseURL: process.env.NEXT_PUBLIC_API_URL || '/api',
+  baseURL: apiBaseUrl,
   withCredentials: true, // ✅ sends cookies with requests
   // ❌ Do NOT set a global Content-Type here; let axios/browser decide per request.
 });
@@ -61,3 +67,4 @@ apiClient.interceptors.response.use(
 );
 
 export default apiClient;
+

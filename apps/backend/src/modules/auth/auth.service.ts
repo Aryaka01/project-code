@@ -1,14 +1,18 @@
 import {
+  BadRequestException,
   ConflictException,
   Injectable,
   UnauthorizedException,
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
+import { user_type } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
 import { PrismaService } from '../database/prisma.service';
+import { ChangePasswordDto } from './dto/change-password.dto';
 import { LoginDto } from './dto/login.dto';
 import { RegisterDto } from './dto/register.dto';
-import { ResponseHelper } from 'src/common/response.helper';
+import { UpdateProfileDto } from './dto/update-profile.dto';
+import { ResponseHelper } from '../../common/response.helper';
 import { MailService } from '../mail/mail.service';
 import { v4 as uuidv4 } from 'uuid';
 
@@ -50,20 +54,36 @@ export class AuthService {
     }
 
     const passwordHash = await bcrypt.hash(dto.password, 10);
+    const roleId = await this.resolveRegistrationRoleId(dto);
+    const registrationUserType = this.resolveRegistrationUserType(dto);
+
+    if (registrationUserType === 'DEPARTMENT') {
+      this.validateDepartmentRegistrationData(dto);
+    }
 
     const user = await this.prisma.users.create({
       data: {
         email: dto.email,
         password_hash: passwordHash,
         password_algo: 'argon2',
-        user_type: 'INVESTOR',
+        user_type: registrationUserType,
         is_email_verified: 0,
-        role_id: dto.roleId, // Role ID added here
+        role_id: roleId,
       },
     });
 
-    await this.createInvestorProfileIfMissing(user.id, dto);
-    await this.logUserEvent(user.id, user.email, 'REGISTER', 'User registered');
+    if (registrationUserType === 'DEPARTMENT') {
+      await this.createDepartmentUserIfMissing(user.id, dto);
+    } else {
+      await this.createInvestorProfileIfMissing(user.id, dto);
+    }
+    await this.logUserEvent(
+      user.id,
+      user.email,
+      'REGISTER',
+      'User registered',
+      registrationUserType,
+    );
 
     // Generate and send verification token
     const token = uuidv4();
@@ -76,19 +96,26 @@ export class AuthService {
       },
     });
 
+    let verificationUrl: string | undefined;
+
     if (user.email) {
-      await this.mailService.sendVerificationEmail(user.email, token);
+      const mailResult = await this.mailService.sendVerificationEmail(user.email, token);
+      verificationUrl = mailResult.previewUrl;
       await this.logUserEvent(
         user.id,
         user.email,
         'EMAIL_VERIFICATION_SENT',
-        'Verification email sent',
+        mailResult.delivered
+          ? 'Verification email sent'
+          : 'Verification email preview generated',
+        user.user_type,
       );
     }
 
     return {
       accessToken: this.generateToken(user),
       user: this.mapUserResponse(user),
+      ...(verificationUrl ? { verificationUrl } : {}),
     };
   }
 
@@ -96,7 +123,18 @@ export class AuthService {
     try {
       const user = await this.prisma.users.findFirst({
         where: { email: dto.email, deleted_at: null },
-        include: { investor_profile: true, department_user: true, role: true },
+        include: {
+          investor_profile: true,
+          department_user: true,
+          role: true,
+          tenant: true,
+          assignments: {
+            where: { is_active: true },
+            orderBy: { valid_from: 'desc' },
+            take: 1,
+            include: { tenant: true },
+          },
+        },
       });
 
       if (!user) {
@@ -181,7 +219,18 @@ export class AuthService {
   async getCurrentUser(userId: bigint) {
     const user = await this.prisma.users.findUnique({
       where: { id: userId },
-      include: { investor_profile: true, department_user: true, role: true },
+      include: {
+        investor_profile: true,
+        department_user: true,
+        role: true,
+        tenant: true,
+        assignments: {
+          where: { is_active: true },
+          orderBy: { valid_from: 'desc' },
+          take: 1,
+          include: { tenant: true },
+        },
+      },
     });
 
     if (!user || user.deleted_at) {
@@ -199,6 +248,97 @@ export class AuthService {
     };
   }
 
+  async updateCurrentInvestorProfile(userId: bigint, dto: UpdateProfileDto) {
+    const user = await this.prisma.users.findUnique({
+      where: { id: userId },
+      include: { investor_profile: true },
+    });
+
+    if (!user || user.deleted_at) {
+      throw new UnauthorizedException('User not found');
+    }
+
+    if (user.user_type !== 'INVESTOR' || !user.investor_profile) {
+      throw new BadRequestException('Profile update is only available for investor accounts');
+    }
+
+    await this.prisma.investor_profiles.update({
+      where: { user_id: userId },
+      data: {
+        ...(dto.firstName !== undefined && { first_name: dto.firstName.trim() }),
+        ...(dto.lastName !== undefined && { last_name: dto.lastName.trim() }),
+        ...(dto.countryName !== undefined && { country_name: dto.countryName.trim() }),
+        ...(dto.stateName !== undefined && { state_name: dto.stateName.trim() }),
+        ...(dto.cityName !== undefined && { city_name: dto.cityName.trim() }),
+        ...(dto.districtName !== undefined && { district_name: dto.districtName.trim() }),
+        ...(dto.pinCode !== undefined && { pin_code: dto.pinCode.trim() }),
+        ...(dto.address !== undefined && { address: dto.address.trim() }),
+        ...(dto.panCard !== undefined && { pan_card: dto.panCard.trim() || null }),
+        ...(dto.adhaarNumber !== undefined && { adhaar_number: dto.adhaarNumber.trim() || null }),
+        ...(dto.legalEntityName !== undefined && {
+          legal_entity_name: dto.legalEntityName.trim() || null,
+        }),
+        ...(dto.consPanCard !== undefined && {
+          cons_pan_card: dto.consPanCard.trim() || null,
+        }),
+        ...(dto.consFirstName !== undefined && {
+          cons_first_name: dto.consFirstName.trim() || null,
+        }),
+        ...(dto.consLastName !== undefined && {
+          cons_last_name: dto.consLastName.trim() || null,
+        }),
+        ...(dto.consCountryName !== undefined && {
+          cons_country_name: dto.consCountryName.trim() || null,
+        }),
+        ...(dto.consStateName !== undefined && {
+          cons_state_name: dto.consStateName.trim() || null,
+        }),
+      },
+    });
+
+    return ResponseHelper.success('Profile updated successfully');
+  }
+
+  async changePassword(userId: bigint, dto: ChangePasswordDto) {
+    const user = await this.prisma.users.findUnique({
+      where: { id: userId },
+    });
+
+    if (!user || user.deleted_at) {
+      throw new UnauthorizedException('User not found');
+    }
+
+    if (!user.password_hash) {
+      throw new BadRequestException('Password update is not available for this account');
+    }
+
+    const isCurrentPasswordValid = await bcrypt.compare(
+      dto.currentPassword,
+      user.password_hash,
+    );
+
+    if (!isCurrentPasswordValid) {
+      throw new BadRequestException('Current password is incorrect');
+    }
+
+    if (dto.currentPassword === dto.newPassword) {
+      throw new BadRequestException('New password must be different from current password');
+    }
+
+    const salt = await bcrypt.genSalt(10);
+    const passwordHash = await bcrypt.hash(dto.newPassword, salt);
+
+    await this.prisma.users.update({
+      where: { id: userId },
+      data: {
+        password_hash: passwordHash,
+        salt,
+      },
+    });
+
+    return ResponseHelper.success('Password updated successfully');
+  }
+
   private generateToken(user: any): string {
     const payload = {
       sub: user.id.toString(),
@@ -209,6 +349,12 @@ export class AuthService {
   }
 
   private mapUserResponse(user: any) {
+    const activeAssignment = Array.isArray(user.assignments) ? user.assignments[0] : null;
+    const tenant = activeAssignment?.tenant ?? user.tenant ?? null;
+    const tenantId = activeAssignment?.tenant_id ?? user.tenant_id ?? null;
+    const projectId = activeAssignment?.project_id ?? user.project_id ?? null;
+    const tenantSource = activeAssignment?.tenant_id ? 'assignment' : user.tenant_id ? 'user' : null;
+
     return {
       id: user.id.toString(),
       email: user.email,
@@ -217,6 +363,17 @@ export class AuthService {
       lastLoginAt: user.last_login_at,
       roleId: user.role_id,
       roleName: user.role?.name,
+      tenantId: tenantId ? Number(tenantId) : null,
+      projectId: projectId ? Number(projectId) : null,
+      tenantSlug: tenant?.slug ?? null,
+      tenantName: tenant?.name ?? null,
+      logoUrl: tenant?.logo_url ?? null,
+      availableThemes: tenant?.availableThemes ?? [],
+      tenantSource,
+      userTenantId: user.tenant_id ? Number(user.tenant_id) : null,
+      userProjectId: user.project_id ? Number(user.project_id) : null,
+      assignmentTenantId: activeAssignment?.tenant_id ? Number(activeAssignment.tenant_id) : null,
+      assignmentProjectId: activeAssignment?.project_id ? Number(activeAssignment.project_id) : null,
     };
   }
 
@@ -226,12 +383,23 @@ export class AuthService {
         id: user.investor_profile.id.toString(),
         firstName: user.investor_profile.first_name,
         lastName: user.investor_profile.last_name,
+        panCard: user.investor_profile.pan_card,
+        adhaarNumber: user.investor_profile.adhaar_number,
         mobileNumber: user.investor_profile.mobile_number?.toString(),
         countryName: user.investor_profile.country_name,
         stateName: user.investor_profile.state_name,
         cityName: user.investor_profile.city_name,
         districtName: user.investor_profile.district_name,
         pinCode: user.investor_profile.pin_code,
+        address: user.investor_profile.address,
+        legalEntityName: user.investor_profile.legal_entity_name,
+        consPanCard: user.investor_profile.cons_pan_card,
+        consFirstName: user.investor_profile.cons_first_name,
+        consLastName: user.investor_profile.cons_last_name,
+        consMobileNumber: user.investor_profile.cons_mobile_number,
+        consEmail: user.investor_profile.cons_email,
+        consCountryName: user.investor_profile.cons_country_name,
+        consStateName: user.investor_profile.cons_state_name,
       };
     }
     if (user.user_type === 'DEPARTMENT' && user.department_user) {
@@ -246,7 +414,7 @@ export class AuthService {
       };
     }
     return null;
-    }
+  }
 
   private async createInvestorProfileIfMissing(
     userId: bigint,
@@ -286,16 +454,66 @@ export class AuthService {
     });
   }
 
+  private async createDepartmentUserIfMissing(
+    userId: bigint,
+    dto: RegisterDto,
+  ) {
+    const existing = await this.prisma.department_users.findUnique({
+      where: { user_id: userId },
+    });
+    if (existing) return;
+
+    await this.prisma.department_users.create({
+      data: {
+        user_id: userId,
+        full_name: `${dto.firstName} ${dto.lastName}`.trim(),
+        email: dto.email,
+        mobile: dto.mobile || null,
+        dept_id: 1,
+        district_id: null,
+        tahsil_id: 0,
+        circle_id: null,
+        block_id: 0,
+        office_id: 0,
+        division_id: 0,
+        status: 1,
+      },
+    });
+  }
+
+  private validateDepartmentRegistrationData(dto: RegisterDto) {
+    const fullName = `${dto.firstName} ${dto.lastName}`.trim();
+
+    if (fullName.length > 60) {
+      throw new BadRequestException(
+        'ULB full name must be 60 characters or fewer.',
+      );
+    }
+
+    if (dto.email.length > 128) {
+      throw new BadRequestException(
+        'ULB email must be 128 characters or fewer.',
+      );
+    }
+
+    if ((dto.mobile?.length ?? 0) > 16) {
+      throw new BadRequestException(
+        'ULB mobile number must be 16 characters or fewer.',
+      );
+    }
+  }
+
   private async logUserEvent(
     userId: bigint | null,
     email: string | null,
     logType: UserLogType,
     description?: string,
+    userType: user_type = 'INVESTOR',
   ) {
     await this.prisma.user_logs.create({
       data: {
         user_id: userId ?? undefined,
-        user_type: 'INVESTOR',
+        user_type: userType,
         email: email ?? undefined,
         log_type: logType,
         description: description ?? null,
@@ -313,6 +531,53 @@ export class AuthService {
       select: { id: true, name: true },
       orderBy: { name: 'asc' },
     });
+  }
+
+  private async resolveRegistrationRoleId(dto: RegisterDto) {
+    const stakeholderType = dto.stakeholderType?.toLowerCase();
+    const autoCreateRoleName =
+      stakeholderType === 'bwg'
+        ? 'BWG'
+        : stakeholderType === 'ulb'
+          ? 'ULB'
+          : null;
+
+    if (autoCreateRoleName) {
+      const existingRole = await this.prisma.roles.findFirst({
+        where: {
+          name: {
+            equals: autoCreateRoleName,
+            mode: 'insensitive',
+          },
+        },
+      });
+
+      if (existingRole) {
+        return existingRole.id;
+      }
+
+      const createdRole = await this.prisma.roles.create({
+        data: {
+          name: autoCreateRoleName,
+          description: `Created automatically for ${autoCreateRoleName} self-registration.`,
+          is_system: false,
+          is_active: true,
+          level: 0,
+        },
+      });
+
+      return createdRole.id;
+    }
+
+    return dto.roleId;
+  }
+
+  private resolveRegistrationUserType(dto: RegisterDto): user_type {
+    if (dto.stakeholderType?.toLowerCase() === 'ulb') {
+      return 'DEPARTMENT';
+    }
+
+    return 'INVESTOR';
   }
 
   private async getResourcesForRole(
@@ -334,7 +599,20 @@ export class AuthService {
     const userToken = await this.prisma.user_tokens.findUnique({
       where: { token_hash: token },
       include: {
-        user: { include: { investor_profile: true, department_user: true, role: true } },
+        user: {
+          include: {
+            investor_profile: true,
+            department_user: true,
+            role: true,
+            tenant: true,
+            assignments: {
+              where: { is_active: true },
+              orderBy: { valid_from: 'desc' },
+              take: 1,
+              include: { tenant: true },
+            },
+          },
+        },
       },
     });
 
@@ -404,17 +682,27 @@ export class AuthService {
       },
     });
 
+    let verificationUrl: string | undefined;
+
     if (user.email) {
-      await this.mailService.sendVerificationEmail(user.email, token);
+      const mailResult = await this.mailService.sendVerificationEmail(user.email, token);
+      verificationUrl = mailResult.previewUrl;
       await this.logUserEvent(
         user.id,
         user.email,
         'EMAIL_VERIFICATION_SENT',
-        'Verification email resent',
+        mailResult.delivered
+          ? 'Verification email resent'
+          : 'Verification email preview generated',
+        user.user_type,
       );
     }
 
-    return { success: true, message: 'Verification email sent' };
+    return {
+      success: true,
+      message: 'Verification email sent',
+      ...(verificationUrl ? { verificationUrl } : {}),
+    };
   }
 
   async forgotPassword(email: string) {
@@ -441,13 +729,19 @@ export class AuthService {
       },
     });
 
+    let resetUrl: string | undefined;
+
     if (user.email) {
-      await this.mailService.sendPasswordResetEmail(user.email, token);
+      const mailResult = await this.mailService.sendPasswordResetEmail(user.email, token);
+      resetUrl = mailResult.previewUrl;
       await this.logUserEvent(
         user.id,
         user.email,
         'PASSWORD_RESET_REQUESTED',
-        'Password reset requested',
+        mailResult.delivered
+          ? 'Password reset requested'
+          : 'Password reset preview generated',
+        user.user_type,
       );
     }
 
@@ -455,6 +749,7 @@ export class AuthService {
       success: true,
       message:
         'If your email is registered, you will receive a password reset link.',
+      ...(resetUrl ? { resetUrl } : {}),
     };
   }
 
@@ -546,6 +841,13 @@ export class AuthService {
       investor_profile: true,
       department_user: true,
       role: true,
+      tenant: true,
+      assignments: {
+        where: { is_active: true },
+        orderBy: { valid_from: 'desc' },
+        take: 1,
+        include: { tenant: true },
+      },
     },
   });
 

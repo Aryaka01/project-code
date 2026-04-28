@@ -2,9 +2,11 @@
 
 import React, { useEffect } from "react";
 import Script from "next/script";
-import { usePathname, useSelectedLayoutSegments } from "next/navigation";
+import { usePathname, useSearchParams, useSelectedLayoutSegments } from "next/navigation";
 import Header from "@/components/homepage/Header";
 import Footer from "@/components/homepage/Footer";
+
+const TENANT_PUBLIC_THEMES = ["trera", "nmc", "cpcb"] as const;
 
 export default function LayoutClient({
   children,
@@ -12,7 +14,12 @@ export default function LayoutClient({
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
+  const searchParams = useSearchParams();
   const segments = useSelectedLayoutSegments();
+  const tenantParam = String(searchParams.get("tenant") || "").toLowerCase().trim();
+  const tenantTheme = TENANT_PUBLIC_THEMES.includes(tenantParam as typeof TENANT_PUBLIC_THEMES[number])
+    ? tenantParam
+    : "default";
 
   const isDashboard = segments.includes("admin")
     || segments.includes("user")
@@ -39,9 +46,9 @@ export default function LayoutClient({
 
   return (
     <>
-      {!isDashboard && <Header />}
-      <main>{children}</main>
-      {!isDashboard && <Footer />}
+      {!isDashboard && <Header tenantTheme={tenantTheme} />}
+      <main className={`public-page tenant-${tenantTheme}`}>{children}</main>
+      {!isDashboard && <Footer tenantTheme={tenantTheme} />}
 
       <Script
         src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"

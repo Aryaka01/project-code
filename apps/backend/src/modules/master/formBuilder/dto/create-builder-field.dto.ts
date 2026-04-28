@@ -1,5 +1,5 @@
 import { IsInt, IsOptional, IsString, Min, Max, IsEnum, IsObject } from 'class-validator';
-import { Type } from 'class-transformer';
+import { Type, Transform } from 'class-transformer';
 import { YnFlag } from '@prisma/client';
 
 export class CreateBuilderFieldDto {
@@ -9,6 +9,18 @@ export class CreateBuilderFieldDto {
   @Type(() => Number)
   @IsInt()
   formTypeId!: number;
+
+  @IsOptional()
+  @Transform(({ value }) => {
+    // Handle string "undefined" or "null" or empty string or actual null/undefined
+    if (value === 'undefined' || value === 'null' || value === '' || value === null || value === undefined) {
+      return undefined;
+    }
+    const num = Number(value);
+    return isNaN(num) ? value : num; // Return value if NaN to let @IsInt fail, or return number
+  })
+  @IsInt()
+  mappingId?: number;
 
   @Type(() => Number)
   @IsInt()
@@ -95,4 +107,9 @@ export class CreateBuilderFieldDto {
   @IsInt()
   @Min(1)
   preference?: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  userId?: number | null;
 }

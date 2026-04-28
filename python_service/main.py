@@ -17,18 +17,23 @@ import pandas as pd
 from typing import Any
 
 from fastapi import FastAPI, HTTPException, UploadFile, File, Form
+from fastapi import Request
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from dotenv import load_dotenv
 
 from srs_reader        import extract_text
-from ai_service        import srs_text_to_json, check_ollama_connection, srs_to_document_checklist_json, srs_to_workflow_json, split_srs_sections
-from db_insert         import insert_form, insert_documents_only, insert_workflow, get_existing_workflow, get_roles_for_context
+from ai_service        import srs_text_to_json, check_ollama_connection, srs_to_document_checklist_json, srs_to_workflow_json, split_srs_sections, srs_to_pipeline_metadata, upload_srs_to_gemini, delete_gemini_file
+from db_insert         import (
+    insert_form, insert_documents_only, insert_workflow,
+    get_existing_workflow, get_roles_for_context, insert_pipeline,insert_workflow_v2
+)
 from versioning        import check_version, deactivate_old_form, delete_old_form
 from db                import get_connection, get_cursor
 from validate_json     import validate_generated_json
 from json_fixer        import fix_generated_json
 from fastapi import APIRouter, HTTPException
+from chatbot import *
 import asyncio
 from ai_mapping import get_ai_mapping
 from migrator import run_migration
@@ -62,9 +67,11 @@ _file_cache: dict[str, bytes] = {}
 
 class GenerateRequest(BaseModel):
     srs_text:      str
-    department_id: int
-    service_id:    str
+    department_id: int  = 0      # 0 = auto-extract from SRS via AI
+    service_id:    str  = "NEW"  # "NEW" = auto-create from SRS via AI
     form_type_id:  int
+    tenant_id:     int | None = None
+    project_id:    int | None = None
     filename:      str = ""   # original filename — used for File API on large SRS
 
 
@@ -72,10 +79,31 @@ class InsertRequest(BaseModel):
     generated_json:    dict[str, Any]
     checklist_json:    dict[str, Any]
     workflow_json:     dict[str, Any] | None = None
+    tenant_id:         int | None = None
+    project_id:        int | None = None
     force_new_version: bool = False
 
 
 # ── Debug ─────────────────────────────────────────────────────────────────────
+
+@app.get("/api/env-check")
+def env_check():
+    """Quick check — shows live AI_MODE and whether keys are set (values not exposed)."""
+    from dotenv import load_dotenv as _ld
+    _ld(override=True)
+    ai_mode = os.getenv("AI_MODE", "(not set)")
+    openai_key = os.getenv("OPENAI_API_KEY", "")
+    return {
+        "AI_MODE":            ai_mode,
+        "GEMINI_KEY1_set":    bool(os.getenv("GEMINI_API_KEY")),
+        "GEMINI_KEY2_set":    bool(os.getenv("GEMINI_API_KEY2")),
+        "GEMINI_KEY3_set":    bool(os.getenv("GEMINI_API_KEY3")),
+        "OPENAI_KEY_set":     bool(openai_key) and not openai_key.startswith("sk-paste"),
+        "OPENAI_MODEL":       os.getenv("OPENAI_MODEL", "gpt-4o"),
+        "PORT":               os.getenv("PORT", "8001"),
+        "active_provider":    ai_mode,
+    }
+
 
 @app.get("/api/debug")
 def debug_meta():
@@ -83,6 +111,7 @@ def debug_meta():
     conn = get_connection()
     conn.autocommit = True
     cur  = get_cursor(conn)
+
     results = {}
 
     queries = {
@@ -121,14 +150,57 @@ def health():
 # ── Meta — Dropdowns for upload form ─────────────────────────────────────────
 
 @app.get("/api/meta")
-def get_meta():
+def get_meta(tenant_id: int | None = None, project_id: int | None = None):
     """Return departments, services, form types, existing categories and fields."""
     conn = get_connection()
     conn.autocommit = True          # each query runs independently — no aborted-tx cascade
     cur  = get_cursor(conn)
+    tenants = []
+    projects = []
 
     try:
-        cur.execute('SELECT id, name FROM m_departments WHERE "isActive" = true ORDER BY id')
+        cur.execute(
+            "SELECT id, name, slug, tenant_id_code FROM tenants "
+            "WHERE is_active = true ORDER BY name"
+        )
+        tenants = [dict(r) for r in cur.fetchall()]
+    except Exception:
+        tenants = []
+
+    try:
+        project_where = ["is_active = true"]
+        project_params = []
+        if tenant_id:
+            project_where.append("tenant_id = %s")
+            project_params.append(tenant_id)
+        cur.execute(
+            "SELECT id, tenant_id, name, code, project_id_code "
+            f"FROM tenant_projects WHERE {' AND '.join(project_where)} ORDER BY name",
+            project_params,
+        )
+        projects = [dict(r) for r in cur.fetchall()]
+    except Exception:
+        projects = []
+
+    try:
+        dept_where = ['d."isActive" = true']
+        dept_params = []
+        if tenant_id:
+            dept_where.append("(d.tenant_id = %s OR d.tenant_id IS NULL)")
+            dept_params.append(tenant_id)
+        if project_id:
+            dept_where.append(
+                """EXISTS (
+                    SELECT 1 FROM tenant_projects tp
+                    WHERE tp.id = %s
+                      AND (tp.department_id IS NULL OR d.id = tp.department_id::int)
+                )"""
+            )
+            dept_params.append(project_id)
+        cur.execute(
+            f"SELECT d.id, d.name FROM m_departments d WHERE {' AND '.join(dept_where)} ORDER BY d.id",
+            dept_params,
+        )
         departments = [dict(r) for r in cur.fetchall()]
     except Exception:
         try:
@@ -138,15 +210,26 @@ def get_meta():
             departments = []
 
     try:
+        service_where = ['s."isActive" = true']
+        service_params = []
+        if tenant_id:
+            service_where.append("(s.tenant_id = %s OR s.tenant_id IS NULL)")
+            service_params.append(tenant_id)
+        if project_id:
+            service_where.append("(s.project_id = %s OR s.project_id IS NULL)")
+            service_params.append(project_id)
         cur.execute(
-            'SELECT s.id, s.service_id, s.service_name AS name, s.department_id'
-            ' FROM m_service s WHERE s."isActive" = true ORDER BY s.id'
+            'SELECT s.id, s.service_id, s.service_name AS name, s.department_id, '
+            's.tenant_id, s.project_id FROM m_service s '
+            f"WHERE {' AND '.join(service_where)} ORDER BY s.id",
+            service_params,
         )
         services = [dict(r) for r in cur.fetchall()]
     except Exception:
         try:
             cur.execute(
-                "SELECT s.id, s.service_id, s.service_name AS name, s.department_id"
+                "SELECT s.id, s.service_id, s.service_name AS name, s.department_id, "
+                "s.tenant_id, s.project_id"
                 " FROM m_service s ORDER BY s.id"
             )
             services = [dict(r) for r in cur.fetchall()]
@@ -185,6 +268,8 @@ def get_meta():
     conn.close()
 
     return {
+        "tenants":              tenants,
+        "projects":             projects,
         "departments":          departments,
         "services":             services,
         "form_types":           form_types,
@@ -291,6 +376,9 @@ def generate_json(req: GenerateRequest):
 
     # Auto-fix common AI mistakes before validation
     generated, fixes_applied = fix_generated_json(generated)
+    generated.setdefault("meta", {})
+    generated["meta"]["tenant_id"] = req.tenant_id
+    generated["meta"]["project_id"] = req.project_id
 
     # Auto-validate the fixed JSON
     try:
@@ -331,6 +419,10 @@ def insert_to_db(req: InsertRequest):
     """
     payload = req.generated_json
     meta    = payload.get("meta", {})
+    if req.tenant_id is not None:
+        meta["tenant_id"] = req.tenant_id
+    if req.project_id is not None:
+        meta["project_id"] = req.project_id
 
     dept_id     = meta.get("department_id")
     service_id  = meta.get("service_id")
@@ -593,11 +685,29 @@ async def generate_full_payload_async(req):
             existing_fields = [dict(r) for r in cur.fetchall()]
 
             cur.execute("""
-                SELECT id, master_name, master_code, description 
-                FROM master_tables 
+                SELECT id, master_name, master_code, description
+                FROM master_tables
                 WHERE is_active='1'
             """)
             existing_masters = [dict(r) for r in cur.fetchall()]
+
+            # Also fetch tenant-scoped master_definitions so AI reuses existing ones
+            try:
+                md_where = "is_active = true"
+                md_params: list = []
+                if req.tenant_id:
+                    md_where += " AND tenant_id = %s"
+                    md_params.append(req.tenant_id)
+                cur.execute(
+                    f"SELECT id, name AS master_name, code AS master_code, description FROM master_definition WHERE {md_where} ORDER BY id",
+                    md_params,
+                )
+                for row in cur.fetchall():
+                    d = dict(row)
+                    d["description"] = d.get("description") or ""
+                    existing_masters.append(d)
+            except Exception:
+                pass
 
             cur.execute("SELECT * FROM m_documenttypes")
             document_types = [dict(r) for r in cur.fetchall()]
@@ -641,6 +751,28 @@ async def generate_full_payload_async(req):
     roles, form_types = await asyncio.to_thread(fetch_workflow_context)
     file_bytes = _file_cache.get(req.filename)
 
+    # ── One-time PDF upload: share across all agents ──────────────────────────
+    # Upload the PDF once to Gemini Files API using the primary key, then pass
+    # the same file object to Pass 0, Agent 1, Agent 2, and Agent 3.
+    # This eliminates 3 redundant uploads and cuts total processing time ~60-70%.
+    pre_uploaded = None
+    pre_upload_key = None
+    _shared_tmp_path = None
+
+    if file_bytes and req.filename:
+        _primary_key = os.getenv("GEMINI_API_KEY", "")
+        _ai_mode = os.getenv("AI_MODE", "")
+        if _primary_key and _ai_mode == "gemini":
+            try:
+                pre_uploaded, _shared_tmp_path = await asyncio.to_thread(
+                    upload_srs_to_gemini, file_bytes, req.filename, _primary_key
+                )
+                pre_upload_key = _primary_key
+                print(f"[main] Shared PDF upload done — all agents will reuse {pre_uploaded.name}")
+            except Exception as _ue:
+                print(f"[main] Shared upload failed ({_ue}) — each agent uploads independently")
+                pre_uploaded = None
+
     # ── Section-aware token optimisation ─────────────────────────────────────
     # Split SRS text into 3 targeted sections so each agent only reads its part.
     # Agent 1 still uses File API (needs full doc for form fields).
@@ -649,13 +781,22 @@ async def generate_full_payload_async(req):
     sections = split_srs_sections(req.srs_text)
 
     # ── Mock mode: simulate AI processing time (2.5 minutes) ─────────────────
-    if os.getenv("AI_MODE", "") == "mock":
+    from dotenv import load_dotenv as _reload_dotenv
+    _reload_dotenv(override=True)
+    _current_ai_mode = os.getenv("AI_MODE", "")
+    print(f"[main] AI_MODE={_current_ai_mode!r} (read fresh from .env)")
+    if _current_ai_mode == "mock":
         await asyncio.sleep(100)   # 150 seconds = 2.5 minutes
 
-    # ── 3 SEQUENTIAL AI CALLS (free tier: 250k tokens/min shared) ────────────
-    # Sequential prevents rate-limit collisions across 3 keys.
-    # Each call is wrapped to show WHICH agent/key failed.
+    # ── ENABLED AGENTS — controlled from .env ENABLED_AGENTS ─────────────────
+    # e.g. ENABLED_AGENTS=1       → sirf form
+    #      ENABLED_AGENTS=1,2     → form + documents
+    #      ENABLED_AGENTS=1,2,3,4 → sab
+    load_dotenv(override=True)
+    _enabled = {int(x.strip()) for x in os.getenv("ENABLED_AGENTS", "1,2,3,4").split(",") if x.strip().isdigit()}
+    print(f"[main] ENABLED_AGENTS={sorted(_enabled)}")
 
+    # ── Agent 1 — Form JSON (always required) ─────────────────────────────────
     try:
         form_json = await asyncio.to_thread(
             srs_text_to_json,
@@ -666,48 +807,101 @@ async def generate_full_payload_async(req):
             existing_categories=existing_cats,
             existing_fields=existing_fields,
             existing_masters=existing_masters,
-            file_bytes=file_bytes,          # Agent 1 keeps File API for quality
+            file_bytes=file_bytes,
             filename=req.filename or None,
+            pre_uploaded=pre_uploaded,
+            pre_upload_key=pre_upload_key,
         )
     except Exception as e:
-        raise RuntimeError(f"[Agent 1 — GEMINI_API_KEY1] Form generation failed: {e}")
+        raise RuntimeError(f"[Agent 1 — Form JSON] Form generation failed: {e}")
 
-    try:
-        checklist_json = await asyncio.to_thread(
-            srs_to_document_checklist_json,
-            srs_text=sections["documents"],
-            service_id=req.service_id,
-            field_data=existing_fields,
-            document_master=document_master,
-            document_types=document_types,
-            file_bytes=None,                # Agent 2: text-only, documents section only
-            filename=None,
-        )
-    except Exception as e:
-        raise RuntimeError(f"[Agent 2 — GEMINI_API_KEY2] Checklist generation failed: {e}")
+    # ── Agents 2 & 3 — parallel after Agent 1 ────────────────────────────────
+    # Extract FILE-type fields from Agent 1's output for Agent 2 context
+    file_fields_context = [
+        {
+            "field_ref":    bf.get("field_ref", ""),
+            "custom_label": bf.get("custom_label", ""),
+            "is_required":  bf.get("is_required", "N"),
+            "category_ref": bf.get("category_ref", ""),
+        }
+        for bf in form_json.get("builder_fields", [])
+        if (bf.get("input_type") or "").lower() == "file"
+    ]
+    combined_field_data = list(existing_fields) + file_fields_context
+    doc_section = sections.get("documents", "")
+    # Use isolated doc section if successfully extracted, else full SRS text
+    srs_for_agent2 = doc_section if doc_section and doc_section != req.srs_text else req.srs_text
+    print(f"[Agent 2] FILE fields: {len(file_fields_context)}, SRS chars: {len(srs_for_agent2)}, isolated={doc_section != req.srs_text}")
 
-    workflow_json  = None
-    workflow_error = None
-    try:
-        workflow_json = await asyncio.to_thread(
-            srs_to_workflow_json,
-            sections["workflow"],           # Agent 3: text-only, workflow section only
-            req.department_id,
-            req.service_id,
-            roles,
-            form_types,
-            None,                           # no file upload for Agent 3
-            None,
+    async def run_agent2():
+        if 2 not in _enabled:
+            return None, None
+        try:
+            result = await asyncio.to_thread(
+                srs_to_document_checklist_json,
+                srs_text=srs_for_agent2,
+                service_id=req.service_id,
+                field_data=combined_field_data,
+                document_master=document_master,
+                document_types=document_types,
+                file_bytes=file_bytes,
+                filename=req.filename or None,
+                pre_uploaded=pre_uploaded,
+                pre_upload_key=pre_upload_key,
+            )
+            return result, None
+        except Exception as e:
+            print(f"[Agent 2 — Document Checklist] WARNING: {e}")
+            return None, str(e)
+
+    async def run_agent3():
+        if 3 not in _enabled:
+            return None, None
+        try:
+            result = await asyncio.to_thread(
+                srs_to_workflow_json,
+                sections["workflow"],
+                req.department_id,
+                req.tenant_id,
+                req.service_id,
+                file_bytes,
+                req.filename or None,
+                pre_uploaded,
+                pre_upload_key,
+            )
+            return result, None
+        except Exception as e:
+            err = f"[Agent 3 — Workflow] Workflow generation failed: {e}"
+            print(err)
+            return None, err
+
+    (checklist_json, checklist_error), (workflow_json, workflow_error) = await asyncio.gather(
+        run_agent2(),
+        run_agent3(),
+    )
+
+    # ── Cleanup shared upload after all agents complete ───────────────────────
+    if pre_uploaded and pre_upload_key:
+        await asyncio.to_thread(
+            delete_gemini_file, pre_uploaded, pre_upload_key, _shared_tmp_path
         )
-    except Exception as e:
-        workflow_error = f"[Agent 3 — GEMINI_API_KEY3] Workflow generation failed: {e}"
-        print(workflow_error)
+
+    # ── Pipeline metadata — built from dropdown selections (no AI needed) ────────
+    # tenant/project/dept/service IDs come from UI dropdowns, not AI extraction
+    pipeline_metadata = {
+        "tenant_id":     req.tenant_id,
+        "project_id":    req.project_id,
+        "department_id": req.department_id,
+        "service_id":    req.service_id,
+    }
 
     return {
-        "form_json":      form_json,
-        "checklist_json": checklist_json,
-        "workflow_json":  workflow_json,
-        "workflow_error": workflow_error,
+        "form_json":         form_json,
+        "checklist_json":    checklist_json,
+        "checklist_error":   checklist_error,
+        "workflow_json":     workflow_json,
+        "workflow_error":    workflow_error,
+        "pipeline_metadata": pipeline_metadata,
     }
 
 
@@ -722,6 +916,12 @@ async def full_generate(req: GenerateRequest):
 
         generated_form = result.get("form_json")
         generated, fixes_applied = fix_generated_json(generated_form)
+        generated.setdefault("meta", {})
+        generated["meta"]["tenant_id"] = req.tenant_id
+        generated["meta"]["project_id"] = req.project_id
+
+        # Pipeline metadata from dropdown selections — no AI extraction
+        generated["pipeline"] = result.get("pipeline_metadata") or {}
 
         try:
             validation = validate_generated_json(generated)
@@ -741,15 +941,16 @@ async def full_generate(req: GenerateRequest):
         )
 
         return {
-            "success":        True,
-            "generated_json": generated,
-            "validation":     validation,
-            "version_info":   version_info,
-            "fixes_applied":  fixes_applied,
-            "summary":        validation["stats"],
-            "checklist_json": result["checklist_json"],
-            "workflow_json":  result.get("workflow_json"),
-            "workflow_error": result.get("workflow_error"),
+            "success":         True,
+            "generated_json":  generated,
+            "validation":      validation,
+            "version_info":    version_info,
+            "fixes_applied":   fixes_applied,
+            "summary":         validation["stats"],
+            "checklist_json":  result["checklist_json"],
+            "checklist_error": result.get("checklist_error"),
+            "workflow_json":   result.get("workflow_json"),
+            "workflow_error":  result.get("workflow_error"),
         }
 
     except Exception as e:
@@ -766,6 +967,10 @@ def insert_full_payload(req: InsertRequest):
     
     # 1. METADATA VALIDATION (from insert_to_db)
     meta = payload.get("meta", {})
+    if req.tenant_id is not None:
+        meta["tenant_id"] = req.tenant_id
+    if req.project_id is not None:
+        meta["project_id"] = req.project_id
     dept_id = meta.get("department_id")
     service_id = meta.get("service_id")
     form_type_id = meta.get("form_type_id")
@@ -773,8 +978,22 @@ def insert_full_payload(req: InsertRequest):
     if not all([dept_id, service_id, form_type_id]):
         raise HTTPException(status_code=400, detail="Metadata missing")
 
-    # 2. AUTO-FIX & VALIDATE (from insert_to_db)
+    # 2. AUTO-FIX & VALIDATE
     payload, _ = fix_generated_json(payload)
+
+    # If truncation detected, run OpenAI continuation pass before final validation
+    ff_count = len(payload.get("form_fields", []))
+    bf_count = len(payload.get("builder_fields", []))
+    if bf_count < ff_count:
+        ai_mode = os.getenv("AI_MODE", "")
+        print(f"[insert] Truncation detected ({bf_count}<{ff_count}), running continuation ({ai_mode})...")
+        if ai_mode == "openai":
+            from ai_service import _complete_builder_fields_openai
+            payload = _complete_builder_fields_openai(payload)
+        elif ai_mode == "gemini":
+            from ai_service import _complete_builder_fields
+            payload = _complete_builder_fields(payload)
+
     validation = validate_generated_json(payload)
     if not validation["is_valid"]:
         raise HTTPException(status_code=422, detail={"errors": validation["errors"]})
@@ -802,8 +1021,15 @@ def insert_full_payload(req: InsertRequest):
         form_version = version_info["version"]
         form_res = insert_form(payload, form_version=form_version)
 
-        # Step C: Insert Documents (from insert_checklist)
-        dms_payload, dcl_map = insert_documents_only(checklist_payload, cur)
+        # Step C: Insert Documents (only if Agent 2 generated checklist)
+        dms_payload, dcl_map = None, {}
+        if checklist_payload and checklist_payload.get("documentTypes"):
+            dms_payload, dcl_map = insert_documents_only(
+                checklist_payload,
+                cur,
+                tenant_id=meta.get("tenant_id"),
+                project_id=meta.get("project_id"),
+            )
 
         # Step D: Update Service Table (from insert_checklist)
         if dms_payload:
@@ -819,7 +1045,21 @@ def insert_full_payload(req: InsertRequest):
         workflow_result = None
         if req.workflow_json:
             try:
-                workflow_result = insert_workflow(dept_id, service_id, req.workflow_json)
+                if req.workflow_json.get("workflow_definition") is not None:
+                    # Patch AI-generated values with verified request-level values.
+                    # AI may leave tenantId/departmentId/serviceId null or wrong.
+                    wf_patch = req.workflow_json["workflow_definition"]
+                    if not wf_patch.get("tenantId") and req.tenant_id:
+                        wf_patch["tenantId"] = req.tenant_id
+                    if not wf_patch.get("departmentId") and dept_id:
+                        wf_patch["departmentId"] = int(dept_id)
+                    if not wf_patch.get("serviceId") and service_id:
+                        wf_patch["serviceId"] = str(service_id)
+                    print(f"[workflow] Inserting: tenant={wf_patch.get('tenantId')}, dept={wf_patch.get('departmentId')}, svc={wf_patch.get('serviceId')}, code={wf_patch.get('code')}")
+                    workflow_result = insert_workflow_v2(req.workflow_json)
+                else:
+                    workflow_result = insert_workflow(dept_id, service_id, req.workflow_json)
+
                 # Insert officer forms — meta already has department_id, service_id, form_type_id
                 for officer_form in req.workflow_json.get("officer_forms", []):
                     meta = officer_form.get("meta", {})
@@ -831,11 +1071,15 @@ def insert_full_payload(req: InsertRequest):
                         officer_form.setdefault("meta", {})
                         officer_form["meta"].setdefault("department_id", dept_id)
                         officer_form["meta"].setdefault("service_id", service_id)
+                        officer_form["meta"].setdefault("tenant_id", meta.get("tenant_id"))
+                        officer_form["meta"].setdefault("project_id", meta.get("project_id"))
                         officer_form["meta"]["form_type_id"] = ftype_id
                         insert_form(officer_form, form_version="v1")
                     except Exception:
                         pass
             except Exception as wf_err:
+                print(f"[workflow] INSERT FAILED: {wf_err}")
+                import traceback; traceback.print_exc()
                 workflow_result = {"error": str(wf_err)}
 
         # 5. RESPONSE
@@ -848,8 +1092,9 @@ def insert_full_payload(req: InsertRequest):
             "service_id":   form_res["service_id"],
             "changes":      version_info.get("changes", []),
             "dcl_map":      dcl_map,
-            "workflow":     workflow_result,
-            "message":      f"Form {form_version}, Checklist" + (" and Workflow" if workflow_result and "error" not in workflow_result else "") + " inserted successfully.",
+            "workflow":        workflow_result,
+            "workflow_error":  workflow_result.get("error") if isinstance(workflow_result, dict) else None,
+            "message":         f"Form {form_version}, Checklist" + (" and Workflow" if workflow_result and isinstance(workflow_result, dict) and "error" not in workflow_result else "") + " inserted successfully.",
         }
 
     except Exception as e:
@@ -1374,6 +1619,337 @@ async def rollback(data: dict = Body(...)):
 # Data-Migration
 
 
+
+# ── Pipeline: Full SRS → DB in one shot ──────────────────────────────────────
+
+class PipelineInsertRequest(BaseModel):
+    pipeline: dict[str, Any]           # tenant/project/dept/master/service info
+    form_payload: dict[str, Any]       # existing generated_json
+    checklist_payload: dict[str, Any] | None = None
+    workflow_payload:  dict[str, Any] | None = None
+    force_new_version: bool = False
+
+
+@app.post("/api/pipeline/insert")
+def pipeline_insert(req: PipelineInsertRequest):
+    """
+    Full pipeline insert — creates all prerequisites then inserts form.
+    Steps:
+      1. Tenant (find or create by name)
+      2. Project (find or create by name)
+      3. Department (find or create by name)
+      4. Master Definitions + Data
+      5. Service (find or create)
+      6-14. Form + Documents + Workflow
+    """
+    try:
+        payload = {
+            "pipeline":          req.pipeline,
+            "form_payload":      req.form_payload,
+            "checklist_payload": req.checklist_payload or {},
+            "workflow_payload":  req.workflow_payload,
+        }
+
+        # Versioning check before inserting form
+        meta         = req.form_payload.get("meta", {})
+        # dept_id: meta may have 0 (AI placeholder) — fall back to dropdown selection
+        dept_id      = meta.get("department_id") or req.pipeline.get("department_id")
+        # service_id: meta may have "NEW" (AI placeholder) — fall back to dropdown selection
+        service_id   = meta.get("service_id")
+        if not service_id or service_id == "NEW":
+            service_id = req.pipeline.get("service_id") or service_id
+        form_type_id = meta.get("form_type_id")
+
+        form_version = "v1"
+        if dept_id and service_id and form_type_id:
+            from versioning import check_version, delete_old_form
+            version_info = check_version(dept_id, service_id, form_type_id, req.form_payload)
+            if version_info["action"] == "NO_CHANGE" and not req.force_new_version:
+                return {
+                    "success": False,
+                    "action":  "NO_CHANGE",
+                    "message": "Form already exists with no changes. Pass force_new_version=true to override.",
+                }
+            if version_info["action"] == "NO_CHANGE" and req.force_new_version:
+                version_info["action"] = "NEW_VERSION"
+            if version_info["action"] == "NEW_VERSION":
+                delete_old_form(version_info["old_mapping_id"], service_id, form_type_id)
+            form_version = version_info["version"]
+
+       # insert_pipeline delegates workflow insertion to insert_workflow_v2
+        result = insert_pipeline(payload, form_version=form_version)
+
+        # Collect final service_id from result
+        svc_step = result["steps"].get("service", {})
+        resolved_service_id = svc_step.get("service_id") or service_id
+
+        return {
+            "success":    True,
+            "steps":      result["steps"],
+            "form":       result.get("form"),
+            "documents":  result.get("documents"),
+            "workflow":   result.get("workflow"),
+            "service_id": resolved_service_id,
+            "message":    "Pipeline completed successfully.",
+        }
+
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Pipeline insert failed: {str(e)}")
+
+
+@app.get("/api/pipeline/meta")
+def pipeline_meta():
+    """Extended meta for pipeline mode — includes master definitions."""
+    conn = get_connection()
+    conn.autocommit = True
+    cur  = get_cursor(conn)
+    try:
+        cur.execute("SELECT id, name, slug, tenant_id_code FROM tenants WHERE is_active = true ORDER BY name")
+        tenants = [dict(r) for r in cur.fetchall()]
+
+        cur.execute("SELECT id, tenant_id, name, code FROM tenant_projects WHERE is_active = true ORDER BY name")
+        projects = [dict(r) for r in cur.fetchall()]
+
+        cur.execute('SELECT id, name FROM m_departments WHERE "isActive" = true ORDER BY name')
+        departments = [dict(r) for r in cur.fetchall()]
+
+        cur.execute(
+            "SELECT id, name, code FROM master_definition WHERE is_active = true ORDER BY name"
+        )
+        master_definitions = [dict(r) for r in cur.fetchall()]
+
+        cur.execute(
+            'SELECT id, service_id, service_name AS name, department_id FROM m_service WHERE "isActive" = true ORDER BY id'
+        )
+        services = [dict(r) for r in cur.fetchall()]
+
+        cur.execute('SELECT id, name, abbr FROM m_fb_form_types WHERE "isActive" = true ORDER BY id')
+        form_types = [dict(r) for r in cur.fetchall()]
+
+        return {
+            "tenants":            tenants,
+            "projects":           projects,
+            "departments":        departments,
+            "master_definitions": master_definitions,
+            "services":           services,
+            "form_types":         form_types,
+        }
+    finally:
+        cur.close()
+        conn.close()
+
+#chatbot APIs
+
+# ======================================================
+# RAG API
+# ======================================================
+from fastapi import Request
+
+@app.post("/api/submit")
+async def submit(request: Request):
+    body = await request.json()
+
+    query = body.get("query")
+    policy = body.get("policy", "swm")
+    session_id = body.get("session_id", str(uuid.uuid4()))
+
+    if not query:
+        raise HTTPException(status_code=400, detail="query required")
+
+    history_aware_retriever = create_history_aware_retriever(
+        llm,
+        get_retriever(policy),
+        contextualize_prompt
+    )
+
+    rag_chain = create_retrieval_chain(
+        history_aware_retriever,
+        qa_chain
+    )
+
+    conversational_chain = RunnableWithMessageHistory(
+        rag_chain,
+        get_session_history,
+        input_messages_key="input",
+        history_messages_key="chat_history",
+        output_messages_key="answer"
+    )
+
+    output = conversational_chain.invoke(
+        {"input": query},
+        config={"configurable": {"session_id": session_id}}
+    )
+
+    html = markdown.markdown(output["answer"])
+    soup = BeautifulSoup(html, "html.parser")
+
+    for tag in soup.find_all(["h1", "h2", "h3"]):
+        tag.name = "h5"
+
+    return {"response": str(soup)}
+
+
+# ======================================================
+# SPEECH → TEXT
+# ======================================================
+from fastapi import UploadFile, File, Form
+
+@app.post("/transcribe")
+async def transcribe_audio(
+    audio: UploadFile = File(...),
+    preferredLang: str = Form(...)
+):
+    audio_path = os.path.join("static/audio", "input_audio.wav")
+
+    with open(audio_path, "wb") as f:
+        f.write(await audio.read())
+
+    with open(audio_path, "rb") as f:
+        audio_base64 = base64.b64encode(f.read()).decode("utf-8")
+
+    if preferredLang in ["hi", "kn"]:
+        service_id = "ai4bharat/conformer-multilingual-all--gpu-t4"
+    else:
+        service_id = "ai4bharat/whisper--gpu-t4"
+
+    payload = {
+        "audioContent": audio_base64,
+        "samplingRate": 16000,
+        "serviceId": service_id,
+        "sourceLanguage": preferredLang,
+        "task": "asr"
+    }
+
+    response = requests.post(
+        "https://admin.models.ai4bharat.org/inference/transcribe",
+        headers={
+            "Content-Type": "application/json",
+            "Authorization": "YOUR_API_KEY"
+        },
+        json=payload
+    )
+
+    if response.status_code != 200:
+        raise HTTPException(status_code=500, detail=response.text)
+
+    data = response.json()
+    return {"transcribed_text": data["output"][0]["source"]}
+
+# ======================================================
+# TEXT TRANSLATION
+# ======================================================
+@app.post("/texttranslation")
+async def texttranslation(
+    input_text: str = Form(...),
+    sourceLang: str = Form(...),
+    targetLang: str = Form(...)
+):
+    headers = {
+        'Content-Type': 'application/json',
+        'Accept': 'application/json',
+        'Authorization': 'giaO7GT9gQwzcaRtj8_rbl6-IHu0YEpDZxaSKuAG0qo6ehipYa4rtXy9TFufb0jN'
+    }
+
+    # Same logic as your code
+    soup = BeautifulSoup(input_text, 'html.parser')
+    plain_text = soup.get_text()
+
+    source_language = sourceLang
+    target_language = targetLang
+
+    transpayload = {
+        "input": plain_text,
+        "serviceId": "ai4bharat/indictrans--gpu-t4",
+        "sourceLanguage": source_language,
+        "targetLanguage": target_language,
+        "task": "translation",
+        "track": "true"
+    }
+
+    transendpoint = "https://admin.models.ai4bharat.org/inference/translate"
+
+    response = requests.post(
+        transendpoint,
+        headers=headers,
+        data=json.dumps(transpayload),
+        verify=certifi.where()
+    )
+
+    # Same error handling logic (but FastAPI style)
+    if response.status_code != 200:
+        print(f"Error: {response.status_code}, {response.text}")
+        raise HTTPException(status_code=500, detail=response.text)
+
+    else:
+        result = response.json()['output'][0]['target']
+
+        return {
+            "transtext": result
+        }
+
+
+# ======================================================
+# TEXT → SPEECH
+# ======================================================
+@app.post("/texttospeechtranslation")
+async def texttospeechtranslation(
+    input_text: str = Form(...),
+    conversation_in: str = Form(...)
+):
+    # Same logic
+    conversion_in = conversation_in
+
+    if conversion_in == "kn":
+        serviceId = "ai4bharat/indic-tts-dravidian--gpu-t4"
+    elif conversion_in in ["hi", "or"]:
+        serviceId = "ai4bharat/indic-tts-indo-aryan--gpu-t4"
+    else:
+        serviceId = "ai4bharat/indic-tts-misc--gpu-t4"
+
+    payload = {
+        "gender": "female",
+        "input": input_text,
+        "samplingRate": 16000,
+        "serviceId": serviceId,
+        "sourceLanguage": conversion_in,
+        "task": "tts",
+        "track": "true"
+    }
+
+    end_point = "https://admin.models.ai4bharat.org/inference/convert"
+
+    headers = {
+        'Content-Type': 'application/json',
+        'Accept': 'application/json',
+        'Authorization': 'giaO7GT9gQwzcaRtj8_rbl6-IHu0YEpDZxaSKuAG0qo6ehipYa4rtXy9TFufb0jN'
+    }
+
+    response = requests.post(
+        end_point,
+        headers=headers,
+        data=json.dumps(payload),
+        verify=certifi.where()
+    )
+
+    if response.status_code != 200:
+        print(f"Error: {response.status_code}, {response.text}")
+        raise HTTPException(status_code=500, detail=response.text)
+
+    else:
+        data = response.json()
+
+        audio_content_base64 = data['audio'][0]['audioContent']
+        audio_data = base64.b64decode(audio_content_base64)
+
+        unique_filename = f"output_audio_{uuid.uuid4()}.wav"
+        file_path = os.path.join("static/audio", unique_filename)
+
+        with open(file_path, "wb") as audio_file:
+            audio_file.write(audio_data)
+
+        return {
+            "audio_file": f"/static/audio/{unique_filename}"
+        }
 
 # ── Entry point ───────────────────────────────────────────────────────────────
 

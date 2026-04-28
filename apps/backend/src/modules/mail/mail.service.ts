@@ -1,29 +1,41 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import * as nodemailer from 'nodemailer';
+
+type MailSendResult = {
+    delivered: boolean;
+    previewUrl?: string;
+};
 
 @Injectable()
 export class MailService {
-    private transporter: nodemailer.Transporter;
+    private readonly logger = new Logger(MailService.name);
+    private readonly transporter: nodemailer.Transporter | null;
+    private readonly isProduction = process.env.NODE_ENV === 'production';
 
     constructor() {
-        // Initialize transporter with environment variables
-        // For now, we'll use a placeholder or look for env vars
+        const smtpUser = process.env.SMTP_USER?.trim();
+        const smtpPass = process.env.SMTP_PASS?.trim();
+
+        if (!smtpUser || !smtpPass) {
+            this.transporter = null;
+            return;
+        }
+
         this.transporter = nodemailer.createTransport({
             host: process.env.SMTP_HOST || 'smtp.gmail.com',
             port: parseInt(process.env.SMTP_PORT || '587'),
             secure: false, // true for 465, false for other ports
             auth: {
-                user: process.env.SMTP_USER,
-                pass: process.env.SMTP_PASS,
+                user: smtpUser,
+                pass: smtpPass,
             },
         });
     }
 
-    async sendVerificationEmail(to: string, token: string) {
-        const url = `${process.env.FRONTEND_URL || 'http://localhost:3000'}/verify-email?token=${token}`;
+    async sendVerificationEmail(to: string, token: string): Promise<MailSendResult> {
+        const url = this.buildFrontendUrl(`/verify-email?token=${token}`);
 
-        await this.transporter.sendMail({
-            from: process.env.SMTP_FROM || '"No Reply" <noreply@example.com>',
+        return this.sendMailOrPreview({
             to,
             subject: 'Verify your email address',
             html: `
@@ -31,14 +43,14 @@ export class MailService {
         <p><a href="${url}">Verify Email</a></p>
         <p>If you did not request this, please ignore this email.</p>
       `,
+            previewUrl: url,
         });
     }
 
-    async sendPasswordResetEmail(to: string, token: string) {
-        const url = `${process.env.FRONTEND_URL || 'http://localhost:3000'}/reset-password?token=${token}`;
+    async sendPasswordResetEmail(to: string, token: string): Promise<MailSendResult> {
+        const url = this.buildFrontendUrl(`/reset-password?token=${token}`);
 
-        await this.transporter.sendMail({
-            from: process.env.SMTP_FROM || '"No Reply" <noreply@example.com>',
+        return this.sendMailOrPreview({
             to,
             subject: 'Reset your password',
             html: `
@@ -47,6 +59,51 @@ export class MailService {
         <p>If you did not request this, please ignore this email.</p>
         <p>This link will expire in 1 hour.</p>
       `,
+            previewUrl: url,
         });
+    }
+
+    private buildFrontendUrl(path: string) {
+        return `${process.env.FRONTEND_URL || 'http://localhost:3000'}${path}`;
+    }
+
+    private async sendMailOrPreview({
+        to,
+        subject,
+        html,
+        previewUrl,
+    }: {
+        to: string;
+        subject: string;
+        html: string;
+        previewUrl: string;
+    }): Promise<MailSendResult> {
+        if (!this.transporter) {
+            this.logger.warn(
+                `SMTP not configured. Email to ${to} was not sent. Preview URL: ${previewUrl}`,
+            );
+            return { delivered: false, previewUrl };
+        }
+
+        try {
+            await this.transporter.sendMail({
+                from: process.env.SMTP_FROM || '"No Reply" <noreply@example.com>',
+                to,
+                subject,
+                html,
+            });
+
+            return { delivered: true };
+        } catch (error) {
+            if (this.isProduction) {
+                throw error;
+            }
+
+            const message = error instanceof Error ? error.message : 'Unknown email error';
+            this.logger.warn(
+                `Email delivery failed for ${to}. Falling back to preview URL. ${message}. Preview URL: ${previewUrl}`,
+            );
+            return { delivered: false, previewUrl };
+        }
     }
 }

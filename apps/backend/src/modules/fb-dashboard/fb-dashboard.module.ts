@@ -1,10 +1,12 @@
 import { Module } from '@nestjs/common';
-import { PrismaService } from '../database/prisma.service';
 import { FbDashboardController } from './fb-dashboard.controller';
 import { FbDashboardService } from './fb-dashboard.service';
+import { WorkflowBuilderModule } from '../workflow-builder/workflow-builder.module';
+import { PrismaModule } from '../database/prisma.module';
 
 @Module({
+  imports: [WorkflowBuilderModule, PrismaModule],
   controllers: [FbDashboardController],
-  providers: [FbDashboardService, PrismaService],
+  providers: [FbDashboardService],
 })
 export class FbDashboardModule {}

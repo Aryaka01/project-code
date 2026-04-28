@@ -1,25 +1,29 @@
 "use client";
 
+import { useAuth } from "@/hooks/useAuth";
+import { useTenant } from "@/hooks/common/useTenants";
+
 export default function Footer() {
+  const { user } = useAuth();
+  const { data: tenant } = useTenant(user?.tenantId);
+  const tenantName = tenant?.name?.trim() || user?.tenantName?.trim() || "Tenant";
+  const year = new Date().getFullYear();
+
   return (
-    <footer className="mt-auto investor-bg rounded-[20px] px-6 py-4 m-4">
+    <footer className="mt-auto investor-bg px-4 py-2 footer-main">
       <div className="flex flex-col md:flex-row items-center justify-between gap-4 text-sm">
         <div className="flex items-center gap-3 text-slate-700">
-          <div className="w-9 h-9 rounded-full bg-white flex items-center justify-center font-semibold">S</div>
           <div className="leading-tight">
-            <p className="font-medium">Single Window Clearance System</p>
-            <p className="text-xs text-slate-500">Government of India</p>
+            <p className="text-primary" data-tenant-id={tenant?.id ?? user?.tenantId ?? ""}>
+              &copy; {year} Copyright | {tenantName} | All Rights Reserved
+            </p>
           </div>
         </div>
 
         <div className="flex items-center gap-6 text-slate-500">
-          <a href="#" className="hover:text-primary transition-colors">Privacy</a>
-          <a href="#" className="hover:text-primary transition-colors">Terms</a>
-          <a href="#" className="hover:text-primary transition-colors">Support</a>
-          <a href="#" className="hover:text-primary transition-colors">RTI</a>
+          <a href="#" className="text-primary transition-colors">Terms & Conditions</a>
+          <a href="#" className="text-primary transition-colors">Privacy Policy</a>
         </div>
-
-        <p className="text-xs text-slate-500">© 2026 All Rights Reserved</p>
       </div>
     </footer>
   );

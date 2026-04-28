@@ -7,6 +7,7 @@ interface Tenant {
   slug: string;
   domain?: string;
   logo_url?: string;
+  availableThemes?: unknown;
   primary_color?: string;
   plan: "FREE" | "STANDARD" | "ENTERPRISE";
   is_active: boolean;
@@ -32,6 +33,19 @@ export const useTenants = (filters?: {
       const response = await apiClient.get(`/tenants?${params}`);
       return response.data;
     },
+  });
+};
+
+export const useTenant = (tenantId?: number | null) => {
+  return useQuery<Tenant | null>({
+    queryKey: ["tenant", tenantId],
+    enabled: Boolean(tenantId),
+    queryFn: async () => {
+      if (!tenantId) return null;
+      const response = await apiClient.get(`/tenants/${tenantId}`);
+      return response.data ?? null;
+    },
+    staleTime: 5 * 60 * 1000,
   });
 };
 

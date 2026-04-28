@@ -14,7 +14,7 @@ function StatCard({ label, value, accent, onClick }: {
       style={{
         background: '#fff',
         border: '1px solid #e5e7eb',
-        borderTop: `4px solid ${accent}`,
+        borderTop: `8px solid ${accent}`,
         borderRadius: 10,
         padding: '18px 20px',
         cursor: onClick ? 'pointer' : 'default',
@@ -38,7 +38,7 @@ export default function FormBuilderDashboard() {
   const config = getRoleConfig(roleId);
 
   const { data: countsData, isLoading: countsLoading } = useFbCounts(!authLoading && roleId > 0);
-  const byTab: Record<string, number> = countsData?.byStatus ?? {};
+  const byTab: Record<string, number> = countsData?.byTab ?? {};
   const total = countsData?.total ?? 0;
 
   const pending   = byTab['pending']   ?? 0;
@@ -58,7 +58,7 @@ export default function FormBuilderDashboard() {
   if (!roleId) {
     return (
       <div style={{ padding: '2rem' }}>
-        <div style={{ background: '#fef3c7', border: '1px solid #fcd34d', borderRadius: 8, padding: '14px 18px', color: '#92400e' }}>
+        <div style={{ background: '#fef3c7', border: '5px solid #fcd34d', borderRadius: 8, padding: '14px 18px', color: '#92400e' }}>
           Dashboard is not configured for this role.
         </div>
       </div>

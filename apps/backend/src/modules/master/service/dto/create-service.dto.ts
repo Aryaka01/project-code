@@ -3,77 +3,40 @@ import {
   IsOptional,
   IsBoolean,
   IsEnum,
-  IsDateString,
   IsNumber,
-  IsObject,
-  ValidateNested,
+  IsDateString,
 } from 'class-validator';
 
-import { Type } from 'class-transformer';
-
 export enum ServiceStatusLocal {
-
   Integrated = 'Integrated',
-
   Onboarded = 'Onboarded',
-
   INTEGRATED = 'INTEGRATED',
-
   ONBOARDED = 'ONBOARDED',
-
-}
-export enum FormType {
-
-  APPLICANT = 'Applicant',
-
-  DEPARTMENT = 'Department',
-
-}
-
-// module_name object from frontend
-
-class ModuleNameDto {
-
-  @IsOptional()
-  @IsString()
-  en?: string;
-
-  @IsOptional()
-  @IsString()
-  hi?: string;
-
-  @IsOptional()
-  @IsString()
-  bn?: string;
-
 }
 
 export class CreateServiceDto {
-
-  // @IsOptional()
-  // @IsString()
-  // service_id?: string;
+  @IsOptional()
+  @IsString()
+  serviceId?: string;
 
   @IsOptional()
   @IsNumber()
-  department_id?: number;
+  departmentId?: number;
 
   @IsOptional()
   @IsNumber()
-  issuer_id?: number;
+  issuerId?: number;
 
   @IsOptional()
-  service_level?: any;
+  serviceLevel?: any;
 
   @IsOptional()
   @IsString()
   comments?: string;
 
-  // OLD frontend fields
-
   @IsOptional()
   @IsString()
-  service_name?: string;
+  serviceName?: string;
 
   @IsOptional()
   @IsString()
@@ -81,51 +44,37 @@ export class CreateServiceDto {
 
   @IsOptional()
   @IsString()
-  sub_department?: string;
+  subDepartment?: string;
 
   @IsOptional()
   @IsString()
-  act_name?: string;
-
-  @IsOptional()
-  @ValidateNested()
-  @Type(() => ModuleNameDto)
-  module_name?: ModuleNameDto;
-
-  @IsOptional()
-  @IsEnum(FormType)
-  form_type?: FormType;
-
-  @IsOptional()
-  @IsString()
-  srs_module_id?: string;
+  actName?: string;
 
   @IsOptional()
   @IsEnum(ServiceStatusLocal)
-  service_status?: ServiceStatusLocal;
+  serviceStatus?: ServiceStatusLocal;
 
   @IsOptional()
   @IsDateString()
-  service_go_live_date?: string;
+  serviceGoLiveDate?: string;
 
   @IsOptional()
   @IsDateString()
-  service_end_date?: string;
-
-  @IsOptional()
-  @IsDateString()
-  module_go_live_date?: string;
-
-  @IsOptional()
-  @IsDateString()
-  module_valid_till?: string;
+  serviceEndDate?: string;
 
   @IsOptional()
   @IsBoolean()
-  is_in_SWCS_act?: boolean;
+  isInSwcsAct?: boolean;
 
   @IsOptional()
   @IsBoolean()
   isActive?: boolean;
 
+  @IsOptional()
+  @IsNumber()
+  tenantId?: number;
+
+  @IsOptional()
+  @IsNumber()
+  projectId?: number;
 }

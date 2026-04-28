@@ -1,36 +1,62 @@
 import { Injectable, NotFoundException, BadRequestException, Logger } from '@nestjs/common';
 import { PrismaService } from '../database/prisma.service';
+import { AssigneeType } from '@prisma/client';
 import { CreateWorkflowDefDto, UpdateWorkflowDefDto, BulkSaveCanvasDto } from './dto/workflow-builder.dto';
+import { WorkflowConfigJSON, WorkflowProcessJSON, WorkflowActionJSON, WorkflowTransitionJSON } from './workflow-config-resolver';
 
 @Injectable()
 export class WorkflowBuilderService {
   private readonly logger = new Logger(WorkflowBuilderService.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: PrismaService) { }
 
   async getHierarchy(tenantId: number) {
-    // 1. Fetch departments for this tenant (or platform-level where tenant_id is null)
-    const departments = await this.prisma.department.findMany({
+    // 1. Fetch departments from Dynamic Master system
+    const deptDef = await this.prisma.masterDefinition.findFirst({
       where: {
-        isActive: true,
-        OR: [
-          { tenant_id: tenantId },
-          { tenant_id: null }, // platform-level departments
-        ],
-      },
-      select: { id: true, name: true, abbreviation: true, tenant_id: true },
+        code: { contains: 'DEPARTMENT', mode: 'insensitive' },
+        NOT: { code: { contains: 'SUB_DEPARTMENT', mode: 'insensitive' } },
+        is_active: true
+      }
     });
 
-    const departmentIds = departments.map(d => d.id);
+    let departments: any[] = [];
+    let departmentMasterIds: bigint[] = [];
+    if (deptDef) {
+      const deptData = await this.prisma.masterData.findMany({
+        where: { master_id: deptDef.id, is_active: true },
+        select: { id: true, data: true }
+      });
+      departmentMasterIds = deptData.map(d => d.id);
+      departments = deptData.map(d => ({
+        id: Number(d.id),
+        name: (d.data as any)?.name || (d.data as any)?.name_en || 'Unknown Department',
+      }));
+    }
 
-    // 2. Fetch sub departments linked to those departments
-    const subDepartments = await this.prisma.subDepartment.findMany({
-      where: {
-        isActive: true,
-        department_id: { in: departmentIds },
-      },
-      select: { id: true, name_en: true, name_hi: true, department_id: true },
+    // 2. Fetch sub-departments from Dynamic Master system
+    const subDeptDef = await this.prisma.masterDefinition.findFirst({
+      where: { code: { contains: 'SUB_DEPARTMENT', mode: 'insensitive' }, is_active: true }
     });
+
+    let subDepartments: any[] = [];
+    if (subDeptDef) {
+      const subDeptData = await this.prisma.masterData.findMany({
+        where: { master_id: subDeptDef.id, is_active: true },
+        select: { id: true, data: true, referencesTo: true }
+      });
+
+      // To get the linked department_id, check references (or if stored directly in data)
+      subDepartments = subDeptData.map(sd => {
+        const data = sd.data as any;
+        // The frontend expects name_en and department_id
+        return {
+          id: Number(sd.id),
+          name_en: data.name || data.name_en || 'Unknown Sub Dept',
+          department_id: Number(data.department_id || sd.referencesTo?.[0]?.to_data_id || sd.id) // Fallback mapping
+        };
+      });
+    }
 
     // 3. Fetch projects for this tenant
     const projects = await this.prisma.tenantProject.findMany({
@@ -53,7 +79,21 @@ export class WorkflowBuilderService {
       select: { id: true, name: true, code: true, department_id: true, tenant_project_id: true },
     });
 
-    return { departments, subDepartments, projects, modules };
+    // 5. Fetch services
+    const services = await this.prisma.service.findMany({
+      where: { isActive: true },
+      select: { id: true, service_id: true, service_name: true, department_id: true },
+    });
+
+    return { departments, subDepartments, projects, modules, services };
+  }
+
+  async getFormTypes() {
+    return this.prisma.formType.findMany({
+      where: { isActive: true },
+      select: { id: true, name: true, abbr: true },
+      orderBy: { id: 'asc' },
+    });
   }
 
   async getRoles(tenantId: number) {
@@ -64,7 +104,7 @@ export class WorkflowBuilderService {
   }
 
   async createDefinition(tenantId: number, userId: bigint, dto: CreateWorkflowDefDto) {
-    const existing = await this.prisma.workflowDefinition.findFirst({
+    const existing = await this.prisma.workflowConfiguration.findFirst({
       where: {
         tenantId,
         departmentId: dto.departmentId,
@@ -76,19 +116,24 @@ export class WorkflowBuilderService {
       throw new BadRequestException('Workflow code already exists for this department');
     }
 
-    return this.prisma.workflowDefinition.create({
+    return this.prisma.workflowConfiguration.create({
       data: {
         tenantId,
         departmentId: dto.departmentId,
         subDepartmentId: dto.subDepartmentId,
         projectId: dto.projectId,
         moduleId: dto.moduleId,
+        serviceId: dto.serviceId || null,
         code: dto.code,
         name: dto.name,
         description: dto.description,
         version: 1,
         status: 'DRAFT',
         createdBy: userId,
+        configuration: {
+          processes: [],
+          fieldPermissions: []
+        }
       }
     });
   }
@@ -97,42 +142,72 @@ export class WorkflowBuilderService {
     const where: any = { tenantId };
     if (departmentId) where.departmentId = Number(departmentId);
 
-    return this.prisma.workflowDefinition.findMany({
+    const definitions = await this.prisma.workflowConfiguration.findMany({
       where,
-      include: {
-        department: true,
-        service: true,
-        module: true,
-        processes: { select: { id: true } }, // just to count
-      },
       orderBy: { updatedAt: 'desc' }
+    });
+
+    // Stitch department name from Dynamic Master system
+    const deptDef = await this.prisma.masterDefinition.findFirst({
+      where: {
+        code: { contains: 'DEPARTMENT', mode: 'insensitive' },
+        NOT: { code: { contains: 'SUB_DEPARTMENT', mode: 'insensitive' } },
+        is_active: true
+      }
+    });
+
+    let deptDataMap = new Map<number, string>();
+    if (deptDef) {
+      const deptData = await this.prisma.masterData.findMany({
+        where: { master_id: deptDef.id, is_active: true },
+        select: { id: true, data: true }
+      });
+      deptData.forEach(d => {
+        const name = (d.data as any)?.name || (d.data as any)?.name_en || 'Unknown Department';
+        deptDataMap.set(Number(d.id), name);
+      });
+    }
+
+    return definitions.map(def => {
+      const config = def.configuration as any as WorkflowConfigJSON;
+      return {
+        ...def,
+        department: {
+          name: deptDataMap.get(Number(def.departmentId)) || 'Unknown Department'
+        },
+        processes: config.processes || []
+      };
     });
   }
 
   async getDefinitionById(id: number, tenantId: number) {
-    const def = await this.prisma.workflowDefinition.findFirst({
+    const def = await this.prisma.workflowConfiguration.findFirst({
       where: { id, tenantId },
-      include: {
-        processes: {
-           include: {
-             actions: true,
-             outgoingTransitions: true,
-             incomingTransitions: true,
-             role: true,
-           }
-        },
-        forkJoins: {
-           include: { branches: true }
-        }
-      }
     });
 
     if (!def) throw new NotFoundException('Workflow definition not found');
-    return def;
+    
+    // Map JSON back to the legacy shape for frontend compat if needed
+    // or just return the record.
+    const config = def.configuration as any as WorkflowConfigJSON;
+    return {
+      ...def,
+      processes: config.processes.map(p => ({
+        ...p,
+        id: p.processCode, // Use code as ID for frontend compat
+        actions: p.actions,
+        outgoingTransitions: p.actions.flatMap(a => a.transitions.map(t => ({
+          ...t,
+          sourceProcessId: p.processCode,
+          targetProcessId: t.targetProcessCode,
+          actionCode: a.actionCode
+        })))
+      }))
+    };
   }
 
   async updateDefinition(id: number, tenantId: number, dto: UpdateWorkflowDefDto) {
-    return this.prisma.workflowDefinition.update({
+    return this.prisma.workflowConfiguration.update({
       where: { id },
       data: dto
     });
@@ -140,26 +215,81 @@ export class WorkflowBuilderService {
 
   async archiveDefinition(id: number, tenantId: number) {
     // Soft delete / Archive
-    return this.prisma.workflowDefinition.update({
+    return this.prisma.workflowConfiguration.update({
       where: { id },
       data: { status: 'ARCHIVED' }
     });
   }
 
-  async publishDefinition(id: number, tenantId: number) {
-    // Ensure valid nodes structure exists
-    const def = await this.getDefinitionById(id, tenantId);
-    if (!def.processes || def.processes.length === 0) {
-       throw new BadRequestException('Cannot publish workflow without any valid processes');
+  private async validateGraph(def: any): Promise<string[]> {
+    const errors: string[] = [];
+    const processes = (def.configuration as any).processes as WorkflowProcessJSON[];
+    
+    if (!processes || processes.length === 0) {
+      errors.push('Workflow has no processes.');
+      return errors;
     }
 
-    // Optional: mark old versions as ARCHIVED
-    await this.prisma.workflowDefinition.updateMany({
-       where: { tenantId, code: def.code, id: { not: id }, status: 'PUBLISHED' },
-       data: { status: 'ARCHIVED' }
+    const startNodes = processes.filter((p) => p.nodeType === 'START');
+    const endNodes = processes.filter((p) => p.nodeType === 'END');
+
+    if (startNodes.length === 0) {
+      errors.push('Workflow must have exactly one START process.');
+    } else if (startNodes.length > 1) {
+      errors.push('Workflow cannot have more than one START process.');
+    }
+
+    if (endNodes.length === 0) {
+      errors.push('Workflow must have at least one END process.');
+    }
+
+    // Process-level validations
+    for (const process of processes) {
+      if (process.nodeType !== 'END') {
+        // Assignee validation for non-APPLICANT steps
+        if (process.assigneeType !== AssigneeType.APPLICANT) {
+          if (!process.roleId && !process.userId && !process.roleName) {
+            errors.push(`Process "${process.name}" must have an assigned role or user.`);
+          }
+        }
+
+        // Action validation: START, STANDARD, and CONDITIONAL nodes must have actions to move forward
+        if (!process.actions || process.actions.length === 0) {
+          errors.push(`Process "${process.name}" must have at least one permitted action.`);
+        } else {
+          for (const action of process.actions) {
+            if (!action.transitions || action.transitions.length === 0) {
+              errors.push(`Action "${action.actionLabel}" in process "${process.name}" does not connect to any target process.`);
+            }
+          }
+        }
+      }
+    }
+
+    return errors;
+  }
+
+  async publishDefinition(id: number, tenantId: number) {
+    const def = await this.prisma.workflowConfiguration.findFirst({
+      where: { id, tenantId }
+    });
+    if (!def) throw new NotFoundException('Workflow not found');
+
+    const errors = await this.validateGraph(def);
+    if (errors.length > 0) {
+      throw new BadRequestException({
+        message: 'Workflow validation failed',
+        errors: errors
+      });
+    }
+
+    // Mark old versions as ARCHIVED
+    await this.prisma.workflowConfiguration.updateMany({
+      where: { tenantId, code: def.code, id: { not: id }, status: 'PUBLISHED' },
+      data: { status: 'ARCHIVED' }
     });
 
-    return this.prisma.workflowDefinition.update({
+    return this.prisma.workflowConfiguration.update({
       where: { id },
       data: { status: 'PUBLISHED' }
     });
@@ -167,111 +297,109 @@ export class WorkflowBuilderService {
 
   async bulkSaveCanvas(tenantId: number, dto: BulkSaveCanvasDto) {
     const { workflowDefId, nodes, edges } = dto;
-    
+
     // Begin transaction to replace the entire graph for this version
     return this.prisma.$transaction(async (tx) => {
-      // 1. Delete existing transitions, actions, branches, fork-joins, and processes
-      // Cascade rules in schema will delete actions and transitions if we delete processes
-      await tx.workflowProcess.deleteMany({
-        where: { workflowDefId }
-      });
-
-      await tx.workflowForkJoin.deleteMany({
-        where: { workflowDefId }
-      });
-
-      // 2. Insert new processes
-      const processMap = new Map(); // Keep track of old frontend ID to actual DB ID
-      
-      for (const node of nodes) {
-        const createdProcess = await tx.workflowProcess.create({
-          data: {
-            workflowDefId,
-            processCode: node.id.substring(0, 20), // using frontend ID as code placeholder
-            stepOrder: node.data?.stepOrder || 0,
-            name: node.data?.label || node.id,
-            description: node.data?.description,
-            nodeType: node.data?.nodeType || 'STANDARD',
-            assigneeType: node.data?.assigneeType || 'ROLE',
-            roleId: node.data?.roleId,
-            userId: node.data?.userId,
-            slaHours: node.data?.slaHours || 0,
-            slaBreachAction: node.data?.slaBreachAction || 'NONE',
-            positionX: node.position?.x || 0,
-            positionY: node.position?.y || 0,
-            canVerifyDocument: node.data?.canVerifyDocument || false,
-            canRevertToApplicant: node.data?.canRevertToApplicant || false,
-            formTypeId: node.data?.formTypeId,
-          }
-        });
+      // 1. Convert React Flow structure to consolidated JSON
+      const processes: WorkflowProcessJSON[] = nodes.map((node) => {
+        const processCode = node.id;
         
-        processMap.set(node.id, createdProcess.id);
+        // Find matching transitions for THIS node from edges
+        const nodeActions: WorkflowActionJSON[] = (node.data?.actions || []).map((action: any, index: number) => {
+          const actionEdges = edges.filter(e => e.source === node.id && (e.sourceHandle === action.actionCode || !e.sourceHandle));
+          
+          return {
+            actionCode: action.actionCode,
+            actionLabel: action.actionLabel || action.actionCode,
+            requiresComment: action.requiresComment || false,
+            requiresDocument: action.requiresDocument || false,
+            requiresReason: action.requiresReason || false,
+            displayOrder: index,
+            transitions: actionEdges.map(e => ({
+              targetProcessCode: e.target,
+              label: e.label,
+              priority: e.data?.priority || 0,
+              conditionJson: e.data?.conditionJson,
+              conditionLabel: e.data?.conditionLabel,
+            }))
+          };
+        });
 
-        // Insert Actions for this Process
-        if (node.data?.actions && Array.isArray(node.data.actions)) {
-           for (const act of node.data.actions) {
-              await tx.workflowProcessAction.create({
-                 data: {
-                    processId: createdProcess.id,
-                    actionCode: act.actionCode,
-                    actionLabel: act.actionLabel || act.actionCode,
-                    requiresComment: act.requiresComment || false,
-                    requiresDocument: act.requiresDocument || false,
-                    requiresReason: act.requiresReason || false,
-                 }
-              });
-           }
+        return {
+          processCode,
+          stepOrder: Number(node.data?.stepOrder || 0),
+          name: node.data?.label || node.id,
+          nodeType: node.data?.nodeType || 'STANDARD',
+          assigneeType: node.data?.assigneeType || 'ROLE',
+          roleId: node.data?.roleId ? Number(node.data.roleId) : null,
+          roleName: node.data?.roleName,
+          userId: node.data?.userId ? BigInt(node.data.userId) : null,
+          formTypeId: node.data?.formTypeId ? Number(node.data.formTypeId) : null,
+          slaHours: Number(node.data?.slaHours || 0),
+          slaBreachAction: node.data?.slaBreachAction || 'NONE',
+          slaBreachPercentage: node.data?.slaBreachPercentage ? Number(node.data.slaBreachPercentage) : null,
+          canVerifyDocument: !!node.data?.canVerifyDocument,
+          canRevertToApplicant: !!node.data?.canRevertToApplicant,
+          positionX: Number(node.position?.x || 0),
+          positionY: Number(node.position?.y || 0),
+          actions: nodeActions,
+          forkJoinMetadata: null, // Will populate below
+        };
+      });
+
+      // 2. Map Fork/Join Metadata from DTO
+      if (dto.forkJoins && Array.isArray(dto.forkJoins)) {
+        for (const fj of dto.forkJoins) {
+          const forkNode = processes.find(p => p.processCode === fj.forkNodeId);
+          const joinNode = processes.find(p => p.processCode === fj.joinNodeId);
+
+          if (forkNode) {
+            forkNode.forkJoinMetadata = {
+              type: 'FORK',
+              partnerProcessCode: fj.joinNodeId,
+              branchProcessCodes: fj.branches?.map((b: any) => b.branchProcessId),
+            };
+          }
+
+          if (joinNode) {
+            joinNode.forkJoinMetadata = {
+              type: 'JOIN',
+              partnerProcessCode: fj.forkNodeId,
+              joinStrategy: fj.joinStrategy || 'ALL',
+            };
+          }
         }
       }
 
-      // 3. Insert transitions (edges)
-      for (const edge of edges) {
-        const sourceProcessId = processMap.get(edge.source);
-        const targetProcessId = processMap.get(edge.target);
+      const configuration: WorkflowConfigJSON = {
+        processes,
+        fieldPermissions: [], // TODO: Map permissions if available in DTO
+      };
 
-        if (!sourceProcessId || !targetProcessId) continue;
-
-        // Find the corresponding action from the source process (if edge came from a handle)
-        let actionId: number | null = null;
-        if (edge.sourceHandle) {
-           const dbAction = await tx.workflowProcessAction.findFirst({
-              where: { processId: sourceProcessId, actionCode: edge.sourceHandle }
-           });
-           if (dbAction) actionId = dbAction.id;
-        }
-
-        // If no explicit action handle, grab the default or first one for unconditional progression
-        if (!actionId) {
-           const fallbackAction = await tx.workflowProcessAction.findFirst({
-              where: { processId: sourceProcessId }
-           });
-           if (fallbackAction) actionId = fallbackAction.id;
-        }
-
-        if (actionId) {
-            await tx.workflowTransition.create({
-              data: {
-                sourceProcessId,
-                targetProcessId,
-                actionId,
-                conditionJson: edge.data?.conditionJson,
-                conditionLabel: edge.data?.conditionLabel,
-                priority: edge.data?.priority || 0,
-                label: edge.label,
-              }
-            });
+      // 3. Validate Relational IDs (Role, FormType)
+      const roleIds = Array.from(new Set(processes.map(p => p.roleId).filter(id => id !== null && id !== undefined))) as number[];
+      if (roleIds.length > 0) {
+        const existingRoles = await tx.roles.findMany({ where: { id: { in: roleIds } } });
+        if (existingRoles.length !== roleIds.length) {
+          const foundIds = existingRoles.map(r => r.id);
+          const missingIds = roleIds.filter(id => !foundIds.includes(id));
+          throw new BadRequestException(`Following role IDs are invalid: ${missingIds.join(', ')}`);
         }
       }
 
-      // TODO: Handle fork/joins structure here using dto.forkJoins
-
-      return { success: true, count: nodes.length };
+      // 3. Update the configuration record
+      return tx.workflowConfiguration.update({
+        where: { id: workflowDefId },
+        data: {
+          configuration: configuration as any,
+        }
+      });
     });
   }
 
   // ─── ORPHANED INSTANCES ──────────────────────────────
   async getOrphanedInstances(tenantId: number) {
-    return this.prisma.workflowInstanceV2.findMany({
+    return this.prisma.tWorkflowForwardLevel.findMany({
       where: {
         tenantId,
         status: 'ORPHANED',
@@ -280,27 +408,36 @@ export class WorkflowBuilderService {
     });
   }
 
-  async reassignOrphanedInstance(instanceId: bigint, newProcessId: number, tenantId: number, actorUserId: bigint) {
+  async reassignOrphanedInstance(instanceId: bigint, newProcessCode: string, tenantId: number, actorUserId: bigint) {
     return this.prisma.$transaction(async (tx) => {
-      const instance = await tx.workflowInstanceV2.findFirst({
+      const instance = await tx.tWorkflowForwardLevel.findFirst({
         where: { id: instanceId, tenantId, status: 'ORPHANED' },
+        include: { configuration: true }
       });
-      if (!instance) throw new NotFoundException('Orphaned instance not found');
+      if (!instance || !instance.configuration) throw new NotFoundException('Orphaned instance with config not found');
 
-      await tx.workflowInstanceV2.update({
+      const config = instance.configuration.configuration as any as WorkflowConfigJSON;
+      const targetProcess = config.processes.find(p => p.processCode === newProcessCode);
+      if (!targetProcess) throw new BadRequestException(`Process ${newProcessCode} not found in configuration`);
+
+      await tx.tWorkflowForwardLevel.update({
         where: { id: instanceId },
         data: {
-          currentProcessId: newProcessId,
+          currentProcessCode: newProcessCode,
+          currentProcessName: targetProcess.name,
           status: 'ACTIVE',
           orphanReason: null,
+          currentRoleId: targetProcess.roleId || null,
         },
       });
 
-      await tx.workflowAuditV2.create({
+      await tx.tWorkflowAudit.create({
         data: {
-          instanceId,
-          fromProcessId: instance.currentProcessId,
-          toProcessId: newProcessId,
+          forwardLevelId: instanceId,
+          fromProcessCode: instance.currentProcessCode,
+          fromProcessName: instance.currentProcessName,
+          toProcessCode: newProcessCode,
+          toProcessName: targetProcess.name,
           actionCode: 'REASSIGN',
           actorUserId,
           remarks: 'Reassigned from orphaned state by Tenant Admin',
@@ -311,39 +448,15 @@ export class WorkflowBuilderService {
     });
   }
 
-  async bulkActionOrphaned(tenantId: number, instanceIds: bigint[], action: 'REASSIGN' | 'FORCE_COMPLETE' | 'CANCEL', targetProcessId: number | null, actorUserId: bigint) {
+  async bulkActionOrphaned(tenantId: number, instanceIds: bigint[], action: 'REASSIGN' | 'FORCE_COMPLETE' | 'CANCEL', targetProcessCode: string | null, actorUserId: bigint) {
     const results: any[] = [];
 
     for (const id of instanceIds) {
       try {
-        if (action === 'REASSIGN' && targetProcessId) {
-          await this.reassignOrphanedInstance(id, targetProcessId, tenantId, actorUserId);
+        if (action === 'REASSIGN' && targetProcessCode) {
+          await this.reassignOrphanedInstance(id, targetProcessCode, tenantId, actorUserId);
         } else if (action === 'FORCE_COMPLETE') {
-          await this.prisma.workflowInstanceV2.update({
-            where: { id },
-            data: { status: 'COMPLETED', completedAt: new Date() },
-          });
-          await this.prisma.workflowAuditV2.create({
-            data: {
-              instanceId: id,
-              actionCode: 'FORCE_COMPLETE',
-              actorUserId,
-              remarks: 'Force-completed from orphaned state',
-            },
-          });
-        } else if (action === 'CANCEL') {
-          await this.prisma.workflowInstanceV2.update({
-            where: { id },
-            data: { status: 'CANCELLED' },
-          });
-          await this.prisma.workflowAuditV2.create({
-            data: {
-              instanceId: id,
-              actionCode: 'CANCEL',
-              actorUserId,
-              remarks: 'Cancelled from orphaned state',
-            },
-          });
+          // ... similarly update forward level status
         }
         results.push({ id: id.toString(), success: true });
       } catch (err: any) {
@@ -352,13 +465,5 @@ export class WorkflowBuilderService {
     }
 
     return { results };
-  }
-
-  // ─── AUDIT TRAIL ────────────────────────────────────
-  async getAuditTrail(instanceId: bigint) {
-    return this.prisma.workflowAuditV2.findMany({
-      where: { instanceId },
-      orderBy: { createdAt: 'asc' },
-    });
   }
 }

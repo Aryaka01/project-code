@@ -6,7 +6,7 @@ import { ServiceStatus } from '@prisma/client';
 
 @Injectable()
 export class ServiceService {
-  constructor(private prisma: PrismaService) {}
+  constructor(private prisma: PrismaService) { }
 
   // ========================= FIND ALL =========================
   async findAll(filters?: { isActive?: boolean; search?: string; departmentIds?: number[]; swcsServiceIds?: number[] }) {
@@ -35,13 +35,6 @@ export class ServiceService {
       where,
       orderBy: { id: 'asc' },
       include: {
-        department: {
-          select: {
-            id: true,
-            name: true,
-            issuerId: true,
-          },
-        },
         issuer: {
           select: {
             id: true,
@@ -51,10 +44,10 @@ export class ServiceService {
         },
       },
     });
-    
+
     return services.map((s) => ({
       ...s,
-      department_name: s.department?.name ?? null,
+      department_name: null,
       issuer_name: s.issuer?.name ?? null,
     }));
 
@@ -70,13 +63,6 @@ export class ServiceService {
     const service = await this.prisma.service.findUnique({
       where: { id },
       include: {
-        department: {
-          select: {
-            id: true,
-            name: true,
-            issuerId: true,
-          },
-        },
         issuer: {
           select: {
             id: true,
@@ -91,7 +77,7 @@ export class ServiceService {
 
     return {
       ...service,
-      department_name: service.department?.name ?? null,
+      department_name: null,
       issuer_name: service.issuer?.name ?? null,
     };
 
@@ -124,13 +110,8 @@ export class ServiceService {
         service_go_live_date: dto.service_go_live_date,
         service_end_date: dto.service_end_date,
 
-        // 🔥 FIXED (Important)
-        department: dto.department_id
-          ? { connect: { id: dto.department_id } }
-          : undefined,
-        issuer: dto.issuer_id
-          ? { connect: { id: dto.issuer_id } }
-          : undefined,
+        department_id: dto.department_id ?? undefined,
+        issuer_id: dto.issuer_id ?? undefined,
       },
     });
   }
@@ -314,16 +295,16 @@ export class ServiceService {
 
     const documentTypes = allTypeIds.length
       ? await this.prisma.documentType.findMany({
-          where: { id: { in: allTypeIds } },
-          select: { id: true, name: true },
-        })
+        where: { id: { in: allTypeIds } },
+        select: { id: true, name: true },
+      })
       : [];
 
     const checkpoints = checkpointIds.length
       ? await this.prisma.documentCheckpoint.findMany({
-          where: { id: { in: checkpointIds } },
-          select: { id: true, name: true },
-        })
+        where: { id: { in: checkpointIds } },
+        select: { id: true, name: true },
+      })
       : [];
 
     const checkpointMap = new Map(checkpoints.map((cp) => [cp.id, cp]));
@@ -360,9 +341,9 @@ export class ServiceService {
             allowedFormats: this.toFormatArray(doc.checklistDocumentExtension),
             prescribedFormat: doc.prescribedDocumentPath
               ? {
-                  fileName: String(doc.prescribedDocumentPath).split('/').pop() || '',
-                  filePath: doc.prescribedDocumentPath,
-                }
+                fileName: String(doc.prescribedDocumentPath).split('/').pop() || '',
+                filePath: doc.prescribedDocumentPath,
+              }
               : null,
             checkpoints: cpIds
               .map((id: any) => {
@@ -395,14 +376,31 @@ export class ServiceService {
 
   // ========================= UPDATE =========================
   async update(id: number, dto: UpdateServiceDto) {
-    return this.prisma.service.update({
-      where: { id },
-      data: {
-        ...dto,
-        service_status: dto.service_status as ServiceStatus,
-        updatedAt: new Date(),
-      },
-    });
+    const data: Prisma.ServiceUncheckedUpdateInput = {
+      service_id: dto.service_id,
+      swcs_service_id: dto.swcs_service_id,
+      service_level: dto.service_level,
+      document_checklist: dto.document_checklist,
+      document_checklist_mapping: dto.document_checklist_mapping,
+      document_type_mapping: dto.document_type_mapping,
+      document_checkpoint_mapping: dto.document_checkpoint_mapping,
+      dms: dto.dms,
+      comments: dto.comments,
+      service_name: dto.service_name,
+      nameInHindi: dto.nameInHindi,
+      is_in_SWCS_act: dto.is_in_SWCS_act,
+      is_integrated_with_dms: dto.is_integrated_with_dms,
+      service_status: dto.service_status as ServiceStatus,
+      isActive: dto.isActive,
+      user_agent: dto.user_agent,
+      ipaddress: dto.ipaddress,
+      service_go_live_date: dto.service_go_live_date,
+      service_end_date: dto.service_end_date,
+      department_id: dto.department_id,
+      issuer_id: dto.issuer_id,
+      updatedAt: new Date(),
+    };
+    return this.prisma.service.update({ where: { id }, data });
   }
 
   // ========================= DELETE =========================

@@ -135,10 +135,11 @@ export class FbDashboardController {
   @Get('officer-form')
   async getOfficerForm(@Req() req: AuthReq, @Query('submissionId') submissionId?: string) {
     const id     = Number(submissionId);
+    const userId = Number(req.user?.id || 0);
     const roleId = Number(req.user?.roleId || req.user?.role?.id || 0);
     if (!id || !Number.isFinite(id)) throw new BadRequestException('submissionId is required');
     if (!roleId) throw new BadRequestException('User not authenticated');
-    return this.service.getOfficerForm(id, roleId);
+    return this.service.getOfficerForm(id, roleId, userId);
   }
 
   @Get('document-verification')
@@ -188,13 +189,12 @@ export class FbDashboardController {
   @Post('submit-action')
   async submitOfficerAction(
     @Req() req: AuthReq,
-    @Body() body: { submissionId: number; action: string; comment: string; supportiveDocument?: string },
+    @Body() body: { submissionId: number; action: string; comment: string; supportiveDocument?: string; applicationData?: any },
   ) {
     const userId = Number(req.user?.id || 0);
     const roleId = Number(req.user?.roleId || req.user?.role?.id || 0);
     if (!userId || !roleId) throw new BadRequestException('User not authenticated');
     if (!body.submissionId)  throw new BadRequestException('submissionId is required');
-    if (!['RBI', 'F', 'A', 'R'].includes(body.action)) throw new BadRequestException('Invalid action');
 
     return this.service.submitOfficerAction({
       submissionId:      Number(body.submissionId),
@@ -203,6 +203,7 @@ export class FbDashboardController {
       action:            body.action,
       comment:           body.comment || '',
       supportiveDocument: body.supportiveDocument,
+      applicationData:   body.applicationData,
       userAgent:         String((req as any).headers?.['user-agent'] || '').slice(0, 255),
     });
   }

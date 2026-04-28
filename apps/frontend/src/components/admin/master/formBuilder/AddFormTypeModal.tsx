@@ -46,6 +46,11 @@ const ui = {
     gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
     gap: 12,
   } as const,
+  row3: {
+    display: 'grid',
+    gridTemplateColumns: '1fr 1fr 1fr',
+    gap: 12,
+  } as const,
   codeBox: {
     border: '1px solid #dbe3ef',
     borderRadius: 10,
@@ -125,12 +130,63 @@ export function AddFormTypeModal({
   const [saving, setSaving] = useState(false);
   const [loadingCode, setLoadingCode] = useState(false);
 
+  // ✅ Context States
+  const [tenants, setTenants] = useState<any[]>([]);
+  const [projects, setProjects] = useState<any[]>([]);
+  const [roles, setRoles] = useState<any[]>([]);
+  
+  const [selectedTenantId, setSelectedTenantId] = useState<number | null>(null);
+  const [selectedProjectId, setSelectedProjectId] = useState<number | null>(null);
+  const [selectedRoleId, setSelectedRoleId] = useState<number | null>(null);
+
+  const [loadingContext, setLoadingContext] = useState(false);
+
   const options = useMemo(() => {
     return (formTypes ?? []).map((t: any) => ({
       label: `${t.name} (${t.id})`,
       value: t.id,
     }));
   }, [formTypes]);
+
+  // Fetch Tenants on load
+  useEffect(() => {
+    if (!open) return;
+    const fetchTenants = async () => {
+      try {
+        const res = await apiClient.get('/tenants');
+        setTenants(res?.data || []);
+      } catch (e) {
+        console.error('Failed to fetch tenants', e);
+      }
+    };
+    fetchTenants();
+  }, [open]);
+
+  // Fetch Projects and Roles when Tenant changes
+  useEffect(() => {
+    if (!selectedTenantId) {
+      setProjects([]);
+      setRoles([]);
+      return;
+    }
+
+    const fetchDetails = async () => {
+      setLoadingContext(true);
+      try {
+        const [projRes, roleRes] = await Promise.all([
+          apiClient.get('/projects', { params: { tenant_id: selectedTenantId } }),
+          apiClient.get('/rbac', { params: { tenant_id: selectedTenantId } })
+        ]);
+        setProjects(projRes?.data || []);
+        setRoles(roleRes?.data || []);
+      } catch (e) {
+        console.error('Failed to fetch project/role details', e);
+      } finally {
+        setLoadingContext(false);
+      }
+    };
+    fetchDetails();
+  }, [selectedTenantId]);
 
   // Reset state when modal opens
   useEffect(() => {
@@ -140,6 +196,9 @@ export function AddFormTypeModal({
     setFormVersion('');
     setFormCode('');
     setLoadingCode(false);
+    setSelectedTenantId(null);
+    setSelectedProjectId(null);
+    setSelectedRoleId(null);
   }, [open]);
 
   // Fetch preview code when formTypeId changes
@@ -151,19 +210,7 @@ export function AddFormTypeModal({
       return;
     }
 
-    // Prevent duplicate form type early
-    if (existingFormTypeIds.includes(formTypeId)) {
-      setFormTypeId(null);
-      setFormCode('');
-      toast.current?.show({
-        severity: 'warn',
-        summary: 'Duplicate',
-        detail: 'This Form Type is already mapped to this Service.',
-        life: 3000,
-      });
-      return;
-    }
-
+    // Form code generation and preview...
     const fetchCode = async () => {
       setLoadingCode(true);
       try {
@@ -214,15 +261,8 @@ export function AddFormTypeModal({
       return;
     }
 
-    if (existingFormTypeIds.includes(formTypeId)) {
-      toast.current?.show({
-        severity: 'warn',
-        summary: 'Duplicate',
-        detail: 'This Form Type is already mapped to this Service.',
-        life: 3000,
-      });
-      return;
-    }
+    // No hard block on formTypeId here anymore. 
+    // The backend will handle contextual uniqueness (Service + Role + User).
 
     if (!formCode.trim()) {
       toast.current?.show({
@@ -245,15 +285,28 @@ export function AddFormTypeModal({
       return;
     }
 
+    if (formTypeId === 2 && !selectedTenantId) {
+      toast.current?.show({
+        severity: 'warn',
+        summary: 'Tenant Required',
+        detail: 'Please select a Tenant for Form Type 2.',
+        life: 3000,
+      });
+      return;
+    }
+
     setSaving(true);
     try {
       await apiClient.post(
         `/master/form-builder/services/${encodeURIComponent(serviceId)}/forms`,
         {
-          formTypeId,
-          formName,
-          formCode,
-          formVersion: formVersion?.trim() ? formVersion.trim() : undefined,
+          form_type_id: formTypeId,
+          form_name: formName,
+          form_code: formCode,
+          form_version: formVersion?.trim() ? formVersion.trim() : undefined,
+          tenant_id: selectedTenantId,
+          project_id: selectedProjectId,
+          role_id: selectedRoleId,
         }
       );
 
@@ -332,7 +385,7 @@ export function AddFormTypeModal({
                 disabled={saving}
               />
               <div style={ui.helper}>
-                Duplicate form types for the same service are automatically blocked.
+                You can create multiple versions of the same form type for different Roles or Users.
               </div>
             </div>
 
@@ -349,6 +402,60 @@ export function AddFormTypeModal({
             </div>
           </div>
         </div>
+
+        {/* 🏢 Context Specific Section for Form Type 2 (Officer Action) */}
+        {formTypeId === 2 && (
+          <div style={{ ...ui.section, backgroundColor: '#f8fafc', border: '1px dashed #cbd5e1', borderRadius: 8, padding: 12 }}>
+            <div style={{ fontWeight: 600, fontSize: 13, color: '#475569', marginBottom: 12, display: 'flex', alignItems: 'center', gap: 6 }}>
+              <i className="pi pi-filter" style={{ fontSize: 12 }} />
+              Context Specific Configuration (Required for Type 2)
+            </div>
+            
+            <div style={ui.row3}>
+               <div>
+                  <label style={ui.label}>Tenant <span style={{ color: 'red' }}>*</span></label>
+                  <Dropdown
+                    value={selectedTenantId}
+                    options={tenants.map(t => ({ label: t.name || t.tenant_name, value: t.id }))}
+                    onChange={(e) => setSelectedTenantId(e.value)}
+                    placeholder="Select Tenant"
+                    className="w-100"
+                    filter
+                    disabled={saving}
+                  />
+               </div>
+               <div>
+                  <label style={ui.label}>Project</label>
+                  <Dropdown
+                    value={selectedProjectId}
+                    options={projects.map(p => ({ label: p.name || p.project_name, value: p.id }))}
+                    onChange={(e) => setSelectedProjectId(e.value)}
+                    placeholder="All Projects"
+                    className="w-100"
+                    filter
+                    disabled={saving || !selectedTenantId || loadingContext}
+                    showClear
+                  />
+               </div>
+               <div>
+                  <label style={ui.label}>Role</label>
+                  <Dropdown
+                    value={selectedRoleId}
+                    options={roles.map(r => ({ label: r.name, value: r.id }))}
+                    onChange={(e) => setSelectedRoleId(e.value)}
+                    placeholder="All Roles"
+                    className="w-100"
+                    filter
+                    disabled={saving || !selectedTenantId || loadingContext}
+                    showClear
+                  />
+               </div>
+            </div>
+            <div style={{ marginTop: 8, fontSize: 11, color: '#64748b', fontStyle: 'italic' }}>
+              Tenant selection is required for Officer Action forms. Projects and Roles are optional filters.
+            </div>
+          </div>
+        )}
 
         <div style={ui.section}>
           <div style={{ marginBottom: 12 }}>

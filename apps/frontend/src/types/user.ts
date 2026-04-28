@@ -12,6 +12,7 @@ export interface User {
   hindiFullName?: string;
   officeNo?: string;
   mobile?: string;
+  isJurisdictionSpecific?: boolean | number;
   deptId?: number | null;
   districtId?: number | null;
   tahsilId?: number;
@@ -27,4 +28,6 @@ export interface User {
   isActive?: boolean;
   createdAt?: string | null;
   updatedAt?: string | null;
+  tenantSlug?: string | null;
+  availableThemes?: unknown;
 }

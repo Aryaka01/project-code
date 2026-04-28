@@ -27,6 +27,12 @@ import {
   YnFlag,
   useFormBuilderPreview,
 } from '@/hooks/master/useFormBuilderPreview';
+import { useServicePlugin } from '@/service-plugins/_loader';
+import {
+  buildDefaultValuesForFields,
+  isAadhaarVerhoeffEnabled,
+  isValidAadhaarNumber,
+} from '@/utils/formFieldRuntime';
 
 const BOOTSTRAP_SPANS: Record<number, string> = {
   1: "col-md-1", 2: "col-md-2", 3: "col-md-3", 4: "col-md-4",
@@ -58,6 +64,75 @@ function isEmptyValue(v: any) {
   if (typeof v === 'string') return v.trim().length === 0;
   if (Array.isArray(v)) return v.length === 0;
   return false;
+}
+
+function allowsFutureDate(rules: unknown) {
+  const ruleMap = rules && typeof rules === 'object' ? rules as Record<string, unknown> : {};
+  const raw = ruleMap.allow_future_date ?? ruleMap.allowFutureDate;
+  if (raw === undefined || raw === null || raw === '') return true;
+  if (typeof raw === 'boolean') return raw;
+  if (typeof raw === 'number') return raw !== 0;
+  return !['false', '0', 'n', 'no'].includes(String(raw).trim().toLowerCase());
+}
+
+function allowsPreviousDate(rules: unknown) {
+  const ruleMap = rules && typeof rules === 'object' ? rules as Record<string, unknown> : {};
+  const raw = ruleMap.allow_previous_date ?? ruleMap.allowPreviousDate;
+  if (raw === undefined || raw === null || raw === '') return true;
+  if (typeof raw === 'boolean') return raw;
+  if (typeof raw === 'number') return raw !== 0;
+  return !['false', '0', 'n', 'no'].includes(String(raw).trim().toLowerCase());
+}
+
+function getDateValidationBounds(inputType: string, rules: unknown) {
+  const now = new Date();
+  const isDateOnly = inputType === 'date';
+  const minDate = allowsPreviousDate(rules)
+    ? undefined
+    : (() => {
+      const date = new Date(now);
+      if (isDateOnly) date.setHours(0, 0, 0, 0);
+      return date;
+    })();
+  const maxDate = allowsFutureDate(rules)
+    ? undefined
+    : (() => {
+      const date = new Date(now);
+      if (isDateOnly) date.setHours(23, 59, 59, 999);
+      return date;
+    })();
+
+  return { minDate, maxDate };
+}
+
+function isFutureDateValue(value: unknown, inputType: string) {
+  if (isEmptyValue(value)) return false;
+  if (!(value instanceof Date) && typeof value !== 'string' && typeof value !== 'number') return false;
+  const date = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(date.getTime())) return false;
+
+  if (inputType === 'date') {
+    const today = new Date();
+    today.setHours(23, 59, 59, 999);
+    return date.getTime() > today.getTime();
+  }
+
+  return date.getTime() > Date.now();
+}
+
+function isPreviousDateValue(value: unknown, inputType: string) {
+  if (isEmptyValue(value)) return false;
+  if (!(value instanceof Date) && typeof value !== 'string' && typeof value !== 'number') return false;
+  const date = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(date.getTime())) return false;
+
+  if (inputType === 'date') {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    return date.getTime() < today.getTime();
+  }
+
+  return date.getTime() < Date.now();
 }
 
 function normalizeAllowedFormats(allowedFormats: any): string[] {
@@ -336,6 +411,7 @@ export function FormPreview({ serviceId, formTypeId }: Props) {
   const locale = params?.locale ?? 'en';
   const toast = useRef<Toast>(null);
   const { data, isLoading, isError, refetch } = useFormBuilderPreview(serviceId, formTypeId, locale);
+  const plugin = useServicePlugin(serviceId);
 
   const [activePageIndex, setActivePageIndex] = useState(0);
   const [values, setValues] = useState<Record<string, any>>({});
@@ -460,8 +536,21 @@ export function FormPreview({ serviceId, formTypeId }: Props) {
         }
       } catch { }
     }
+
+    // ✅ Apply plugin-level visibility overrides
+    if (plugin?.isFieldVisible) {
+      for (const field of allTopLevelFields) {
+        const fieldCode = field.field_code;
+        const pluginVis = plugin.isFieldVisible(fieldCode, values);
+        if (pluginVis !== undefined) {
+          if (!out[fieldCode]) out[fieldCode] = {};
+          out[fieldCode].visible = pluginVis;
+        }
+      }
+    }
+
     return out;
-  }, [rules, values, resolveFieldCode]);
+  }, [rules, values, resolveFieldCode, plugin, allTopLevelFields]);
 
   const addMoreRowRules = useMemo(
     () => buildAddMoreRowRules(rules ?? [], resolveFieldCode),
@@ -510,11 +599,33 @@ export function FormPreview({ serviceId, formTypeId }: Props) {
         const existing = next[g.id] ?? [];
         const minRows = Math.max(1, Number(g.min_rows ?? 0));
         if (existing.length >= minRows) continue;
-        next[g.id] = [...existing, ...Array.from({ length: minRows - existing.length }).map(() => ({}))];
+        next[g.id] = [
+          ...existing,
+          ...Array.from({ length: minRows - existing.length }).map(() =>
+            buildDefaultValuesForFields((g.columns ?? []) as any[]),
+          ),
+        ];
       }
       return next;
     });
   }, [data, pages]);
+
+  useEffect(() => {
+    if (!data) return;
+    const defaults = buildDefaultValuesForFields(allTopLevelFields as any[]);
+    if (Object.keys(defaults).length === 0) return;
+
+    setValues((prev) => {
+      let changed = false;
+      const next = { ...prev };
+      for (const [fieldCode, defaultValue] of Object.entries(defaults)) {
+        if (!isEmptyValue(next[fieldCode])) continue;
+        next[fieldCode] = defaultValue;
+        changed = true;
+      }
+      return changed ? next : prev;
+    });
+  }, [data, allTopLevelFields]);
 
   const headerTitle = useMemo(() => {
     if (!meta) return 'Generate Form — Preview';
@@ -524,12 +635,12 @@ export function FormPreview({ serviceId, formTypeId }: Props) {
   }, [meta]);
 
   const resetAll = useCallback(() => {
-    setValues({});
+    setValues(buildDefaultValuesForFields(allTopLevelFields as any[]));
     setErrors({});
     setAddMoreValues({});
     setTouched(new Set());
     prevValuesRef.current = {};
-  }, []);
+  }, [allTopLevelFields]);
 
   const validateField = useCallback((field: any, value: any, override?: FieldOverrides) => {
     const key = field.field_code;
@@ -552,26 +663,83 @@ export function FormPreview({ serviceId, formTypeId }: Props) {
       return ''; // Files do not need string length validations
     }
 
-    const pattern = rules.regex || rules.pattern || rules.regexPattern || field.pattern;
-    const minL = rules.min_length ?? rules.min ?? rules.minLength ?? field.min_length;
-    const maxL = rules.max_length ?? rules.max ?? rules.maxLength ?? field.max_length;
+    const pattern = rules.regex || rules.pattern || rules.regexPattern || (field as any).pattern;
+    const minL = rules.min_length ?? rules.min ?? rules.minLength ?? (field as any).min_length;
+    const maxL = rules.max_length ?? rules.max ?? rules.maxLength ?? (field as any).max_length;
 
+    const inputType = String((field as any).input_type || (field as any).type || '').toLowerCase();
+
+    if (['date', 'datetime-local'].includes(inputType) && !allowsPreviousDate(rules) && isPreviousDateValue(value, inputType)) {
+      return inputType === 'date'
+        ? `${field.label || key} cannot be a previous date`
+        : `${field.label || key} cannot be a previous date/time`;
+    }
+
+    if (['date', 'datetime-local'].includes(inputType) && !allowsFutureDate(rules) && isFutureDateValue(value, inputType)) {
+      return inputType === 'date'
+        ? `${field.label || key} cannot be a future date`
+        : `${field.label || key} cannot be a future date/time`;
+    }
+
+    if (
+      ['text', 'textarea', 'tel', 'number'].includes(inputType) &&
+      isAadhaarVerhoeffEnabled(rules) &&
+      !isEmptyValue(value) &&
+      !isValidAadhaarNumber(value)
+    ) {
+      return rules.message || `${field.label || key} must be a valid Aadhaar number`;
+    }
+
+    // Number field: digit-count based min/max + regex
+    if (inputType === 'number' && value !== '' && value !== null && value !== undefined) {
+      // Value may be string (InputText digit mode) or number — always use digit count
+      const strVal = String(value).replace(/\D/g, '');
+      const digitCount = strVal.length;
+      if (minL !== undefined && minL !== null && digitCount < Number(minL)) return `At least ${minL} digit${Number(minL) > 1 ? 's' : ''}`;
+      if (maxL !== undefined && maxL !== null && digitCount > Number(maxL)) return `At most ${maxL} digit${Number(maxL) > 1 ? 's' : ''}`;
+      if (pattern) {
+        try { if (!new RegExp(pattern).test(String(value))) return rules.message || 'Invalid format'; } catch (e) { }
+      }
+      return '';
+    }
+
+    // Text / textarea / email / tel: character-count based min/max + regex
     if (typeof value === 'string' && value) {
       const len = value.trim().length;
-      if (minL && len < Number(minL)) return `At least ${minL} chars`;
-      if (maxL && len > Number(maxL)) return `At most ${maxL} chars`;
+      if (minL !== undefined && minL !== null && len < Number(minL)) return `At least ${minL} char${Number(minL) > 1 ? 's' : ''}`;
+      if (maxL !== undefined && maxL !== null && len > Number(maxL)) return `At most ${maxL} char${Number(maxL) > 1 ? 's' : ''}`;
+      // Email: automatic format validation (unless user already set a custom regex)
+      if (inputType === 'email' && !pattern) {
+        const emailRx = /^[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}$/;
+        if (!emailRx.test(value)) return 'Must be a valid email address';
+      }
       if (pattern) {
-        try { if (!new RegExp(pattern).test(value)) return rules.message || "Invalid format"; } catch (e) { }
+        try { if (!new RegExp(pattern).test(value)) return rules.message || 'Invalid format'; } catch (e) { }
       }
     }
+
+    // Check plugin's custom validation
+    if (plugin?.validateField) {
+      const pluginError = plugin.validateField(key, value, values);
+      if (pluginError) return pluginError;
+    }
+
     return '';
-  }, []);
+  }, [plugin, values]);
 
   const onFieldChange = useCallback((field: PreviewField, nextValue: any) => {
     const key = field.field_code;
     setAddMoreGroupErrors({});
     setValues((prev) => {
       const next = { ...prev, [key]: nextValue };
+
+      // ── Apply plugin field changes (e.g., auto-copy address fields) ─────────
+      if (plugin?.onFieldChange) {
+        const pluginResult = plugin.onFieldChange(key, nextValue, next);
+        if (pluginResult && typeof pluginResult === 'object') {
+          Object.assign(next, pluginResult);
+        }
+      }
 
       // Clear cascading descendants when a parent field changes (e.g. Country -> State -> District).
       const queue = [key];
@@ -600,7 +768,7 @@ export function FormPreview({ serviceId, formTypeId }: Props) {
     const ov = computedOverrides[key];
     const err = validateField(field, nextValue, ov);
     setErrors((prev) => { const copy = { ...prev }; if (err) copy[key] = err; else delete copy[key]; return copy; });
-  }, [computedOverrides, validateField, allTopLevelFields, fieldIdToCode]);
+  }, [computedOverrides, validateField, allTopLevelFields, fieldIdToCode, plugin]);
 
   const onFieldBlur = useCallback((field: PreviewField) => {
     const key = field.field_code;
@@ -615,7 +783,16 @@ export function FormPreview({ serviceId, formTypeId }: Props) {
     const key = field.field_code;
     const value = values[key];
     const ov = computedOverrides[key];
-    const disabled = fieldDisabled(field.is_editable, field.is_readonly, ov);
+    let disabled = fieldDisabled(field.is_editable, field.is_readonly, ov);
+
+    // Check plugin's isFieldReadonly override
+    if (plugin?.isFieldReadonly) {
+      const pluginReadonly = plugin.isFieldReadonly(key, values);
+      if (pluginReadonly === true) {
+        disabled = true;
+      }
+    }
+
     const opts = normalizeOptions(field.options);
     const placeholder = (field as any).placeholder ?? 'Enter value';
     const showError = errors[key] && (touched.has(key) || touched.has('ALL_PAGE'));
@@ -632,7 +809,29 @@ export function FormPreview({ serviceId, formTypeId }: Props) {
     // ... inside renderInput switch statement ...
     switch (field.input_type) {
       case 'textarea': return <InputTextarea className={commonClass} value={value ?? ''} onChange={(e) => onFieldChange(field, e.target.value)} onBlur={() => onFieldBlur(field)} rows={4} autoResize disabled={disabled} placeholder={placeholder} />;
-      case 'number': return <InputNumber className={commonClass} value={typeof value === 'number' ? value : value ?? null} onValueChange={(e) => onFieldChange(field, e.value)} onBlur={() => onFieldBlur(field)} disabled={disabled} useGrouping={false} step={field.step ? Number(field.step) : undefined} placeholder={placeholder} />;
+      case 'number': {
+        const vRuleP = safeParseJSON((field as any).validation_rule) || {};
+        const maxDigitsP: number | undefined = typeof (field as any).max_length === 'number'
+          ? (field as any).max_length
+          : (typeof vRuleP.max_length === 'number' ? vRuleP.max_length : undefined);
+        // When max_length is set: use InputText with digit-only filter — hard character limit
+        if (maxDigitsP !== undefined) {
+          return <InputText
+            className={commonClass}
+            value={value !== null && value !== undefined ? String(value) : ''}
+            onChange={(e) => {
+              const raw = e.target.value.replace(/\D/g, ''); // digits only
+              if (raw.length > maxDigitsP) return;           // hard block
+              onFieldChange(field, raw === '' ? null : raw);
+            }}
+            onBlur={() => onFieldBlur(field)}
+            disabled={disabled}
+            placeholder={placeholder}
+            inputMode="numeric"
+          />;
+        }
+        return <InputNumber className={commonClass} value={typeof value === 'number' ? value : value ?? null} onValueChange={(e) => onFieldChange(field, e.value)} onBlur={() => onFieldBlur(field)} disabled={disabled} useGrouping={false} step={field.step ? Number(field.step) : undefined} placeholder={placeholder} />;
+      }
       case 'select':
         if (hasMasterOptions) {
           return (
@@ -672,8 +871,16 @@ export function FormPreview({ serviceId, formTypeId }: Props) {
         if (opts.length > 0) { const arr: any[] = Array.isArray(value) ? value : []; return <div className="d-flex flex-column gap-2">{opts.map((o) => <label key={`${key}:${String(o.value)}`} className="d-flex align-items-center gap-2"><Checkbox inputId={`${key}:${String(o.value)}`} checked={arr.includes(o.value)} onChange={(e) => { const checked = e.checked; const next = checked ? [...arr, o.value] : arr.filter((x) => x !== o.value); onFieldChange(field, next); }} disabled={disabled || Boolean(o.disabled)} /><span>{o.label}</span></label>)}</div>; }
         return <div className="d-flex align-items-center gap-2"><Checkbox inputId={key} checked={Boolean(value)} onChange={(e) => onFieldChange(field, e.checked)} disabled={disabled} /><label htmlFor={key} className="m-0">{field.label}</label></div>;
       }
-      case 'date': return <Calendar className={commonClass} value={value ? new Date(value) : null} onChange={(e) => onFieldChange(field, e.value)} showIcon dateFormat="dd/mm/yy" disabled={disabled} placeholder={placeholder} />;
-      case 'datetime-local': return <Calendar className={commonClass} value={value ? new Date(value) : null} onChange={(e) => onFieldChange(field, e.value)} showIcon showTime disabled={disabled} placeholder={placeholder} />;
+      case 'date': {
+        const rules = safeParseJSON((field as any).validation_rule) || {};
+        const { minDate, maxDate } = getDateValidationBounds('date', rules);
+        return <Calendar className={commonClass} value={value ? new Date(value) : null} onChange={(e) => onFieldChange(field, e.value)} showIcon dateFormat="dd/mm/yy" disabled={disabled} placeholder={placeholder} minDate={minDate} maxDate={maxDate} />;
+      }
+      case 'datetime-local': {
+        const rules = safeParseJSON((field as any).validation_rule) || {};
+        const { minDate, maxDate } = getDateValidationBounds('datetime-local', rules);
+        return <Calendar className={commonClass} value={value ? new Date(value) : null} onChange={(e) => onFieldChange(field, e.value)} showIcon showTime disabled={disabled} placeholder={placeholder} minDate={minDate} maxDate={maxDate} />;
+      }
 
       // ✅ FIX: File Upload logic safely isolated. NO 'value' property is set!
       case 'file': {
@@ -719,9 +926,14 @@ export function FormPreview({ serviceId, formTypeId }: Props) {
         );
       }
 
-      default: return <InputText className={commonClass} type={field.input_type || 'text'} value={value ?? ''} onChange={(e) => onFieldChange(field, e.target.value)} onBlur={() => onFieldBlur(field)} disabled={disabled} placeholder={placeholder} />;
+      default: return <InputText className={commonClass} type={field.input_type || 'text'} value={value ?? ''} onChange={(e) => {
+        const next = e.target.value;
+        const maxLen = (field as any).max_length ?? (safeParseJSON((field as any).validation_rule) || {}).max_length;
+        if (typeof maxLen === 'number' && next.length > maxLen) return;
+        onFieldChange(field, next);
+      }} onBlur={() => onFieldBlur(field)} disabled={disabled} placeholder={placeholder} />;
     }
-  }, [appendTo, computedOverrides, errors, onFieldBlur, onFieldChange, values, touched, fieldIdToCode]);
+  }, [appendTo, computedOverrides, errors, onFieldBlur, onFieldChange, values, touched, fieldIdToCode, plugin]);
 
   const addRow = useCallback((group: PreviewAddMoreGroup) => {
     setAddMoreValues((prev) => {
@@ -750,7 +962,10 @@ export function FormPreview({ serviceId, formTypeId }: Props) {
         delete next[group.id];
         return next;
       });
-      return { ...prev, [group.id]: [...current, {}] };
+      return {
+        ...prev,
+        [group.id]: [...current, buildDefaultValuesForFields((group.columns ?? []) as any[])],
+      };
     });
   }, [getEffectiveAddMoreConstraint]);
 
@@ -860,8 +1075,16 @@ export function FormPreview({ serviceId, formTypeId }: Props) {
       switch (col.input_type) {
         case 'textarea': return <InputTextarea {...inputProps} value={value ?? ''} onChange={(e) => onAddMoreCellChange(groupId, rowIndex, col, e.target.value, groupColumns)} rows={3} autoResize />;
         case 'number': return <InputNumber {...inputProps} value={typeof value === 'number' ? value : value ?? null} onValueChange={(e) => onAddMoreCellChange(groupId, rowIndex, col, e.value, groupColumns)} useGrouping={false} step={col.step ? Number(col.step) : undefined} />;
-        case 'date': return <Calendar {...inputProps} value={value ? new Date(value) : null} onChange={(e) => onAddMoreCellChange(groupId, rowIndex, col, e.value, groupColumns)} showIcon dateFormat="dd/mm/yy" />;
-        case 'datetime-local': return <Calendar {...inputProps} value={value ? new Date(value) : null} onChange={(e) => onAddMoreCellChange(groupId, rowIndex, col, e.value, groupColumns)} showIcon showTime />;
+        case 'date': {
+          const rules = safeParseJSON(colAny.validation_rule) || {};
+          const { minDate, maxDate } = getDateValidationBounds('date', rules);
+          return <Calendar {...inputProps} value={value ? new Date(value) : null} onChange={(e) => onAddMoreCellChange(groupId, rowIndex, col, e.value, groupColumns)} showIcon dateFormat="dd/mm/yy" minDate={minDate} maxDate={maxDate} />;
+        }
+        case 'datetime-local': {
+          const rules = safeParseJSON(colAny.validation_rule) || {};
+          const { minDate, maxDate } = getDateValidationBounds('datetime-local', rules);
+          return <Calendar {...inputProps} value={value ? new Date(value) : null} onChange={(e) => onAddMoreCellChange(groupId, rowIndex, col, e.value, groupColumns)} showIcon showTime minDate={minDate} maxDate={maxDate} />;
+        }
         case 'select': return <Dropdown {...inputProps} value={value ? String(value) : null} options={opts} onChange={(e) => onAddMoreCellChange(groupId, rowIndex, col, e.value, groupColumns)} placeholder={colAny.placeholder || "Select"} appendTo={appendTo} showClear filter />;
         case 'multiselect': return <MultiSelect {...inputProps} value={value ?? []} options={opts} onChange={(e) => onAddMoreCellChange(groupId, rowIndex, col, e.value, groupColumns)} placeholder={colAny.placeholder || "Select"} filter display="chip" />;
         case 'checkbox': return <Checkbox checked={Boolean(value)} onChange={(e) => onAddMoreCellChange(groupId, rowIndex, col, e.checked, groupColumns)} disabled={disabled} />;

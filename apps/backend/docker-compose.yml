@@ -6,9 +6,9 @@ services:
     ports:
       - "5433:5432"
     environment:
-      POSTGRES_DB: formbuilder
+      POSTGRES_DB: postgres
       POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
+      POSTGRES_PASSWORD: Hema%23%234428
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:

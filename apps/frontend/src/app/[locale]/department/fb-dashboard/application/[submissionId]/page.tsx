@@ -128,7 +128,7 @@ export default function FbApplicationViewPage() {
         }
       `}</style>
 
-      <main className="print-container" style={{ padding: '1.5rem', background: '#f4f6fb', minHeight: '100vh' }}>
+      <main className="print-container" style={{ padding: '1.5rem', minHeight: '100vh' }}>
 
         {/* Header */}
         <div className="no-print" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: '1.25rem' }}>
