@@ -189,6 +189,26 @@ function getFileExt(fileName?: string): string {
     return name.substring(idx).toLowerCase();
 }
 
+function getStoredFilePath(value: any): string {
+    if (!value) return '';
+    if (typeof value === 'string') return value.trim();
+    return String(value.filePath || value.file_path || value.path || '').trim();
+}
+
+function getStoredFileName(value: any): string {
+    if (!value) return '';
+    if (value instanceof File) return value.name;
+    if (typeof value === 'string') return value.split('/').pop() || value;
+    return String(
+        value.originalName ||
+        value.original_name ||
+        value.fileName ||
+        value.file_name ||
+        getStoredFilePath(value).split('/').pop() ||
+        '',
+    ).trim();
+}
+
 function safeParseJSON(input: any) {
     if (typeof input === 'string') { try { return JSON.parse(input); } catch { return null; } }
     return input;
@@ -651,6 +671,8 @@ export function FormRenderer({
     const [uploadedDocByChecklistId, setUploadedDocByChecklistId] = useState<Record<number, any>>({});
     const [uploadingDocId, setUploadingDocId] = useState<number | null>(null);
     const [uploadErrorByChecklistId, setUploadErrorByChecklistId] = useState<Record<number, string>>({});
+    const [uploadingFileByKey, setUploadingFileByKey] = useState<Record<string, boolean>>({});
+    const [fileUploadErrorByKey, setFileUploadErrorByKey] = useState<Record<string, string>>({});
     const [addMoreGroupErrors, setAddMoreGroupErrors] = useState<Record<number, string>>({});
     const apiBaseUrl = String(process.env.NEXT_PUBLIC_API_URL || '').replace(/\/$/, '');
     const autoFetchedSignatureByFieldRef = React.useRef<Record<string, string>>({});
@@ -827,6 +849,17 @@ export function FormRenderer({
                 if (pluginVis !== undefined) {
                     if (!out[fieldCode]) out[fieldCode] = {};
                     out[fieldCode].visible = pluginVis;
+                }
+            }
+        }
+
+        if (plugin?.isFieldRequired) {
+            for (const field of allFields) {
+                const fieldCode = field.field_code;
+                const pluginRequired = plugin.isFieldRequired(fieldCode, values);
+                if (pluginRequired !== undefined) {
+                    if (!out[fieldCode]) out[fieldCode] = {};
+                    out[fieldCode].required = pluginRequired;
                 }
             }
         }
@@ -1585,11 +1618,39 @@ export function FormRenderer({
             }
             case 'file': {
                 const rules = (typeof field.validation_rule === 'string' ? safeParseJSON(field.validation_rule) : field.validation_rule) || {};
+                const fileKey = String(field.field_code || '');
+                const storedPath = getStoredFilePath(val);
+                const storedName = getStoredFileName(val);
+                const isUploading = Boolean(uploadingFileByKey[fileKey]);
+                const uploadError = fileUploadErrorByKey[fileKey];
+                if (readOnly) {
+                    return storedPath ? (
+                        <a href={resolveFileUrl(storedPath)} target="_blank" rel="noreferrer" className="text-primary text-decoration-underline d-inline-flex align-items-center gap-1">
+                            <i className="pi pi-paperclip" />
+                            {storedName || 'View uploaded file'}
+                        </a>
+                    ) : (
+                        <small className="text-muted">No file uploaded</small>
+                    );
+                }
                 return (
                     <div className="d-flex flex-column gap-1">
-                        <input type="file" className={`form-control ${css}`} accept={rules.accept || '*'} onChange={(e) => handleChange(field.field_code, e.target.files?.[0])} disabled={disabled} />
-                        {val instanceof File && <small className="text-success fw-bold"><i className="pi pi-check-circle me-1" /> {val.name}</small>}
-                        {typeof val === 'string' && !isEmptyValue(val) && <small className="text-info"><i className="pi pi-file me-1" /> File Uploaded</small>}
+                        <input
+                            type="file"
+                            className={`form-control ${css}`}
+                            accept={rules.accept || '*'}
+                            onChange={(e) => handleFileFieldUpload(field, e.target.files?.[0] || null)}
+                            disabled={disabled || isUploading}
+                        />
+                        {isUploading && <small className="text-muted"><i className="pi pi-spin pi-spinner me-1" /> Uploading...</small>}
+                        {!isUploading && storedPath && (
+                            <a href={resolveFileUrl(storedPath)} target="_blank" rel="noreferrer" className="text-primary text-decoration-underline d-inline-flex align-items-center gap-1">
+                                <i className="pi pi-paperclip" />
+                                {storedName || 'View uploaded file'}
+                            </a>
+                        )}
+                        {!isUploading && !storedPath && val instanceof File && <small className="text-success fw-bold"><i className="pi pi-check-circle me-1" /> {val.name}</small>}
+                        {!!uploadError && <small className="text-danger">{uploadError}</small>}
                     </div>
                 );
             }
@@ -1702,6 +1763,79 @@ export function FormRenderer({
         });
         setTouched(p => new Set(p).add(`${groupId}_${rowIndex}_${key}`));
     };
+
+    const clearFileUploadError = useCallback((key: string) => {
+        setFileUploadErrorByKey((prev) => {
+            if (!prev[key]) return prev;
+            const next = { ...prev };
+            delete next[key];
+            return next;
+        });
+    }, []);
+
+    const uploadFormBuilderFile = useCallback(async (
+        field: any,
+        file: File | null | undefined,
+        stateKey: string,
+        meta?: { groupId?: number; rowIndex?: number },
+    ) => {
+        if (!file) return null;
+
+        const validationError = validateField(field, file);
+        if (validationError) {
+            setFileUploadErrorByKey((prev) => ({ ...prev, [stateKey]: validationError }));
+            return null;
+        }
+
+        try {
+            setUploadingFileByKey((prev) => ({ ...prev, [stateKey]: true }));
+            clearFileUploadError(stateKey);
+
+            const form = new FormData();
+            form.append('serviceId', String(serviceId || ''));
+            if (submissionId) form.append('submissionId', String(submissionId));
+            form.append('fieldCode', String(field?.field_code || ''));
+            if (meta?.groupId !== undefined) form.append('groupId', String(meta.groupId));
+            if (meta?.rowIndex !== undefined) form.append('rowIndex', String(meta.rowIndex));
+            form.append('file', file);
+
+            const res = await apiClient.post('/common/documents/form-builder-upload', form);
+            return res?.data?.data || null;
+        } catch (e: any) {
+            const message = e?.response?.data?.message || e?.message || 'Upload failed. Please try again.';
+            setFileUploadErrorByKey((prev) => ({ ...prev, [stateKey]: String(message) }));
+            return null;
+        } finally {
+            setUploadingFileByKey((prev) => {
+                if (!prev[stateKey]) return prev;
+                const next = { ...prev };
+                delete next[stateKey];
+                return next;
+            });
+        }
+    }, [clearFileUploadError, serviceId, submissionId, validateField]);
+
+    const handleFileFieldUpload = useCallback(async (field: any, file?: File | null) => {
+        if (readOnly || !file) return;
+        const stateKey = String(field?.field_code || '');
+        const uploaded = await uploadFormBuilderFile(field, file, stateKey);
+        if (!uploaded) return;
+        handleChange(String(field.field_code || ''), uploaded);
+    }, [handleChange, readOnly, uploadFormBuilderFile]);
+
+    const handleAddMoreFileFieldUpload = useCallback(async (
+        groupId: number,
+        rowIndex: number,
+        column: any,
+        file: File | null | undefined,
+        groupColumns: any[],
+    ) => {
+        if (readOnly || !file) return;
+        const stateKey = `${groupId}_${rowIndex}_${String(column?.field_code || '')}`;
+        const uploaded = await uploadFormBuilderFile(column, file, stateKey, { groupId, rowIndex });
+        if (!uploaded) return;
+        onAddMoreCellChange(groupId, rowIndex, column, uploaded, groupColumns);
+    }, [onAddMoreCellChange, readOnly, uploadFormBuilderFile]);
 
     const renderAddMoreColumnInput = (groupId: number, rowIndex: number, col: any, rowValues: Record<string, any>, groupColumns: any[]) => {
         const key = col.field_code;
@@ -1844,10 +1978,43 @@ export function FormRenderer({
             );
             case 'file': {
                 const rules = (typeof col.validation_rule === 'string' ? safeParseJSON(col.validation_rule) : col.validation_rule) || {};
+                const storedPath = getStoredFilePath(value);
+                const storedName = getStoredFileName(value);
+                const isUploading = Boolean(uploadingFileByKey[fieldKey]);
+                const uploadError = fileUploadErrorByKey[fieldKey];
+                if (readOnly) {
+                    return (
+                        <div className="d-flex flex-column gap-1">
+                            {storedPath ? (
+                                <a href={resolveFileUrl(storedPath)} target="_blank" rel="noreferrer" className="text-primary text-decoration-underline d-inline-flex align-items-center gap-1">
+                                    <i className="pi pi-paperclip" />
+                                    {storedName || 'View uploaded file'}
+                                </a>
+                            ) : (
+                                <small className="text-muted">No file uploaded</small>
+                            )}
+                            {showErr ? <small className="text-danger d-block">{err}</small> : null}
+                        </div>
+                    );
+                }
                 return (
                     <div className="d-flex flex-column gap-1">
-                        <input type="file" className={`form-control ${css}`} accept={rules.accept || '*'} onChange={(e) => onAddMoreCellChange(groupId, rowIndex, col, e.target.files?.[0], groupColumns)} disabled={disabled} />
-                        {value instanceof File && <small className="text-success fw-bold"><i className="pi pi-check-circle me-1" /> {value.name}</small>}
+                        <input
+                            type="file"
+                            className={`form-control ${css}`}
+                            accept={rules.accept || '*'}
+                            onChange={(e) => handleAddMoreFileFieldUpload(groupId, rowIndex, col, e.target.files?.[0] || null, groupColumns)}
+                            disabled={disabled || isUploading}
+                        />
+                        {isUploading && <small className="text-muted"><i className="pi pi-spin pi-spinner me-1" /> Uploading...</small>}
+                        {!isUploading && storedPath && (
+                            <a href={resolveFileUrl(storedPath)} target="_blank" rel="noreferrer" className="text-primary text-decoration-underline d-inline-flex align-items-center gap-1">
+                                <i className="pi pi-paperclip" />
+                                {storedName || 'View uploaded file'}
+                            </a>
+                        )}
+                        {!isUploading && !storedPath && value instanceof File && <small className="text-success fw-bold"><i className="pi pi-check-circle me-1" /> {value.name}</small>}
+                        {!!uploadError && <small className="text-danger d-block">{uploadError}</small>}
                         {showErr ? <small className="text-danger d-block">{err}</small> : null}
                     </div>
                 );

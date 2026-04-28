@@ -119,11 +119,32 @@ function isInvitationYes(value: unknown): boolean {
   const token = normalize(value).replace(/\s+/g, ' ');
   if (!token) return false;
 
+  // Master-data ids from the live 968.0 form config:
+  // 3048 = Yes, I Have Invitation Card
+  // 3049 = No, I Do Not Have Invitation Card
+  if (token === '3048') return true;
+  if (token === '3049') return false;
+
+  if (
+    token === 'no' ||
+    token === 'n' ||
+    token === '0' ||
+    token === 'false' ||
+    token === 'off' ||
+    token.startsWith('no') ||
+    token.includes('not available') ||
+    token.includes("don't have") ||
+    token.includes('do not have')
+  ) {
+    return false;
+  }
+
   if (['yes', 'y', '1', 'true', 'on'].includes(token)) return true;
+  if (['available', 'invitation card available'].includes(token)) return true;
 
   // Handles full-label options like:
   // "Yes, I Have Invitation Card"
-  return token.startsWith('yes');
+  return token.startsWith('yes') || token.includes('available');
 }
 
 function shouldShowInvitationUpload(values: Record<string, any>): boolean {
@@ -274,6 +295,14 @@ const plugin: ServiceFormPlugin = {
 
     if (fieldCode === UPLOAD_INVITATION_CARD_FIELD && isInvitationYes(invitationStatus) && !value) {
       return 'Upload Marriage Invitation Card is required';
+    }
+
+    return undefined;
+  },
+
+  isFieldRequired(fieldCode, values) {
+    if (fieldCode === UPLOAD_INVITATION_CARD_FIELD) {
+      return shouldShowInvitationUpload(values);
     }
 
     return undefined;

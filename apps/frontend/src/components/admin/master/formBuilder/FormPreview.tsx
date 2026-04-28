@@ -549,6 +549,17 @@ export function FormPreview({ serviceId, formTypeId }: Props) {
       }
     }
 
+    if (plugin?.isFieldRequired) {
+      for (const field of allTopLevelFields) {
+        const fieldCode = field.field_code;
+        const pluginRequired = plugin.isFieldRequired(fieldCode, values);
+        if (pluginRequired !== undefined) {
+          if (!out[fieldCode]) out[fieldCode] = {};
+          out[fieldCode].required = pluginRequired;
+        }
+      }
+    }
+
     return out;
   }, [rules, values, resolveFieldCode, plugin, allTopLevelFields]);
 

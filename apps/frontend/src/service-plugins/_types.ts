@@ -51,6 +51,15 @@ export interface ServiceFormPlugin {
   ) => boolean | undefined;
 
   /**
+   * Override whether a field should behave as mandatory at runtime.
+   * Return true/false to force required state, undefined to use default behaviour.
+   */
+  isFieldRequired?: (
+    fieldCode: string,
+    values: Record<string, any>,
+  ) => boolean | undefined;
+
+  /**
    * Make a field read-only regardless of its builder config.
    * Return true to force readonly, undefined to use default behaviour.
    */

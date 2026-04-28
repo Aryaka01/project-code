@@ -60,3 +60,25 @@ export class DocumentSyncDto {
   @IsOptional()
   deptId?: number;
 }
+
+export class FormBuilderUploadDto {
+  @IsOptional()
+  @IsString()
+  serviceId?: string;
+
+  @IsOptional()
+  @IsString()
+  submissionId?: string;
+
+  @IsOptional()
+  @IsString()
+  fieldCode?: string;
+
+  @IsOptional()
+  @IsString()
+  groupId?: string;
+
+  @IsOptional()
+  @IsString()
+  rowIndex?: string;
+}

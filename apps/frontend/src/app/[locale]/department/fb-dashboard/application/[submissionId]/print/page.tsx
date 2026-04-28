@@ -1,13 +1,58 @@
 'use client';
 
+import { type ReactNode } from 'react';
 import { useParams } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 import apiClient from '@/lib/api-client';
+import { buildDocumentUrl } from '@/components/common/documentUtils';
 
 // ─── helpers ─────────────────────────────────────────────────────────────────
-function renderVal(val: unknown): string {
+function getFilePathFromValue(val: unknown): string {
+  if (!val) return '';
+  if (typeof val === 'string') {
+    const trimmed = val.trim();
+    if (/^(https?:\/\/|\/?uploads\/)/i.test(trimmed)) return trimmed;
+    return '';
+  }
+  if (typeof val === 'object') {
+    const doc = val as Record<string, unknown>;
+    return String(doc.filePath || doc.file_path || doc.path || '').trim();
+  }
+  return '';
+}
+
+function getFileNameFromValue(val: unknown): string {
+  if (!val) return '';
+  if (typeof val === 'string') return val.split('/').pop() || val;
+  if (typeof val === 'object') {
+    const doc = val as Record<string, unknown>;
+    return String(
+      doc.originalName ||
+      doc.original_name ||
+      doc.fileName ||
+      doc.file_name ||
+      getFilePathFromValue(val).split('/').pop() ||
+      '',
+    ).trim();
+  }
+  return '';
+}
+
+function renderVal(val: unknown, baseApiUrl: string): ReactNode {
   if (val === null || val === undefined || val === '') return '—';
   if (typeof val === 'boolean') return val ? 'Yes' : 'No';
+
+  const filePath = getFilePathFromValue(val);
+  if (filePath) {
+    const fileName = getFileNameFromValue(val) || 'View uploaded file';
+    return (
+      <a href={buildDocumentUrl(filePath, baseApiUrl)} target="_blank" rel="noreferrer" style={{ color: '#1d4ed8', textDecoration: 'underline', fontWeight: 600 }}>
+        {fileName}
+      </a>
+    );
+  }
+
+  if (Array.isArray(val)) return JSON.stringify(val);
   if (typeof val === 'object') return JSON.stringify(val);
   return String(val);
 }
@@ -49,6 +94,7 @@ function buildSections(data: any) {
 export default function FbApplicationPrintPage() {
   const params       = useParams();
   const submissionId = Number((params as any)?.submissionId);
+  const apiBaseUrl = String(process.env.NEXT_PUBLIC_API_URL || '').replace(/\/$/, '');
 
   const { data, isLoading } = useQuery({
     queryKey: ['fb-print-data', submissionId],
@@ -60,6 +106,32 @@ export default function FbApplicationPrintPage() {
   });
 
   const sections = buildSections(data);
+  const printFormData = (data?.formData ?? {}) as Record<string, unknown>;
+  const printAddMoreRaw = (printFormData as any)?.addMore;
+  const printLabelMap = new Map<string, string>();
+  for (const field of data?.fieldSchema ?? []) {
+    printLabelMap.set(field.fieldCode, field.label);
+  }
+  const addMoreGroups = !printAddMoreRaw || typeof printAddMoreRaw !== 'object'
+    ? []
+    : Object.entries(printAddMoreRaw)
+        .map(([groupId, rows]) => ({
+          groupId,
+          rows: Array.isArray(rows) ? rows.filter((row) => row && typeof row === 'object') : [],
+        }))
+        .filter((group) => group.rows.length > 0)
+        .map((group) => {
+          const columnCodes = Array.from(
+            new Set(group.rows.flatMap((row: any) => Object.keys(row || {}))),
+          );
+          return {
+            ...group,
+            columns: columnCodes.map((code) => ({
+              code,
+              label: printLabelMap.get(code) || code,
+            })),
+          };
+        });
   const now = new Date().toLocaleString('en-IN', {
     day: '2-digit', month: '2-digit', year: 'numeric',
     hour: '2-digit', minute: '2-digit', second: '2-digit',
@@ -166,10 +238,47 @@ export default function FbApplicationPrintPage() {
                           {pair.map((f: any, ci: number) => (
                             <td key={ci} style={{ width: '50%', padding: '3px 8px', borderRight: ci === 0 ? '1px solid #ddd' : 'none', verticalAlign: 'top' }}>
                               <b>{f.label}</b>
-                              <span style={{ color: '#444', marginLeft: 4 }}>: {renderVal(f.value)}</span>
+                              <span style={{ color: '#444', marginLeft: 4 }}>: {renderVal(f.value, apiBaseUrl)}</span>
                             </td>
                           ))}
                           {pair.length === 1 && <td style={{ width: '50%' }} />}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            ))}
+
+            {addMoreGroups.map((group: any) => (
+              <div key={`print-addmore-${group.groupId}`} style={{ marginBottom: 10 }}>
+                <div style={{
+                  background: '#7c2d12', color: '#fff',
+                  fontWeight: 700, fontSize: '9.5pt', padding: '4px 10px',
+                }}>
+                  Additional Details Group {group.groupId}
+                </div>
+                <div style={{ overflowX: 'auto' }}>
+                  <table style={{ width: '100%', borderCollapse: 'collapse', border: '1px solid #ccc', fontSize: '9pt' }}>
+                    <thead>
+                      <tr style={{ background: '#f8fafc', borderBottom: '1px solid #ddd' }}>
+                        <th style={{ textAlign: 'left', padding: '6px 8px', borderRight: '1px solid #ddd' }}>Row</th>
+                        {group.columns.map((column: any, idx: number) => (
+                          <th key={`${group.groupId}-${column.code}`} style={{ textAlign: 'left', padding: '6px 8px', borderRight: idx < group.columns.length - 1 ? '1px solid #ddd' : 'none' }}>
+                            {column.label}
+                          </th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {group.rows.map((row: any, rowIndex: number) => (
+                        <tr key={`${group.groupId}-row-${rowIndex}`} style={{ borderBottom: '1px solid #ddd' }}>
+                          <td style={{ padding: '6px 8px', borderRight: '1px solid #ddd', verticalAlign: 'top', fontWeight: 700 }}>{rowIndex + 1}</td>
+                          {group.columns.map((column: any, idx: number) => (
+                            <td key={`${group.groupId}-${rowIndex}-${column.code}`} style={{ padding: '6px 8px', borderRight: idx < group.columns.length - 1 ? '1px solid #ddd' : 'none', verticalAlign: 'top' }}>
+                              {renderVal(row?.[column.code], apiBaseUrl)}
+                            </td>
+                          ))}
                         </tr>
                       ))}
                     </tbody>
