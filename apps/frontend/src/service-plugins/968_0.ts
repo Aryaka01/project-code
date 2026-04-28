@@ -19,7 +19,7 @@ const BRIDE_RELIGION = 'UK-FCL-03270_0';
 // Nikahnama
 const SOLEMNIZER_RELIGION = 'UK-FCL-03045_0'; // select
 const NIKAHNAMA_UPLOAD = 'UK-FCL-04019_0';
-const NIKAHNAMA_TRANSLATION = 'UUK-FCL-04020_0';
+const NIKAHNAMA_TRANSLATION = 'UK-FCL-04020_0';
 
 // Religion conversion
 const CONVERSION_CERTIFICATE = 'UK-FCL-04022_0';
@@ -27,7 +27,7 @@ const CONVERSION_CERTIFICATE = 'UK-FCL-04022_0';
 /* =========================
    MARRIAGE INVITATION
 ========================= */
-const MARRIAGE_INVITATION_FIELD = '	UK-FCL-03018_0'; // Yes/No field
+const MARRIAGE_INVITATION_FIELD = 'UK-FCL-03018_0'; // Yes/No field
 const UPLOAD_INVITATION_CARD_FIELD = 'UK-FCL-03019_0'; // add field code later (Upload field)
 
 /**
@@ -102,7 +102,7 @@ function isMuslim(value: unknown): boolean {
   if (token.includes('muslim') || token.includes('islam')) return true;
 
   // Common coded values seen in master/dropdown data.
-  return ['2'].includes(token);
+  return ['2', '13', '412876'].includes(token);
 }
 
 function shouldShowNikahnama(values: Record<string, any>): boolean {
@@ -254,6 +254,7 @@ const plugin: ServiceFormPlugin = {
   validateField(fieldCode, value, allValues) {
     const groomStatus = allValues?.[GROOM_MARITAL_STATUS];
     const brideStatus = allValues?.[BRIDE_MARITAL_STATUS];
+    const invitationStatus = allValues?.[MARRIAGE_INVITATION_FIELD];
 
     if (fieldCode === GROOM_COURT_DECREE && isDivorcedStatus(groomStatus) && !value) {
       return 'Upload Court Decree is required';
@@ -269,6 +270,10 @@ const plugin: ServiceFormPlugin = {
 
     if (fieldCode === BRIDE_DEATH_CERTIFICATE && isWidowedStatus(brideStatus) && !value) {
       return 'Upload Death Certificate is required';
+    }
+
+    if (fieldCode === UPLOAD_INVITATION_CARD_FIELD && isInvitationYes(invitationStatus) && !value) {
+      return 'Upload Marriage Invitation Card is required';
     }
 
     return undefined;
