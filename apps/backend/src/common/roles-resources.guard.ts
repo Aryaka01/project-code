@@ -65,6 +65,12 @@ export class RolesResourcesGuard implements CanActivate {
       throw new ForbiddenException('Resource not found for this path');
     }
 
+    const normalizedUserType = String(user?.userType || '').trim().toUpperCase();
+    const resourceCode = String(resource?.code || '').trim().toUpperCase();
+    if (normalizedUserType === 'INVESTOR' && resourceCode.startsWith('INVESTOR_')) {
+      return true;
+    }
+
     const roleId: number | null = user?.roleId ?? user?.role?.id ?? null;
     if (!roleId) {
       throw new ForbiddenException('User has no role assigned');

@@ -87,9 +87,7 @@ export default function FormBuilderDocumentsPage() {
                 summary: 'Submitted',
                 detail: 'Application submitted successfully.',
             });
-            setTimeout(() => {
-                router.push(`/${locale}/investor/applications`);
-            }, 1000);
+            router.replace(`/${locale}/investor/applications?submitted=1`);
         } catch (error: any) {
             toast.current?.show({
                 severity: 'error',

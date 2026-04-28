@@ -99,6 +99,36 @@ function allowsFutureDate(rules: unknown) {
     return !['false', '0', 'n', 'no'].includes(String(raw).trim().toLowerCase());
 }
 
+function allowsPreviousDate(rules: unknown) {
+    const ruleMap = rules && typeof rules === 'object' ? rules as Record<string, unknown> : {};
+    const raw = ruleMap.allow_previous_date ?? ruleMap.allowPreviousDate;
+    if (raw === undefined || raw === null || raw === '') return true;
+    if (typeof raw === 'boolean') return raw;
+    if (typeof raw === 'number') return raw !== 0;
+    return !['false', '0', 'n', 'no'].includes(String(raw).trim().toLowerCase());
+}
+
+function getDateValidationBounds(inputType: string, rules: unknown) {
+    const now = new Date();
+    const isDateOnly = inputType === 'date';
+    const minDate = allowsPreviousDate(rules)
+        ? undefined
+        : (() => {
+            const date = new Date(now);
+            if (isDateOnly) date.setHours(0, 0, 0, 0);
+            return date;
+        })();
+    const maxDate = allowsFutureDate(rules)
+        ? undefined
+        : (() => {
+            const date = new Date(now);
+            if (isDateOnly) date.setHours(23, 59, 59, 999);
+            return date;
+        })();
+
+    return { minDate, maxDate };
+}
+
 function isFutureDateValue(value: unknown, inputType: string) {
     if (isEmptyValue(value)) return false;
     if (!(value instanceof Date) && typeof value !== 'string' && typeof value !== 'number') return false;
@@ -112,6 +142,21 @@ function isFutureDateValue(value: unknown, inputType: string) {
     }
 
     return date.getTime() > Date.now();
+}
+
+function isPreviousDateValue(value: unknown, inputType: string) {
+    if (isEmptyValue(value)) return false;
+    if (!(value instanceof Date) && typeof value !== 'string' && typeof value !== 'number') return false;
+    const date = value instanceof Date ? value : new Date(value);
+    if (Number.isNaN(date.getTime())) return false;
+
+    if (inputType === 'date') {
+        const today = new Date();
+        today.setHours(0, 0, 0, 0);
+        return date.getTime() < today.getTime();
+    }
+
+    return date.getTime() < Date.now();
 }
 
 const EXTENSION_ALIASES: Record<string, string[]> = {
@@ -1137,6 +1182,12 @@ export function FormRenderer({
 
         const inputType = String(field.input_type || '').toLowerCase();
 
+        if (['date', 'datetime-local'].includes(inputType) && !allowsPreviousDate(rules) && isPreviousDateValue(value, inputType)) {
+            return inputType === 'date'
+                ? `${field.label || 'This field'} cannot be a previous date`
+                : `${field.label || 'This field'} cannot be a previous date/time`;
+        }
+
         if (['date', 'datetime-local'].includes(inputType) && !allowsFutureDate(rules) && isFutureDateValue(value, inputType)) {
             return inputType === 'date'
                 ? `${field.label || 'This field'} cannot be a future date`
@@ -1514,13 +1565,13 @@ export function FormRenderer({
                 return <div className="mt-2"><Checkbox checked={!!val} onChange={(e) => handleChange(field.field_code, e.checked)} disabled={disabled} /></div>;
             case 'date': {
                 const rules = (typeof field.validation_rule === 'string' ? safeParseJSON(field.validation_rule) : field.validation_rule) || {};
-                const maxDate = allowsFutureDate(rules) ? undefined : new Date();
-                return <Calendar className={css} value={val ? new Date(val) : null} onChange={(e) => handleChange(field.field_code, e.value)} showIcon disabled={disabled} placeholder={placeholder} maxDate={maxDate} />;
+                const { minDate, maxDate } = getDateValidationBounds('date', rules);
+                return <Calendar className={css} value={val ? new Date(val) : null} onChange={(e) => handleChange(field.field_code, e.value)} showIcon disabled={disabled} placeholder={placeholder} minDate={minDate} maxDate={maxDate} />;
             }
             case 'datetime-local': {
                 const rules = (typeof field.validation_rule === 'string' ? safeParseJSON(field.validation_rule) : field.validation_rule) || {};
-                const maxDate = allowsFutureDate(rules) ? undefined : new Date();
-                return <Calendar className={css} value={val ? new Date(val) : null} onChange={(e) => handleChange(field.field_code, e.value)} showIcon showTime disabled={disabled} placeholder={placeholder} maxDate={maxDate} />;
+                const { minDate, maxDate } = getDateValidationBounds('datetime-local', rules);
+                return <Calendar className={css} value={val ? new Date(val) : null} onChange={(e) => handleChange(field.field_code, e.value)} showIcon showTime disabled={disabled} placeholder={placeholder} minDate={minDate} maxDate={maxDate} />;
             }
             case 'file': {
                 const rules = (typeof field.validation_rule === 'string' ? safeParseJSON(field.validation_rule) : field.validation_rule) || {};
@@ -1745,20 +1796,20 @@ export function FormRenderer({
             }
             case 'date': {
                 const rules = (typeof col.validation_rule === 'string' ? safeParseJSON(col.validation_rule) : col.validation_rule) || {};
-                const maxDate = allowsFutureDate(rules) ? undefined : new Date();
+                const { minDate, maxDate } = getDateValidationBounds('date', rules);
                 return (
                     <div>
-                        <Calendar className={css} value={value ? new Date(value) : null} onChange={e => onAddMoreCellChange(groupId, rowIndex, col, e.value, groupColumns)} disabled={disabled} showIcon placeholder={col.placeholder} maxDate={maxDate} />
+                        <Calendar className={css} value={value ? new Date(value) : null} onChange={e => onAddMoreCellChange(groupId, rowIndex, col, e.value, groupColumns)} disabled={disabled} showIcon placeholder={col.placeholder} minDate={minDate} maxDate={maxDate} />
                         {showErr ? <small className="text-danger d-block mt-1">{err}</small> : null}
                     </div>
                 );
             }
             case 'datetime-local': {
                 const rules = (typeof col.validation_rule === 'string' ? safeParseJSON(col.validation_rule) : col.validation_rule) || {};
-                const maxDate = allowsFutureDate(rules) ? undefined : new Date();
+                const { minDate, maxDate } = getDateValidationBounds('datetime-local', rules);
                 return (
                     <div>
-                        <Calendar className={css} value={value ? new Date(value) : null} onChange={e => onAddMoreCellChange(groupId, rowIndex, col, e.value, groupColumns)} disabled={disabled} showIcon showTime placeholder={col.placeholder} maxDate={maxDate} />
+                        <Calendar className={css} value={value ? new Date(value) : null} onChange={e => onAddMoreCellChange(groupId, rowIndex, col, e.value, groupColumns)} disabled={disabled} showIcon showTime placeholder={col.placeholder} minDate={minDate} maxDate={maxDate} />
                         {showErr ? <small className="text-danger d-block mt-1">{err}</small> : null}
                     </div>
                 );
