@@ -8,6 +8,7 @@ import { Checkbox } from 'primereact/checkbox';
 import { MultiSelect } from 'primereact/multiselect';
 import apiClient from '@/lib/api-client';
 import { useFormFields } from '@/hooks/master/useFormFields';
+import { isValidAadhaarNumber } from '@/utils/formFieldRuntime';
 import {
   extractFieldTokens,
   evaluateFormulaSync,
@@ -197,8 +198,10 @@ export function EditInputModal({
   const [maxLength, setMaxLength] = useState<number | null>(null);
   const [regex, setRegex] = useState('');
   const [regexTestValue, setRegexTestValue] = useState('');
+  const [enableAadhaarVerhoeff, setEnableAadhaarVerhoeff] = useState(false);
   const [allowFutureDate, setAllowFutureDate] = useState(true);
   const [allowPreviousDate, setAllowPreviousDate] = useState(true);
+  const [defaultCurrentDate, setDefaultCurrentDate] = useState(false);
   const [fileMimeTypes, setFileMimeTypes] = useState<string[]>([]);
 
   const [enableRequiredAnyOfRule, setEnableRequiredAnyOfRule] = useState(false);
@@ -358,9 +361,27 @@ export function EditInputModal({
         : String(rules.regex ?? ''),
     );
     setRegexTestValue('');
+    setEnableAadhaarVerhoeff(
+      parseBooleanRule(
+        rules.aadhaar_verhoeff ??
+          rules.aadhaarVerhoeff ??
+          rules.enable_aadhaar_verhoeff ??
+          rules.enableAadhaarVerhoeff,
+        false,
+      ),
+    );
     setAllowFutureDate(parseBooleanRule(rules.allow_future_date ?? rules.allowFutureDate, true));
     setAllowPreviousDate(
       parseBooleanRule(rules.allow_previous_date ?? rules.allowPreviousDate, true),
+    );
+    setDefaultCurrentDate(
+      parseBooleanRule(
+        rules.default_current_date ??
+          rules.defaultCurrentDate ??
+          rules.default_to_current_date ??
+          rules.defaultToCurrentDate,
+        false,
+      ),
     );
 
     const acceptStr = rules.accept ?? '';
@@ -417,6 +438,14 @@ export function EditInputModal({
     delete preservedRules.allowFutureDate;
     delete preservedRules.allow_previous_date;
     delete preservedRules.allowPreviousDate;
+    delete preservedRules.aadhaar_verhoeff;
+    delete preservedRules.aadhaarVerhoeff;
+    delete preservedRules.enable_aadhaar_verhoeff;
+    delete preservedRules.enableAadhaarVerhoeff;
+    delete preservedRules.default_current_date;
+    delete preservedRules.defaultCurrentDate;
+    delete preservedRules.default_to_current_date;
+    delete preservedRules.defaultToCurrentDate;
     setExtraAdvancedRules(preservedRules);
 
     const textApi =
@@ -652,9 +681,14 @@ export function EditInputModal({
         validationRule.max_length = maxLength;
       }
 
+      if (enableAadhaarVerhoeff && ['text', 'textarea', 'tel', 'number'].includes(inputType)) {
+        validationRule.aadhaar_verhoeff = true;
+      }
+
       if (isDateInputType(inputType)) {
         validationRule.allow_future_date = allowFutureDate;
         validationRule.allow_previous_date = allowPreviousDate;
+        validationRule.default_current_date = defaultCurrentDate;
       }
 
       const payload = {
@@ -906,7 +940,43 @@ export function EditInputModal({
                     </div>
                   </div>
                 </div>
+                <div className="col-12">
+                  <div className="d-flex align-items-start p-2 rounded border bg-white">
+                    <Checkbox
+                      inputId="defaultCurrentDate"
+                      checked={defaultCurrentDate}
+                      onChange={(e) => setDefaultCurrentDate(e.checked ?? false)}
+                    />
+                    <div className="ms-2">
+                      <label htmlFor="defaultCurrentDate" className="form-label fw-bold small mb-1 cursor-pointer">
+                        Select current {inputType === 'datetime-local' ? 'date & time' : 'date'} by default
+                      </label>
+                      <small className="text-muted d-block">
+                        When enabled, this field will open with today{inputType === 'datetime-local' ? '\'s current time' : '\'s date'} already selected.
+                      </small>
+                    </div>
+                  </div>
+                </div>
               </>
+            )}
+            {['text', 'textarea', 'tel', 'number'].includes(inputType) && (
+              <div className="col-12">
+                <div className="d-flex align-items-start p-2 rounded border bg-white">
+                  <Checkbox
+                    inputId="enableAadhaarVerhoeff"
+                    checked={enableAadhaarVerhoeff}
+                    onChange={(e) => setEnableAadhaarVerhoeff(e.checked ?? false)}
+                  />
+                  <div className="ms-2">
+                    <label htmlFor="enableAadhaarVerhoeff" className="form-label fw-bold small mb-1 cursor-pointer">
+                      Enable Aadhaar Verhoeff validation
+                    </label>
+                    <small className="text-muted d-block">
+                      Regex sirf 12-digit Aadhaar format check karta hai. Is option se UIDAI checksum bhi validate hoga.
+                    </small>
+                  </div>
+                </div>
+              </div>
             )}
             <div className="col-12">
               <label className="form-label fw-bold small">Regex Pattern</label>
@@ -932,7 +1002,12 @@ export function EditInputModal({
                   <button
                     key={label}
                     type="button"
-                    onClick={() => setRegex(pattern)}
+                    onClick={() => {
+                      setRegex(pattern);
+                      if (label === 'Aadhaar (12 digit)') {
+                        setEnableAadhaarVerhoeff(true);
+                      }
+                    }}
                     style={{
                       fontSize: 11, padding: '2px 8px', borderRadius: 4,
                       border: `1px solid ${regex === pattern && pattern !== '' ? '#0d6efd' : '#dee2e6'}`,
@@ -949,12 +1024,22 @@ export function EditInputModal({
               {regex && (() => {
                 let syntaxValid = true;
                 let syntaxErr = '';
-                try { new RegExp(regex); } catch (e) { syntaxValid = false; syntaxErr = 'Invalid regex syntax'; }
+                try { new RegExp(regex); } catch { syntaxValid = false; syntaxErr = 'Invalid regex syntax'; }
                 if (!syntaxValid) return <small className="text-danger mt-1 d-block">{syntaxErr}</small>;
 
-                const testResult = regexTestValue !== ''
-                  ? (new RegExp(regex).test(regexTestValue) ? 'match' : 'no-match')
+                const regexMatches = regexTestValue !== ''
+                  ? new RegExp(regex).test(regexTestValue)
                   : null;
+                const aadhaarChecksumMatches =
+                  enableAadhaarVerhoeff && regexTestValue !== ''
+                    ? isValidAadhaarNumber(regexTestValue)
+                    : null;
+                const testResult =
+                  regexTestValue === ''
+                    ? null
+                    : regexMatches && (aadhaarChecksumMatches === null || aadhaarChecksumMatches)
+                      ? 'match'
+                      : 'no-match';
 
                 return (
                   <div className="mt-2">
