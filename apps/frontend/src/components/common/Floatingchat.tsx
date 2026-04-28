@@ -204,7 +204,7 @@ export default function JharkhandAssistant() {
             {/* ── Header ── */}
             <div
               className="p-3 text-white position-relative flex-shrink-0"
-              style={{ background: 'var(--primary-color, #2e7d32)' }}
+              style={{ background: ' #335539' }}
             >
               <button
                 onClick={() => setIsOpen(false)}
@@ -234,7 +234,7 @@ export default function JharkhandAssistant() {
                 <li className="nav-item">
                   <button
                     className={`nav-link fw-semibold px-3 py-2 ${mode === 'policy' ? 'active' : 'text-secondary'}`}
-                    style={mode === 'policy' ? { color: 'var(--primary-color,#2e7d32)', borderBottom: '2px solid var(--primary-color,#2e7d32)', borderRadius: 0 } : {}}
+                    style={mode === 'policy' ? { color: ' #335539', borderBottom: '2px solid  #335539', borderRadius: 0 } : {}}
                     onClick={() => { setMode('policy'); setMessages([]); }}
                   >
                     Know Your Acts
@@ -250,7 +250,7 @@ export default function JharkhandAssistant() {
                 <div className="col-auto">
                   <div className="input-group input-group-sm">
                     <span className="input-group-text bg-white border-end-0">
-                      <RotateCcw size={13} style={{ color: 'var(--primary-color,#2e7d32)' }} />
+                      <RotateCcw size={13} style={{ color: ' #335539' }} />
                     </span>
                     <select
                       className="form-select form-select-sm border-start-0"
@@ -321,7 +321,7 @@ export default function JharkhandAssistant() {
                     <div
                       className={`p-2 rounded-3 shadow-sm ${
                         m.role === 'user'
-                          ? 'bg-success bg-opacity-10 border text-dark rounded-top-end-0'
+                          ? 'bg-opacity-10 border text-dark rounded-top-end-0'
                           : 'text-dark rounded-top-start-0'
                       }`}
                       style={{
@@ -379,7 +379,7 @@ export default function JharkhandAssistant() {
                 >
                   <Mic
                     size={18}
-                    style={{ color: isRecording ? '#dc3545' : 'var(--primary-color,#2e7d32)' }}
+                    style={{ color: isRecording ? '#dc3545' : ' #335539' }}
                     className={isRecording ? 'opacity-75' : ''}
                   />
                 </button>
@@ -397,7 +397,7 @@ export default function JharkhandAssistant() {
                 />
                 <button
                   className="btn input-group-text rounded-end-3"
-                  style={{ background: 'var(--primary-color,#2e7d32)', border: 'none' }}
+                  style={{ background: ' #335539', border: 'none' }}
                   onClick={handleSend}
                 >
                   <Send size={18} className="text-white" />
