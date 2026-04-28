@@ -32,9 +32,114 @@ export default function DashboardHeader() {
       }
     };
 
+
+    const navigationItems = [
+        {
+            id: 'home',
+            label: 'Dashboard',
+            icon: 'pi pi-home',
+            href: '/admin/dashboard',
+            submenus: [
+                { label: 'Overview', href: '/admin/dashboard/overview' },
+                { label: 'Analytics', href: '/dashboard/analytics' },
+                { label: 'Reports', href: '/dashboard/reports' },
+            ]
+        },
+        {
+            id: 'manageTenant',
+            label: 'Manage Tenant',
+            icon: 'pi pi-building',
+            href: '/en/admin/tenant/tenants',
+            submenus: [
+                { label: 'Tenant', href: '/admin/tenant/tenants' },
+                { label: 'Projects', href: '/admin/tenant/project' },
+                { label: 'Modules', href: '/admin/tenant/module' },                
+            ]
+        },
+        {
+            id: 'roleAndUser',
+            label: 'Role & User',
+            icon: 'pi pi-users',
+            href: '/project',
+            submenus: [
+                { label: 'Manage Role', href: '' },
+                { label: 'Manage User', href: '' },
+                { label: 'User Mapping', href: '' },              
+            ]
+        },
+        {
+            id: 'manageMaster',
+            label: 'Manage Master',
+            icon: 'pi pi-database',
+            href: '/admin/dynamic-master/definitions',
+            submenus: [
+                { label: 'Define Master', href: '/admin/dynamic-master/definitions' },
+                { label: 'Manage Master', href: '/admin/dynamic-master/data' },
+            ]
+        },
+        {
+            id: 'buildForm',
+            label: 'Build Form',
+            icon: 'pi pi-file-edit',
+            href: '/admin/master/form-type',
+            submenus: [
+               // { label: 'Manage Form Type', href: '/admin/master/form-type' },
+                { label: 'Manage Form Section', href: '/admin/master/form-category' },
+                { label: 'Manage Form Field', href: '/admin/master/form-field' },
+                { label: 'Map Fields with Forms', href: '/admin/master/form-builder' },
+            ]
+        },
+        {
+            id: 'manageWorkflow',
+            label: 'Manage Workflow',
+            icon: 'pi pi-sitemap',
+            href: '/permission',
+            submenus: [
+                { label: 'Build Workflow', href: '' },
+                { label: 'Manage Communication', href: '' },
+            ]
+        },
+        {
+            id: 'reportAndDashboard',
+            label: 'Report & Dashboard',
+            icon: 'pi pi-chart-bar',
+            href: '/permission',
+            submenus: [
+                { label: 'Configure', href: 'http://pocey.online:8088/' },
+                { label: 'Report', href: '' },
+            ]
+        },
+        //Data Migration
+        {
+            id: 'dataMigration',
+            label: 'Data Migration',
+            icon: 'pi pi-sparkles',
+            href: '',
+            submenus: [
+                { label: 'Migrate Through Create Script', href: '/admin/data-migration/ai-data-migration-create-script' },
+                { label: 'Migrate Through Excel/CSV', href: '/admin/data-migration/ai-data-migration-excel-csv' }
+            ]
+        },
+        //Data Migration
+        {
+            id: 'agenticAI',
+            label: 'Agentic AI',
+            icon: 'pi pi-sparkles',
+            href: '/admin/ai-form-generate',
+            submenus: [
+                { label: 'Track Progress', href: '/admin/ai-form-generate' },
+                { label: 'Build SRS', href: '/admin/frs-to-bap-srs' },
+                { label: 'Build Your Application', href: '/admin/ai-form-generate' },
+                { label: 'Generate Test Cases', href: '/admin/test-case-generation' },
+                { label: 'Execute Test Cases', href: '/admin/test-case-execution' },
+            ]
+        },
+    ];
+
     if (isProfileOpen || activeSubmenu) {
       document.addEventListener("mousedown", handleClickOutside);
     }
+
 
     return () => {
       document.removeEventListener("mousedown", handleClickOutside);

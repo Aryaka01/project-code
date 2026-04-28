@@ -12,6 +12,8 @@ Endpoints:
 """
 import os
 import json
+import io
+import pandas as pd
 from typing import Any
 
 from fastapi import FastAPI, HTTPException, UploadFile, File, Form
@@ -33,6 +35,11 @@ from json_fixer        import fix_generated_json
 from fastapi import APIRouter, HTTPException
 from chatbot import *
 import asyncio
+from ai_mapping import get_ai_mapping
+from migrator import run_migration
+from typing import List
+from migrator import run_excel_csv_migration,rollback_migration_batch
+
 
 load_dotenv()
 
@@ -1267,6 +1274,350 @@ def get_workflow(service_id: str, department_id: int = 0):
         return {"success": True, "service_id": service_id, "steps": steps}
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
+
+# Data-Migration
+
+def extract_excel_headers(file_bytes: bytes, filename: str):
+    """
+    Read first sheet / csv and return headers only
+    """
+    try:
+        if filename.lower().endswith(".csv"):
+            df = pd.read_csv(io.BytesIO(file_bytes), nrows=1)
+        else:
+            df = pd.read_excel(
+                io.BytesIO(file_bytes),
+                nrows=1
+            )
+
+        return list(df.columns)
+
+    except Exception:
+        return []
+
+@app.post("/analyze-excel-csv")
+async def analyze_excel_csv(
+    files: list[UploadFile] = File(alias="files[]"),
+    pg_script: str = Form(...)
+):
+    """
+    Excel/CSV headers + PostgreSQL create script
+    -> AI Mapping
+    """
+ 
+    if not files:
+        raise HTTPException(
+            status_code=400,
+            detail="No files uploaded"
+        )
+ 
+    if not pg_script.strip():
+        raise HTTPException(
+            status_code=400,
+            detail="PG script required"
+        )
+ 
+    try:
+        all_headers = []
+ 
+        for file in files:
+            content = await file.read()
+ 
+            headers = extract_excel_headers(
+                content,
+                file.filename
+            )
+ 
+            all_headers.extend(headers)
+ 
+        # remove duplicates while preserving order
+        all_headers = list(
+            dict.fromkeys(all_headers)
+        )
+ 
+        if not all_headers:
+            raise HTTPException(
+                status_code=400,
+                detail="No columns detected in uploaded files"
+            )
+ 
+        source_schema = ", ".join(
+            all_headers
+        )
+ 
+        result = get_ai_mapping(
+            source_schema,
+            pg_script
+        )
+ 
+        return {
+            "mappings": result.get(
+                "mapping",
+                []
+            ),
+            "accuracy": result.get(
+                "accuracy",
+                0
+            ),
+            "source_columns": all_headers,
+            "target_columns": result.get(
+                "target_columns",
+                []
+            )
+        }
+ 
+    except HTTPException:
+        raise
+ 
+    except Exception as e:
+        raise HTTPException(
+            status_code=500,
+            detail=str(e)
+        )
+
+@app.post("/migrate-excel-csv")
+async def migrate_excel_csv(
+    files: list[UploadFile] = File(alias="files[]"),
+    pg_script: str = Form(...),
+    mappings: str = Form(...),
+    flag_column: str = Form(...),
+    common_key: str = Form(...),
+    migrated_val: int = Form(1)
+):
+    """
+    Migrate uploaded Excel/CSV files to PostgreSQL
+    using mappings finalized in frontend
+    """
+
+    pg_url = os.getenv("PG_CONN_STR")
+
+    if not pg_url:
+        raise HTTPException(
+            status_code=500,
+            detail="Missing PG_CONN_STR in .env"
+        )
+
+    if not files:
+        raise HTTPException(
+            status_code=400,
+            detail="No files uploaded"
+        )
+
+    if not pg_script.strip():
+        raise HTTPException(
+            status_code=400,
+            detail="PG script is required"
+        )
+
+    if not flag_column.strip():
+        raise HTTPException(
+            status_code=400,
+            detail="Flag column is required"
+        )
+    if not common_key.strip():
+        raise HTTPException(
+            status_code=400,
+            detail="Common key is required"
+        )
+
+    try:
+        parsed_mappings = json.loads(mappings)
+
+        if not isinstance(parsed_mappings, list) or not parsed_mappings:
+            raise HTTPException(
+                status_code=400,
+                detail="Mappings must be a non-empty list"
+            )
+
+        uploaded_files = []
+
+        for file in files:
+            content = await file.read()
+
+            if not content:
+                continue
+
+            uploaded_files.append({
+                "filename": file.filename,
+                "content": content
+            })
+
+        if not uploaded_files:
+            raise HTTPException(
+                status_code=400,
+                detail="Uploaded files are empty"
+            )
+
+        result = run_excel_csv_migration(
+            pg_url=pg_url,
+            pg_script=pg_script,
+            mappings=parsed_mappings,
+            flag_column=flag_column,
+            migrated_value=migrated_val,
+            common_key=common_key,
+            files=uploaded_files
+        )
+
+        return {
+            "status": "success",
+            "inserted_rows": result["inserted_rows"],
+            "batch_id": result["batch_id"],
+            "target_table": result["target_table"]
+        }
+
+    except HTTPException:
+        raise
+
+    except Exception as e:
+        raise HTTPException(
+            status_code=500,
+            detail=str(e)
+        )
+    
+@app.post("/analyze")
+async def analyze(data: dict = Body(...)):
+    """
+    Generate AI mapping + accuracy
+    """
+
+    ssms = data.get("ssms", "").strip()
+    pg = data.get("pg", "").strip()
+
+    if not ssms or not pg:
+        raise HTTPException(
+            status_code=400,
+            detail="Both schemas are required."
+        )
+
+    print("\n──── ANALYZE REQUEST ────")
+    print(f"SSMS: {len(ssms)} chars")
+    print(f"PG:   {len(pg)} chars")
+
+    try:
+        result = get_ai_mapping(ssms, pg)
+
+        return result
+
+    except Exception as e:
+        print("❌ ANALYZE ERROR:", e)
+
+        return {
+            "mapping": [],
+            "accuracy": 0,
+            "error": str(e)
+        }
+
+@app.post("/migrate")
+async def migrate(data: dict = Body(...)):
+    """
+    Execute migration using:
+    - AI mappings
+    - Dynamic flag column
+    - Dynamic conflict column
+    """
+
+    ssms_url = os.getenv("SSMS_CONN_STR")
+    pg_url = os.getenv("PG_CONN_STR")
+
+    mappings = data.get("mappings", [])
+    migrated_val = data.get("migrated_val", 1)
+    flag_column = data.get("flag_column", "")
+    ssms = data.get("ssms", "").strip()
+    pg = data.get("pg", "").strip()
+    conflict_column = data.get("conflict_column", "id")
+
+    if not ssms_url or not pg_url:
+        return {
+            "status": "failed",
+            "error": "Missing DB connection strings in .env"
+        }
+
+    if not mappings:
+        return {
+            "status": "failed",
+            "error": "No mappings provided"
+        }
+
+    print("\n──── MIGRATION REQUEST ────")
+    print(f"Mappings: {len(mappings)}")
+    print(f"Flag Column: {flag_column}")
+    print(f"Flag Value: {migrated_val}")
+    # print(f"Conflict Column: {conflict_column}")
+
+    try:
+        result = run_migration(
+            ssms_url,
+            pg_url,
+            ssms,
+            pg,
+            mappings,
+            migrated_val,
+            flag_column
+        )
+
+        return {
+            "status": "success" if result.get("success") else "failed",
+            "inserted_rows": result.get("inserted_rows", 0),
+            "batch_id": result.get("batch_id"),
+            "target_table": result.get("target_table")
+        }
+
+    except Exception as e:
+        print("❌ MIGRATION ERROR:", e)
+
+        return {
+            "status": "failed",
+            "error": str(e)
+        }
+@app.post("/rollback")
+async def rollback(data: dict = Body(...)):
+    """
+    Roll back a migration batch using batch_id
+    """
+    pg_url = os.getenv("PG_CONN_STR")
+    pg = data.get("pg", "").strip()
+    batch_id = data.get("batch_id", "").strip()
+
+    if not pg_url:
+        raise HTTPException(
+            status_code=500,
+            detail="Missing PG_CONN_STR in .env"
+        )
+
+    if not pg:
+        raise HTTPException(
+            status_code=400,
+            detail="PostgreSQL create script is required"
+        )
+
+    if not batch_id:
+        raise HTTPException(
+            status_code=400,
+            detail="batch_id is required"
+        )
+
+    try:
+        result = rollback_migration_batch(
+            pg_url=pg_url,
+            pg_script=pg,
+            batch_id=batch_id
+        )
+
+        return {
+            "status": "success",
+            "deleted_rows": result["deleted_rows"],
+            "batch_id": result["batch_id"],
+            "target_table": result["target_table"]
+        }
+
+    except Exception as e:
+        raise HTTPException(
+            status_code=500,
+            detail=str(e)
+        )
+
+# Data-Migration
+
 
 
 # ── Pipeline: Full SRS → DB in one shot ──────────────────────────────────────
