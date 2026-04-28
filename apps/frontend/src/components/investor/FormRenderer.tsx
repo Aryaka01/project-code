@@ -58,6 +58,11 @@ type Props = {
     readOnly?: boolean;
     finalActionLabel?: string;
     onActionButton?: (actionCode: string) => void;
+    onEnsureSubmissionId?: (payload: {
+        values: any;
+        addMoreValues: any;
+        currentPageIndex: number;
+    }) => Promise<number | null | undefined> | number | null | undefined;
 };
 
 type FieldOverrides = {
@@ -645,6 +650,7 @@ export function FormRenderer({
     readOnly = false,
     finalActionLabel,
     onActionButton,
+    onEnsureSubmissionId,
 }: Props) {
     const scrollToFirstInvalidField = useCallback(() => {
         if (typeof window === 'undefined') return;
@@ -1130,7 +1136,7 @@ export function FormRenderer({
     }, [submissionId, serviceId]);
 
     const handleInlineDocumentUpload = useCallback(async (checklistId: number, file?: File | null) => {
-        if (!file || !submissionId || !serviceId) return;
+        if (!file || !serviceId) return;
         const targetDoc = dmsChecklists.find((d: any) => Number(d?.id) === Number(checklistId));
         const allowedExts = normalizeAllowedFormats(targetDoc?.allowedFormats);
         const fileExt = getFileExt(file.name);
@@ -1145,9 +1151,23 @@ export function FormRenderer({
         try {
             setUploadingDocId(checklistId);
             setUploadErrorByChecklistId((prev) => ({ ...prev, [checklistId]: '' }));
+            let resolvedSubmissionId = submissionId;
+            if (!resolvedSubmissionId && onEnsureSubmissionId) {
+                const ensuredId = await onEnsureSubmissionId({
+                    values,
+                    addMoreValues,
+                    currentPageIndex: activePageIndex,
+                });
+                resolvedSubmissionId = Number(ensuredId || 0) || undefined;
+            }
+
+            if (!resolvedSubmissionId) {
+                throw new Error('Please save the application once before uploading documents.');
+            }
+
             const form = new FormData();
             form.append('file', file);
-            form.append('submissionId', String(submissionId));
+            form.append('submissionId', String(resolvedSubmissionId));
             form.append('documentMasterId', String(checklistId));
             form.append('serviceId', String(serviceId));
             form.append('uploadType', 'new');
@@ -1175,7 +1195,7 @@ export function FormRenderer({
         } finally {
             setUploadingDocId(null);
         }
-    }, [submissionId, serviceId, dmsChecklists]);
+    }, [submissionId, serviceId, dmsChecklists, onEnsureSubmissionId, values, addMoreValues, activePageIndex]);
 
     useEffect(() => {
         if (!config || (initialData?.addMore && Object.keys(initialData.addMore).length > 0)) return;
@@ -2173,7 +2193,7 @@ export function FormRenderer({
                         <div className="d-flex align-items-stretch gap-0 upload-affix-group">
                             {inlineDocs.map((doc: any) => {
                                 const isUploading = uploadingDocId === Number(doc.id);
-                                const isDisabled = !submissionId || isUploading;
+                                const isDisabled = isUploading || isSubmitting;
                                 const inputId = `inline-upload-${field.id}-${doc.id}`;
                                 const allowedExts = normalizeAllowedFormats(doc?.allowedFormats);
                                 const acceptAttr = allowedExts.join(',');
