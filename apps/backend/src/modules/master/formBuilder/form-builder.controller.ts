@@ -9,8 +9,10 @@ import {
   Put,
   Query,
   ParseIntPipe,
+  Req,
 } from '@nestjs/common';
 import { FormBuilderService } from './form-builder.service';
+import { SkipResourceCheck } from '../../../common/skip-resource-check.decorator';
 
 // ✅ OLD DTOs
 import { AddPageDto, UpdatePageDto, SavePageCategoriesDto, CreateFormMappingDto } from './dto';
@@ -39,13 +41,22 @@ export class FormBuilderController {
   }
 
   @Get('investor/apply-services')
+  @SkipResourceCheck()
   getInvestorApplyServices(
+    @Req() req: any,
     @Query('tenantId') tenantId?: string,
     @Query('projectId') projectId?: string,
   ) {
+    const resolvedTenantId =
+      Number(req?.user?.tenant_id ?? 0) ||
+      (tenantId ? Number(tenantId) : undefined);
+    const resolvedProjectId =
+      Number(req?.user?.project_id ?? 0) ||
+      (projectId ? Number(projectId) : undefined);
+
     return this.service.getInvestorApplyServices(
-      tenantId ? Number(tenantId) : undefined,
-      projectId ? Number(projectId) : undefined,
+      resolvedTenantId,
+      resolvedProjectId,
     );
   }
 

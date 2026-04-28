@@ -14,6 +14,11 @@ import { Calendar } from 'primereact/calendar';
 import { Tooltip } from 'primereact/tooltip';
 import apiClient from '@/lib/api-client';
 import { evaluateFormulaSync, preloadMathjs } from '@/utils/formulaEngine';
+import {
+    buildDefaultValuesForFields,
+    isAadhaarVerhoeffEnabled,
+    isValidAadhaarNumber,
+} from '@/utils/formFieldRuntime';
 import { useServicePlugin } from '@/service-plugins/_loader';
 
 const BOOTSTRAP_SPANS: Record<number, string> = { 1: "col-md-1", 2: "col-md-2", 3: "col-md-3", 4: "col-md-4", 5: "col-md-5", 6: "col-md-6", 7: "col-md-7", 8: "col-md-8", 9: "col-md-9", 10: "col-md-10", 11: "col-md-11", 12: "col-md-12" };
@@ -576,6 +581,18 @@ export function FormRenderer({
     finalActionLabel,
     onActionButton,
 }: Props) {
+    const scrollToFirstInvalidField = useCallback(() => {
+        if (typeof window === 'undefined') return;
+        window.requestAnimationFrame(() => {
+            const target = document.querySelector('.p-invalid, .is-invalid') as HTMLElement | null;
+            if (!target) return;
+            target.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' });
+            if (typeof target.focus === 'function') {
+                target.focus({ preventScroll: true });
+            }
+        });
+    }, []);
+
     const [activePageIndex, setActivePageIndex] = useState(initialPageIndex);
     // Track which pages have been completed (saved & next'd). Pre-fill based on initialPageIndex.
     const [completedPages, setCompletedPages] = useState<Set<number>>(
@@ -616,6 +633,22 @@ export function FormRenderer({
         (pages || []).forEach((p: any) => p.categories?.forEach((c: any) => c.fields?.forEach((f: any) => out.push(f))));
         return out;
     }, [pages]);
+
+    useEffect(() => {
+        const defaults = buildDefaultValuesForFields(allFields);
+        if (Object.keys(defaults).length === 0) return;
+
+        setValues((prev) => {
+            let changed = false;
+            const next = { ...prev };
+            for (const [fieldCode, defaultValue] of Object.entries(defaults)) {
+                if (!isEmptyValue(next[fieldCode])) continue;
+                next[fieldCode] = defaultValue;
+                changed = true;
+            }
+            return changed ? next : prev;
+        });
+    }, [allFields, initialData]);
 
     // ── Formula Engine: scan all fields for component_props.formula ──────────
     const formulaFields = useMemo(() => {
@@ -1075,7 +1108,9 @@ export function FormRenderer({
                     if (f.input_type === 'addmore' && f.add_more_groups) {
                         f.add_more_groups.forEach((g: any) => {
                             const min = typeof g.min_rows === 'number' && g.min_rows > 0 ? g.min_rows : 1;
-                            initialAddMore[g.id] = Array.from({ length: min }).map(() => ({}));
+                            initialAddMore[g.id] = Array.from({ length: min }).map(() =>
+                                buildDefaultValuesForFields(g.columns || []),
+                            );
                         });
                     }
                 });
@@ -1106,6 +1141,15 @@ export function FormRenderer({
             return inputType === 'date'
                 ? `${field.label || 'This field'} cannot be a future date`
                 : `${field.label || 'This field'} cannot be a future date/time`;
+        }
+
+        if (
+            ['text', 'textarea', 'tel', 'number'].includes(inputType) &&
+            isAadhaarVerhoeffEnabled(rules) &&
+            !isEmptyValue(value) &&
+            !isValidAadhaarNumber(value)
+        ) {
+            return rules.message || `${field.label || 'This field'} must be a valid Aadhaar number`;
         }
 
         // Number field: digit-count based min/max + regex
@@ -1287,9 +1331,18 @@ export function FormRenderer({
                         if (isDefaultRow) return;
                         g.columns.forEach((col: any) => {
                             const val = row[col.field_code];
+                            const fieldKey = `${g.id}_${rIdx}_${col.field_code}`;
                             if (col.is_required === 'Y' && isEmptyValue(val)) {
                                 valid = false;
-                                newTouched.add(`${g.id}_${rIdx}_${col.field_code}`);
+                                newErrors[fieldKey] = `${col.label || 'This field'} is required`;
+                                newTouched.add(fieldKey);
+                                return;
+                            }
+                            const err = validateField(col, val);
+                            if (err) {
+                                valid = false;
+                                newErrors[fieldKey] = err;
+                                newTouched.add(fieldKey);
                             }
                         });
                     });
@@ -1316,7 +1369,10 @@ export function FormRenderer({
         setTouched(newTouched);
         setErrors(newErrors);
 
-        if (!valid) return;
+        if (!valid) {
+            scrollToFirstInvalidField();
+            return;
+        }
         if (isLastPage) {
             if (onSubmit) await onSubmit(values, addMoreValues);
             return;
@@ -1496,7 +1552,7 @@ export function FormRenderer({
         }
     };
 
-    const addRow = (gId: number, maxRows: number | null) => {
+    const addRow = (gId: number, maxRows: number | null, columns: any[] = []) => {
         setAddMoreValues(prev => {
             const current = prev[gId] || [];
             const dynamic = getEffectiveAddMoreConstraint(gId, 'add');
@@ -1522,7 +1578,10 @@ export function FormRenderer({
                 delete next[gId];
                 return next;
             });
-            return { ...prev, [gId]: [...current, {}] };
+            return {
+                ...prev,
+                [gId]: [...current, buildDefaultValuesForFields(columns || [])],
+            };
         });
     };
 
@@ -1587,8 +1646,10 @@ export function FormRenderer({
         const key = col.field_code;
         const value = rowValues[key];
         const disabled = readOnly || col.is_readonly === 'Y';
-        const hasErr = touched.has(`${groupId}_${rowIndex}_${key}`) && col.is_required === 'Y' && isEmptyValue(value);
-        const css = `w-100 ${hasErr ? 'p-invalid' : ''}`;
+        const fieldKey = `${groupId}_${rowIndex}_${key}`;
+        const err = validateField(col, value);
+        const showErr = Boolean(err) && (touched.has(fieldKey) || touched.has('ALL_PAGE'));
+        const css = `w-100 ${showErr ? 'p-invalid' : ''}`;
 
         const isCascading = !!col.option_config?.master_table_id;
         if (isCascading) {
@@ -1603,17 +1664,20 @@ export function FormRenderer({
 
             const isMulti = col.input_type === 'multiselect';
             return (
-                <AddMoreDynamicDropdown
-                    masterId={col.option_config.master_table_id}
-                    parentValue={parentValue}
-                    value={value}
-                    onChange={(v: any) => onAddMoreCellChange(groupId, rowIndex, col, v, groupColumns)}
-                    disabled={disabled}
-                    placeholder={col.placeholder || "Select"}
-                    className={css}
-                    appendTo={appendTo}
-                    isMulti={isMulti}
-                />
+                <div>
+                    <AddMoreDynamicDropdown
+                        masterId={col.option_config.master_table_id}
+                        parentValue={parentValue}
+                        value={value}
+                        onChange={(v: any) => onAddMoreCellChange(groupId, rowIndex, col, v, groupColumns)}
+                        disabled={disabled}
+                        placeholder={col.placeholder || "Select"}
+                        className={css}
+                        appendTo={appendTo}
+                        isMulti={isMulti}
+                    />
+                    {showErr ? <small className="text-danger d-block mt-1">{err}</small> : null}
+                </div>
             );
         }
 
@@ -1626,46 +1690,113 @@ export function FormRenderer({
         if (col.master_code && (inputType === 'select' || inputType === 'multiselect')) {
             const parentVal = col.parent_field_code ? (rowValues[col.parent_field_code] ?? values[col.parent_field_code]) : undefined;
             return (
-                <MasterDropdown
-                    masterCode={col.master_code}
-                    parentValue={parentVal}
-                    value={inputType === 'multiselect' ? (value ?? []) : value}
-                    onChange={(v: any) => onAddMoreCellChange(groupId, rowIndex, col, v, groupColumns)}
-                    disabled={disabled}
-                    placeholder={col.placeholder || 'Select'}
-                    className={css}
-                    appendTo={appendTo}
-                    isMulti={inputType === 'multiselect'}
-                />
+                <div>
+                    <MasterDropdown
+                        masterCode={col.master_code}
+                        parentValue={parentVal}
+                        value={inputType === 'multiselect' ? (value ?? []) : value}
+                        onChange={(v: any) => onAddMoreCellChange(groupId, rowIndex, col, v, groupColumns)}
+                        disabled={disabled}
+                        placeholder={col.placeholder || 'Select'}
+                        className={css}
+                        appendTo={appendTo}
+                        isMulti={inputType === 'multiselect'}
+                    />
+                    {showErr ? <small className="text-danger d-block mt-1">{err}</small> : null}
+                </div>
             );
         }
 
         switch (inputType) {
-            case 'textarea': return <InputTextarea className={css} value={value ?? ''} onChange={e => onAddMoreCellChange(groupId, rowIndex, col, e.target.value, groupColumns)} disabled={disabled} placeholder={col.placeholder} rows={2} autoResize />;
-            case 'number': return <InputNumber className={css} value={typeof value === 'number' ? value : null} onValueChange={e => onAddMoreCellChange(groupId, rowIndex, col, e.value, groupColumns)} disabled={disabled} useGrouping={false} placeholder={col.placeholder} />;
+            case 'textarea': return (
+                <div>
+                    <InputTextarea className={css} value={value ?? ''} onChange={e => onAddMoreCellChange(groupId, rowIndex, col, e.target.value, groupColumns)} disabled={disabled} placeholder={col.placeholder} rows={2} autoResize />
+                    {showErr ? <small className="text-danger d-block mt-1">{err}</small> : null}
+                </div>
+            );
+            case 'number': {
+                const vRule = (typeof col.validation_rule === 'string' ? safeParseJSON(col.validation_rule) : col.validation_rule) || {};
+                const maxDigits = typeof col.max_length === 'number' ? col.max_length : (typeof vRule.max_length === 'number' ? vRule.max_length : undefined);
+                if (maxDigits !== undefined) {
+                    return (
+                        <div>
+                            <InputText
+                                className={css}
+                                value={value !== null && value !== undefined ? String(value) : ''}
+                                onChange={e => {
+                                    const raw = e.target.value.replace(/\D/g, '');
+                                    if (raw.length > maxDigits) return;
+                                    onAddMoreCellChange(groupId, rowIndex, col, raw === '' ? null : raw, groupColumns);
+                                }}
+                                disabled={disabled}
+                                placeholder={col.placeholder}
+                                inputMode="numeric"
+                            />
+                            {showErr ? <small className="text-danger d-block mt-1">{err}</small> : null}
+                        </div>
+                    );
+                }
+                return (
+                    <div>
+                        <InputNumber className={css} value={value !== null && value !== undefined && value !== '' ? Number(value) : null} onValueChange={e => onAddMoreCellChange(groupId, rowIndex, col, e.value, groupColumns)} disabled={disabled} useGrouping={false} placeholder={col.placeholder} />
+                        {showErr ? <small className="text-danger d-block mt-1">{err}</small> : null}
+                    </div>
+                );
+            }
             case 'date': {
                 const rules = (typeof col.validation_rule === 'string' ? safeParseJSON(col.validation_rule) : col.validation_rule) || {};
                 const maxDate = allowsFutureDate(rules) ? undefined : new Date();
-                return <Calendar className={css} value={value ? new Date(value) : null} onChange={e => onAddMoreCellChange(groupId, rowIndex, col, e.value, groupColumns)} disabled={disabled} showIcon placeholder={col.placeholder} maxDate={maxDate} />;
+                return (
+                    <div>
+                        <Calendar className={css} value={value ? new Date(value) : null} onChange={e => onAddMoreCellChange(groupId, rowIndex, col, e.value, groupColumns)} disabled={disabled} showIcon placeholder={col.placeholder} maxDate={maxDate} />
+                        {showErr ? <small className="text-danger d-block mt-1">{err}</small> : null}
+                    </div>
+                );
             }
             case 'datetime-local': {
                 const rules = (typeof col.validation_rule === 'string' ? safeParseJSON(col.validation_rule) : col.validation_rule) || {};
                 const maxDate = allowsFutureDate(rules) ? undefined : new Date();
-                return <Calendar className={css} value={value ? new Date(value) : null} onChange={e => onAddMoreCellChange(groupId, rowIndex, col, e.value, groupColumns)} disabled={disabled} showIcon showTime placeholder={col.placeholder} maxDate={maxDate} />;
+                return (
+                    <div>
+                        <Calendar className={css} value={value ? new Date(value) : null} onChange={e => onAddMoreCellChange(groupId, rowIndex, col, e.value, groupColumns)} disabled={disabled} showIcon showTime placeholder={col.placeholder} maxDate={maxDate} />
+                        {showErr ? <small className="text-danger d-block mt-1">{err}</small> : null}
+                    </div>
+                );
             }
-            case 'select': return <Dropdown className={css} value={value ? String(value) : null} options={opts} onChange={e => onAddMoreCellChange(groupId, rowIndex, col, e.value, groupColumns)} disabled={disabled} placeholder={col.placeholder || "Select"} filter appendTo={appendTo} showClear />;
-            case 'multiselect': return <MultiSelect className={css} value={value ?? []} options={opts} onChange={e => onAddMoreCellChange(groupId, rowIndex, col, e.value, groupColumns)} disabled={disabled} placeholder={col.placeholder || "Select"} filter display="chip" appendTo={appendTo} />;
-            case 'checkbox': return <Checkbox checked={Boolean(value)} onChange={e => onAddMoreCellChange(groupId, rowIndex, col, e.checked, groupColumns)} disabled={disabled} />;
+            case 'select': return (
+                <div>
+                    <Dropdown className={css} value={value ? String(value) : null} options={opts} onChange={e => onAddMoreCellChange(groupId, rowIndex, col, e.value, groupColumns)} disabled={disabled} placeholder={col.placeholder || "Select"} filter appendTo={appendTo} showClear />
+                    {showErr ? <small className="text-danger d-block mt-1">{err}</small> : null}
+                </div>
+            );
+            case 'multiselect': return (
+                <div>
+                    <MultiSelect className={css} value={value ?? []} options={opts} onChange={e => onAddMoreCellChange(groupId, rowIndex, col, e.value, groupColumns)} disabled={disabled} placeholder={col.placeholder || "Select"} filter display="chip" appendTo={appendTo} />
+                    {showErr ? <small className="text-danger d-block mt-1">{err}</small> : null}
+                </div>
+            );
+            case 'checkbox': return (
+                <div>
+                    <Checkbox checked={Boolean(value)} onChange={e => onAddMoreCellChange(groupId, rowIndex, col, e.checked, groupColumns)} disabled={disabled} />
+                    {showErr ? <small className="text-danger d-block mt-1">{err}</small> : null}
+                </div>
+            );
             case 'file': {
                 const rules = (typeof col.validation_rule === 'string' ? safeParseJSON(col.validation_rule) : col.validation_rule) || {};
                 return (
                     <div className="d-flex flex-column gap-1">
                         <input type="file" className={`form-control ${css}`} accept={rules.accept || '*'} onChange={(e) => onAddMoreCellChange(groupId, rowIndex, col, e.target.files?.[0], groupColumns)} disabled={disabled} />
                         {value instanceof File && <small className="text-success fw-bold"><i className="pi pi-check-circle me-1" /> {value.name}</small>}
+                        {showErr ? <small className="text-danger d-block">{err}</small> : null}
                     </div>
                 );
             }
-            default: return <InputText className={css} value={value ?? ''} onChange={e => onAddMoreCellChange(groupId, rowIndex, col, e.target.value, groupColumns)} disabled={disabled} placeholder={col.placeholder} />;
+            default: return (
+                <div>
+                    <InputText className={css} value={value ?? ''} onChange={e => onAddMoreCellChange(groupId, rowIndex, col, e.target.value, groupColumns)} disabled={disabled} placeholder={col.placeholder} />
+                    {showErr ? <small className="text-danger d-block mt-1">{err}</small> : null}
+                </div>
+            );
         }
     };
 
@@ -1746,7 +1877,7 @@ export function FormRenderer({
                     <div className="d-flex align-items-center gap-3 flex-wrap mt-3">
                         <button
                             type="button"
-                            onClick={() => addRow(group.id, group.max_rows)}
+                            onClick={() => addRow(group.id, group.max_rows, columns)}
                             disabled={typeof finalMax === 'number' ? rows.length >= finalMax : false}
                             className="border bg-white rounded-2 px-4 py-2 fw-medium"
                             style={{

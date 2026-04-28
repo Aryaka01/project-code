@@ -28,6 +28,11 @@ import {
   useFormBuilderPreview,
 } from '@/hooks/master/useFormBuilderPreview';
 import { useServicePlugin } from '@/service-plugins/_loader';
+import {
+  buildDefaultValuesForFields,
+  isAadhaarVerhoeffEnabled,
+  isValidAadhaarNumber,
+} from '@/utils/formFieldRuntime';
 
 const BOOTSTRAP_SPANS: Record<number, string> = {
   1: "col-md-1", 2: "col-md-2", 3: "col-md-3", 4: "col-md-4",
@@ -594,11 +599,33 @@ export function FormPreview({ serviceId, formTypeId }: Props) {
         const existing = next[g.id] ?? [];
         const minRows = Math.max(1, Number(g.min_rows ?? 0));
         if (existing.length >= minRows) continue;
-        next[g.id] = [...existing, ...Array.from({ length: minRows - existing.length }).map(() => ({}))];
+        next[g.id] = [
+          ...existing,
+          ...Array.from({ length: minRows - existing.length }).map(() =>
+            buildDefaultValuesForFields((g.columns ?? []) as any[]),
+          ),
+        ];
       }
       return next;
     });
   }, [data, pages]);
+
+  useEffect(() => {
+    if (!data) return;
+    const defaults = buildDefaultValuesForFields(allTopLevelFields as any[]);
+    if (Object.keys(defaults).length === 0) return;
+
+    setValues((prev) => {
+      let changed = false;
+      const next = { ...prev };
+      for (const [fieldCode, defaultValue] of Object.entries(defaults)) {
+        if (!isEmptyValue(next[fieldCode])) continue;
+        next[fieldCode] = defaultValue;
+        changed = true;
+      }
+      return changed ? next : prev;
+    });
+  }, [data, allTopLevelFields]);
 
   const headerTitle = useMemo(() => {
     if (!meta) return 'Generate Form — Preview';
@@ -608,12 +635,12 @@ export function FormPreview({ serviceId, formTypeId }: Props) {
   }, [meta]);
 
   const resetAll = useCallback(() => {
-    setValues({});
+    setValues(buildDefaultValuesForFields(allTopLevelFields as any[]));
     setErrors({});
     setAddMoreValues({});
     setTouched(new Set());
     prevValuesRef.current = {};
-  }, []);
+  }, [allTopLevelFields]);
 
   const validateField = useCallback((field: any, value: any, override?: FieldOverrides) => {
     const key = field.field_code;
@@ -652,6 +679,15 @@ export function FormPreview({ serviceId, formTypeId }: Props) {
       return inputType === 'date'
         ? `${field.label || key} cannot be a future date`
         : `${field.label || key} cannot be a future date/time`;
+    }
+
+    if (
+      ['text', 'textarea', 'tel', 'number'].includes(inputType) &&
+      isAadhaarVerhoeffEnabled(rules) &&
+      !isEmptyValue(value) &&
+      !isValidAadhaarNumber(value)
+    ) {
+      return rules.message || `${field.label || key} must be a valid Aadhaar number`;
     }
 
     // Number field: digit-count based min/max + regex
@@ -926,7 +962,10 @@ export function FormPreview({ serviceId, formTypeId }: Props) {
         delete next[group.id];
         return next;
       });
-      return { ...prev, [group.id]: [...current, {}] };
+      return {
+        ...prev,
+        [group.id]: [...current, buildDefaultValuesForFields((group.columns ?? []) as any[])],
+      };
     });
   }, [getEffectiveAddMoreConstraint]);
 
