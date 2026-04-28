@@ -1328,9 +1328,15 @@ export function FormRenderer({
         let valid = true;
         const newErrors: Record<string, string> = {};
         const newTouched = new Set(touched);
+        const nextAddMoreGroupErrors: Record<number, string> = {};
         newTouched.add('ALL_PAGE');
 
         currentFields.forEach((field: any) => {
+            const isHiddenAddMoreChild =
+                (field?.id && hiddenAddMoreChildFieldIds.ids.has(Number(field.id))) ||
+                (field?.field_code && hiddenAddMoreChildFieldIds.codes.has(String(field.field_code)));
+            if (isHiddenAddMoreChild) return;
+
             if (field.input_type !== 'addmore' && field.input_type !== 'button') {
                 const val = values[field.field_code];
                 const ov = computedOverrides[field.field_code];
@@ -1350,6 +1356,7 @@ export function FormRenderer({
             } else {
                 field.add_more_groups?.forEach((g: any) => {
                     const rows = addMoreValues[g.id] || [];
+                    const groupIssues: string[] = [];
                     if (rows.length < (g.min_rows || 0)) valid = false;
                     if (typeof g.max_rows === 'number' && rows.length > Number(g.max_rows)) valid = false;
 
@@ -1360,31 +1367,22 @@ export function FormRenderer({
                         if (Number.isFinite(expected)) {
                             if (dynamic.mode === 'exact' && rows.length !== expected) {
                                 valid = false;
-                                setAddMoreGroupErrors((prev) => ({
-                                    ...prev,
-                                    [g.id]: dynamic.message || `Rows must be exactly ${expected}. Current: ${rows.length}.`,
-                                }));
+                                nextAddMoreGroupErrors[g.id] = dynamic.message || `Rows must be exactly ${expected}. Current: ${rows.length}.`;
                             }
                             if (dynamic.mode === 'min' && rows.length < expected) {
                                 valid = false;
-                                setAddMoreGroupErrors((prev) => ({
-                                    ...prev,
-                                    [g.id]: dynamic.message || `At least ${expected} row(s) required.`,
-                                }));
+                                nextAddMoreGroupErrors[g.id] = dynamic.message || `At least ${expected} row(s) required.`;
                             }
                             if (dynamic.mode === 'max' && rows.length > expected) {
                                 valid = false;
-                                setAddMoreGroupErrors((prev) => ({
-                                    ...prev,
-                                    [g.id]: dynamic.message || `Maximum ${expected} row(s) allowed.`,
-                                }));
+                                nextAddMoreGroupErrors[g.id] = dynamic.message || `Maximum ${expected} row(s) allowed.`;
                             }
                         }
                     }
                     rows.forEach((row: any, rIdx: number) => {
                         const isRowEmpty = g.columns.every((col: any) => isEmptyValue(row[col.field_code]));
-                        const isDefaultRow = rIdx === 0 && !g.min_rows && isRowEmpty;
-                        if (isDefaultRow) return;
+                        const isOptionalEmptyRow = !g.min_rows && isRowEmpty;
+                        if (isOptionalEmptyRow) return;
                         g.columns.forEach((col: any) => {
                             const val = row[col.field_code];
                             const fieldKey = `${g.id}_${rIdx}_${col.field_code}`;
@@ -1392,6 +1390,7 @@ export function FormRenderer({
                                 valid = false;
                                 newErrors[fieldKey] = `${col.label || 'This field'} is required`;
                                 newTouched.add(fieldKey);
+                                groupIssues.push(`Row ${rIdx + 1}: ${col.label || 'This field'}`);
                                 return;
                             }
                             const err = validateField(col, val);
@@ -1399,9 +1398,14 @@ export function FormRenderer({
                                 valid = false;
                                 newErrors[fieldKey] = err;
                                 newTouched.add(fieldKey);
+                                groupIssues.push(`Row ${rIdx + 1}: ${col.label || 'This field'}`);
                             }
                         });
                     });
+                    if (!nextAddMoreGroupErrors[g.id] && groupIssues.length > 0) {
+                        const uniqueIssues = Array.from(new Set(groupIssues));
+                        nextAddMoreGroupErrors[g.id] = `Please complete required Add More fields: ${uniqueIssues.join(', ')}`;
+                    }
                 });
             }
         });
@@ -1424,6 +1428,7 @@ export function FormRenderer({
 
         setTouched(newTouched);
         setErrors(newErrors);
+        setAddMoreGroupErrors(nextAddMoreGroupErrors);
 
         if (!valid) {
             scrollToFirstInvalidField();
