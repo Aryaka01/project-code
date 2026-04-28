@@ -1267,8 +1267,13 @@ export function FormRenderer({
             return '';
         }
 
+        if (plugin?.validateField) {
+            const pluginError = plugin.validateField(String(field.field_code || ''), value, values);
+            if (pluginError) return pluginError;
+        }
+
         return '';
-    }, []);
+    }, [plugin, values]);
 
     const handleChange = (code: string, val: any) => {
         if (readOnly) return;
