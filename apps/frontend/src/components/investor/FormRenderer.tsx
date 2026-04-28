@@ -581,6 +581,18 @@ export function FormRenderer({
     finalActionLabel,
     onActionButton,
 }: Props) {
+    const scrollToFirstInvalidField = useCallback(() => {
+        if (typeof window === 'undefined') return;
+        window.requestAnimationFrame(() => {
+            const target = document.querySelector('.p-invalid, .is-invalid') as HTMLElement | null;
+            if (!target) return;
+            target.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' });
+            if (typeof target.focus === 'function') {
+                target.focus({ preventScroll: true });
+            }
+        });
+    }, []);
+
     const [activePageIndex, setActivePageIndex] = useState(initialPageIndex);
     // Track which pages have been completed (saved & next'd). Pre-fill based on initialPageIndex.
     const [completedPages, setCompletedPages] = useState<Set<number>>(
@@ -1357,7 +1369,10 @@ export function FormRenderer({
         setTouched(newTouched);
         setErrors(newErrors);
 
-        if (!valid) return;
+        if (!valid) {
+            scrollToFirstInvalidField();
+            return;
+        }
         if (isLastPage) {
             if (onSubmit) await onSubmit(values, addMoreValues);
             return;
@@ -1699,12 +1714,35 @@ export function FormRenderer({
                     {showErr ? <small className="text-danger d-block mt-1">{err}</small> : null}
                 </div>
             );
-            case 'number': return (
-                <div>
-                    <InputNumber className={css} value={value !== null && value !== undefined && value !== '' ? Number(value) : null} onValueChange={e => onAddMoreCellChange(groupId, rowIndex, col, e.value, groupColumns)} disabled={disabled} useGrouping={false} placeholder={col.placeholder} />
-                    {showErr ? <small className="text-danger d-block mt-1">{err}</small> : null}
-                </div>
-            );
+            case 'number': {
+                const vRule = (typeof col.validation_rule === 'string' ? safeParseJSON(col.validation_rule) : col.validation_rule) || {};
+                const maxDigits = typeof col.max_length === 'number' ? col.max_length : (typeof vRule.max_length === 'number' ? vRule.max_length : undefined);
+                if (maxDigits !== undefined) {
+                    return (
+                        <div>
+                            <InputText
+                                className={css}
+                                value={value !== null && value !== undefined ? String(value) : ''}
+                                onChange={e => {
+                                    const raw = e.target.value.replace(/\D/g, '');
+                                    if (raw.length > maxDigits) return;
+                                    onAddMoreCellChange(groupId, rowIndex, col, raw === '' ? null : raw, groupColumns);
+                                }}
+                                disabled={disabled}
+                                placeholder={col.placeholder}
+                                inputMode="numeric"
+                            />
+                            {showErr ? <small className="text-danger d-block mt-1">{err}</small> : null}
+                        </div>
+                    );
+                }
+                return (
+                    <div>
+                        <InputNumber className={css} value={value !== null && value !== undefined && value !== '' ? Number(value) : null} onValueChange={e => onAddMoreCellChange(groupId, rowIndex, col, e.value, groupColumns)} disabled={disabled} useGrouping={false} placeholder={col.placeholder} />
+                        {showErr ? <small className="text-danger d-block mt-1">{err}</small> : null}
+                    </div>
+                );
+            }
             case 'date': {
                 const rules = (typeof col.validation_rule === 'string' ? safeParseJSON(col.validation_rule) : col.validation_rule) || {};
                 const maxDate = allowsFutureDate(rules) ? undefined : new Date();

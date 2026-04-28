@@ -5,6 +5,7 @@ import { Link, usePathname } from "@/navigation";
 import { useAuth } from "@/hooks/useAuth";
 import { useTranslations } from "next-intl";
 import { useTenant } from "@/hooks/common/useTenants";
+import { useTenantProjects } from "@/hooks/common/useTenantProjects";
 import { useInvestorApplyServices } from "@/hooks/investor/useInvestorApplyServices";
 
 /* -------------------------
@@ -290,11 +291,33 @@ export default function Sidebar() {
   const [openDropdown, setOpenDropdown] = useState<string | null>(null);
 
   const { user } = useAuth();
-  const { data: tenant } = useTenant(user?.tenantId);
-  const currentTenantId = Number(tenant?.id ?? user?.tenantId ?? 0) || null;
-  const currentProjectId = Number(user?.projectId ?? 0) || null;
-  const { data: applyServices = [], isLoading: isApplyServicesLoading } =
-    useInvestorApplyServices(currentTenantId, currentProjectId);
+  const resolvedTenantId =
+    user?.tenantId ?? user?.assignmentTenantId ?? user?.userTenantId ?? null;
+  const resolvedProjectId =
+    user?.projectId ?? user?.assignmentProjectId ?? user?.userProjectId ?? null;
+  const { data: tenant } = useTenant(resolvedTenantId);
+  const { data: tenantProjects = [], isLoading: isTenantProjectsLoading } =
+    useTenantProjects(resolvedTenantId);
+  const currentTenantId = Number(tenant?.id ?? resolvedTenantId ?? 0) || null;
+  const activeTenantProjects = tenantProjects.filter((project) => project.is_active);
+  const activeProjectIds = new Set(activeTenantProjects.map((project) => Number(project.id)));
+  const currentProjectId =
+    Number(resolvedProjectId ?? 0) > 0 && activeProjectIds.has(Number(resolvedProjectId))
+      ? Number(resolvedProjectId)
+      : activeTenantProjects.length === 1
+        ? Number(activeTenantProjects[0].id)
+        : Number(resolvedProjectId ?? 0) || null;
+  const {
+    data: applyServices = [],
+    isLoading: isApplyServicesLoading,
+    isError: isApplyServicesError,
+    error: applyServicesError,
+  } =
+    useInvestorApplyServices(currentTenantId, currentProjectId, {
+      enabled:
+        Boolean(currentTenantId) &&
+        (!resolvedTenantId || !isTenantProjectsLoading),
+    });
   const tenantLogoUrl = normalizeLogoUrl(tenant?.logo_url || user?.logoUrl) || "/img/logo.png";
   const tenantLogoAlt = tenant?.name?.trim() || user?.tenantName?.trim() || "Invest Uttarakhand";
   const tenantSlug = String(tenant?.slug || "").trim().toLowerCase();
@@ -323,9 +346,47 @@ export default function Sidebar() {
     return href;
   };
 
+  useEffect(() => {
+    if (process.env.NODE_ENV !== "development") return;
+
+    console.log("[InvestorSidebar] Apply Services context", {
+      email: user?.email ?? null,
+      roleName: user?.roleName ?? null,
+      tenantId: currentTenantId,
+      resolvedProjectId,
+      effectiveProjectId: currentProjectId,
+      tenantSlug,
+      tenantProjects,
+      loading: isApplyServicesLoading,
+      error: isApplyServicesError
+        ? applyServicesError instanceof Error
+          ? applyServicesError.message
+          : String(applyServicesError)
+        : null,
+      count: Array.isArray(applyServices) ? applyServices.length : 0,
+      services: applyServices,
+    });
+  }, [
+    applyServices,
+    applyServicesError,
+    currentProjectId,
+    currentTenantId,
+    isApplyServicesError,
+    isApplyServicesLoading,
+    resolvedProjectId,
+    tenantSlug,
+    tenantProjects,
+    user?.email,
+    user?.roleName,
+  ]);
+
   const applyServiceChildren: Child[] = useMemo(() => {
-    if (isApplyServicesLoading) {
+    if (isTenantProjectsLoading || isApplyServicesLoading) {
       return [{ name: "Loading services...", href: "#", icon: Icons.dot }];
+    }
+
+    if (isApplyServicesError) {
+      return [{ name: "Unable to load services", href: "#", icon: Icons.dot }];
     }
 
     return applyServices.map((service) => ({
@@ -333,7 +394,12 @@ export default function Sidebar() {
       href: `/investor/services/${service.serviceId}/apply/1`,
       icon: Icons.dot,
     }));
-  }, [applyServices, isApplyServicesLoading]);
+  }, [
+    applyServices,
+    isApplyServicesError,
+    isApplyServicesLoading,
+    isTenantProjectsLoading,
+  ]);
 
   const roleBasedMenuItems: MenuItem[] = useMemo(() => {
     if (isBwgRole) {

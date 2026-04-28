@@ -30,9 +30,11 @@ async function fetchInvestorApplyServices(
 export function useInvestorApplyServices(
   tenantId?: number | null,
   projectId?: number | null,
+  options?: { enabled?: boolean },
 ) {
   return useQuery({
     queryKey: ['investor-apply-services', tenantId ?? null, projectId ?? null],
     queryFn: () => fetchInvestorApplyServices(tenantId, projectId),
+    enabled: (options?.enabled ?? true) && Boolean(tenantId),
   });
 }
