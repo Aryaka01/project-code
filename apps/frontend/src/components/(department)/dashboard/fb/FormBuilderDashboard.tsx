@@ -10,24 +10,17 @@ function StatCard({ label, value, accent, onClick }: {
 }) {
   return (
     <div
+      className={`stat-card ${accent}`}
       onClick={onClick}
       style={{
-        background: '#fff',
-        border: '1px solid #e5e7eb',
-        borderTop: `4px solid ${accent}`,
-        borderRadius: 10,
-        padding: '18px 20px',
+        background: accent,
         cursor: onClick ? 'pointer' : 'default',
-        boxShadow: '0 1px 3px rgba(0,0,0,0.06)',
-        minWidth: 140,
-        flex: '1 1 140px',
-        transition: 'box-shadow 0.15s',
       }}
-      onMouseEnter={(e) => onClick && (e.currentTarget.style.boxShadow = '0 4px 12px rgba(0,0,0,0.12)')}
+      onMouseEnter={(e) => onClick && (e.currentTarget.style.boxShadow = '0 4px 20px rgba(0,0,0,0.01)')}
       onMouseLeave={(e) => onClick && (e.currentTarget.style.boxShadow = '0 1px 3px rgba(0,0,0,0.06)')}
     >
-      <div style={{ fontSize: '0.8rem', color: '#6b7280', fontWeight: 500, marginBottom: 6 }}>{label}</div>
-      <div style={{ fontSize: '2rem', fontWeight: 700, color: '#111827', lineHeight: 1 }}>{value}</div>
+      <div className="stat-card-label">{label}</div>
+      <div className="stat-card-value">{value}</div>
     </div>
   );
 }
@@ -58,7 +51,7 @@ export default function FormBuilderDashboard() {
   if (!roleId) {
     return (
       <div style={{ padding: '2rem' }}>
-        <div style={{ background: '#fef3c7', border: '1px solid #fcd34d', borderRadius: 8, padding: '14px 18px', color: '#92400e' }}>
+        <div style={{ background: '#fef3c7', border: '5px solid #fcd34d', borderRadius: 8, padding: '14px 18px', color: '#92400e' }}>
           Dashboard is not configured for this role.
         </div>
       </div>
@@ -80,11 +73,11 @@ export default function FormBuilderDashboard() {
 
       {/* Stat cards */}
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 14, marginBottom: '1.5rem' }}>
-        <StatCard label="Pending"   value={countsLoading ? '…' : pending}   accent="#f59e0b" />
-        <StatCard label="Forwarded" value={countsLoading ? '…' : forwarded} accent="#2563eb" />
-        <StatCard label="Approved"  value={countsLoading ? '…' : approved}  accent="#10b981" />
-        <StatCard label="Rejected"  value={countsLoading ? '…' : rejected}  accent="#ef4444" />
-        <StatCard label="Reverted"  value={countsLoading ? '…' : reverted}  accent="#f97316" />
+        <StatCard label="Pending"   value={countsLoading ? '…' : pending}   accent="pending" />
+        <StatCard label="Forwarded" value={countsLoading ? '…' : forwarded} accent="forwarded" />
+        <StatCard label="Approved"  value={countsLoading ? '…' : approved}  accent="approved" />
+        <StatCard label="Rejected"  value={countsLoading ? '…' : rejected}  accent="rejected" />
+        <StatCard label="Reverted"  value={countsLoading ? '…' : reverted}  accent="reverted" />
       </div>
 
       {/* Table */}

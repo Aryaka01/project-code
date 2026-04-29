@@ -194,7 +194,7 @@ export default function Header() {
               className="flex items-center gap-3 pl-3 border-l border-slate-200"
             >
               <div className="w-10 h-10 rounded-full bg-white flex items-center justify-center text-slate-700 font-semibold">
-                <img src="/img/icons/profile.svg"></img>
+                <img src="/img/icons/profile.svg" alt="User profile" />
               </div>
               <div className="leading-tight text-left hidden md:block">
                 <p className="text-sm font-medium text-slate-800">{getDisplayName()}</p>
@@ -203,15 +203,15 @@ export default function Header() {
             </button>
 
             {showProfile && (
-              <div className="absolute right-0 mt-3 w-44 bg-white rounded-xl shadow-lg border border-slate-100 overflow-hidden z-50">
-                <Link prefetch href="/investor/settings" className="flex items-center px-4 py-2 text-sm text-slate-700 hover:bg-slate-100">
+              <div className="user-dropdown absolute right-0 mt-3 w-44 bg-white rounded-xl shadow-lg border border-slate-100 overflow-hidden z-50">
+                <Link prefetch href="/investor/settings" className="flex items-center px-4 py-2 hover:bg-slate-100">
                   {t('Settings')}
                 </Link>
-                <Link prefetch href="/investor/profile" className="flex items-center px-4 py-2 text-sm text-slate-700 hover:bg-slate-100">
+                <Link prefetch href="/investor/profile" className="flex items-center px-4 py-2 hover:bg-slate-100">
                   {t('My Profile')}
                 </Link>
                 <div className="border-t border-slate-100"></div>
-                <button onClick={handleLogout} className="flex w-full items-center px-4 py-2 text-sm text-primary hover:bg-red-50">
+                <button onClick={handleLogout} className="flex w-full items-center px-4 py-2 hover:bg-slate-100">
                   {t('Sign Out')}
                 </button>
               </div>
