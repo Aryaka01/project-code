@@ -17,6 +17,7 @@ import { CalculationConfig } from "@/components/admin/master/CalculationEditor";
 import { calculateFieldValue } from "@/hooks/useCalculations";
 import { useMasterTables } from "@/hooks/master/useSchemes";
 import { evaluateFormulaSync, preloadMathjs, formulaHasDateFunctions } from "@/utils/formulaEngine";
+import { useServicePlugin } from "@/service-plugins/_loader";
 
 // ----------------------------------------------------------------------
 // ✅ 1. THEME & GRID MAPPINGS (Supports Bootstrap + Tailwind)
@@ -206,6 +207,7 @@ interface DynamicFormRendererProps {
   formStructure: FormSection[];
   fieldMaster: FieldMasterDef[];
   values: Record<string, any>;
+  serviceId?: string;
   onChange: (fieldCode: string, value: any) => void;
   onSetValues?: (values: Record<string, any>) => void;
   errors?: Record<string, string>;
@@ -1282,6 +1284,7 @@ export const DynamicFormRenderer = ({
   formStructure,
   fieldMaster,
   values,
+  serviceId,
   onChange,
   onSetValues,
   onApiError,
@@ -1293,44 +1296,72 @@ export const DynamicFormRenderer = ({
   theme = "bootstrap",
   rules = [], // ✅ Form Rules
 }: DynamicFormRendererProps) => {
+  const plugin = useServicePlugin(serviceId);
+
   // ✅ COMPUTE LOGIC OVERRIDES
   const computedOverrides = useMemo(() => {
     const out: Record<string, FieldOverrides> = {};
-    if (!rules || !Array.isArray(rules)) return out;
+    if (rules && Array.isArray(rules)) {
+      const activeRules = rules.filter((r) => r.is_active === "Y");
 
-    const activeRules = rules.filter((r) => r.is_active === "Y");
+      for (const rule of activeRules) {
+        try {
+          // Check condition
+          if (!evaluateRuleCondition(rule.when_json, values)) continue;
 
-    for (const rule of activeRules) {
-      try {
-        // Check condition
-        if (!evaluateRuleCondition(rule.when_json, values)) continue;
+          // Apply Actions
+          const actions = rule.then_json?.actions || [];
+          if (Array.isArray(actions)) {
+            for (const act of actions) {
+              const target = act.targetField || act.target_field_code;
+              if (!target) continue;
 
-        // Apply Actions
-        const actions = rule.then_json?.actions || [];
-        if (Array.isArray(actions)) {
-          for (const act of actions) {
-            const target = act.targetField || act.target_field_code;
-            if (!target) continue;
+              if (!out[target]) out[target] = {};
 
-            if (!out[target]) out[target] = {};
-
-            // Support legacy format and new LogicBuilderModal format
-            if (act.set) {
-              // Legacy: { set: { visible: true } }
-              Object.assign(out[target], act.set);
-            } else if (act.action && act.value !== undefined) {
-              // New: { action: 'visible', value: true }
-              // Map 'visible'/'required'/'readonly'
-              (out[target] as any)[act.action] = act.value;
+              // Support legacy format and new LogicBuilderModal format
+              if (act.set) {
+                // Legacy: { set: { visible: true } }
+                Object.assign(out[target], act.set);
+              } else if (act.action && act.value !== undefined) {
+                // New: { action: 'visible', value: true }
+                // Map 'visible'/'required'/'readonly'
+                (out[target] as any)[act.action] = act.value;
+              }
             }
           }
+        } catch (e) {
+          console.warn("Rule Engine Error", e);
         }
-      } catch (e) {
-        console.warn("Rule Engine Error", e);
       }
     }
+    if (plugin) {
+      const allFields = formStructure.flatMap((section) => section.fields || []);
+      for (const field of allFields) {
+        const fieldCode = field.field_code;
+        if (!fieldCode) continue;
+
+        const pluginVisible = plugin.isFieldVisible?.(fieldCode, values);
+        if (pluginVisible !== undefined) {
+          if (!out[fieldCode]) out[fieldCode] = {};
+          out[fieldCode].visible = pluginVisible;
+        }
+
+        const pluginRequired = plugin.isFieldRequired?.(fieldCode, values);
+        if (pluginRequired !== undefined) {
+          if (!out[fieldCode]) out[fieldCode] = {};
+          out[fieldCode].required = pluginRequired;
+        }
+
+        const pluginReadonly = plugin.isFieldReadonly?.(fieldCode, values);
+        if (pluginReadonly !== undefined) {
+          if (!out[fieldCode]) out[fieldCode] = {};
+          out[fieldCode].readonly = pluginReadonly;
+        }
+      }
+    }
+
     return out;
-  }, [rules, values]);
+  }, [formStructure, plugin, rules, values]);
 
   if (!formStructure || formStructure.length === 0) {
     return <div className="p-4 text-center text-muted">No form structure.</div>;
@@ -1365,10 +1396,12 @@ export const DynamicFormRenderer = ({
 export const useDynamicForm = (
   initialValues: Record<string, any> = {},
   formStructure?: FormSection[],
+  serviceId?: string,
 ) => {
   const [values, setValues] = useState<Record<string, any>>(initialValues);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [touched, setTouched] = useState<Record<string, boolean>>({});
+  const plugin = useServicePlugin(serviceId);
 
   // Extract calculated fields
   const calculatedFields = useMemo(() => {
@@ -1485,7 +1518,16 @@ export const useDynamicForm = (
       // Block direct editing of formula-computed fields (auto-calculated by engine)
       if (formulaFields[fieldCode]) return;
 
-      setValues((prev) => ({ ...prev, [fieldCode]: value }));
+      setValues((prev) => {
+        const next = { ...prev, [fieldCode]: value };
+        if (plugin?.onFieldChange) {
+          const pluginUpdates = plugin.onFieldChange(fieldCode, value, next);
+          if (pluginUpdates && typeof pluginUpdates === "object") {
+            Object.assign(next, pluginUpdates);
+          }
+        }
+        return next;
+      });
       setTouched((prev) => ({ ...prev, [fieldCode]: true }));
       setErrors((prev) => {
         const newErrors = { ...prev };
@@ -1493,7 +1535,7 @@ export const useDynamicForm = (
         return newErrors;
       });
     },
-    [calculatedFields, formulaFields],
+    [calculatedFields, formulaFields, plugin],
   );
 
   const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -1525,6 +1567,33 @@ export const useDynamicForm = (
             }
           }
         }
+      }
+
+      if (plugin) {
+        structure.forEach((section) => {
+          section.fields.forEach((field) => {
+            const fieldCode = field.field_code;
+            if (!fieldCode) return;
+
+            const pluginVisible = plugin.isFieldVisible?.(fieldCode, values);
+            if (pluginVisible !== undefined) {
+              if (!overrides[fieldCode]) overrides[fieldCode] = {};
+              overrides[fieldCode].visible = pluginVisible;
+            }
+
+            const pluginRequired = plugin.isFieldRequired?.(fieldCode, values);
+            if (pluginRequired !== undefined) {
+              if (!overrides[fieldCode]) overrides[fieldCode] = {};
+              overrides[fieldCode].required = pluginRequired;
+            }
+
+            const pluginReadonly = plugin.isFieldReadonly?.(fieldCode, values);
+            if (pluginReadonly !== undefined) {
+              if (!overrides[fieldCode]) overrides[fieldCode] = {};
+              overrides[fieldCode].readonly = pluginReadonly;
+            }
+          });
+        });
       }
 
       // 2) Validate the structure (single pass)
@@ -1665,6 +1734,12 @@ export const useDynamicForm = (
             }
           }
 
+          const pluginError = plugin?.validateField?.(field.field_code, value, values);
+          if (pluginError) {
+            newErrors[field.field_code] = pluginError;
+            return;
+          }
+
           if (
             componentType === "email" &&
             typeof value === "string" &&
@@ -1688,7 +1763,7 @@ export const useDynamicForm = (
       setErrors(newErrors);
       return Object.keys(newErrors).length === 0;
     },
-    [values],
+    [plugin, values],
   );
 
   const reset = useCallback((newValues: Record<string, any> = {}) => {

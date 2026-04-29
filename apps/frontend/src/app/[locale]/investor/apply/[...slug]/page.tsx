@@ -247,7 +247,7 @@ export default function ApplicationFormPage() {
 
   // Pass formSections to useDynamicForm for calculation support
   const { values, errors, handleChange, setValues, validate, reset } =
-    useDynamicForm({}, formSections);
+    useDynamicForm({}, formSections, scheme?.service_id);
 
   // Prefill form values if user is editing a REVERTED submission
   useEffect(() => {
@@ -1118,6 +1118,7 @@ export default function ApplicationFormPage() {
                 formStructure={currentStepSections}
                 fieldMaster={fieldMaster}
                 values={values}
+                serviceId={scheme?.service_id}
                 onChange={handleChange}
                 errors={errors}
                 requiredDocuments={values.required_documents}
@@ -1128,6 +1129,7 @@ export default function ApplicationFormPage() {
               formStructure={formSections}
               fieldMaster={fieldMaster}
               values={values}
+              serviceId={scheme?.service_id}
               onChange={handleChange}
               errors={errors}
               requiredDocuments={values.required_documents}

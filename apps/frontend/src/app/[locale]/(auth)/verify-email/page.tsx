@@ -89,13 +89,16 @@ export default function VerifyEmailPage() {
                     lastName: profile?.lastName || '',
                     deptId: profile?.deptId,
                     tenantId: user.tenantId ?? null,
+                    projectId: user.projectId ?? null,
                     tenantSlug: user.tenantSlug ?? null,
                     tenantName: user.tenantName ?? null,
                     logoUrl: user.logoUrl ?? null,
                     availableThemes: user.availableThemes ?? [],
                     tenantSource: user.tenantSource ?? null,
                     userTenantId: user.userTenantId ?? null,
+                    userProjectId: user.userProjectId ?? null,
                     assignmentTenantId: user.assignmentTenantId ?? null,
+                    assignmentProjectId: user.assignmentProjectId ?? null,
                 });
 
                 if (resources) {

@@ -141,6 +141,11 @@ export default function ApplicationFormPage() {
         }
     };
 
+    const handleEnsureSubmissionId = async ({ values, addMoreValues, currentPageIndex }: any) => {
+        const saveResult = await saveProgress(values, addMoreValues, currentPageIndex);
+        return Number(saveResult?.submissionId || 0) || null;
+    };
+
     const handleSubmit = async (values: any, addMoreValues: any) => {
         setIsSubmitting(true);
         try {
@@ -194,6 +199,7 @@ export default function ApplicationFormPage() {
                     initialData={initialData}
                     initialPageIndex={initialPageIndex}
                     onSaveNext={handleSaveNext}
+                    onEnsureSubmissionId={handleEnsureSubmissionId}
                     onSubmit={handleSubmit}
                     onCancel={() => router.back()}
                     isSubmitting={isSubmitting}
