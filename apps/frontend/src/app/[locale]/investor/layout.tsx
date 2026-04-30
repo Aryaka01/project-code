@@ -1,5 +1,5 @@
 "use client";
-
+import "bootstrap/dist/js/bootstrap.bundle.min.js";
 import "./investor.css";
 import React, { useEffect } from "react";
 import { usePathname } from "next/navigation";
