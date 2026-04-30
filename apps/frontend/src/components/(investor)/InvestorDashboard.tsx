@@ -115,7 +115,7 @@ export const InvestorDashboard = () => {
 
         <div className="grid grid-cols-12 gap-6 mt-10">
           <div className="col-span-12 lg:col-span-12 space-y-6">
-            <InprincipleApplicationList serviceId="943.0" onCountChange={setApplicationCount} />
+            <InprincipleApplicationList onCountChange={setApplicationCount} />
           </div>
 
           <div className="col-span-12 lg:col-span-4 space-y-6 hidden">

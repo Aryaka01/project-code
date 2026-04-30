@@ -183,8 +183,6 @@ export function MiddleSection({ tabs, statusFilter, enabled }: MiddleSectionProp
               items.map((item, idx) => {
                 const sStyle = STATUS_STYLE[String(item.status || '').toUpperCase()] ?? { bg: '#f3f4f6', color: '#374151' };
                 const slaBreached = item.slaBreached === true;
-                console.log(item.status)
-                console.log(item.statusLabel)
                 return (
                   <tr
                     key={item.submissionId ?? idx}

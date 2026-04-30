@@ -1,17 +1,17 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../database/prisma.service';
 import { WorkflowBuilderEngineService } from '../workflow-builder/workflow-builder-engine.service';
-import { YnFlag } from '@prisma/client';
+import { OptionSourceType, YnFlag } from '@prisma/client';
 
 // Tab → { approvStatus, actionStatuses[] }
 // approvStatus: 'P' = pending action, 'V' = action taken
 const TAB_FORWARD_FILTER: Record<string, { approvStatus: string; actionStatuses?: string[] }> = {
   pending:   { approvStatus: 'P' },
-  forwarded: { approvStatus: 'V', actionStatuses: ['F'] },
-  completed: { approvStatus: 'V', actionStatuses: ['F', 'A'] }, // Supporting 'completed' key
-  approved:  { approvStatus: 'V', actionStatuses: ['A'] },
-  rejected:  { approvStatus: 'V', actionStatuses: ['R'] },
-  reverted:  { approvStatus: 'V', actionStatuses: ['RBI', 'H'] },
+  forwarded: { approvStatus: 'V', actionStatuses: ['F', 'FORWARD'] },
+  completed: { approvStatus: 'V', actionStatuses: ['F', 'FORWARD', 'A', 'APPROVE', 'R', 'REJECT', 'RBI', 'REVERT', 'RETURN', 'H'] }, // Supporting 'completed' key
+  approved:  { approvStatus: 'V', actionStatuses: ['A', 'APPROVE'] },
+  rejected:  { approvStatus: 'V', actionStatuses: ['R', 'REJECT'] },
+  reverted:  { approvStatus: 'V', actionStatuses: ['RBI', 'REVERT', 'RETURN', 'H'] },
   history:   { approvStatus: '' }, // all
 };
 
@@ -76,6 +76,7 @@ export class FbDashboardService {
         forwardedDistId: true,
         createdOn:       true,
         actionStatus:    true,
+        approvStatus:    true,
       },
       distinct: ['appSubId'],
       orderBy:  [{ createdOn: 'desc' }, { apprLvlId: 'desc' }],
@@ -200,17 +201,22 @@ export class FbDashboardService {
         const subId = Number(fwd.appSubId);
         const sub = subMap.get(subId);
         if (!sub) return;
+        const resolvedStatus = this.resolveInboxStatusFromForward(
+          fwd.approvStatus,
+          fwd.actionStatus,
+          sub.applicationStatus,
+        );
         combinedMap.set(subId, {
             id:           subId,
             submissionId: subId,
             serviceId:    sub.serviceId,
             serviceName:  serviceMap.get(sub.serviceId) || sub.serviceId,
-            unitName:     sub.unitName || `Application #${sub.submissionId}`,
+            unitName:     this.getDisplayUnitName(sub.unitName, sub.fieldValue, sub.submissionId),
             investorName: this.extractApplicantName(sub.fieldValue),
             department:   deptMap.get(Number(sub.deptId || 0)) || 'N/A',
             receivedDate: fwd.createdOn || sub.applicationUpdatedDateTime,
-            status:       String(sub.applicationStatus || 'P').trim().toUpperCase(),
-            statusLabel:  this.friendlyStatus(sub.applicationStatus),
+            status:       resolvedStatus,
+            statusLabel:  this.friendlyStatus(resolvedStatus),
             actionUrl:    `/department/workflow/${sub.submissionId}`,
             dueAt:        null,
             slaBreached:  false,
@@ -222,17 +228,21 @@ export class FbDashboardService {
         const subId = Number(v2.applicationId);
         const sub = subMap.get(subId);
         if (!sub) return;
+        const workflowStatus = this.resolveInboxStatusFromWorkflowTask(
+          v2,
+          sub.applicationStatus,
+        );
         combinedMap.set(subId, {
             id:           subId,
             submissionId: subId,
             serviceId:    sub.serviceId,
             serviceName:  serviceMap.get(sub.serviceId) || sub.serviceId,
-            unitName:     sub.unitName || `Application #${sub.submissionId}`,
+            unitName:     this.getDisplayUnitName(sub.unitName, sub.fieldValue, sub.submissionId),
             investorName: this.extractApplicantName(sub.fieldValue),
             department:   deptMap.get(Number(sub.deptId || 0)) || 'N/A',
             receivedDate: v2.startedAt || sub.applicationUpdatedDateTime,
-            status:       v2.currentProcessCode || String(sub.applicationStatus || 'P').trim().toUpperCase(),
-            statusLabel:  v2.currentProcessName || this.friendlyStatus(sub.applicationStatus),
+            status:       workflowStatus.status,
+            statusLabel:  workflowStatus.label,
             actionUrl:    `/department/workflow-v2/${sub.submissionId}`,
             dueAt:        null,
             slaBreached:  false,
@@ -276,6 +286,7 @@ export class FbDashboardService {
       },
       include: {
         formField: { include: { category: true } },
+        optionConfig: true,
       },
       orderBy: [{ category_id: 'asc' }, { preference: 'asc' }],
     });
@@ -297,14 +308,19 @@ export class FbDashboardService {
       select: { service_name: true },
     });
 
+    const resolvedFormData = await this.resolveDisplayFormData(
+      (submission.fieldValue || {}) as Record<string, unknown>,
+      builderFields,
+    );
+
     return {
       submissionId:  Number(submission.submissionId),
       status:        String(submission.applicationStatus || 'P').toUpperCase(),
       statusLabel:   this.friendlyStatus(submission.applicationStatus),
       serviceId:     submission.serviceId,
       serviceName:   service?.service_name || submission.serviceId,
-      unitName:      submission.unitName || '',
-      formData:      (submission.fieldValue || {}) as Record<string, unknown>,
+      unitName:      this.getDisplayUnitName(submission.unitName, submission.fieldValue, submission.submissionId),
+      formData:      resolvedFormData,
       fieldSchema,
       createdDate:   submission.applicationCreatedDate,
       updatedDate:   submission.applicationUpdatedDateTime,
@@ -1107,6 +1123,335 @@ export class FbDashboardService {
   }
 
   // ── Helpers ───────────────────────────────────────────────────────────────
+  private resolveInboxStatusFromForward(
+    approvStatus?: string | null,
+    actionStatus?: string | null,
+    fallbackStatus?: string | null,
+  ): string {
+    const appr = String(approvStatus || '').trim().toUpperCase();
+    if (appr === 'P') return 'P';
+
+    const action = String(actionStatus || '').trim().toUpperCase();
+    if (action) return this.mapWorkflowActionCodeToStatus(action) || action;
+
+    return String(fallbackStatus || 'P').trim().toUpperCase() || 'P';
+  }
+
+  private resolveInboxStatusFromWorkflowTask(
+    task: any,
+    fallbackStatus?: string | null,
+  ): { status: string; label: string } {
+    const taskState = String(task?.status || '').trim().toUpperCase();
+    const lastAction = String(task?.auditLogs?.[0]?.actionCode || '').trim().toUpperCase();
+
+    if (taskState === 'COMPLETED' && lastAction) {
+      const status = this.mapWorkflowActionCodeToStatus(lastAction) || lastAction;
+      return { status, label: this.friendlyStatus(status) };
+    }
+
+    const status = String(task?.currentProcessCode || fallbackStatus || 'P')
+      .trim()
+      .toUpperCase() || 'P';
+    const label = String(task?.currentProcessName || '').trim() || this.friendlyStatus(status);
+    return { status, label };
+  }
+
+  private mapWorkflowActionCodeToStatus(actionCode?: string | null): string | null {
+    const code = String(actionCode || '').trim().toUpperCase();
+    if (!code) return null;
+    if (['APPROVE', 'APPROVED', 'A'].includes(code)) return 'A';
+    if (['REJECT', 'REJECTED', 'R'].includes(code)) return 'R';
+    if (['FORWARD', 'FORWARDED', 'F'].includes(code)) return 'F';
+    if (['REVERT', 'RETURN', 'RBI', 'REVERTED', 'H'].includes(code)) return 'RBI';
+    return code;
+  }
+
+  private getDisplayUnitName(
+    unitName: unknown,
+    fieldValue: unknown,
+    submissionId?: number | bigint | string | null,
+  ): string {
+    const rawUnit = String(unitName || '').trim();
+    if (rawUnit && !/^\d+(\.\d+)?$/.test(rawUnit)) {
+      return rawUnit;
+    }
+
+    const flat = this.flattenFieldValue(fieldValue);
+    const preferredKeys = [
+      'UK-FCL-03893_0',
+      'UK-FCL-03886_0',
+      'unitName',
+      'companyName',
+      'projectName',
+      'promoterName',
+      'applicant_name',
+    ];
+
+    for (const key of preferredKeys) {
+      const value = flat[key];
+      if (value === null || value === undefined) continue;
+      const text = String(value).trim();
+      if (!text || /^\d+(\.\d+)?$/.test(text)) continue;
+      return text;
+    }
+
+    if (rawUnit) return rawUnit;
+    const sid = Number(submissionId || 0);
+    return sid > 0 ? `Application #${sid}` : 'Application';
+  }
+
+  private flattenFieldValue(fieldValue: unknown): Record<string, unknown> {
+    const out: Record<string, unknown> = {};
+
+    const visit = (node: unknown) => {
+      if (!this.isPlainObject(node)) return;
+      for (const [key, value] of Object.entries(node)) {
+        if (Array.isArray(value)) continue;
+        if (this.isPlainObject(value)) {
+          visit(value);
+          continue;
+        }
+        out[key] = value;
+      }
+    };
+
+    visit(fieldValue);
+    return out;
+  }
+
+  private async resolveDisplayFormData(
+    formData: Record<string, unknown>,
+    builderFields: Array<{
+      formField?: { formCheckId?: string | null } | null;
+      optionConfig?: {
+        source_type?: OptionSourceType | string | null;
+        master_table_id?: number | null;
+        static_options?: unknown;
+      } | null;
+    }>,
+  ): Promise<Record<string, unknown>> {
+    const source = this.isPlainObject(formData) ? formData : {};
+    const fieldResolvers = new Map<string, { source: 'STATIC' | 'MASTER'; staticMap?: Map<string, string>; masterId?: number }>();
+
+    for (const bf of builderFields) {
+      const fieldCode = String(bf?.formField?.formCheckId || '').trim();
+      const optionConfig = bf?.optionConfig;
+      if (!fieldCode || !optionConfig) continue;
+
+      const sourceType = String(optionConfig.source_type || '').trim().toUpperCase();
+      if (sourceType === OptionSourceType.STATIC) {
+        fieldResolvers.set(fieldCode, {
+          source: 'STATIC',
+          staticMap: this.parseStaticOptions(optionConfig.static_options),
+        });
+        continue;
+      }
+
+      if (sourceType === OptionSourceType.MASTER && Number(optionConfig.master_table_id || 0) > 0) {
+        fieldResolvers.set(fieldCode, {
+          source: 'MASTER',
+          masterId: Number(optionConfig.master_table_id),
+        });
+      }
+    }
+
+    const masterWanted = new Map<number, { ids: Set<bigint>; codes: Set<string> }>();
+    for (const [fieldCode, resolver] of fieldResolvers.entries()) {
+      if (resolver.source !== 'MASTER' || !resolver.masterId) continue;
+
+      const collectFromNode = (node: unknown) => {
+        if (Array.isArray(node)) {
+          node.forEach((item) => collectFromNode(item));
+          return;
+        }
+        if (!this.isPlainObject(node)) return;
+
+        for (const [key, value] of Object.entries(node)) {
+          if (key === fieldCode) {
+            const bucket = masterWanted.get(resolver.masterId!) || { ids: new Set<bigint>(), codes: new Set<string>() };
+            for (const token of this.extractOptionTokens(value)) {
+              if (/^\d+$/.test(token)) {
+                try {
+                  bucket.ids.add(BigInt(token));
+                } catch {
+                  bucket.codes.add(token);
+                }
+              } else {
+                bucket.codes.add(token);
+              }
+            }
+            masterWanted.set(resolver.masterId!, bucket);
+          }
+          if (this.isPlainObject(value) || Array.isArray(value)) {
+            collectFromNode(value);
+          }
+        }
+      };
+
+      collectFromNode(source);
+    }
+
+    const masterLabelMaps = new Map<number, Map<string, string>>();
+    for (const [masterId, wanted] of masterWanted.entries()) {
+      const orConditions: any[] = [];
+      if (wanted.ids.size > 0) {
+        orConditions.push({ id: { in: Array.from(wanted.ids) } });
+      }
+      if (wanted.codes.size > 0) {
+        orConditions.push({ code: { in: Array.from(wanted.codes) } });
+      }
+      if (!orConditions.length) continue;
+
+      const rows = await this.prisma.masterData.findMany({
+        where: {
+          master_id: masterId,
+          is_active: true,
+          OR: orConditions,
+        },
+        select: { id: true, code: true, data: true },
+      });
+
+      const labelMap = new Map<string, string>();
+      for (const row of rows) {
+        const label = this.extractMasterLabel(row.data, String(row.id));
+        labelMap.set(String(row.id), label);
+        const rowCode = String(row.code || '').trim();
+        if (rowCode) labelMap.set(rowCode, label);
+      }
+
+      masterLabelMaps.set(masterId, labelMap);
+    }
+
+    const resolveOptionValue = (value: unknown, labelMap: Map<string, string>): unknown => {
+      const resolveSingle = (raw: unknown): unknown => {
+        if (raw === null || raw === undefined) return raw;
+        const key = String(raw).trim();
+        if (!key) return raw;
+        return labelMap.get(key) || raw;
+      };
+
+      if (Array.isArray(value)) {
+        return value.map((item) => resolveSingle(item)).join(', ');
+      }
+
+      if (typeof value === 'string' && value.includes(',')) {
+        return value
+          .split(',')
+          .map((item) => item.trim())
+          .filter(Boolean)
+          .map((item) => resolveSingle(item))
+          .join(', ');
+      }
+
+      return resolveSingle(value);
+    };
+
+    const transformNode = (node: unknown): unknown => {
+      if (Array.isArray(node)) return node.map((item) => transformNode(item));
+      if (!this.isPlainObject(node)) return node;
+
+      const out: Record<string, unknown> = {};
+      for (const [key, value] of Object.entries(node)) {
+        const resolver = fieldResolvers.get(key);
+        if (resolver?.source === 'STATIC') {
+          out[key] = resolveOptionValue(value, resolver.staticMap || new Map<string, string>());
+          continue;
+        }
+        if (resolver?.source === 'MASTER' && resolver.masterId) {
+          const labels = masterLabelMaps.get(resolver.masterId);
+          out[key] = labels ? resolveOptionValue(value, labels) : value;
+          continue;
+        }
+        out[key] = transformNode(value);
+      }
+      return out;
+    };
+
+    return (transformNode(source) || {}) as Record<string, unknown>;
+  }
+
+  private extractOptionTokens(value: unknown): string[] {
+    if (value === null || value === undefined) return [];
+    if (Array.isArray(value)) {
+      return value
+        .flatMap((item) => this.extractOptionTokens(item))
+        .map((item) => item.trim())
+        .filter(Boolean);
+    }
+    if (this.isPlainObject(value) && (value as any).value !== undefined) {
+      return this.extractOptionTokens((value as any).value);
+    }
+    if (typeof value === 'string') {
+      return value.includes(',')
+        ? value.split(',').map((item) => item.trim()).filter(Boolean)
+        : [value.trim()].filter(Boolean);
+    }
+    return [String(value).trim()].filter(Boolean);
+  }
+
+  private parseStaticOptions(staticOptions: unknown): Map<string, string> {
+    const map = new Map<string, string>();
+    if (!staticOptions) return map;
+
+    let parsed: unknown = staticOptions;
+    if (typeof staticOptions === 'string') {
+      try {
+        parsed = JSON.parse(staticOptions);
+      } catch {
+        return map;
+      }
+    }
+
+    if (Array.isArray(parsed)) {
+      for (const item of parsed) {
+        if (!this.isPlainObject(item)) continue;
+        const value = (item as any).value ?? (item as any).id ?? (item as any).code ?? (item as any).key;
+        if (value === null || value === undefined) continue;
+        const key = String(value).trim();
+        if (!key) continue;
+        const labelRaw = (item as any).label ?? (item as any).name ?? (item as any).title ?? key;
+        const label = String(labelRaw).trim() || key;
+        map.set(key, label);
+      }
+      return map;
+    }
+
+    if (this.isPlainObject(parsed)) {
+      for (const [key, value] of Object.entries(parsed)) {
+        const k = String(key).trim();
+        if (!k) continue;
+        const v = String(value ?? '').trim() || k;
+        map.set(k, v);
+      }
+    }
+
+    return map;
+  }
+
+  private extractMasterLabel(data: unknown, fallback: string): string {
+    if (!this.isPlainObject(data)) return fallback;
+    const payload = data as Record<string, unknown>;
+    const preferredKeys = ['name', 'name_en', 'label', 'title', 'display_name', 'displayName'];
+    for (const key of preferredKeys) {
+      const candidate = payload[key];
+      if (candidate === null || candidate === undefined) continue;
+      const text = String(candidate).trim();
+      if (text) return text;
+    }
+
+    for (const value of Object.values(payload)) {
+      if (value === null || value === undefined) continue;
+      const text = String(value).trim();
+      if (text) return text;
+    }
+
+    return fallback;
+  }
+
+  private isPlainObject(value: unknown): value is Record<string, unknown> {
+    return typeof value === 'object' && value !== null && !Array.isArray(value);
+  }
+
   private matchAssignment(
     row: { nextUserId: number | null; forwardedDeptId: number | null; forwardedDistId: number | null },
     actor: { actorUserId: number; actorRoleId: number; actorDeptId: number | null; actorDistrictId: number | null }
