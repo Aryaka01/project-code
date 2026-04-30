@@ -68,7 +68,7 @@ export default function DocumentUploadModal({
                 className="w-full px-3 py-2.5 border rounded text-sm bg-gray-50 border-gray-300"
               >
                 <option value="new">New</option>
-                <option value="duplicate">Duplicate</option>
+                <option value="duplicate">Replace</option>
               </select>
             </div>
           )}
