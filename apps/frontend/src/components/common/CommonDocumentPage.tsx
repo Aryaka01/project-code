@@ -262,8 +262,7 @@ export default function CommonDocumentPage({
                       {uploaded?.filePath ? (
                         <a
                           href={`/${uploaded.filePath}`}
-                          target="_blank"
-                          rel="noreferrer"
+                          download={uploaded?.fileName || uploaded?.originalName || docItem?.name || 'document'}
                           className="inline-flex h-10 w-10 items-center justify-center rounded bg-emerald-500 text-white hover:bg-emerald-600"
                           aria-label="Download document"
                         >
@@ -303,8 +302,7 @@ export default function CommonDocumentPage({
                       <div className="mt-2 text-xs">
                         <a
                           href={`/${uploaded.filePath}`}
-                          target="_blank"
-                          rel="noreferrer"
+                          download={uploaded?.fileName || uploaded?.originalName || docItem?.name || 'document'}
                           className="text-blue-600 hover:text-blue-700 underline"
                         >
                           {uploaded?.fileName ||

@@ -326,7 +326,7 @@ export default function FbApplicationViewPage() {
             {/* Officer Form */}
             <Accordion title="📝 Department Action" defaultOpen={true}>
               <div style={{ paddingTop: '1rem' }}>
-                <FbOfficerForm data={officerForm} loading={loadingOfficerForm} submissionId={submissionId} />
+                <FbOfficerForm data={officerForm} loading={loadingOfficerForm} submissionId={submissionId} applicationStatus={statusCode} />
               </div>
             </Accordion>
           </>

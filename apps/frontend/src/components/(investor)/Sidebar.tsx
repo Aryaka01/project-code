@@ -654,6 +654,7 @@ export default function Sidebar() {
             >
               <summary
                 className="menu-link flex items-start justify-between py-2 rounded-md cursor-pointer list-none px-2"
+                title={item.name}
                 onClick={(e) => {
                   e.preventDefault();
                   if (!isSidebarOpen) return;
