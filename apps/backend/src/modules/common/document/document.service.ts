@@ -168,7 +168,7 @@ export class CommonDocumentService {
         userId: options.userId,
         serviceId: options.serviceId,
       },
-      select: { documentsId: true },
+      select: { documentsId: true, documentFileName: true },
     });
 
     if (!mappings.length) {
@@ -199,6 +199,11 @@ export class CommonDocumentService {
     const mappedDocIds = mappedDocs
       .map((item) => Number(item.documentsId))
       .filter(Number.isFinite);
+    const displayNameByDocumentId = new Map(
+      mappings
+        .map((item) => [Number(item.documentsId), item.documentFileName] as const)
+        .filter(([documentsId]) => Number.isFinite(documentsId)),
+    );
 
     if (!mappedDocIds.length) {
       return { uploads: [] };
@@ -244,6 +249,7 @@ export class CommonDocumentService {
       documentsId: number;
       checklistId: string | null;
       fileName: string;
+      originalName: string;
       filePath: string;
       status: string;
       createdOn: Date;
@@ -264,6 +270,7 @@ export class CommonDocumentService {
         documentsId: Number(investorDoc.id),
         checklistId: null,
         fileName: investorDoc.documentName,
+        originalName: displayNameByDocumentId.get(Number(investorDoc.id)) || '',
         filePath,
         status: investorDoc.documentStatus,
         createdOn: investorDoc.createdAt,

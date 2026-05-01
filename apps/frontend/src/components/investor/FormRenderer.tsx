@@ -1328,6 +1328,15 @@ export function FormRenderer({
         }
 
         if (value instanceof File || (value && typeof value === 'object' && value.name)) {
+            const maxSizeMbRaw = rules.max_size_mb ?? rules.maxSizeMb ?? rules.max_size ?? rules.maxSize;
+            const maxSizeMb = Number(maxSizeMbRaw);
+            if (Number.isFinite(maxSizeMb) && maxSizeMb > 0) {
+                const fileSize = Number((value as any)?.size || 0);
+                if (fileSize > maxSizeMb * 1024 * 1024) {
+                    return `File size must be up to ${maxSizeMb} MB`;
+                }
+            }
+
             const accept = rules.accept;
             if (accept) {
                 const fileExt = '.' + value.name.split('.').pop()?.toLowerCase();
