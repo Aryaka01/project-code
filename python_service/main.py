@@ -15,12 +15,14 @@ import json
 import io
 import pandas as pd
 from typing import Any
+from dotenv import load_dotenv
+
+load_dotenv()
 
 from fastapi import FastAPI, HTTPException, UploadFile, File, Form
 from fastapi import Request
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
-from dotenv import load_dotenv
 
 from srs_reader        import extract_text
 from ai_service        import srs_text_to_json, check_ollama_connection, srs_to_document_checklist_json, srs_to_workflow_json, split_srs_sections, srs_to_pipeline_metadata, upload_srs_to_gemini, delete_gemini_file
@@ -39,9 +41,6 @@ from ai_mapping import get_ai_mapping
 from migrator import run_migration
 from typing import List
 from migrator import run_excel_csv_migration,rollback_migration_batch
-
-
-load_dotenv()
 
 app = FastAPI(
     title="SWCS AI Form Generator",
@@ -81,6 +80,9 @@ class InsertRequest(BaseModel):
     workflow_json:     dict[str, Any] | None = None
     tenant_id:         int | None = None
     project_id:        int | None = None
+    service_id:        str | None = None
+    department_id:     int | None = None
+    form_type_id:      int | None = None
     force_new_version: bool = False
 
 
@@ -364,6 +366,7 @@ def generate_json(req: GenerateRequest):
             existing_categories=existing_cats,
             existing_fields=existing_fields,
             existing_masters=existing_masters,
+            tenant_id=req.tenant_id,
             file_bytes=cached_bytes,
             filename=req.filename or None,
         )
@@ -377,8 +380,11 @@ def generate_json(req: GenerateRequest):
     # Auto-fix common AI mistakes before validation
     generated, fixes_applied = fix_generated_json(generated)
     generated.setdefault("meta", {})
-    generated["meta"]["tenant_id"] = req.tenant_id
-    generated["meta"]["project_id"] = req.project_id
+    generated["meta"]["tenant_id"]     = req.tenant_id
+    generated["meta"]["project_id"]    = req.project_id
+    generated["meta"]["service_id"]    = req.service_id
+    generated["meta"]["department_id"] = req.department_id
+    generated["meta"]["form_type_id"]  = req.form_type_id
 
     # Auto-validate the fixed JSON
     try:
@@ -917,8 +923,11 @@ async def full_generate(req: GenerateRequest):
         generated_form = result.get("form_json")
         generated, fixes_applied = fix_generated_json(generated_form)
         generated.setdefault("meta", {})
-        generated["meta"]["tenant_id"] = req.tenant_id
-        generated["meta"]["project_id"] = req.project_id
+        generated["meta"]["tenant_id"]     = req.tenant_id
+        generated["meta"]["project_id"]    = req.project_id
+        generated["meta"]["service_id"]    = req.service_id
+        generated["meta"]["department_id"] = req.department_id
+        generated["meta"]["form_type_id"]  = req.form_type_id
 
         # Pipeline metadata from dropdown selections — no AI extraction
         generated["pipeline"] = result.get("pipeline_metadata") or {}
@@ -971,6 +980,12 @@ def insert_full_payload(req: InsertRequest):
         meta["tenant_id"] = req.tenant_id
     if req.project_id is not None:
         meta["project_id"] = req.project_id
+    if req.service_id is not None:
+        meta["service_id"] = req.service_id
+    if req.department_id is not None:
+        meta["department_id"] = req.department_id
+    if req.form_type_id is not None:
+        meta["form_type_id"] = req.form_type_id
     dept_id = meta.get("department_id")
     service_id = meta.get("service_id")
     form_type_id = meta.get("form_type_id")

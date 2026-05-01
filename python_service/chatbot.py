@@ -37,7 +37,10 @@ from google import genai
 # ======================================================
 # ENV & PATHS
 # ======================================================
-GOOGLE_API_KEY = os.getenv("GOOGLE_API_KEY")
+from dotenv import load_dotenv
+load_dotenv()
+
+GOOGLE_API_KEY = os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY")
 OPENAI_API_KEY = os.getenv("OPENAI_API_KEY")
 AI4BHARAT_KEY = os.getenv("AI4BHARAT_KEY")
 
@@ -69,7 +72,7 @@ llm = ChatGoogleGenerativeAI(
     model="gemini-2.5-flash",
     temperature=0,
     max_output_tokens=5000,
-    google_api_key='AIzaSyBWWzP5KtPAmfvQibmA7wk8wXMovrRviNI'
+    google_api_key=GOOGLE_API_KEY
 )
 #AIzaSyDWHb0i1ZM-pVl8AXWXQBGBnTJYf96Fkko
 #AIzaSyD2NWANYZcfocMW9RMZMCyIHQ8t40-J6Yc
@@ -99,7 +102,7 @@ class CustomDocumentLoader(BaseLoader):
 
 class GeminiEmbeddings(Embeddings):
     def __init__(self):
-        self.client = genai.Client(api_key="AIzaSyBWWzP5KtPAmfvQibmA7wk8wXMovrRviNI")
+        self.client = genai.Client(api_key=GOOGLE_API_KEY)
 
     def embed_documents(self, texts):
         vectors = []
