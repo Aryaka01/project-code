@@ -57,20 +57,25 @@ function TimelineModal({ submissionId, onClose }: { submissionId: number; onClos
   );
 }
 
+const PAGE_SIZE = 10;
+
 export function MiddleSection({ tabs, statusFilter, enabled }: MiddleSectionProps) {
   const router = useRouter();
   const [activeTab, setActiveTab] = useState(tabs[0]?.key ?? 'pending');
   const [search, setSearch] = useState('');
+  const [page, setPage] = useState(1);
   const [timelineId, setTimelineId] = useState<number | null>(null);
 
   const { data, isLoading } = useFbInbox({
     tab: activeTab,
-    page: 1,
-    limit: 200,
+    page,
+    limit: PAGE_SIZE,
     enabled,
   });
 
   const allItems: FbInboxItem[] = data?.items ?? [];
+  const serverTotal: number = data?.total ?? 0;
+  const totalPages = Math.max(1, Math.ceil(serverTotal / PAGE_SIZE));
 
   const items = useMemo(() => {
     let result = allItems;
@@ -95,9 +100,8 @@ export function MiddleSection({ tabs, statusFilter, enabled }: MiddleSectionProp
   const handleTabChange = (key: string) => {
     setActiveTab(key);
     setSearch('');
+    setPage(1);
   };
-
-  const total = items.length;
 
   return (
     <div style={{ background: '#fff', border: '1px solid #e5e7eb', borderRadius: 10, boxShadow: '0 1px 4px rgba(0,0,0,0.06)', overflow: 'hidden' }}>
@@ -133,7 +137,7 @@ export function MiddleSection({ tabs, statusFilter, enabled }: MiddleSectionProp
             type="text"
             placeholder="Search ID, service, unit, applicant..."
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => { setSearch(e.target.value); setPage(1); }}
             style={{ width: '100%', border: '1px solid #d1d5db', borderRadius: 6, padding: '7px 10px 7px 30px', fontSize: '0.875rem', outline: 'none', boxSizing: 'border-box' }}
           />
         </div>
@@ -143,7 +147,7 @@ export function MiddleSection({ tabs, statusFilter, enabled }: MiddleSectionProp
           </button>
         )}
         <span style={{ marginLeft: 'auto', fontSize: '0.82rem', color: '#6b7280', background: '#e5e7eb', borderRadius: 999, padding: '3px 10px', fontWeight: 500 }}>
-          {total} application{total !== 1 ? 's' : ''}
+          {serverTotal} application{serverTotal !== 1 ? 's' : ''}
         </span>
       </div>
 
@@ -151,7 +155,7 @@ export function MiddleSection({ tabs, statusFilter, enabled }: MiddleSectionProp
       {timelineId && <TimelineModal submissionId={timelineId} onClose={() => setTimelineId(null)} />}
 
       {/* Table */}
-      <div style={{ overflowX: 'auto' }}>
+      <div style={{ overflowX: 'auto', position: 'relative' }}>
         <table style={{ width: '100%', borderCollapse: 'collapse' }}>
           <thead>
             <tr style={{ background: '#f3f4f6' }}>
@@ -250,6 +254,49 @@ export function MiddleSection({ tabs, statusFilter, enabled }: MiddleSectionProp
           </tbody>
         </table>
       </div>
+
+      {/* Pagination */}
+      {serverTotal > PAGE_SIZE && (
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px 16px', borderTop: '1px solid #e5e7eb', background: '#f9fafb', flexWrap: 'wrap', gap: 8 }}>
+          <span style={{ fontSize: '0.82rem', color: '#6b7280' }}>
+            Page {page} of {totalPages} &nbsp;·&nbsp; {serverTotal} total record{serverTotal !== 1 ? 's' : ''}
+          </span>
+          <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+            <button
+              onClick={() => setPage(1)}
+              disabled={page === 1}
+              style={{ padding: '4px 10px', fontSize: '0.78rem', border: '1px solid #d1d5db', borderRadius: 6, cursor: page === 1 ? 'not-allowed' : 'pointer', background: page === 1 ? '#f3f4f6' : '#fff', color: page === 1 ? '#9ca3af' : '#374151' }}
+            >«</button>
+            <button
+              onClick={() => setPage(p => Math.max(1, p - 1))}
+              disabled={page === 1}
+              style={{ padding: '4px 12px', fontSize: '0.82rem', border: '1px solid #d1d5db', borderRadius: 6, cursor: page === 1 ? 'not-allowed' : 'pointer', background: page === 1 ? '#f3f4f6' : '#fff', color: page === 1 ? '#9ca3af' : '#374151' }}
+            >← Prev</button>
+            {Array.from({ length: Math.min(5, totalPages) }, (_, i) => {
+              const start = Math.max(1, Math.min(page - 2, totalPages - 4));
+              const p = start + i;
+              if (p > totalPages) return null;
+              return (
+                <button
+                  key={p}
+                  onClick={() => setPage(p)}
+                  style={{ padding: '4px 10px', fontSize: '0.82rem', border: '1px solid', borderColor: p === page ? '#2563eb' : '#d1d5db', borderRadius: 6, cursor: 'pointer', background: p === page ? '#2563eb' : '#fff', color: p === page ? '#fff' : '#374151', fontWeight: p === page ? 700 : 400, minWidth: 32 }}
+                >{p}</button>
+              );
+            })}
+            <button
+              onClick={() => setPage(p => Math.min(totalPages, p + 1))}
+              disabled={page === totalPages}
+              style={{ padding: '4px 12px', fontSize: '0.82rem', border: '1px solid #d1d5db', borderRadius: 6, cursor: page === totalPages ? 'not-allowed' : 'pointer', background: page === totalPages ? '#f3f4f6' : '#fff', color: page === totalPages ? '#9ca3af' : '#374151' }}
+            >Next →</button>
+            <button
+              onClick={() => setPage(totalPages)}
+              disabled={page === totalPages}
+              style={{ padding: '4px 10px', fontSize: '0.78rem', border: '1px solid #d1d5db', borderRadius: 6, cursor: page === totalPages ? 'not-allowed' : 'pointer', background: page === totalPages ? '#f3f4f6' : '#fff', color: page === totalPages ? '#9ca3af' : '#374151' }}
+            >»</button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { ReactNode, useEffect } from 'react';
+import { ReactNode, useEffect, useRef } from 'react';
 import '../investor/investor.css'; // Re-use investor styles for consistent dashboard look
 import DepartmentHeader from '@/components/(department)/Header';
 import DepartmentSidebar from '@/components/(department)/Sidebar';
@@ -38,13 +38,16 @@ function DepartmentLayoutContent({ children }: { children: ReactNode }) {
   const imageKey = themeToImageKey[theme] ?? themeToImageKey[tenantTheme] ?? 'default';
   const bottomImage = bottomImages[imageKey];
 
+  // Track the last tenant theme we applied so we only call changeTheme when it
+  // actually changes — NOT on every theme update from other components.
+  const appliedTenantTheme = useRef('');
   useEffect(() => {
     if (!mounted) return;
-
-    if (theme !== tenantTheme) {
+    if (tenantTheme !== 'default' && tenantTheme !== appliedTenantTheme.current) {
+      appliedTenantTheme.current = tenantTheme;
       changeTheme(tenantTheme);
     }
-  }, [changeTheme, mounted, tenantTheme, theme]);
+  }, [mounted, tenantTheme, changeTheme]); // 'theme' intentionally omitted
 
   return (
     <div className="tailwind-scope" style={{ minHeight: '100vh' }}>

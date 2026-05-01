@@ -3,16 +3,16 @@ import { PrismaService } from '../database/prisma.service';
 import { WorkflowBuilderEngineService } from '../workflow-builder/workflow-builder-engine.service';
 import { YnFlag } from '@prisma/client';
 
-// Tab → { approvStatus, actionStatuses[] }
-// approvStatus: 'P' = pending action, 'V' = action taken
-const TAB_FORWARD_FILTER: Record<string, { approvStatus: string; actionStatuses?: string[] }> = {
-  pending:   { approvStatus: 'P' },
-  forwarded: { approvStatus: 'V', actionStatuses: ['F'] },
-  completed: { approvStatus: 'V', actionStatuses: ['F', 'A'] }, // Supporting 'completed' key
-  approved:  { approvStatus: 'V', actionStatuses: ['A'] },
-  rejected:  { approvStatus: 'V', actionStatuses: ['R'] },
-  reverted:  { approvStatus: 'V', actionStatuses: ['RBI', 'H'] },
-  history:   { approvStatus: '' }, // all
+// Tab → applicationStatus codes from t_application_submission
+// P=Pending, F=Forwarded, A=Approved, R=Rejected, H/RBI=Reverted
+const TAB_STATUS_FILTER: Record<string, string[]> = {
+  pending:   ['P'],
+  forwarded: ['F'],
+  completed: ['F', 'A'],
+  approved:  ['A'],
+  rejected:  ['R'],
+  reverted:  ['H', 'RBI'],
+  history:   [], // empty = no filter (all)
 };
 
 @Injectable()
@@ -57,18 +57,12 @@ export class FbDashboardService {
     const actorDistrictId = Number(deptUser?.district_id || 0) || null;
     const actorUserId     = Number(options.userId);
 
-    // ── 2. Determine forward-table filter based on tab ────────────────────────
-    const tabFilter = TAB_FORWARD_FILTER[tab] ?? TAB_FORWARD_FILTER['pending'];
-
-    const forwardWhere: any = {
-      nextRoleId: options.userRoleId,
-      appSubId:   { not: null },
-    };
-    if (tabFilter.approvStatus)  forwardWhere.approvStatus  = tabFilter.approvStatus;
-    if (tabFilter.actionStatuses) forwardWhere.actionStatus = { in: tabFilter.actionStatuses };
-
+    // ── 2. Get all forward rows for this role (status filtering done via applicationStatus) ──
     const forwardRows = await this.prisma.forwardApplication.findMany({
-      where:   forwardWhere,
+      where: {
+        nextRoleId: options.userRoleId,
+        appSubId:   { not: null },
+      },
       select: {
         appSubId:        true,
         nextUserId:      true,
@@ -82,56 +76,18 @@ export class FbDashboardService {
     });
 
     // ── 2a. V2 Workflow Engine tasks ──────────────────────────────────────────
-    // Note: V2 tasks use role IDs from the workflow builder (e.g. 203=JD),
-    // which differ from the auth JWT role (e.g. 4=Joint_Director).
-    // We filter by departmentId instead for reliable matching.
-    let v2Status: 'ACTIVE' | 'COMPLETED' | 'CANCELLED' | 'ARCHIVED' | undefined;
-    if (tab === 'pending') v2Status = 'ACTIVE';
-    else if (['forwarded', 'completed', 'approved', 'rejected', 'reverted'].includes(tab)) v2Status = 'COMPLETED';
-
-    let v2Rows: any[] = [];
-    if (v2Status || tab === 'history') {
-        const v2Where: any = {
-            currentRoleId: options.userRoleId,
-        };
-        if (v2Status) v2Where.status = v2Status;
-
-        console.log(`[FB-DASHBOARD] V2 query where:`, v2Where);
-        v2Rows = await this.prisma.tWorkflowForwardLevel.findMany({
-            where: v2Where,
-            select: {
-                id: true,
-                applicationId: true,
-                startedAt: true,
-                status: true,
-                currentProcessCode: true,
-                currentProcessName: true,
-                auditLogs: {
-                    where: v2Status === 'COMPLETED' ? { actorUserId: options.userId } : undefined,
-                    select: { actionCode: true },
-                    orderBy: { createdAt: 'desc' },
-                    take: 1,
-                },
-            },
-            orderBy: { startedAt: 'desc' },
-        });
-
-        // If completed, filter by last action code to match the tab
-        if (v2Status === 'COMPLETED') {
-            v2Rows = v2Rows.filter(row => {
-                const lastAction = row.auditLogs?.[0]?.actionCode;
-                // If they have no audit logs for this workflow step, they didn't act on it.
-                if (!lastAction) return false;
-
-                if (tab === 'approved') return lastAction === 'APPROVE';
-                if (tab === 'rejected') return lastAction === 'REJECT';
-                if (tab === 'reverted') return ['REVERT', 'RETURN', 'RBI'].includes(lastAction);
-                if (tab === 'forwarded') return lastAction === 'FORWARD';
-                return true; // for 'completed' or other generic tabs
-            });
-        }
-        console.log(`[FB-DASHBOARD] V2 rows found after filtering for tab "${tab}":`, v2Rows.length);
-    }
+    // Fetch all V2 rows for this role; tab filtering is handled via applicationStatus below
+    const v2Rows = await this.prisma.tWorkflowForwardLevel.findMany({
+        where: { currentRoleId: options.userRoleId },
+        select: {
+            id: true,
+            applicationId: true,
+            startedAt: true,
+            currentProcessCode: true,
+            currentProcessName: true,
+        },
+        orderBy: { startedAt: 'desc' },
+    });
 
     // ── 3. Match rows to this officer (by userId OR dept+district) ────────────
     const matchedV1 = forwardRows.filter((row) =>
@@ -155,11 +111,13 @@ export class FbDashboardService {
       return { items: [], total: 0, page, limit, counts: { pending: 0, total: 0 } };
     }
 
-    // ── 5. Load submissions (submissionId already proves assignment via forwardApplication) ──
+    // ── 5. Load submissions filtered by applicationStatus based on tab ────────
+    const tabStatuses = TAB_STATUS_FILTER[tab] ?? TAB_STATUS_FILTER['pending'];
     const submissions = await this.prisma.applicationSubmission.findMany({
       where: {
         submissionId: { in: submissionIds },
         ...(options.serviceId ? { serviceId: String(options.serviceId) } : {}),
+        ...(tabStatuses.length > 0 ? { applicationStatus: { in: tabStatuses } } : {}),
       },
       select: {
         submissionId:               true,
@@ -171,8 +129,6 @@ export class FbDashboardService {
         applicationUpdatedDateTime: true,
       },
     });
-    
-    console.log(`[FB-DASHBOARD] Submissions loaded:`, submissions.length);
 
     const subMap = new Map(submissions.map((s) => [Number(s.submissionId), s]));
 
@@ -185,12 +141,16 @@ export class FbDashboardService {
         ? this.prisma.service.findMany({ where: { service_id: { in: serviceIds } }, select: { service_id: true, service_name: true } })
         : [] as { service_id: string; service_name: string | null }[],
       deptIds.length
-        ? this.prisma.department.findMany({ where: { id: { in: deptIds } }, select: { id: true, name: true } })
-        : [] as { id: number; name: string | null }[],
+        ? this.prisma.masterData.findMany({ where: { id: { in: deptIds.map(id => BigInt(id)) } }, select: { id: true, data: true } })
+        : [] as { id: bigint; data: any }[],
     ]);
 
     const serviceMap = new Map<string, string>(services.map((s) => [s.service_id, s.service_name || s.service_id] as [string, string]));
-    const deptMap    = new Map<number, string>(departments.map((d) => [d.id, d.name || `Dept ${d.id}`] as [number, string]));
+    const deptMap    = new Map<number, string>(departments.map((d) => {
+      const data = (d.data || {}) as Record<string, any>;
+      const name = data.name || data.Name || data.label || data.title || `Dept ${d.id}`;
+      return [Number(d.id), name] as [number, string];
+    }));
 
     // ── 7. Build result rows ──────────────────────────────────────────────────
     const combinedMap = new Map<number, any>();
@@ -231,8 +191,8 @@ export class FbDashboardService {
             investorName: this.extractApplicantName(sub.fieldValue),
             department:   deptMap.get(Number(sub.deptId || 0)) || 'N/A',
             receivedDate: v2.startedAt || sub.applicationUpdatedDateTime,
-            status:       v2.currentProcessCode || String(sub.applicationStatus || 'P').trim().toUpperCase(),
-            statusLabel:  v2.currentProcessName || this.friendlyStatus(sub.applicationStatus),
+            status:       String(sub.applicationStatus || 'P').trim().toUpperCase(),
+            statusLabel:  this.friendlyStatus(sub.applicationStatus),
             actionUrl:    `/department/workflow-v2/${sub.submissionId}`,
             dueAt:        null,
             slaBreached:  false,
@@ -1092,18 +1052,57 @@ export class FbDashboardService {
     return { success: true, action, submissionId };
   }
 
-  // ── Counts per status (for left panel stat cards) ─────────────────────────
+  // ── Counts per status (from t_application_submission.applicationStatus) ────
   async getCounts(options: { userId: bigint; userRoleId: number }) {
-    const tabs = ['pending', 'forwarded', 'approved', 'rejected', 'reverted'] as const;
-    const counts = await Promise.all(
-      tabs.map(async (tab) => {
-        const res = await this.getInbox({ ...options, tab, page: 1, limit: 9999 });
-        return [tab, res.total] as const;
+    const deptUser = await this.prisma.department_users.findFirst({
+      where: { user_id: options.userId },
+      select: { dept_id: true, district_id: true },
+    });
+    const actorDeptId     = Number(deptUser?.dept_id    || 0) || null;
+    const actorDistrictId = Number(deptUser?.district_id || 0) || null;
+    const actorUserId     = Number(options.userId);
+
+    const [forwardRows, v2Rows] = await Promise.all([
+      this.prisma.forwardApplication.findMany({
+        where: { nextRoleId: options.userRoleId, appSubId: { not: null } },
+        select: { appSubId: true, nextUserId: true, forwardedDeptId: true, forwardedDistId: true },
+        distinct: ['appSubId'],
       }),
+      this.prisma.tWorkflowForwardLevel.findMany({
+        where: { currentRoleId: options.userRoleId },
+        select: { applicationId: true },
+      }),
+    ]);
+
+    const matchedV1 = forwardRows.filter((row) =>
+      this.matchAssignment(row, { actorUserId, actorDeptId, actorDistrictId, actorRoleId: options.userRoleId }),
     );
-    const byTab: Record<string, number> = Object.fromEntries(counts);
-    const total = byTab['pending'] ?? 0;
-    return { byTab, total };
+
+    const idsSet = new Set<number>();
+    matchedV1.forEach(r => { const id = Number(r.appSubId); if (Number.isFinite(id) && id > 0) idsSet.add(id); });
+    v2Rows.forEach(r => { const id = Number(r.applicationId); if (Number.isFinite(id) && id > 0) idsSet.add(id); });
+
+    const allIds = Array.from(idsSet);
+    if (!allIds.length) {
+      return { byTab: { pending: 0, forwarded: 0, approved: 0, rejected: 0, reverted: 0 }, total: 0 };
+    }
+
+    const subs = await this.prisma.applicationSubmission.findMany({
+      where: { submissionId: { in: allIds } },
+      select: { applicationStatus: true },
+    });
+
+    const byTab: Record<string, number> = { pending: 0, forwarded: 0, approved: 0, rejected: 0, reverted: 0 };
+    for (const sub of subs) {
+      const s = String(sub.applicationStatus || '').trim().toUpperCase();
+      if (s === 'P')                     byTab.pending++;
+      else if (s === 'F')                byTab.forwarded++;
+      else if (s === 'A')                byTab.approved++;
+      else if (s === 'R')                byTab.rejected++;
+      else if (s === 'H' || s === 'RBI') byTab.reverted++;
+    }
+
+    return { byTab, total: byTab.pending };
   }
 
   // ── Helpers ───────────────────────────────────────────────────────────────
