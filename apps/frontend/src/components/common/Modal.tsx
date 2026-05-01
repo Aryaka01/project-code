@@ -31,16 +31,6 @@ export default function Modal({ isOpen, onClose, title, children }: ModalProps) 
         </div>
 
         <div className="mt-6 text-xl leading-relaxed">{children}</div>
-
-        <div className="mt-6 flex justify-end gap-3">
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-full border border-gray-300 px-4 py-2 text-base font-semibold text-gray-700 hover:bg-gray-50"
-          >
-            Cancel
-          </button>
-        </div>
       </div>
     </div>
   );
