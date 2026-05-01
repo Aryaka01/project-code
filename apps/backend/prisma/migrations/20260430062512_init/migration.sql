@@ -353,9 +353,9 @@ CREATE TABLE "m_fb_form_mapping" (
     "is_active" "yn_flag" NOT NULL DEFAULT 'Y',
     "created" TIMESTAMP(3),
     "modified" TIMESTAMP(3),
-    "tenant_id" INTEGER,
     "project_id" INTEGER,
     "role_id" INTEGER,
+    "tenant_id" INTEGER,
     "user_id" INTEGER,
 
     CONSTRAINT "m_fb_form_mapping_pkey" PRIMARY KEY ("id")
@@ -376,6 +376,7 @@ CREATE TABLE "m_fb_page_master" (
     "uid" VARCHAR(100),
     "tenant_id" INTEGER,
     "project_id" INTEGER,
+    "role_id" INTEGER,
 
     CONSTRAINT "m_fb_page_master_pkey" PRIMARY KEY ("id")
 );
@@ -400,10 +401,6 @@ CREATE TABLE "m_fb_form_builder_fields" (
     "form_id" INTEGER NOT NULL,
     "page_id" INTEGER NOT NULL,
     "category_id" INTEGER NOT NULL,
-    "tenant_id" INTEGER,
-    "project_id" INTEGER,
-    "role_id" INTEGER,
-    "user_id" INTEGER,
     "form_field_id" INTEGER NOT NULL,
     "preference" INTEGER NOT NULL,
     "input_type" TEXT NOT NULL,
@@ -425,6 +422,10 @@ CREATE TABLE "m_fb_form_builder_fields" (
     "validation_rule" JSONB,
     "created" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "modified" TIMESTAMP(3),
+    "project_id" INTEGER,
+    "role_id" INTEGER,
+    "tenant_id" INTEGER,
+    "user_id" INTEGER,
 
     CONSTRAINT "m_fb_form_builder_fields_pkey" PRIMARY KEY ("id")
 );
@@ -670,10 +671,10 @@ CREATE TABLE "tenants" (
     "primary_color" TEXT,
     "plan" "tenant_plan" NOT NULL DEFAULT 'STANDARD',
     "settings" JSONB,
-    "availableThemes" JSONB DEFAULT '[{"id":"light","name":"Light","label":"☀️ Light"},{"id":"dark","name":"Dark","label":"🌙 Dark"},{"id":"brand","name":"Brand","label":"🎨 Brand"}]',
     "is_active" BOOLEAN NOT NULL DEFAULT true,
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updated_at" TIMESTAMP(3) NOT NULL,
+    "availableThemes" JSONB DEFAULT '[{"id": "light", "name": "Light", "label": "☀️ Light"}, {"id": "dark", "name": "Dark", "label": "🌙 Dark"}, {"id": "brand", "name": "Brand", "label": "🎨 Brand"}]',
 
     CONSTRAINT "tenants_pkey" PRIMARY KEY ("id")
 );
@@ -2410,9 +2411,6 @@ CREATE TABLE "t_workflow_forward_level" (
     "forward_level" INTEGER NOT NULL DEFAULT 1,
     "current_role_id" INTEGER,
     "active_process_ids" JSONB NOT NULL DEFAULT '[]',
-    "config_id" INTEGER,
-    "current_process_code" VARCHAR(20),
-    "current_process_name" VARCHAR(200),
     "status" VARCHAR(20) NOT NULL DEFAULT 'ACTIVE',
     "orphan_reason" VARCHAR(50),
     "started_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -2420,6 +2418,9 @@ CREATE TABLE "t_workflow_forward_level" (
     "due_at" TIMESTAMP(3),
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updated_at" TIMESTAMP(3) NOT NULL,
+    "config_id" INTEGER,
+    "current_process_code" VARCHAR(20),
+    "current_process_name" VARCHAR(200),
 
     CONSTRAINT "t_workflow_forward_level_pkey" PRIMARY KEY ("id")
 );
@@ -2438,12 +2439,12 @@ CREATE TABLE "t_workflow_forward_audit" (
     "payload" JSONB,
     "ip_address" VARCHAR(45),
     "user_agent" VARCHAR(512),
+    "condition_matched" VARCHAR(200),
+    "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "from_process_code" VARCHAR(20),
     "from_process_name" VARCHAR(200),
     "to_process_code" VARCHAR(20),
     "to_process_name" VARCHAR(200),
-    "condition_matched" VARCHAR(200),
-    "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "t_workflow_forward_audit_pkey" PRIMARY KEY ("id")
 );
@@ -2775,6 +2776,9 @@ CREATE INDEX "InvestorDocument_documentStatus_idx" ON "InvestorDocument"("docume
 
 -- CreateIndex
 CREATE INDEX "InvestorDocument_createdAt_idx" ON "InvestorDocument"("createdAt");
+
+-- CreateIndex
+CREATE INDEX "InvestorDocument_departmentId_idx" ON "InvestorDocument"("departmentId");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "m_unit_types_name_isActive_key" ON "m_unit_types"("name", "isActive");
@@ -3146,25 +3150,25 @@ CREATE INDEX "wf_configurations_service_id_idx" ON "wf_configurations"("service_
 CREATE UNIQUE INDEX "wf_configurations_tenant_id_department_id_code_version_key" ON "wf_configurations"("tenant_id", "department_id", "code", "version");
 
 -- AddForeignKey
-ALTER TABLE "users" ADD CONSTRAINT "users_role_id_fkey" FOREIGN KEY ("role_id") REFERENCES "roles"("id") ON DELETE SET NULL ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "users" ADD CONSTRAINT "users_tenant_id_fkey" FOREIGN KEY ("tenant_id") REFERENCES "tenants"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+ALTER TABLE "users" ADD CONSTRAINT "users_department_id_fkey" FOREIGN KEY ("department_id") REFERENCES "master_data"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "users" ADD CONSTRAINT "users_project_id_fkey" FOREIGN KEY ("project_id") REFERENCES "tenant_projects"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "users" ADD CONSTRAINT "users_department_id_fkey" FOREIGN KEY ("department_id") REFERENCES "master_data"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+ALTER TABLE "users" ADD CONSTRAINT "users_role_id_fkey" FOREIGN KEY ("role_id") REFERENCES "roles"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "users" ADD CONSTRAINT "users_sub_department_id_fkey" FOREIGN KEY ("sub_department_id") REFERENCES "master_data"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "user_logs" ADD CONSTRAINT "user_logs_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "users"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+ALTER TABLE "users" ADD CONSTRAINT "users_tenant_id_fkey" FOREIGN KEY ("tenant_id") REFERENCES "tenants"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "user_logs" ADD CONSTRAINT "user_logs_token_id_fkey" FOREIGN KEY ("token_id") REFERENCES "user_tokens"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "user_logs" ADD CONSTRAINT "user_logs_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "users"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "m_states" ADD CONSTRAINT "m_states_countryId_fkey" FOREIGN KEY ("countryId") REFERENCES "m_countries"("id") ON DELETE CASCADE ON UPDATE CASCADE;
@@ -3200,22 +3204,19 @@ ALTER TABLE "m_documenttypes" ADD CONSTRAINT "m_documenttypes_tenant_id_fkey" FO
 ALTER TABLE "m_documenttypes" ADD CONSTRAINT "m_documenttypes_tenant_project_id_fkey" FOREIGN KEY ("tenant_project_id") REFERENCES "tenant_projects"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "m_fb_form_categories" ADD CONSTRAINT "m_fb_form_categories_tenant_id_fkey" FOREIGN KEY ("tenant_id") REFERENCES "tenants"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+ALTER TABLE "m_fb_form_categories" ADD CONSTRAINT "m_fb_form_categories_project_id_fkey" FOREIGN KEY ("project_id") REFERENCES "tenant_projects"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "m_fb_form_categories" ADD CONSTRAINT "m_fb_form_categories_project_id_fkey" FOREIGN KEY ("project_id") REFERENCES "tenant_projects"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+ALTER TABLE "m_fb_form_categories" ADD CONSTRAINT "m_fb_form_categories_tenant_id_fkey" FOREIGN KEY ("tenant_id") REFERENCES "tenants"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "m_fb_form_field" ADD CONSTRAINT "m_fb_form_field_category_id_fkey" FOREIGN KEY ("category_id") REFERENCES "m_fb_form_categories"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "m_fb_form_field" ADD CONSTRAINT "m_fb_form_field_tenant_id_fkey" FOREIGN KEY ("tenant_id") REFERENCES "tenants"("id") ON DELETE SET NULL ON UPDATE CASCADE;
-
--- AddForeignKey
 ALTER TABLE "m_fb_form_field" ADD CONSTRAINT "m_fb_form_field_project_id_fkey" FOREIGN KEY ("project_id") REFERENCES "tenant_projects"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "m_fb_form_mapping" ADD CONSTRAINT "m_fb_form_mapping_tenant_id_fkey" FOREIGN KEY ("tenant_id") REFERENCES "tenants"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+ALTER TABLE "m_fb_form_field" ADD CONSTRAINT "m_fb_form_field_tenant_id_fkey" FOREIGN KEY ("tenant_id") REFERENCES "tenants"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "m_fb_form_mapping" ADD CONSTRAINT "m_fb_form_mapping_project_id_fkey" FOREIGN KEY ("project_id") REFERENCES "tenant_projects"("id") ON DELETE SET NULL ON UPDATE CASCADE;
@@ -3227,7 +3228,10 @@ ALTER TABLE "m_fb_form_mapping" ADD CONSTRAINT "m_fb_form_mapping_role_id_fkey" 
 ALTER TABLE "m_fb_form_mapping" ADD CONSTRAINT "m_fb_form_mapping_service_id_fkey" FOREIGN KEY ("service_id") REFERENCES "m_service"("service_id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "m_fb_form_builder_fields" ADD CONSTRAINT "m_fb_form_builder_fields_tenant_id_fkey" FOREIGN KEY ("tenant_id") REFERENCES "tenants"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+ALTER TABLE "m_fb_form_mapping" ADD CONSTRAINT "m_fb_form_mapping_tenant_id_fkey" FOREIGN KEY ("tenant_id") REFERENCES "tenants"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "m_fb_form_builder_fields" ADD CONSTRAINT "m_fb_form_builder_fields_form_field_id_fkey" FOREIGN KEY ("form_field_id") REFERENCES "m_fb_form_field"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "m_fb_form_builder_fields" ADD CONSTRAINT "m_fb_form_builder_fields_project_id_fkey" FOREIGN KEY ("project_id") REFERENCES "tenant_projects"("id") ON DELETE SET NULL ON UPDATE CASCADE;
@@ -3236,7 +3240,7 @@ ALTER TABLE "m_fb_form_builder_fields" ADD CONSTRAINT "m_fb_form_builder_fields_
 ALTER TABLE "m_fb_form_builder_fields" ADD CONSTRAINT "m_fb_form_builder_fields_role_id_fkey" FOREIGN KEY ("role_id") REFERENCES "roles"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "m_fb_form_builder_fields" ADD CONSTRAINT "m_fb_form_builder_fields_form_field_id_fkey" FOREIGN KEY ("form_field_id") REFERENCES "m_fb_form_field"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "m_fb_form_builder_fields" ADD CONSTRAINT "m_fb_form_builder_fields_tenant_id_fkey" FOREIGN KEY ("tenant_id") REFERENCES "tenants"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "m_fb_formfield_options" ADD CONSTRAINT "m_fb_formfield_options_builder_field_id_fkey" FOREIGN KEY ("builder_field_id") REFERENCES "m_fb_form_builder_fields"("id") ON DELETE CASCADE ON UPDATE CASCADE;
@@ -3248,10 +3252,10 @@ ALTER TABLE "m_fb_formfield_options" ADD CONSTRAINT "m_fb_formfield_options_pare
 ALTER TABLE "m_fb_addmore_groups" ADD CONSTRAINT "m_fb_addmore_groups_trigger_builder_field_id_fkey" FOREIGN KEY ("trigger_builder_field_id") REFERENCES "m_fb_form_builder_fields"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "m_fb_addmore_columns" ADD CONSTRAINT "m_fb_addmore_columns_group_id_fkey" FOREIGN KEY ("group_id") REFERENCES "m_fb_addmore_groups"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "m_fb_addmore_columns" ADD CONSTRAINT "m_fb_addmore_columns_builder_field_id_fkey" FOREIGN KEY ("builder_field_id") REFERENCES "m_fb_form_builder_fields"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "m_fb_addmore_columns" ADD CONSTRAINT "m_fb_addmore_columns_builder_field_id_fkey" FOREIGN KEY ("builder_field_id") REFERENCES "m_fb_form_builder_fields"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "m_fb_addmore_columns" ADD CONSTRAINT "m_fb_addmore_columns_group_id_fkey" FOREIGN KEY ("group_id") REFERENCES "m_fb_addmore_groups"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "m_document_checkpoints" ADD CONSTRAINT "m_document_checkpoints_tenant_id_fkey" FOREIGN KEY ("tenant_id") REFERENCES "tenants"("id") ON DELETE SET NULL ON UPDATE CASCADE;
@@ -3260,16 +3264,16 @@ ALTER TABLE "m_document_checkpoints" ADD CONSTRAINT "m_document_checkpoints_tena
 ALTER TABLE "m_document_checkpoints" ADD CONSTRAINT "m_document_checkpoints_tenant_project_id_fkey" FOREIGN KEY ("tenant_project_id") REFERENCES "tenant_projects"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "m_document_master" ADD CONSTRAINT "m_document_master_stateId_fkey" FOREIGN KEY ("stateId") REFERENCES "m_states"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "m_document_master" ADD CONSTRAINT "m_document_master_departmentId_fkey" FOREIGN KEY ("departmentId") REFERENCES "m_departments"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "m_document_master" ADD CONSTRAINT "m_document_master_documentTypeId_fkey" FOREIGN KEY ("documentTypeId") REFERENCES "m_documenttypes"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "m_document_master" ADD CONSTRAINT "m_document_master_issuerId_fkey" FOREIGN KEY ("issuerId") REFERENCES "m_issuers"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "m_document_master" ADD CONSTRAINT "m_document_master_departmentId_fkey" FOREIGN KEY ("departmentId") REFERENCES "m_departments"("id") ON DELETE CASCADE ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "m_document_master" ADD CONSTRAINT "m_document_master_documentTypeId_fkey" FOREIGN KEY ("documentTypeId") REFERENCES "m_documenttypes"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+ALTER TABLE "m_document_master" ADD CONSTRAINT "m_document_master_stateId_fkey" FOREIGN KEY ("stateId") REFERENCES "m_states"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "m_document_master" ADD CONSTRAINT "m_document_master_tenant_id_fkey" FOREIGN KEY ("tenant_id") REFERENCES "tenants"("id") ON DELETE SET NULL ON UPDATE CASCADE;
@@ -3287,22 +3291,25 @@ ALTER TABLE "department_users" ADD CONSTRAINT "department_users_user_id_fkey" FO
 ALTER TABLE "user_tokens" ADD CONSTRAINT "user_tokens_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "roles" ADD CONSTRAINT "roles_tenant_id_fkey" FOREIGN KEY ("tenant_id") REFERENCES "tenants"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+ALTER TABLE "roles" ADD CONSTRAINT "roles_parent_id_fkey" FOREIGN KEY ("parent_id") REFERENCES "roles"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "roles" ADD CONSTRAINT "roles_project_id_fkey" FOREIGN KEY ("project_id") REFERENCES "tenant_projects"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "roles" ADD CONSTRAINT "roles_parent_id_fkey" FOREIGN KEY ("parent_id") REFERENCES "roles"("id") ON DELETE SET NULL ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "role_resources" ADD CONSTRAINT "role_resources_role_id_fkey" FOREIGN KEY ("role_id") REFERENCES "roles"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "roles" ADD CONSTRAINT "roles_tenant_id_fkey" FOREIGN KEY ("tenant_id") REFERENCES "tenants"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "role_resources" ADD CONSTRAINT "role_resources_resource_id_fkey" FOREIGN KEY ("resource_id") REFERENCES "resources"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
+ALTER TABLE "role_resources" ADD CONSTRAINT "role_resources_role_id_fkey" FOREIGN KEY ("role_id") REFERENCES "roles"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
 ALTER TABLE "tenant_projects" ADD CONSTRAINT "tenant_projects_tenant_id_fkey" FOREIGN KEY ("tenant_id") REFERENCES "tenants"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "modules" ADD CONSTRAINT "modules_parent_id_fkey" FOREIGN KEY ("parent_id") REFERENCES "modules"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "modules" ADD CONSTRAINT "modules_tenant_id_fkey" FOREIGN KEY ("tenant_id") REFERENCES "tenants"("id") ON DELETE CASCADE ON UPDATE CASCADE;
@@ -3311,19 +3318,16 @@ ALTER TABLE "modules" ADD CONSTRAINT "modules_tenant_id_fkey" FOREIGN KEY ("tena
 ALTER TABLE "modules" ADD CONSTRAINT "modules_tenant_project_id_fkey" FOREIGN KEY ("tenant_project_id") REFERENCES "tenant_projects"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "modules" ADD CONSTRAINT "modules_parent_id_fkey" FOREIGN KEY ("parent_id") REFERENCES "modules"("id") ON DELETE CASCADE ON UPDATE CASCADE;
-
--- AddForeignKey
 ALTER TABLE "permissions" ADD CONSTRAINT "permissions_module_id_fkey" FOREIGN KEY ("module_id") REFERENCES "modules"("id") ON DELETE CASCADE ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "role_permissions" ADD CONSTRAINT "role_permissions_role_id_fkey" FOREIGN KEY ("role_id") REFERENCES "roles"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "role_permissions" ADD CONSTRAINT "role_permissions_permission_id_fkey" FOREIGN KEY ("permission_id") REFERENCES "permissions"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "user_role_assignments" ADD CONSTRAINT "user_role_assignments_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "role_permissions" ADD CONSTRAINT "role_permissions_role_id_fkey" FOREIGN KEY ("role_id") REFERENCES "roles"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "user_role_assignments" ADD CONSTRAINT "user_role_assignments_project_id_fkey" FOREIGN KEY ("project_id") REFERENCES "tenant_projects"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "user_role_assignments" ADD CONSTRAINT "user_role_assignments_role_id_fkey" FOREIGN KEY ("role_id") REFERENCES "roles"("id") ON DELETE CASCADE ON UPDATE CASCADE;
@@ -3332,10 +3336,10 @@ ALTER TABLE "user_role_assignments" ADD CONSTRAINT "user_role_assignments_role_i
 ALTER TABLE "user_role_assignments" ADD CONSTRAINT "user_role_assignments_tenant_id_fkey" FOREIGN KEY ("tenant_id") REFERENCES "tenants"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "user_role_assignments" ADD CONSTRAINT "user_role_assignments_project_id_fkey" FOREIGN KEY ("project_id") REFERENCES "tenant_projects"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+ALTER TABLE "user_role_assignments" ADD CONSTRAINT "user_role_assignments_transferred_from_id_fkey" FOREIGN KEY ("transferred_from_id") REFERENCES "user_role_assignments"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "user_role_assignments" ADD CONSTRAINT "user_role_assignments_transferred_from_id_fkey" FOREIGN KEY ("transferred_from_id") REFERENCES "user_role_assignments"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+ALTER TABLE "user_role_assignments" ADD CONSTRAINT "user_role_assignments_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "user_assignment_scopes" ADD CONSTRAINT "user_assignment_scopes_assignment_id_fkey" FOREIGN KEY ("assignment_id") REFERENCES "user_role_assignments"("assignment_identifier") ON DELETE CASCADE ON UPDATE CASCADE;
@@ -3359,16 +3363,16 @@ ALTER TABLE "m_scheme_definitions" ADD CONSTRAINT "m_scheme_definitions_service_
 ALTER TABLE "master_tables" ADD CONSTRAINT "master_tables_parent_master_id_fkey" FOREIGN KEY ("parent_master_id") REFERENCES "master_tables"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "m_service" ADD CONSTRAINT "m_service_tenant_id_fkey" FOREIGN KEY ("tenant_id") REFERENCES "tenants"("id") ON DELETE SET NULL ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "m_service" ADD CONSTRAINT "m_service_project_id_fkey" FOREIGN KEY ("project_id") REFERENCES "tenant_projects"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+ALTER TABLE "m_service" ADD CONSTRAINT "m_service_act_id_fkey" FOREIGN KEY ("act_id") REFERENCES "m_act_policy_notification"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "m_service" ADD CONSTRAINT "m_service_issuer_id_fkey" FOREIGN KEY ("issuer_id") REFERENCES "m_issuers"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "m_service" ADD CONSTRAINT "m_service_act_id_fkey" FOREIGN KEY ("act_id") REFERENCES "m_act_policy_notification"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+ALTER TABLE "m_service" ADD CONSTRAINT "m_service_project_id_fkey" FOREIGN KEY ("project_id") REFERENCES "tenant_projects"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "m_service" ADD CONSTRAINT "m_service_tenant_id_fkey" FOREIGN KEY ("tenant_id") REFERENCES "tenants"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "m_sub_departments" ADD CONSTRAINT "m_sub_departments_department_id_fkey" FOREIGN KEY ("department_id") REFERENCES "m_departments"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
@@ -3380,16 +3384,16 @@ ALTER TABLE "InvestorDocument" ADD CONSTRAINT "InvestorDocument_documentMasterId
 ALTER TABLE "InvestorDocument" ADD CONSTRAINT "InvestorDocument_documentTypeId_fkey" FOREIGN KEY ("documentTypeId") REFERENCES "m_documenttypes"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "InvestorDocument" ADD CONSTRAINT "InvestorDocument_issuerId_fkey" FOREIGN KEY ("issuerId") REFERENCES "m_issuers"("id") ON DELETE CASCADE ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "InvestorDocument" ADD CONSTRAINT "InvestorDocument_departmentId_fkey" FOREIGN KEY ("departmentId") REFERENCES "m_departments"("id") ON DELETE CASCADE ON UPDATE CASCADE;
-
--- AddForeignKey
 ALTER TABLE "InvestorDocument" ADD CONSTRAINT "InvestorDocument_investorProfileUid_fkey" FOREIGN KEY ("investorProfileUid") REFERENCES "investor_profiles"("uid") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
+ALTER TABLE "InvestorDocument" ADD CONSTRAINT "InvestorDocument_issuerId_fkey" FOREIGN KEY ("issuerId") REFERENCES "m_issuers"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
 ALTER TABLE "InvestorDocument" ADD CONSTRAINT "InvestorDocument_userId_fkey" FOREIGN KEY ("userId") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "InvestorDocument" ADD CONSTRAINT "InvestorDocument_departmentId_fkey" FOREIGN KEY ("departmentId") REFERENCES "m_departments"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "m_sub_sectors" ADD CONSTRAINT "m_sub_sectors_sectorId_fkey" FOREIGN KEY ("sectorId") REFERENCES "m_sectors"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
@@ -3404,40 +3408,16 @@ ALTER TABLE "m_mapping_region_categories" ADD CONSTRAINT "m_mapping_region_categ
 ALTER TABLE "m_mapping_region_categories" ADD CONSTRAINT "m_mapping_region_categories_regionCategoryId_fkey" FOREIGN KEY ("regionCategoryId") REFERENCES "m_region_categories"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "m_kyi_ic_calculator" ADD CONSTRAINT "m_kyi_ic_calculator_policy_id_fkey" FOREIGN KEY ("policy_id") REFERENCES "m_policy"("id") ON DELETE SET NULL ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "m_kyi_ic_calculator" ADD CONSTRAINT "m_kyi_ic_calculator_msme_year_value_fkey" FOREIGN KEY ("msme_year_value") REFERENCES "m_msme_year"("id") ON DELETE SET NULL ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "m_kyi_ic_calculator" ADD CONSTRAINT "m_kyi_ic_calculator_unit_category_value_fkey" FOREIGN KEY ("unit_category_value") REFERENCES "m_unit_categories"("id") ON DELETE SET NULL ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "m_kyi_ic_calculator" ADD CONSTRAINT "m_kyi_ic_calculator_unit_type_value_fkey" FOREIGN KEY ("unit_type_value") REFERENCES "m_unit_types"("id") ON DELETE SET NULL ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "m_kyi_ic_calculator" ADD CONSTRAINT "m_kyi_ic_calculator_sector_value_fkey" FOREIGN KEY ("sector_value") REFERENCES "m_sectors"("id") ON DELETE SET NULL ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "m_kyi_ic_calculator" ADD CONSTRAINT "m_kyi_ic_calculator_sub_sector_value_fkey" FOREIGN KEY ("sub_sector_value") REFERENCES "m_sub_sectors"("id") ON DELETE SET NULL ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "m_kyi_ic_calculator" ADD CONSTRAINT "m_kyi_ic_calculator_ocurrance_value_fkey" FOREIGN KEY ("ocurrance_value") REFERENCES "m_occurrences"("id") ON DELETE SET NULL ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "m_kyi_ic_calculator" ADD CONSTRAINT "m_kyi_ic_calculator_block_value_fkey" FOREIGN KEY ("block_value") REFERENCES "m_blocks"("id") ON DELETE SET NULL ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "m_kyi_ic_calculator" ADD CONSTRAINT "m_kyi_ic_calculator_region_category_value_fkey" FOREIGN KEY ("region_category_value") REFERENCES "m_region_categories"("id") ON DELETE SET NULL ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "m_kyi_ic_calculator" ADD CONSTRAINT "m_kyi_ic_calculator_land_type_value_fkey" FOREIGN KEY ("land_type_value") REFERENCES "m_land_categories"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+ALTER TABLE "m_kyi_ic_calculator" ADD CONSTRAINT "m_kyi_ic_calculator_anchor_unit_value_fkey" FOREIGN KEY ("anchor_unit_value") REFERENCES "m_anchor_types"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "m_kyi_ic_calculator" ADD CONSTRAINT "m_kyi_ic_calculator_beneficiary_type_value_fkey" FOREIGN KEY ("beneficiary_type_value") REFERENCES "m_beneficiary_types"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "m_kyi_ic_calculator" ADD CONSTRAINT "m_kyi_ic_calculator_anchor_unit_value_fkey" FOREIGN KEY ("anchor_unit_value") REFERENCES "m_anchor_types"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+ALTER TABLE "m_kyi_ic_calculator" ADD CONSTRAINT "m_kyi_ic_calculator_block_value_fkey" FOREIGN KEY ("block_value") REFERENCES "m_blocks"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "m_kyi_ic_calculator" ADD CONSTRAINT "m_kyi_ic_calculator_departmentId_fkey" FOREIGN KEY ("departmentId") REFERENCES "m_departments"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "m_kyi_ic_calculator" ADD CONSTRAINT "m_kyi_ic_calculator_incentive_mapping_id_fkey" FOREIGN KEY ("incentive_mapping_id") REFERENCES "m_financial_parameter"("id") ON DELETE SET NULL ON UPDATE CASCADE;
@@ -3446,10 +3426,34 @@ ALTER TABLE "m_kyi_ic_calculator" ADD CONSTRAINT "m_kyi_ic_calculator_incentive_
 ALTER TABLE "m_kyi_ic_calculator" ADD CONSTRAINT "m_kyi_ic_calculator_incentive_value_fkey" FOREIGN KEY ("incentive_value") REFERENCES "m_incentive_types"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "m_kyi_ic_calculator" ADD CONSTRAINT "m_kyi_ic_calculator_departmentId_fkey" FOREIGN KEY ("departmentId") REFERENCES "m_departments"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+ALTER TABLE "m_kyi_ic_calculator" ADD CONSTRAINT "m_kyi_ic_calculator_land_type_value_fkey" FOREIGN KEY ("land_type_value") REFERENCES "m_land_categories"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "m_kyi_ic_calculator" ADD CONSTRAINT "m_kyi_ic_calculator_mappingRegionCategoriesId_fkey" FOREIGN KEY ("mappingRegionCategoriesId") REFERENCES "m_mapping_region_categories"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "m_kyi_ic_calculator" ADD CONSTRAINT "m_kyi_ic_calculator_msme_year_value_fkey" FOREIGN KEY ("msme_year_value") REFERENCES "m_msme_year"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "m_kyi_ic_calculator" ADD CONSTRAINT "m_kyi_ic_calculator_ocurrance_value_fkey" FOREIGN KEY ("ocurrance_value") REFERENCES "m_occurrences"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "m_kyi_ic_calculator" ADD CONSTRAINT "m_kyi_ic_calculator_policy_id_fkey" FOREIGN KEY ("policy_id") REFERENCES "m_policy"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "m_kyi_ic_calculator" ADD CONSTRAINT "m_kyi_ic_calculator_region_category_value_fkey" FOREIGN KEY ("region_category_value") REFERENCES "m_region_categories"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "m_kyi_ic_calculator" ADD CONSTRAINT "m_kyi_ic_calculator_sector_value_fkey" FOREIGN KEY ("sector_value") REFERENCES "m_sectors"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "m_kyi_ic_calculator" ADD CONSTRAINT "m_kyi_ic_calculator_sub_sector_value_fkey" FOREIGN KEY ("sub_sector_value") REFERENCES "m_sub_sectors"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "m_kyi_ic_calculator" ADD CONSTRAINT "m_kyi_ic_calculator_unit_category_value_fkey" FOREIGN KEY ("unit_category_value") REFERENCES "m_unit_categories"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "m_kyi_ic_calculator" ADD CONSTRAINT "m_kyi_ic_calculator_unit_type_value_fkey" FOREIGN KEY ("unit_type_value") REFERENCES "m_unit_types"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "m_act_policy_notification_departments" ADD CONSTRAINT "m_act_policy_notification_departments_actpolicynotificatio_fkey" FOREIGN KEY ("actpolicynotification_id") REFERENCES "m_act_policy_notification"("id") ON DELETE CASCADE ON UPDATE CASCADE;
@@ -3461,13 +3465,13 @@ ALTER TABLE "m_act_policy_notification_departments" ADD CONSTRAINT "m_act_policy
 ALTER TABLE "m_act_policy_notification_amendments" ADD CONSTRAINT "m_act_policy_notification_amendments_actpolicynotification_fkey" FOREIGN KEY ("actpolicynotification_id") REFERENCES "m_act_policy_notification"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
+ALTER TABLE "kya_questions" ADD CONSTRAINT "kya_questions_kya_option_id_fkey" FOREIGN KEY ("kya_option_id") REFERENCES "kya_options"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
 ALTER TABLE "kya_questions" ADD CONSTRAINT "kya_questions_m_kya_category_id_fkey" FOREIGN KEY ("m_kya_category_id") REFERENCES "m_kya_categories"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "kya_questions" ADD CONSTRAINT "kya_questions_parent_question_id_fkey" FOREIGN KEY ("parent_question_id") REFERENCES "kya_questions"("id") ON DELETE SET NULL ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "kya_questions" ADD CONSTRAINT "kya_questions_kya_option_id_fkey" FOREIGN KEY ("kya_option_id") REFERENCES "kya_options"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "kya_options" ADD CONSTRAINT "kya_options_kya_question_id_fkey" FOREIGN KEY ("kya_question_id") REFERENCES "kya_questions"("id") ON DELETE CASCADE ON UPDATE CASCADE;
@@ -3491,13 +3495,13 @@ ALTER TABLE "inspection_checklist_items" ADD CONSTRAINT "inspection_checklist_it
 ALTER TABLE "third_party_inspectors" ADD CONSTRAINT "third_party_inspectors_userId_fkey" FOREIGN KEY ("userId") REFERENCES "users"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "inspection_transactions" ADD CONSTRAINT "inspection_transactions_serviceId_fkey" FOREIGN KEY ("serviceId") REFERENCES "m_service"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
-
--- AddForeignKey
 ALTER TABLE "inspection_transactions" ADD CONSTRAINT "inspection_transactions_application_submission_id_fkey" FOREIGN KEY ("application_submission_id") REFERENCES "t_application_submission"("submission_id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "inspection_transactions" ADD CONSTRAINT "inspection_transactions_checklistId_fkey" FOREIGN KEY ("checklistId") REFERENCES "inspection_checklists"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "inspection_transactions" ADD CONSTRAINT "inspection_transactions_serviceId_fkey" FOREIGN KEY ("serviceId") REFERENCES "m_service"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "inspection_transactions" ADD CONSTRAINT "inspection_transactions_thirdPartyInspectorId_fkey" FOREIGN KEY ("thirdPartyInspectorId") REFERENCES "third_party_inspectors"("id") ON DELETE SET NULL ON UPDATE CASCADE;
@@ -3524,10 +3528,10 @@ ALTER TABLE "inspection_audit_logs" ADD CONSTRAINT "inspection_audit_logs_inspec
 ALTER TABLE "m_information_wizard" ADD CONSTRAINT "m_information_wizard_service_id_fkey" FOREIGN KEY ("service_id") REFERENCES "m_service"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "c_application_workflow_configuration" ADD CONSTRAINT "c_application_workflow_configuration_department_id_fkey" FOREIGN KEY ("department_id") REFERENCES "m_departments"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "c_application_workflow_configuration" ADD CONSTRAINT "c_application_workflow_configuration_assignment_strategy_i_fkey" FOREIGN KEY ("assignment_strategy_id") REFERENCES "m_workflow_assignment_strategy"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "c_application_workflow_configuration" ADD CONSTRAINT "c_application_workflow_configuration_service_id_fkey" FOREIGN KEY ("service_id") REFERENCES "m_service"("service_id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "c_application_workflow_configuration" ADD CONSTRAINT "c_application_workflow_configuration_department_id_fkey" FOREIGN KEY ("department_id") REFERENCES "m_departments"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "c_application_workflow_configuration" ADD CONSTRAINT "c_application_workflow_configuration_form_type_id_fkey" FOREIGN KEY ("form_type_id") REFERENCES "m_fb_form_types"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
@@ -3536,7 +3540,7 @@ ALTER TABLE "c_application_workflow_configuration" ADD CONSTRAINT "c_application
 ALTER TABLE "c_application_workflow_configuration" ADD CONSTRAINT "c_application_workflow_configuration_jurisdiction_level_id_fkey" FOREIGN KEY ("jurisdiction_level_id") REFERENCES "m_workflow_jurisdiction_level"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "c_application_workflow_configuration" ADD CONSTRAINT "c_application_workflow_configuration_assignment_strategy_i_fkey" FOREIGN KEY ("assignment_strategy_id") REFERENCES "m_workflow_assignment_strategy"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+ALTER TABLE "c_application_workflow_configuration" ADD CONSTRAINT "c_application_workflow_configuration_service_id_fkey" FOREIGN KEY ("service_id") REFERENCES "m_service"("service_id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "master_definition" ADD CONSTRAINT "master_definition_created_by_fkey" FOREIGN KEY ("created_by") REFERENCES "users"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
@@ -3545,10 +3549,10 @@ ALTER TABLE "master_definition" ADD CONSTRAINT "master_definition_created_by_fke
 ALTER TABLE "master_column_definition" ADD CONSTRAINT "master_column_definition_master_id_fkey" FOREIGN KEY ("master_id") REFERENCES "master_definition"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "master_data" ADD CONSTRAINT "master_data_master_id_fkey" FOREIGN KEY ("master_id") REFERENCES "master_definition"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "master_data" ADD CONSTRAINT "master_data_created_by_fkey" FOREIGN KEY ("created_by") REFERENCES "users"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "master_data" ADD CONSTRAINT "master_data_created_by_fkey" FOREIGN KEY ("created_by") REFERENCES "users"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+ALTER TABLE "master_data" ADD CONSTRAINT "master_data_master_id_fkey" FOREIGN KEY ("master_id") REFERENCES "master_definition"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "master_data" ADD CONSTRAINT "master_data_updated_by_fkey" FOREIGN KEY ("updated_by") REFERENCES "users"("id") ON DELETE SET NULL ON UPDATE CASCADE;
@@ -3560,25 +3564,22 @@ ALTER TABLE "master_data_reference" ADD CONSTRAINT "master_data_reference_from_d
 ALTER TABLE "master_data_reference" ADD CONSTRAINT "master_data_reference_to_data_id_fkey" FOREIGN KEY ("to_data_id") REFERENCES "master_data"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "wf_definitions" ADD CONSTRAINT "wf_definitions_tenant_id_fkey" FOREIGN KEY ("tenant_id") REFERENCES "tenants"("id") ON DELETE CASCADE ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "wf_definitions" ADD CONSTRAINT "wf_definitions_department_id_fkey" FOREIGN KEY ("department_id") REFERENCES "m_departments"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "wf_definitions" ADD CONSTRAINT "wf_definitions_sub_department_id_fkey" FOREIGN KEY ("sub_department_id") REFERENCES "m_sub_departments"("id") ON DELETE SET NULL ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "wf_definitions" ADD CONSTRAINT "wf_definitions_service_id_fkey" FOREIGN KEY ("service_id") REFERENCES "m_service"("service_id") ON DELETE SET NULL ON UPDATE CASCADE;
+ALTER TABLE "wf_definitions" ADD CONSTRAINT "wf_definitions_module_id_fkey" FOREIGN KEY ("module_id") REFERENCES "modules"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "wf_definitions" ADD CONSTRAINT "wf_definitions_project_id_fkey" FOREIGN KEY ("project_id") REFERENCES "tenant_projects"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "wf_definitions" ADD CONSTRAINT "wf_definitions_module_id_fkey" FOREIGN KEY ("module_id") REFERENCES "modules"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+ALTER TABLE "wf_definitions" ADD CONSTRAINT "wf_definitions_service_id_fkey" FOREIGN KEY ("service_id") REFERENCES "m_service"("service_id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "wf_processes" ADD CONSTRAINT "wf_processes_workflow_def_id_fkey" FOREIGN KEY ("workflow_def_id") REFERENCES "wf_definitions"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "wf_definitions" ADD CONSTRAINT "wf_definitions_sub_department_id_fkey" FOREIGN KEY ("sub_department_id") REFERENCES "m_sub_departments"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "wf_definitions" ADD CONSTRAINT "wf_definitions_tenant_id_fkey" FOREIGN KEY ("tenant_id") REFERENCES "tenants"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "wf_processes" ADD CONSTRAINT "wf_processes_form_type_id_fkey" FOREIGN KEY ("form_type_id") REFERENCES "m_fb_form_types"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "wf_processes" ADD CONSTRAINT "wf_processes_role_id_fkey" FOREIGN KEY ("role_id") REFERENCES "roles"("id") ON DELETE SET NULL ON UPDATE CASCADE;
@@ -3587,10 +3588,13 @@ ALTER TABLE "wf_processes" ADD CONSTRAINT "wf_processes_role_id_fkey" FOREIGN KE
 ALTER TABLE "wf_processes" ADD CONSTRAINT "wf_processes_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "users"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "wf_processes" ADD CONSTRAINT "wf_processes_form_type_id_fkey" FOREIGN KEY ("form_type_id") REFERENCES "m_fb_form_types"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+ALTER TABLE "wf_processes" ADD CONSTRAINT "wf_processes_workflow_def_id_fkey" FOREIGN KEY ("workflow_def_id") REFERENCES "wf_definitions"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "wf_process_actions" ADD CONSTRAINT "wf_process_actions_process_id_fkey" FOREIGN KEY ("process_id") REFERENCES "wf_processes"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "wf_transitions" ADD CONSTRAINT "wf_transitions_action_id_fkey" FOREIGN KEY ("action_id") REFERENCES "wf_process_actions"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "wf_transitions" ADD CONSTRAINT "wf_transitions_source_process_id_fkey" FOREIGN KEY ("source_process_id") REFERENCES "wf_processes"("id") ON DELETE CASCADE ON UPDATE CASCADE;
@@ -3599,25 +3603,19 @@ ALTER TABLE "wf_transitions" ADD CONSTRAINT "wf_transitions_source_process_id_fk
 ALTER TABLE "wf_transitions" ADD CONSTRAINT "wf_transitions_target_process_id_fkey" FOREIGN KEY ("target_process_id") REFERENCES "wf_processes"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "wf_transitions" ADD CONSTRAINT "wf_transitions_action_id_fkey" FOREIGN KEY ("action_id") REFERENCES "wf_process_actions"("id") ON DELETE CASCADE ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "wf_fork_joins" ADD CONSTRAINT "wf_fork_joins_workflow_def_id_fkey" FOREIGN KEY ("workflow_def_id") REFERENCES "wf_definitions"("id") ON DELETE CASCADE ON UPDATE CASCADE;
-
--- AddForeignKey
 ALTER TABLE "wf_fork_joins" ADD CONSTRAINT "wf_fork_joins_fork_process_id_fkey" FOREIGN KEY ("fork_process_id") REFERENCES "wf_processes"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "wf_fork_joins" ADD CONSTRAINT "wf_fork_joins_join_process_id_fkey" FOREIGN KEY ("join_process_id") REFERENCES "wf_processes"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "wf_fork_join_branches" ADD CONSTRAINT "wf_fork_join_branches_fork_join_id_fkey" FOREIGN KEY ("fork_join_id") REFERENCES "wf_fork_joins"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "wf_fork_joins" ADD CONSTRAINT "wf_fork_joins_workflow_def_id_fkey" FOREIGN KEY ("workflow_def_id") REFERENCES "wf_definitions"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "wf_fork_join_branches" ADD CONSTRAINT "wf_fork_join_branches_branch_process_id_fkey" FOREIGN KEY ("branch_process_id") REFERENCES "wf_processes"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "t_workflow_forward_level" ADD CONSTRAINT "t_workflow_forward_level_workflow_def_id_fkey" FOREIGN KEY ("workflow_def_id") REFERENCES "wf_definitions"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+ALTER TABLE "wf_fork_join_branches" ADD CONSTRAINT "wf_fork_join_branches_fork_join_id_fkey" FOREIGN KEY ("fork_join_id") REFERENCES "wf_fork_joins"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "t_workflow_forward_level" ADD CONSTRAINT "t_workflow_forward_level_config_id_fkey" FOREIGN KEY ("config_id") REFERENCES "wf_configurations"("id") ON DELETE SET NULL ON UPDATE CASCADE;
@@ -3629,10 +3627,10 @@ ALTER TABLE "t_workflow_forward_level" ADD CONSTRAINT "t_workflow_forward_level_
 ALTER TABLE "t_workflow_forward_level" ADD CONSTRAINT "t_workflow_forward_level_current_role_id_fkey" FOREIGN KEY ("current_role_id") REFERENCES "roles"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "t_workflow_forward_audit" ADD CONSTRAINT "t_workflow_forward_audit_forward_level_id_fkey" FOREIGN KEY ("forward_level_id") REFERENCES "t_workflow_forward_level"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "t_workflow_forward_level" ADD CONSTRAINT "t_workflow_forward_level_workflow_def_id_fkey" FOREIGN KEY ("workflow_def_id") REFERENCES "wf_definitions"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "wf_field_permissions" ADD CONSTRAINT "wf_field_permissions_workflow_process_id_fkey" FOREIGN KEY ("workflow_process_id") REFERENCES "wf_processes"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "t_workflow_forward_audit" ADD CONSTRAINT "t_workflow_forward_audit_forward_level_id_fkey" FOREIGN KEY ("forward_level_id") REFERENCES "t_workflow_forward_level"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "wf_field_permissions" ADD CONSTRAINT "wf_field_permissions_field_id_fkey" FOREIGN KEY ("field_id") REFERENCES "m_fb_form_builder_fields"("id") ON DELETE CASCADE ON UPDATE CASCADE;
@@ -3641,7 +3639,7 @@ ALTER TABLE "wf_field_permissions" ADD CONSTRAINT "wf_field_permissions_field_id
 ALTER TABLE "wf_field_permissions" ADD CONSTRAINT "wf_field_permissions_role_id_fkey" FOREIGN KEY ("role_id") REFERENCES "roles"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "wf_configurations" ADD CONSTRAINT "wf_configurations_tenant_id_fkey" FOREIGN KEY ("tenant_id") REFERENCES "tenants"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "wf_field_permissions" ADD CONSTRAINT "wf_field_permissions_workflow_process_id_fkey" FOREIGN KEY ("workflow_process_id") REFERENCES "wf_processes"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "wf_configurations" ADD CONSTRAINT "wf_configurations_department_id_fkey" FOREIGN KEY ("department_id") REFERENCES "m_departments"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "wf_configurations" ADD CONSTRAINT "wf_configurations_tenant_id_fkey" FOREIGN KEY ("tenant_id") REFERENCES "tenants"("id") ON DELETE CASCADE ON UPDATE CASCADE;

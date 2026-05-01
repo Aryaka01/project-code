@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import InprincipleNewProjectModal from './inprinciple/InprincipleNewProjectModal';
 import { InprincipleApplicationList } from './inprinciple/applicationcomponent';
+import Modal from '@/components/common/Modal';
 
 const sliderSlides = [
   {
@@ -51,6 +52,7 @@ export const InvestorDashboard = () => {
   const params = useParams();
   const locale = (params?.locale as string) || 'en';
   const [showNewProject, setShowNewProject] = useState(false);
+  const [showTestModal, setShowTestModal] = useState(false);
   const [sliderIndex, setSliderIndex] = useState(0);
   const [isRouting, setIsRouting] = useState(false);
   const [applicationCount, setApplicationCount] = useState(0);
@@ -93,7 +95,7 @@ export const InvestorDashboard = () => {
             <p className="mt-1 text-sm text-gray-500">Welcome to Investor Monitoring Panel</p>
           </div>
 
-          <div className="flex items-center gap-6 hidden">
+          <div className="flex items-center gap-6">
             <div className="flex items-center gap-2 text-gray-700">
               <span className="flex h-8 w-8 items-center justify-center rounded-full border border-gray-300 text-sm font-semibold">
                 {applicationCount}
@@ -109,6 +111,16 @@ export const InvestorDashboard = () => {
                 <path d="M12 24C8.8174 24 5.76516 22.7357 3.51472 20.4853C1.26428 18.2348 0 15.1826 0 12C0 8.8174 1.26428 5.76516 3.51472 3.51472C5.76516 1.26428 8.8174 0 12 0C15.1826 0 18.2348 1.26428 20.4853 3.51472C22.7357 5.76516 24 8.8174 24 12C24 15.1826 22.7357 18.2348 20.4853 20.4853C18.2348 22.7357 15.1826 24 12 24ZM12 21.6C14.5461 21.6 16.9879 20.5886 18.7882 18.7882C20.5886 16.9879 21.6 14.5461 21.6 12C21.6 9.45392 20.5886 7.01212 18.7882 5.21178C16.9879 3.41143 14.5461 2.4 12 2.4C9.45392 2.4 7.01212 3.41143 5.21178 5.21178C3.41143 7.01212 2.4 9.45392 2.4 12C2.4 14.5461 3.41143 16.9879 5.21178 18.7882C7.01212 20.5886 9.45392 21.6 12 21.6ZM13.2 10.8H15.6C15.9183 10.8 16.2235 10.9264 16.4485 11.1515C16.6736 11.3765 16.8 11.6817 16.8 12C16.8 12.3183 16.6736 12.6235 16.4485 12.8485C16.2235 13.0736 15.9183 13.2 15.6 13.2H13.2V15.6C13.2 15.9183 13.0736 16.2235 12.8485 16.4485C12.6235 16.6736 12.3183 16.8 12 16.8C11.6817 16.8 11.3765 16.6736 11.1515 16.4485C10.9264 16.2235 10.8 15.9183 10.8 15.6V13.2H8.4C8.08174 13.2 7.77652 13.0736 7.55147 12.8485C7.32643 12.6235 7.2 12.3183 7.2 12C7.2 11.6817 7.32643 11.3765 7.55147 11.1515C7.77652 10.9264 8.08174 10.8 8.4 10.8H10.8V8.4C10.8 8.08174 10.9264 7.77652 11.1515 7.55147C11.3765 7.32643 11.6817 7.2 12 7.2C12.3183 7.2 12.6235 7.32643 12.8485 7.55147C13.0736 7.77652 13.2 8.08174 13.2 8.4V10.8Z" fill="white" />
               </svg>
               Add Project
+            </button>
+
+            <button
+              className="flex items-center gap-2 rounded-full px-6 py-2.5 text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 transition"
+              onClick={() => setShowTestModal(true)}
+            >
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <path d="M12 24C8.8174 24 5.76516 22.7357 3.51472 20.4853C1.26428 18.2348 0 15.1826 0 12C0 8.8174 1.26428 5.76516 3.51472 3.51472C5.76516 1.26428 8.8174 0 12 0C15.1826 0 18.2348 1.26428 20.4853 3.51472C22.7357 5.76516 24 8.8174 24 12C24 15.1826 22.7357 18.2348 20.4853 20.4853C18.2348 22.7357 15.1826 24 12 24ZM12 21.6C14.5461 21.6 16.9879 20.5886 18.7882 18.7882C20.5886 16.9879 21.6 14.5461 21.6 12C21.6 9.45392 20.5886 7.01212 18.7882 5.21178C16.9879 3.41143 14.5461 2.4 12 2.4C9.45392 2.4 7.01212 3.41143 5.21178 5.21178C3.41143 7.01212 2.4 9.45392 2.4 12C2.4 14.5461 3.41143 16.9879 5.21178 18.7882C7.01212 20.5886 9.45392 21.6 12 21.6ZM13.2 10.8H15.6C15.9183 10.8 16.2235 10.9264 16.4485 11.1515C16.6736 11.3765 16.8 11.6817 16.8 12C16.8 12.3183 16.6736 12.6235 16.4485 12.8485C16.2235 13.0736 15.9183 13.2 15.6 13.2H13.2V15.6C13.2 15.9183 13.0736 16.2235 12.8485 16.4485C12.6235 16.6736 12.3183 16.8 12 16.8C11.6817 16.8 11.3765 16.6736 11.1515 16.4485C10.9264 16.2235 10.8 15.9183 10.8 15.6V13.2H8.4C8.08174 13.2 7.77652 13.0736 7.55147 12.8485C7.32643 12.6235 7.2 12.3183 7.2 12C7.2 11.6817 7.32643 11.3765 7.55147 11.1515C7.77652 10.9264 8.08174 10.8 8.4 10.8H10.8V8.4C10.8 8.08174 10.9264 7.77652 11.1515 7.55147C11.3765 7.32643 11.6817 7.2 12 7.2C12.3183 7.2 12.6235 7.32643 12.8485 7.55147C13.0736 7.77652 13.2 8.08174 13.2 8.4V10.8Z" fill="white" />
+              </svg>
+              Test Modal
             </button>
           </div>
         </div>
@@ -263,6 +275,47 @@ export const InvestorDashboard = () => {
           router.push(`/${locale}/investor/inprinciple/new?${params.toString()}`);
         }}
       />
+
+      <Modal
+        isOpen={showTestModal}
+        onClose={() => setShowTestModal(false)}
+        title="Test Modal Popup"
+        size="md"
+        primaryButtonText="Submit"
+        secondaryButtonText="Cancel"
+        onPrimaryClick={() => {
+          console.log("Form submitted!");
+          setShowTestModal(false);
+        }}
+      >
+        <div className="space-y-4">
+          <p className="text-gray-700">This is a test modal popup integrated into your dashboard!</p>
+          <form className="space-y-4">
+            <div className="form-group">
+              <label htmlFor="testInput" className="form-label">
+                Enter your name:
+              </label>
+              <input
+                type="text"
+                className="form-control"
+                id="testInput"
+                placeholder="Your name"
+              />
+            </div>
+            <div className="form-group">
+              <label htmlFor="testMessage" className="form-label">
+                Message:
+              </label>
+              <textarea
+                className="form-control"
+                id="testMessage"
+                rows={3}
+                placeholder="Enter your message"
+              />
+            </div>
+          </form>
+        </div>
+      </Modal>
 
       {isRouting && (
         <div className="investor-route-loader pointer-events-none">

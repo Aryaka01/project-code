@@ -154,12 +154,7 @@ export default function TrackApplicationsPage() {
   );
 
   return (
-<<<<<<< HEAD
     <div className="p-2">
-=======
-    <div style={{ padding: '1.5rem' }}>
-      <Toast ref={toast} />
->>>>>>> origin/main
 
       {/* Page Header */}
       <div className="mb-4">
