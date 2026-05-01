@@ -1,7 +1,6 @@
 "use client";
-import "bootstrap/dist/js/bootstrap.bundle.min.js";
 import "./investor.css";
-import React, { useEffect } from "react";
+import React, { useEffect, useMemo } from "react";
 import { usePathname } from "next/navigation";
 import Image from "next/image";
 
@@ -18,10 +17,24 @@ import { resolveTenantTheme, useTheme } from "@/hooks/useTheme";
 
 /* ✅ Bottom images map */
 const bottomImages: Record<string, string[]> = {
-  cpcb: ["/img/img-bottom/cpcb.png"],
+  cpcb: [],
   rera: ["/img/bg-pattern/rera.png", "/img/img-bottom/rera.png"],
   nmc: ["/img/img-bottom/rera.png"],
   default: ["/img/bg-pattern/default.png"],
+};
+
+const backgroundImages: Record<string, string> = {
+  cpcb: "/img/bg-pattern/cpcb.png",
+  rera: "/img/bg-pattern/rera.png",
+  nmc: "/img/bg-pattern/nmc.png",
+  default: "/img/bg-pattern/default.png",
+};
+
+const footerIllustrations: Record<string, string | null> = {
+  cpcb: "/img/img-bottom/cpcb.png",
+  rera: null,
+  nmc: null,
+  default: null,
 };
 
 console.log("Bottom images map:", bottomImages);
@@ -60,6 +73,18 @@ function InvestorLayoutContent({ children }: { children: React.ReactNode }) {
   const { stopLoading } = useLoading();
   const { theme, changeTheme, mounted } = useTheme();
   const tenantTheme = resolveTenantTheme(user?.tenantSlug, user?.availableThemes);
+  const assetVersion = useMemo(
+    () => (process.env.NODE_ENV === "development" ? String(Date.now()) : "1"),
+    [],
+  );
+
+  const withAssetVersion = (path: string) =>
+    `${path}${path.includes("?") ? "&" : "?"}v=${assetVersion}`;
+
+  /* Load Bootstrap JS only on the client (accesses `document` at eval time) */
+  useEffect(() => {
+    import("bootstrap/dist/js/bootstrap.bundle.min.js");
+  }, []);
 
   /* ✅ Debug theme & image resolution */
   useEffect(() => {
@@ -180,7 +205,31 @@ function InvestorLayoutContent({ children }: { children: React.ReactNode }) {
 
   /* ✅ Resolve final image */
   const imageKey = themeToImageKey[theme] ?? themeToImageKey[tenantTheme] ?? "default";
+  const bgPatternPath = backgroundImages[imageKey] ?? backgroundImages.default;
+  const footerIllustrationPath =
+    pathname?.includes("/investor/services/")
+      ? (footerIllustrations[imageKey] ?? null)
+      : null;
   const bottomImagePaths = bottomImages[imageKey] ?? bottomImages.default;
+  const layoutStyle: React.CSSProperties & Record<string, string> = {
+    "--bg-pattern": `url("${withAssetVersion(bgPatternPath)}")`,
+    "--footer-illustration": footerIllustrationPath
+      ? `url("${withAssetVersion(footerIllustrationPath)}")`
+      : "none",
+    "--footer-illustration-size": footerIllustrationPath
+      ? "min(92vw, 1320px) auto"
+      : "0 0",
+    "--footer-illustration-position": footerIllustrationPath
+      ? "center calc(121% - 90px)"
+      : "center bottom",
+    "--footer-illustration-space": footerIllustrationPath
+      ? "clamp(180px, 20vw, 320px)"
+      : "0px",
+    display: "flex",
+    flexDirection: "column",
+    minHeight: "100vh",
+    transition: "margin-left 0.3s ease-in-out",
+  };
 
   console.log("Final resolved image key:", imageKey);
   console.log("Final resolved image paths:", bottomImagePaths);
@@ -193,12 +242,7 @@ function InvestorLayoutContent({ children }: { children: React.ReactNode }) {
         className={`investor-main-content ${
           collapsed ? "sidebar-collapsed" : ""
         }`}
-        style={{
-          display: "flex",
-          flexDirection: "column",
-          minHeight: "100vh",
-          transition: "margin-left 0.3s ease-in-out",
-        }}
+        style={layoutStyle}
       >
         <Header />
 

@@ -2314,7 +2314,7 @@ export function FormRenderer({
         );
     };
 
-    const completionPercent = pages.length ? Math.round(((activePageIndex + 1) / pages.length) * 100) : 0;
+    const completionPercent = pages.length ? Math.round((activePageIndex / pages.length) * 100) : 0;
 
     return (
         <div className="p-fluid investor-runtime-form">
