@@ -1386,12 +1386,14 @@ body {
 .investor-runtime-form .p-inputnumber-input,
 .investor-runtime-form .p-calendar .p-inputtext,
 .investor-runtime-form input.form-control {
-    border: 1px solid #d9dee7 !important;
-    border-radius: 10px !important;
+    border: 1px solid #d9dee7;
+    border-radius: 10px;
     background: #ffffff !important;
     box-shadow: none !important;
-    min-height: 42px;
+    min-height:auto;
 }
+.investor-runtime-form .p-inputtext.p-dropdown-label { border:none;}
+
 .investor-runtime-form .p-inputtextarea {
     min-height: 92px;
 }
