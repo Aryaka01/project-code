@@ -55,8 +55,31 @@ function getDayFromDate(d: any): string | null {
   return days[date.getDay()];
 }
 
+/**
+ * Helper to parse dates safely
+ */
+function parseDate(d: any): Date | null {
+  if (!d) return null;
+  if (d instanceof Date) return isNaN(d.getTime()) ? null : d;
+  const dt = new Date(String(d));
+  return isNaN(dt.getTime()) ? null : dt;
+}
+
 const plugin: ServiceFormPlugin = {
-  validateField(_fieldCode, _value, _allValues) {
+  validateField(fieldCode, value, allValues) {
+    // Validate: Mother's Date of Marriage (UK-FCL-03015_0) must be >= Mother's DOB (UK-FCL-03234_0)
+    if (fieldCode === 'UK-FCL-03015_0') {
+      if (!value) return null; // Empty is allowed
+      
+      const dobDate = parseDate(allValues['UK-FCL-03234_0']);
+      const marriageDate = parseDate(value);
+      
+      if (!dobDate || !marriageDate) return null; // Can't validate if either is missing/invalid
+      
+      if (marriageDate < dobDate) {
+        return "Mother's age at marriage should be greater than DOB";
+      }
+    }
     return null;
   },
 
@@ -97,11 +120,11 @@ const plugin: ServiceFormPlugin = {
 
     // Mothers Age at Marriage = years between Mothers DOB and Marriage Date
     // UK-FCL-03234_0 (Mothers DOB) is shared — handled in block above for delivery age.
-    // UK-FCL-03235_0 = Mothers Date of Marriage
-    if (fieldCode === 'UK-FCL-03235_0') {
+    // UK-FCL-03015_0 = Mothers Date of Marriage
+    if (fieldCode === 'UK-FCL-03015_0') {
       const current: Record<string, any> = { ...allValues, [fieldCode]: value };
       return {
-        'UK-FCL-03084_0': yearsBetween(current['UK-FCL-03234_0'], current['UK-FCL-03235_0']),
+        'UK-FCL-03084_0': yearsBetween(current['UK-FCL-03234_0'], current['UK-FCL-03015_0']),
       };
     }
 
