@@ -1142,8 +1142,16 @@ export class InvestorServicesService {
       );
       if (submitKey) {
         const transition = transitionMap[submitKey];
-        const resolved = Number(transition?.nextRoleId ?? transition?.next_role_id ?? NaN);
-        if (Number.isFinite(resolved) && resolved > 0) nextRoleId = resolved;
+         // Handle both formats: nextRoleId (single) and next_roles (array)
+         let resolved = Number(transition?.nextRoleId ?? transition?.next_role_id ?? NaN);
+         if (!Number.isFinite(resolved) || resolved <= 0) {
+           // If not found, try to get first role from next_roles array
+           const nextRoles = transition?.next_roles ?? transition?.nextRoles;
+           if (Array.isArray(nextRoles) && nextRoles.length > 0) {
+             resolved = Number(nextRoles[0]);
+           }
+         }
+         if (Number.isFinite(resolved) && resolved > 0) nextRoleId = resolved;
       }
     }
 
@@ -1507,19 +1515,23 @@ export class InvestorServicesService {
 
   async getFormConfig(serviceId: string, formTypeId: number, locale?: string) {
     const normalizedLocale = this.normalizeLocale(locale);
+    const serviceIdCandidates = Array.from(new Set([
+      serviceId,
+      serviceId?.endsWith('.0') ? serviceId.replace(/\.0$/, '') : `${serviceId}.0`,
+    ].filter(Boolean)));
     const mapping = await this.prisma.formMapping.findFirst({
-      where: { service_id: serviceId, form_type_id: formTypeId, is_active: YnFlag.Y }
+      where: { service_id: { in: serviceIdCandidates }, form_type_id: formTypeId, is_active: YnFlag.Y }
     });
 
     if (!mapping) throw new NotFoundException('Form not found for this service.');
 
     const service = await this.prisma.service.findFirst({
-      where: { service_id: serviceId },
+      where: { service_id: { in: serviceIdCandidates } },
       select: { service_name: true, nameInHindi: true, service_id: true, dms: true },
     });
 
     const pages = await this.prisma.formPageMaster.findMany({
-      where: { service_id: serviceId, form_id: formTypeId, is_active: YnFlag.Y },
+      where: { service_id: { in: serviceIdCandidates }, form_id: formTypeId, is_active: YnFlag.Y },
       orderBy: { preference: 'asc' }
     });
     const pageIds = pages.map(p => p.id);
@@ -1540,19 +1552,19 @@ export class InvestorServicesService {
     );
 
     const fields = await this.prisma.formBuilderField.findMany({
-      where: { service_id: serviceId, form_id: formTypeId, is_active: YnFlag.Y },
+      where: { service_id: { in: serviceIdCandidates }, form_id: formTypeId, is_active: YnFlag.Y },
       orderBy: [{ page_id: 'asc' }, { category_id: 'asc' }, { preference: 'asc' }],
       include: { formField: true, optionConfig: true }
     });
 
     const addMoreGroups = await this.prisma.formAddMoreGroup.findMany({
-      where: { service_id: serviceId, form_id: formTypeId, is_active: YnFlag.Y },
+      where: { service_id: { in: serviceIdCandidates }, form_id: formTypeId, is_active: YnFlag.Y },
       include: { columns: { orderBy: { col_order: 'asc' }, include: { builderField: { include: { formField: true, optionConfig: true } } } } }
     });
 
     const rules = await this.prisma.formRule.findMany({
       where: {
-        service_id: serviceId,
+        service_id: { in: serviceIdCandidates },
         form_id: formTypeId,
         is_active: YnFlag.Y,
       },

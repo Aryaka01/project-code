@@ -193,6 +193,7 @@ export class CommonDocumentController {
         documentsId: result.documentsId,
         checklistId: result.checklistId,
         fileName: finalName,
+        originalName: file.originalname,
         filePath: relativePath,
         docRefNumber: result.docRefNumber,
         versionType: result.versionType,

@@ -28,7 +28,7 @@ type SubmissionRow = {
 const EDITABLE_STATUSES = new Set(['I', 'DP', 'H', 'PD']);
 
 const STATUS_OPTIONS = [
-  { label: 'All Status', value: '' },
+  { label: 'All Status', value: 'ALL' },
   { label: 'Pending', value: 'P' },
   { label: 'Processing', value: 'F' },
   { label: 'Approved', value: 'A' },
@@ -72,7 +72,10 @@ export default function TrackApplicationsPage() {
   }, [params, router, searchParams]);
 
   const filteredData = submissions.filter((row) => {
-    const matchesStatus = !statusFilter || row.status === statusFilter;
+    const normalizedStatus = String(row.status || '').trim().toUpperCase();
+    const normalizedLabel = String(row.statusLabel || '').trim().toUpperCase();
+    const selectedStatus = String(statusFilter || '').trim().toUpperCase();
+    const matchesStatus = !selectedStatus || selectedStatus === 'ALL' || normalizedStatus === selectedStatus || normalizedLabel === selectedStatus;
     const q = globalFilter.toLowerCase();
     const matchesSearch =
       !q ||
@@ -168,12 +171,8 @@ export default function TrackApplicationsPage() {
   );
 
   return (
-<<<<<<< HEAD
-    <div className="p-2">
-=======
     <div style={{ padding: '1.5rem' }}>
       <Toast ref={toast} />
->>>>>>> origin/main
 
       {/* Page Header */}
       <div className="mb-4">

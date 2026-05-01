@@ -70,3 +70,5 @@ python_testCaseGeneration_Service/.venv
 #pycache
 __pycache__/
 *.pyc
+# Python venv
+python_service/venv/
