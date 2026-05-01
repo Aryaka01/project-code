@@ -29,6 +29,62 @@ export class CommonDocumentService {
     return minor < 10 ? `${major}.${minor + 1}` : `${major + 1}.0`;
   }
 
+  private pickLatestDocument<T extends { documentVersion?: string | null; createdAt?: Date | null }>(
+    current: T | undefined,
+    candidate: T,
+  ) {
+    if (!current) return candidate;
+
+    const candidateParts = this.getVersionParts(candidate.documentVersion);
+    const currentParts = this.getVersionParts(current.documentVersion);
+    if (
+      candidateParts.major > currentParts.major ||
+      (candidateParts.major === currentParts.major &&
+        candidateParts.minor > currentParts.minor)
+    ) {
+      return candidate;
+    }
+
+    if (
+      candidateParts.major === currentParts.major &&
+      candidateParts.minor === currentParts.minor &&
+      candidate.createdAt &&
+      current.createdAt &&
+      candidate.createdAt > current.createdAt
+    ) {
+      return candidate;
+    }
+
+    return current;
+  }
+
+  private async resolveSubmissionMappingContext(submissionId: number) {
+    const submission = await this.prisma.applicationSubmission.findUnique({
+      where: { submissionId },
+      select: {
+        submissionId: true,
+        deptId: true,
+        serviceId: true,
+        processingLevel: true,
+      },
+    });
+
+    if (!submission) {
+      throw new BadRequestException('Submission not found');
+    }
+
+    const spApp = await this.prisma.spApplication.findFirst({
+      where: { appId: BigInt(submissionId) },
+      select: { sno: true, createdOn: true },
+    });
+
+    return {
+      submission,
+      resolvedSno: spApp?.sno ? BigInt(spApp.sno) : BigInt(submissionId),
+      applicationCreatedOn: spApp?.createdOn ?? null,
+    };
+  }
+
   async getServiceDms(serviceId: string) {
     const service = await this.prisma.service.findFirst({
       where: { service_id: serviceId },
@@ -93,35 +149,22 @@ export class CommonDocumentService {
     serviceId: string;
     userId: bigint;
   }) {
-    const spApp = await this.prisma.spApplication.findFirst({
-      where: { appId: BigInt(options.submissionId) },
-      select: { sno: true, createdOn: true },
-    });
-    const resolvedSno = spApp?.sno ? BigInt(spApp.sno) : BigInt(options.submissionId);
-    const applicationCreatedOn = spApp?.createdOn ?? null;
-
-    const [investorProfile, submission, checklist] = await Promise.all([
+    const [investorProfile, checklist, submissionContext] = await Promise.all([
       this.prisma.investor_profiles.findUnique({
         where: { user_id: options.userId },
         select: { uid: true },
       }),
-      this.prisma.applicationSubmission.findUnique({
-        where: { submissionId: options.submissionId },
-        select: { submissionId: true },
-      }),
       this.getDocumentChecklist(options.serviceId),
+      this.resolveSubmissionMappingContext(options.submissionId),
     ]);
 
     if (!investorProfile?.uid) {
       throw new BadRequestException('Investor profile not found');
     }
-    if (!submission) {
-      throw new BadRequestException('Submission not found');
-    }
 
     const mappings = await this.prisma.applicationDmsDocumentsMapping.findMany({
       where: {
-        sno: resolvedSno,
+        sno: submissionContext.resolvedSno,
         userId: options.userId,
         serviceId: options.serviceId,
       },
@@ -136,15 +179,36 @@ export class CommonDocumentService {
       .map((item: any) => Number(item.id))
       .filter(Number.isFinite);
 
-    const mappedDocumentIds = mappings
+    if (!checklistIds.length) {
+      return { uploads: [] };
+    }
+
+    const mappedDocs = await this.prisma.applicationDmsDocumentsMapping.findMany({
+      where: {
+        sno: submissionContext.resolvedSno,
+        userId: BigInt(options.userId),
+        serviceId: options.serviceId,
+      },
+      select: {
+        mappingId: true,
+        documentsId: true,
+      },
+      orderBy: { mappingId: 'desc' },
+    });
+
+    const mappedDocIds = mappedDocs
       .map((item) => Number(item.documentsId))
       .filter(Number.isFinite);
 
+    if (!mappedDocIds.length) {
+      return { uploads: [] };
+    }
+
     const investorDocs = await this.prisma.investorDocument.findMany({
       where: {
-        investorProfileUid: investorProfile.uid,
+        id: { in: mappedDocIds.map((id) => BigInt(id)) },
         documentMasterId: { in: checklistIds },
-        id: { in: mappedDocumentIds },
+        investorProfileUid: investorProfile.uid,
       },
       select: {
         id: true,
@@ -158,36 +222,20 @@ export class CommonDocumentService {
       },
     });
 
-    const filteredInvestorDocs = applicationCreatedOn
+    const filteredInvestorDocs = submissionContext.applicationCreatedOn
       ? investorDocs.filter(
-          (doc) => doc.createdAt && doc.createdAt >= applicationCreatedOn,
+          (doc) =>
+            doc.createdAt &&
+            doc.createdAt >= submissionContext.applicationCreatedOn,
         )
       : investorDocs;
 
     const latestByMaster = new Map<number, any>();
     for (const doc of filteredInvestorDocs) {
-      const existing = latestByMaster.get(doc.documentMasterId);
-      if (!existing) {
-        latestByMaster.set(doc.documentMasterId, doc);
-        continue;
-      }
-      const currentParts = this.getVersionParts(doc.documentVersion);
-      const existingParts = this.getVersionParts(existing.documentVersion);
-      if (
-        currentParts.major > existingParts.major ||
-        (currentParts.major === existingParts.major &&
-          currentParts.minor > existingParts.minor)
-      ) {
-        latestByMaster.set(doc.documentMasterId, doc);
-      } else if (
-        currentParts.major === existingParts.major &&
-        currentParts.minor === existingParts.minor &&
-        doc.createdAt &&
-        existing.createdAt &&
-        doc.createdAt > existing.createdAt
-      ) {
-        latestByMaster.set(doc.documentMasterId, doc);
-      }
+      latestByMaster.set(
+        doc.documentMasterId,
+        this.pickLatestDocument(latestByMaster.get(doc.documentMasterId), doc),
+      );
     }
 
     const docs: Array<{
@@ -295,6 +343,8 @@ export class CommonDocumentService {
       // missing mapping is fine for incentive-style services; just skip
       // status checks that follow
     }
+
+    const resolvedSno = spApp?.sno ? BigInt(spApp.sno) : BigInt(submissionId);
 
     const allowedStatuses = ['I', 'RBI', 'H', 'DP', 'PD'];
     if (spApp?.appStatus && !allowedStatuses.includes(spApp.appStatus)) {
@@ -451,6 +501,44 @@ export class CommonDocumentService {
       throw new BadRequestException('Generated document id is too large');
     }
 
+    const effectiveServiceId = String(options.serviceId || submission?.serviceId || '').trim();
+    if (effectiveServiceId) {
+      const mapping = await this.prisma.applicationDmsDocumentsMapping.create({
+        data: {
+          iuid: BigInt(investorProfile.uid),
+          userId: BigInt(userId),
+          sno: resolvedSno,
+          serviceId: effectiveServiceId,
+          deptId: submission?.deptId ?? master.departmentId ?? 0,
+          documentsId: Number(created.id),
+          documentFileName: documentName,
+          status: 'U',
+          ipAddress: ipAddress || null,
+          userAgent: userAgent || null,
+          createdOn: new Date(),
+          lastUpdated: null,
+          comments: comments || null,
+          isUploadedFlag: 1,
+        },
+      });
+
+      await this.prisma.applicationDmsDocumentsMappingLog.create({
+        data: {
+          mappingId: BigInt(mapping.mappingId),
+          documentsId: BigInt(created.id),
+          status: 'U',
+          deptUserId: 0,
+          verifierName: null,
+          verifierDesignation: null,
+          verifierComments: null,
+          createdTime: new Date(),
+          isDraft: '0',
+          remoteIp: ipAddress || null,
+          userAgent: userAgent || null,
+        },
+      });
+    }
+
     return {
       documentsId: Number(created.id),
       checklistId,
@@ -470,25 +558,7 @@ export class CommonDocumentService {
     ipAddress?: string | null;
     userAgent?: string | null;
   }) {
-    const service = await this.prisma.service.findFirst({
-      where: { service_id: options.serviceId },
-      select: { dms: true },
-    });
-    if (!service?.dms) return;
-
-    const dms =
-      typeof service.dms === 'string' ? JSON.parse(service.dms) : service.dms;
-    const documentTypes = Array.isArray(dms?.documentTypes)
-      ? dms.documentTypes
-      : [];
-    const docIds = documentTypes
-      .flatMap((type: any) =>
-        Array.isArray(type.checklists) ? type.checklists : [],
-      )
-      .map((item: any) => Number(item?.id))
-      .filter((id: number) => Number.isFinite(id));
-
-    if (!docIds.length) return;
+    await this.resolveSubmissionMappingContext(options.submissionId);
 
     const investorProfile = await this.prisma.investor_profiles.findUnique({
       where: { user_id: options.userId },
@@ -496,115 +566,9 @@ export class CommonDocumentService {
     });
     if (!investorProfile?.uid) return;
 
-    // Resolve sno: prefer spApplication if available, otherwise treat the passed
-    // submissionId as the sno itself (incentive / non‑sp_app services).
-    const spApp = await this.prisma.spApplication.findFirst({
-      where: { appId: BigInt(options.submissionId) },
-      select: { sno: true, createdOn: true },
-    });
-    const resolvedSno = spApp?.sno ? BigInt(spApp.sno) : BigInt(options.submissionId);
-    const applicationCreatedOn = spApp?.createdOn ?? null;
+    // Documents are now mapped at upload time. Keeping sync conservative avoids
+    // pulling older uploads from other submissions into the current application.
+    return;
 
-    const existingMappings =
-      await this.prisma.applicationDmsDocumentsMapping.findMany({
-        where: {
-          sno: resolvedSno,
-          userId: BigInt(options.userId),
-          serviceId: options.serviceId,
-        },
-        select: { documentsId: true },
-      });
-    const mappedDocumentIds = new Set(
-      existingMappings
-        .map((item) => Number(item.documentsId))
-        .filter(Number.isFinite),
-    );
-
-    const investorDocs = await this.prisma.investorDocument.findMany({
-      where: {
-        investorProfileUid: investorProfile.uid,
-        documentMasterId: { in: docIds },
-      },
-      select: {
-        id: true,
-        documentMasterId: true,
-        documentName: true,
-        documentVersion: true,
-        createdAt: true,
-      },
-    });
-
-    const eligibleDocs = applicationCreatedOn
-      ? investorDocs.filter(
-          (doc) => doc.createdAt && doc.createdAt >= applicationCreatedOn,
-        )
-      : investorDocs;
-
-    const latestByMaster = new Map<number, any>();
-    for (const doc of eligibleDocs) {
-      const existing = latestByMaster.get(doc.documentMasterId);
-      if (!existing) {
-        latestByMaster.set(doc.documentMasterId, doc);
-        continue;
-      }
-      const currentParts = this.getVersionParts(doc.documentVersion);
-      const existingParts = this.getVersionParts(existing.documentVersion);
-      if (
-        currentParts.major > existingParts.major ||
-        (currentParts.major === existingParts.major &&
-          currentParts.minor > existingParts.minor)
-      ) {
-        latestByMaster.set(doc.documentMasterId, doc);
-      } else if (
-        currentParts.major === existingParts.major &&
-        currentParts.minor === existingParts.minor &&
-        doc.createdAt &&
-        existing.createdAt &&
-        doc.createdAt > existing.createdAt
-      ) {
-        latestByMaster.set(doc.documentMasterId, doc);
-      }
-    }
-
-    for (const doc of latestByMaster.values()) {
-      const docId = Number(doc.id);
-      if (!Number.isSafeInteger(docId)) continue;
-      if (mappedDocumentIds.has(docId)) continue;
-
-      const mapping = await this.prisma.applicationDmsDocumentsMapping.create({
-        data: {
-          iuid: BigInt(investorProfile.uid),
-          userId: BigInt(options.userId),
-          sno: resolvedSno,
-          serviceId: options.serviceId,
-          deptId: options.deptId ?? 0,
-          documentsId: docId,
-          documentFileName: doc.documentName,
-          status: 'U',
-          ipAddress: options.ipAddress || null,
-          userAgent: options.userAgent || null,
-          createdOn: new Date(),
-          lastUpdated: null,
-          comments: null,
-          isUploadedFlag: 1,
-        },
-      });
-
-      await this.prisma.applicationDmsDocumentsMappingLog.create({
-        data: {
-          mappingId: BigInt(mapping.mappingId),
-          documentsId: BigInt(docId),
-          status: 'U',
-          deptUserId: 0,
-          verifierName: null,
-          verifierDesignation: null,
-          verifierComments: null,
-          createdTime: new Date(),
-          isDraft: '0',
-          remoteIp: options.ipAddress || null,
-          userAgent: options.userAgent || null,
-        },
-      });
-    }
   }
 }
