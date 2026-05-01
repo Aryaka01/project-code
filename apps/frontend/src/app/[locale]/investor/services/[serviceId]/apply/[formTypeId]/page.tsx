@@ -30,6 +30,10 @@ type ApprovedProjectOption = {
 
 const PROJECT_SELECTION_SERVICE_IDS = ['12267', '12265', '12266', '12263'];
 const AGENT_SELECTION_SERVICE_IDS = ['12255', '12254', '12253'];
+const AGENT_REGISTRATION_SERVICE_PREFIX = '12222';
+const AGENT_REGISTRATION_SERVICE_NAME = 'Agent Registration';
+const AGENT_REGISTRATION_ASSOCIATED_PROJECTS_FIELD = 'UK-FCL-03632_0';
+const AGENT_REGISTRATION_PAN_DOCUMENT_FIELD = 'UK-FCL-03633_0';
 const PROJECT_IDENTIFICATION_FIELDS = {
     registrationNumber: 'UK-FCL-00280_0',
     projectName: 'UK-FCL-03893_0',
@@ -74,15 +78,86 @@ export default function ApplicationFormPage() {
     const [projectLoading, setProjectLoading] = useState(false);
     const isProjectFlow = PROJECT_SELECTION_SERVICE_IDS.some((prefix) => String(serviceId).startsWith(prefix));
     const isAgentRenewalFlow = AGENT_SELECTION_SERVICE_IDS.some((prefix) => String(serviceId).startsWith(prefix));
+    const isAgentRegistrationFlow = String(serviceId || '').startsWith(AGENT_REGISTRATION_SERVICE_PREFIX);
+
+    const effectiveConfig = useMemo(() => {
+        if (!config) return config;
+        if (!isAgentRegistrationFlow) return config;
+
+        const approvedProjectOptions = approvedProjects.map((project) => {
+            const label =
+                project.label ||
+                `${project.projectName || 'Approved Project'} - ${project.registrationNumber || project.submissionId}`;
+            const value = String(project.registrationNumber || project.submissionId || '').trim();
+            return { label, value };
+        }).filter((option) => option.value);
+
+        return {
+            ...config,
+            serviceName: AGENT_REGISTRATION_SERVICE_NAME,
+            pages: Array.isArray(config?.pages)
+                ? config.pages.map((page: any) => ({
+                    ...page,
+                    categories: Array.isArray(page?.categories)
+                        ? page.categories.map((category: any) => ({
+                            ...category,
+                            fields: Array.isArray(category?.fields)
+                                ? category.fields.map((field: any) => {
+                                    if (String(field?.field_code || '') === AGENT_REGISTRATION_PAN_DOCUMENT_FIELD) {
+                                        const existingRules =
+                                            typeof field?.validation_rule === 'string'
+                                                ? (() => {
+                                                    try { return JSON.parse(field.validation_rule); } catch { return {}; }
+                                                })()
+                                                : (field?.validation_rule || {});
+                                        return {
+                                            ...field,
+                                            input_type: 'file',
+                                            validation_rule: {
+                                                ...existingRules,
+                                                accept: '.pdf',
+                                                max_size_mb: 10,
+                                            },
+                                        };
+                                    }
+                                    if (String(field?.field_code || '') === AGENT_REGISTRATION_ASSOCIATED_PROJECTS_FIELD) {
+                                        const currentValue = String(initialData?.fields?.[AGENT_REGISTRATION_ASSOCIATED_PROJECTS_FIELD] ?? '').trim();
+                                        const normalizedOptions = [...approvedProjectOptions];
+                                        if (
+                                            currentValue &&
+                                            !normalizedOptions.some((option) => String(option.value) === currentValue)
+                                        ) {
+                                            normalizedOptions.unshift({
+                                                label: `${currentValue} (Previously selected)`,
+                                                value: currentValue,
+                                            });
+                                        }
+                                        return {
+                                            ...field,
+                                            input_type: 'select',
+                                            options: normalizedOptions,
+                                            option_config: null,
+                                            placeholder: 'Select approved project',
+                                        };
+                                    }
+                                    return field;
+                                })
+                                : [],
+                        }))
+                        : [],
+                }))
+                : config?.pages,
+        };
+    }, [approvedProjects, config, initialData?.fields, isAgentRegistrationFlow]);
 
     const pageTitle =
-        config?.serviceName ||
-        config?.service_name ||
-        config?.service?.serviceName ||
-        config?.service?.service_name ||
-        config?.service?.name ||
-        config?.service_title ||
-        config?.formName ||
+        effectiveConfig?.serviceName ||
+        effectiveConfig?.service_name ||
+        effectiveConfig?.service?.serviceName ||
+        effectiveConfig?.service?.service_name ||
+        effectiveConfig?.service?.name ||
+        effectiveConfig?.service_title ||
+        effectiveConfig?.formName ||
         'Application Form';
 
     useEffect(() => {
@@ -144,7 +219,7 @@ export default function ApplicationFormPage() {
     }, [submissionId, requestedPageId, config]);
 
     useEffect(() => {
-        if (!isProjectFlow && !isAgentRenewalFlow) return;
+        if (!isProjectFlow && !isAgentRenewalFlow && !isAgentRegistrationFlow) return;
 
         setProjectLoading(true);
         apiClient
@@ -168,7 +243,7 @@ export default function ApplicationFormPage() {
             })
             .catch(() => setApprovedProjects([]))
             .finally(() => setProjectLoading(false));
-    }, [isAgentRenewalFlow, isProjectFlow, serviceId]);
+    }, [isAgentRegistrationFlow, isAgentRenewalFlow, isProjectFlow, serviceId]);
 
     const handleProjectSelect = (project: ApprovedProjectOption) => {
         const isProjectTransfer = String(serviceId).startsWith('12263');
@@ -243,7 +318,7 @@ export default function ApplicationFormPage() {
     const handleSubmit = async (values: any, addMoreValues: any) => {
         setIsSubmitting(true);
         try {
-            const finalStepIndex = Array.isArray(config?.pages) && config.pages.length > 0 ? config.pages.length - 1 : 0;
+            const finalStepIndex = Array.isArray(effectiveConfig?.pages) && effectiveConfig.pages.length > 0 ? effectiveConfig.pages.length - 1 : 0;
             const saveResult = await saveProgress(values, addMoreValues, finalStepIndex);
             const nextSubmissionId = Number(saveResult?.submissionId || submissionId || 0);
             if (!nextSubmissionId) {
@@ -338,7 +413,7 @@ export default function ApplicationFormPage() {
                     </div>
                     <div>
                         <FormRenderer
-                            config={config}
+                            config={effectiveConfig}
                             serviceId={serviceId}
                             submissionId={submissionId || undefined}
                             initialData={initialData}

@@ -31,7 +31,13 @@ export class InvestorServicesService {
   private resolveServiceNameByLocale(
     locale: 'en' | 'hi',
     service: { service_name?: string | null; nameInHindi?: string | null } | null | undefined,
+    serviceId?: string | null,
   ): string {
+    const normalizedServiceId = String(serviceId ?? '').trim().replace(/\.0$/, '');
+    if (normalizedServiceId === '12222') {
+      return 'Agent Registration';
+    }
+
     const en = String(service?.service_name ?? '').trim();
     const hi = String(service?.nameInHindi ?? '').trim();
     if (locale === 'hi') return hi || en || 'Unknown Service';
@@ -859,12 +865,15 @@ export class InvestorServicesService {
       const localizedServiceName = this.resolveServiceNameByLocale(
         normalizedLocale,
         { service_name: s.service_name, nameInHindi: (s as any).nameInHindi },
+        s.service_id,
       );
 
-      // Combine Service Name and Form Name for clarity
-      const displayName = mapping?.form_name
-        ? `${localizedServiceName} (${mapping.form_name})`
-        : localizedServiceName;
+      // Combine Service Name + Form Name only when they differ.
+      const mappedFormName = String(mapping?.form_name || '').trim();
+      const displayName =
+        mappedFormName && mappedFormName.toLowerCase() !== localizedServiceName.toLowerCase()
+          ? `${localizedServiceName} (${mappedFormName})`
+          : localizedServiceName;
 
       return {
         id: `${s.id}_${mapping?.form_type_id ?? 0}`,
@@ -1739,7 +1748,7 @@ export class InvestorServicesService {
       serviceId,
       formTypeId,
       serviceName: service
-        ? this.resolveServiceNameByLocale(normalizedLocale, service as any)
+        ? this.resolveServiceNameByLocale(normalizedLocale, service as any, service.service_id)
         : null,
       formName: mapping.form_name,
       dms: service?.dms ? (typeof service.dms === 'string' ? JSON.parse(service.dms) : service.dms) : null,
@@ -1776,7 +1785,16 @@ export class InvestorServicesService {
       }),
     ]);
 
-    const serviceMap    = new Map(services.map(s => [s.service_id, s.service_name]));
+    const serviceMap = new Map(
+      services.map((s) => [
+        s.service_id,
+        this.resolveServiceNameByLocale(
+          'en',
+          { service_name: s.service_name, nameInHindi: null },
+          s.service_id,
+        ),
+      ]),
+    );
     const actionLabelMap = new Map(actionMasters.map(a => [a.code.toUpperCase(), a.name]));
 
     return submissions.map(sub => {

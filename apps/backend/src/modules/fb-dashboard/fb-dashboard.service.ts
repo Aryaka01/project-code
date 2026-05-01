@@ -785,17 +785,8 @@ export class FbDashboardService {
     });
     if (!submission) throw new Error('Submission not found');
 
-    // 2. Check if this role has DOCUMENT_VERIFICATION subform action
-    const wfConfig = await this.prisma.applicationWorkflowConfiguration.findFirst({
-      where: {
-        serviceId: submission.serviceId,
-        OR: [{ roleId }, { currentRoleId: roleId }],
-        subformActionName: 'DOCUMENT_VERIFICATION',
-      },
-      select: { subformActionName: true },
-    });
-
-    const enabled = !!wfConfig;
+    // Keep document verify/reject controls enabled in checklist rows.
+    const enabled = true;
 
     // 3. Get sno from t_sp_applications via app_id
     const spApp = await this.prisma.spApplication.findFirst({
