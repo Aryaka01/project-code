@@ -125,7 +125,7 @@ export class CommonDocumentService {
         userId: options.userId,
         serviceId: options.serviceId,
       },
-      select: { documentsId: true },
+      select: { documentsId: true, documentFileName: true },
     });
 
     if (!mappings.length) {
@@ -139,6 +139,11 @@ export class CommonDocumentService {
     const mappedDocumentIds = mappings
       .map((item) => Number(item.documentsId))
       .filter(Number.isFinite);
+    const displayNameByDocumentId = new Map(
+      mappings
+        .map((item) => [Number(item.documentsId), item.documentFileName] as const)
+        .filter(([documentsId]) => Number.isFinite(documentsId)),
+    );
 
     const investorDocs = await this.prisma.investorDocument.findMany({
       where: {
@@ -195,6 +200,7 @@ export class CommonDocumentService {
       documentsId: number;
       checklistId: string | null;
       fileName: string;
+      originalName: string;
       filePath: string;
       status: string;
       createdOn: Date;
@@ -215,6 +221,7 @@ export class CommonDocumentService {
         documentsId: Number(investorDoc.id),
         checklistId: null,
         fileName: investorDoc.documentName,
+        originalName: displayNameByDocumentId.get(Number(investorDoc.id)) || '',
         filePath,
         status: investorDoc.documentStatus,
         createdOn: investorDoc.createdAt,
@@ -449,6 +456,57 @@ export class CommonDocumentService {
 
     if (!Number.isSafeInteger(Number(created.id))) {
       throw new BadRequestException('Generated document id is too large');
+    }
+
+    const resolvedSno = spApp?.sno ? BigInt(spApp.sno) : BigInt(submissionId);
+    const resolvedServiceId = String(submission?.serviceId || options.serviceId || '');
+    const existingMapping = resolvedServiceId
+      ? await this.prisma.applicationDmsDocumentsMapping.findFirst({
+          where: {
+            sno: resolvedSno,
+            userId: BigInt(userId),
+            serviceId: resolvedServiceId,
+            documentsId: Number(created.id),
+          },
+          select: { mappingId: true },
+        })
+      : null;
+
+    if (resolvedServiceId && !existingMapping) {
+      const mapping = await this.prisma.applicationDmsDocumentsMapping.create({
+        data: {
+          iuid: BigInt(investorProfile.uid),
+          userId: BigInt(userId),
+          sno: resolvedSno,
+          serviceId: resolvedServiceId,
+          deptId: submission?.deptId ?? master.departmentId,
+          documentsId: Number(created.id),
+          documentFileName: originalName || documentName,
+          status: 'U',
+          ipAddress: ipAddress || null,
+          userAgent: userAgent || null,
+          createdOn: new Date(),
+          lastUpdated: null,
+          comments: comments || null,
+          isUploadedFlag: 1,
+        },
+      });
+
+      await this.prisma.applicationDmsDocumentsMappingLog.create({
+        data: {
+          mappingId: BigInt(mapping.mappingId),
+          documentsId: created.id,
+          status: 'U',
+          deptUserId: 0,
+          verifierName: null,
+          verifierDesignation: null,
+          verifierComments: null,
+          createdTime: new Date(),
+          isDraft: '0',
+          remoteIp: ipAddress || null,
+          userAgent: userAgent || null,
+        },
+      });
     }
 
     return {

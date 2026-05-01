@@ -26,6 +26,7 @@ export default function FormBuilderDocumentsPage() {
     const {
         documents,
         uploadedDocuments,
+        setUploadedDocuments,
         syncDocuments,
     } = useCommonDocuments(serviceId, submissionId, 0);
 
@@ -63,6 +64,27 @@ export default function FormBuilderDocumentsPage() {
             active = false;
         };
     }, [formTypeId, hasMarkedDocumentsProgress, serviceId, submissionId]);
+
+    useEffect(() => {
+        if (typeof window === 'undefined') return;
+
+        const handleUploaded = (event: Event) => {
+            const detail = (event as CustomEvent)?.detail || {};
+            if (Number(detail?.submissionId) !== submissionId) return;
+            if (String(detail?.serviceId || '') !== serviceId) return;
+            if (!detail?.documentId || !detail?.uploaded) return;
+
+            setUploadedDocuments((prev: Record<string, any>) => ({
+                ...prev,
+                [String(detail.documentId)]: detail.uploaded,
+            }));
+        };
+
+        window.addEventListener('common-documents:uploaded', handleUploaded as EventListener);
+        return () => {
+            window.removeEventListener('common-documents:uploaded', handleUploaded as EventListener);
+        };
+    }, [serviceId, setUploadedDocuments, submissionId]);
 
     const handleFinalSubmit = async () => {
         if (!submissionId) {

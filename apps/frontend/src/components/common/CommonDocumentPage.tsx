@@ -154,7 +154,7 @@ export default function CommonDocumentPage({
       if (typeof window !== 'undefined') {
         window.dispatchEvent(
           new CustomEvent('common-documents:uploaded', {
-            detail: { submissionId, serviceId, documentId: doc.id },
+            detail: { submissionId, serviceId, documentId: doc.id, uploaded },
           })
         );
       }
@@ -300,7 +300,7 @@ export default function CommonDocumentPage({
                               : 'bg-red-600/20 text-red-700 cursor-not-allowed'
                           }`}
                         >
-                          Upload New
+                          Upload
                         </button>
                       )}
                     </div>
