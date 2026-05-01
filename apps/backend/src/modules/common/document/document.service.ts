@@ -50,8 +50,13 @@ export class CommonDocumentService {
       return [];
     }
 
-    const dms =
-      typeof service.dms === 'string' ? JSON.parse(service.dms) : service.dms;
+    let dms: any;
+    try {
+      dms = typeof service.dms === 'string' ? JSON.parse(service.dms) : service.dms;
+    } catch (error) {
+      console.warn(`Failed to parse DMS JSON for service ${serviceId}:`, error);
+      return [];
+    }
 
     const documentTypes = Array.isArray(dms?.documentTypes)
       ? dms.documentTypes
@@ -88,6 +93,13 @@ export class CommonDocumentService {
     serviceId: string;
     userId: bigint;
   }) {
+    const spApp = await this.prisma.spApplication.findFirst({
+      where: { appId: BigInt(options.submissionId) },
+      select: { sno: true, createdOn: true },
+    });
+    const resolvedSno = spApp?.sno ? BigInt(spApp.sno) : BigInt(options.submissionId);
+    const applicationCreatedOn = spApp?.createdOn ?? null;
+
     const [investorProfile, submission, checklist] = await Promise.all([
       this.prisma.investor_profiles.findUnique({
         where: { user_id: options.userId },
@@ -107,14 +119,32 @@ export class CommonDocumentService {
       throw new BadRequestException('Submission not found');
     }
 
+    const mappings = await this.prisma.applicationDmsDocumentsMapping.findMany({
+      where: {
+        sno: resolvedSno,
+        userId: options.userId,
+        serviceId: options.serviceId,
+      },
+      select: { documentsId: true },
+    });
+
+    if (!mappings.length) {
+      return { uploads: [] };
+    }
+
     const checklistIds = checklist
       .map((item: any) => Number(item.id))
+      .filter(Number.isFinite);
+
+    const mappedDocumentIds = mappings
+      .map((item) => Number(item.documentsId))
       .filter(Number.isFinite);
 
     const investorDocs = await this.prisma.investorDocument.findMany({
       where: {
         investorProfileUid: investorProfile.uid,
         documentMasterId: { in: checklistIds },
+        id: { in: mappedDocumentIds },
       },
       select: {
         id: true,
@@ -124,11 +154,18 @@ export class CommonDocumentService {
         documentVersion: true,
         documentStatus: true,
         createdAt: true,
+        documentPath: true,
       },
     });
 
+    const filteredInvestorDocs = applicationCreatedOn
+      ? investorDocs.filter(
+          (doc) => doc.createdAt && doc.createdAt >= applicationCreatedOn,
+        )
+      : investorDocs;
+
     const latestByMaster = new Map<number, any>();
-    for (const doc of investorDocs) {
+    for (const doc of filteredInvestorDocs) {
       const existing = latestByMaster.get(doc.documentMasterId);
       if (!existing) {
         latestByMaster.set(doc.documentMasterId, doc);
@@ -166,7 +203,7 @@ export class CommonDocumentService {
     }> = [];
 
     for (const investorDoc of latestByMaster.values()) {
-      const filePath = `uploads/investorDocuments/${investorProfile.uid}/${investorDoc.documentName}`;
+      const filePath = investorDoc.documentPath || `uploads/investorDocuments/${investorProfile.uid}/${investorDoc.documentName}`;
       const versionType = String(investorDoc.documentVersion || '').startsWith(
         'D',
       )
@@ -463,9 +500,10 @@ export class CommonDocumentService {
     // submissionId as the sno itself (incentive / non‑sp_app services).
     const spApp = await this.prisma.spApplication.findFirst({
       where: { appId: BigInt(options.submissionId) },
-      select: { sno: true },
+      select: { sno: true, createdOn: true },
     });
     const resolvedSno = spApp?.sno ? BigInt(spApp.sno) : BigInt(options.submissionId);
+    const applicationCreatedOn = spApp?.createdOn ?? null;
 
     const existingMappings =
       await this.prisma.applicationDmsDocumentsMapping.findMany({
@@ -496,8 +534,14 @@ export class CommonDocumentService {
       },
     });
 
+    const eligibleDocs = applicationCreatedOn
+      ? investorDocs.filter(
+          (doc) => doc.createdAt && doc.createdAt >= applicationCreatedOn,
+        )
+      : investorDocs;
+
     const latestByMaster = new Map<number, any>();
-    for (const doc of investorDocs) {
+    for (const doc of eligibleDocs) {
       const existing = latestByMaster.get(doc.documentMasterId);
       if (!existing) {
         latestByMaster.set(doc.documentMasterId, doc);

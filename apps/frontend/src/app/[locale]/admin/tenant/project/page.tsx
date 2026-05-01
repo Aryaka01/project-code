@@ -98,6 +98,11 @@ export default function ProjectPage() {
     return `${abbrev}_${year}`;
   }, []);
 
+  const isEndDateBeforeStartDate = useCallback((startDate: string, endDate: string): boolean => {
+    if (!startDate || !endDate) return false;
+    return endDate < startDate;
+  }, []);
+
   // Helper function to reset form
   const resetForm = useCallback(() => {
     setFormData({
@@ -189,12 +194,16 @@ export default function ProjectPage() {
           if (newName && newStartDate) {
             updated.code = generateProjectCode(newName, newStartDate);
           }
+
+          if (updated.start_date && updated.end_date && isEndDateBeforeStartDate(updated.start_date, updated.end_date)) {
+            updated.end_date = '';
+          }
         }
 
         return updated;
       });
     },
-    [generateProjectCode, subDepartments],
+    [generateProjectCode, isEndDateBeforeStartDate, subDepartments],
   );
 
   const handleEdit = useCallback((project: TenantProject) => {
@@ -317,6 +326,15 @@ export default function ProjectPage() {
           submitData.start_date = new Date(formData.start_date).toISOString();
         if (formData.end_date)
           submitData.end_date = new Date(formData.end_date).toISOString();
+
+        if (formData.start_date && formData.end_date && isEndDateBeforeStartDate(formData.start_date, formData.end_date)) {
+          toastRef.current?.show({
+            severity: "error",
+            summary: "Validation Error",
+            detail: "Project End Date cannot be earlier than Project Start Date.",
+          });
+          return;
+        }
         if (formData.department_id)
           submitData.department_id = parseInt(formData.department_id, 10);
         if (formData.sub_department_id)
@@ -784,6 +802,7 @@ export default function ProjectPage() {
                 value={formData.end_date}
                 onChange={handleInputChange}
                 className="w-100"
+                min={formData.start_date || undefined}
               />
             </div>
           </div>

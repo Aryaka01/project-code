@@ -134,6 +134,25 @@ function getDateValidationBounds(inputType: string, rules: unknown) {
     return { minDate, maxDate };
 }
 
+function getProjectRegistrationDateBounds(fieldCode: string, values: Record<string, any>) {
+    const today = new Date();
+    today.setHours(23, 59, 59, 999);
+
+    if (fieldCode === 'UK-FCL-03894_0') {
+        return { maxDate: today };
+    }
+
+    if (fieldCode !== 'UK-FCL-03895_0') return {};
+
+    const startValue = values?.['UK-FCL-03894_0'];
+    if (!startValue) return { maxDate: today };
+
+    const startDate = new Date(startValue);
+    if (Number.isNaN(startDate.getTime())) return { maxDate: today };
+
+    return { minDate: startDate, maxDate: today };
+}
+
 function isFutureDateValue(value: unknown, inputType: string) {
     if (isEmptyValue(value)) return false;
     if (!(value instanceof Date) && typeof value !== 'string' && typeof value !== 'number') return false;
@@ -1332,6 +1351,20 @@ export function FormRenderer({
         if (readOnly) return;
         // Block direct editing of formula-computed fields
         if (formulaFields[code]) return;
+        if (code === 'UK-FCL-03895_0') {
+            const startValue = values?.['UK-FCL-03894_0'];
+            if (startValue && val) {
+                const startDate = new Date(startValue);
+                const endDate = new Date(val);
+                if (!Number.isNaN(startDate.getTime()) && !Number.isNaN(endDate.getTime()) && endDate < startDate) {
+                    setErrors((prev) => ({
+                        ...prev,
+                        [code]: 'Project End Date cannot be earlier than Project Start Date.',
+                    }));
+                    return;
+                }
+            }
+        }
         setAddMoreGroupErrors({});
         setValues(p => {
             const next = { ...p, [code]: val };
@@ -1628,7 +1661,10 @@ export function FormRenderer({
                 return <div className="mt-2"><Checkbox checked={!!val} onChange={(e) => handleChange(field.field_code, e.checked)} disabled={disabled} /></div>;
             case 'date': {
                 const rules = (typeof field.validation_rule === 'string' ? safeParseJSON(field.validation_rule) : field.validation_rule) || {};
-                const { minDate, maxDate } = getDateValidationBounds('date', rules);
+                const { minDate, maxDate } = {
+                    ...getDateValidationBounds('date', rules),
+                    ...getProjectRegistrationDateBounds(String(field.field_code || ''), values),
+                };
                 return <Calendar className={css} value={val ? new Date(val) : null} onChange={(e) => handleChange(field.field_code, e.value)} showIcon disabled={disabled} placeholder={placeholder} minDate={minDate} maxDate={maxDate} />;
             }
             case 'datetime-local': {
@@ -2403,7 +2439,7 @@ export function FormRenderer({
 
                         <div className="p-4 p-md-4 d-flex flex-column gap-4">
                             {activePage?.categories?.map((cat: any) => (
-                                <div key={cat.id} className="border rounded-lg bg-white" style={{ borderColor: '#e5e7eb' }}>
+                                <div key={cat.id} className="border rounded-lg" style={{ borderColor: '#e5e7eb' }}>
                                     <div className="p-4">
                                         <h4 className="fw-semibold text-dark border-bottom pb-3 mb-4" style={{ borderColor: '#e5e7eb', fontSize: '1rem' }}>{cat.name}</h4>
                                         <div className="row g-4">
@@ -2463,7 +2499,7 @@ export function FormRenderer({
                             </>
                         ) : (
                             <>
-                                <span>{isLastPage ? (readOnly ? 'Close View' : (finalActionLabel || 'Submit Application')) : 'Save & Next'}</span>
+                                <span>{isLastPage ? (readOnly ? 'Close View' : (finalActionLabel || 'Submit Application')) : 'Next'}</span>
                                 {!isLastPage && <i className="pi pi-arrow-right" />}
                             </>
                         )}
