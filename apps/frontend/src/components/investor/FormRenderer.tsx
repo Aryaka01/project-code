@@ -20,6 +20,7 @@ import {
     isValidAadhaarNumber,
 } from '@/utils/formFieldRuntime';
 import { useServicePlugin } from '@/service-plugins/_loader';
+import { useAuthStore } from '@/store/authStore';
 
 const BOOTSTRAP_SPANS: Record<number, string> = { 1: "col-md-1", 2: "col-md-2", 3: "col-md-3", 4: "col-md-4", 5: "col-md-5", 6: "col-md-6", 7: "col-md-7", 8: "col-md-8", 9: "col-md-9", 10: "col-md-10", 11: "col-md-11", 12: "col-md-12" };
 
@@ -58,6 +59,11 @@ type Props = {
     readOnly?: boolean;
     finalActionLabel?: string;
     onActionButton?: (actionCode: string) => void;
+    onEnsureSubmissionId?: (payload: {
+        values: any;
+        addMoreValues: any;
+        currentPageIndex: number;
+    }) => Promise<number | null | undefined> | number | null | undefined;
 };
 
 type FieldOverrides = {
@@ -99,6 +105,55 @@ function allowsFutureDate(rules: unknown) {
     return !['false', '0', 'n', 'no'].includes(String(raw).trim().toLowerCase());
 }
 
+function allowsPreviousDate(rules: unknown) {
+    const ruleMap = rules && typeof rules === 'object' ? rules as Record<string, unknown> : {};
+    const raw = ruleMap.allow_previous_date ?? ruleMap.allowPreviousDate;
+    if (raw === undefined || raw === null || raw === '') return true;
+    if (typeof raw === 'boolean') return raw;
+    if (typeof raw === 'number') return raw !== 0;
+    return !['false', '0', 'n', 'no'].includes(String(raw).trim().toLowerCase());
+}
+
+function getDateValidationBounds(inputType: string, rules: unknown) {
+    const now = new Date();
+    const isDateOnly = inputType === 'date';
+    const minDate = allowsPreviousDate(rules)
+        ? undefined
+        : (() => {
+            const date = new Date(now);
+            if (isDateOnly) date.setHours(0, 0, 0, 0);
+            return date;
+        })();
+    const maxDate = allowsFutureDate(rules)
+        ? undefined
+        : (() => {
+            const date = new Date(now);
+            if (isDateOnly) date.setHours(23, 59, 59, 999);
+            return date;
+        })();
+
+    return { minDate, maxDate };
+}
+
+function getProjectRegistrationDateBounds(fieldCode: string, values: Record<string, any>) {
+    const today = new Date();
+    today.setHours(23, 59, 59, 999);
+
+    if (fieldCode === 'UK-FCL-03894_0') {
+        return { maxDate: today };
+    }
+
+    if (fieldCode !== 'UK-FCL-03895_0') return {};
+
+    const startValue = values?.['UK-FCL-03894_0'];
+    if (!startValue) return { maxDate: today };
+
+    const startDate = new Date(startValue);
+    if (Number.isNaN(startDate.getTime())) return { maxDate: today };
+
+    return { minDate: startDate, maxDate: today };
+}
+
 function isFutureDateValue(value: unknown, inputType: string) {
     if (isEmptyValue(value)) return false;
     if (!(value instanceof Date) && typeof value !== 'string' && typeof value !== 'number') return false;
@@ -112,6 +167,21 @@ function isFutureDateValue(value: unknown, inputType: string) {
     }
 
     return date.getTime() > Date.now();
+}
+
+function isPreviousDateValue(value: unknown, inputType: string) {
+    if (isEmptyValue(value)) return false;
+    if (!(value instanceof Date) && typeof value !== 'string' && typeof value !== 'number') return false;
+    const date = value instanceof Date ? value : new Date(value);
+    if (Number.isNaN(date.getTime())) return false;
+
+    if (inputType === 'date') {
+        const today = new Date();
+        today.setHours(0, 0, 0, 0);
+        return date.getTime() < today.getTime();
+    }
+
+    return date.getTime() < Date.now();
 }
 
 const EXTENSION_ALIASES: Record<string, string[]> = {
@@ -142,6 +212,26 @@ function getFileExt(fileName?: string): string {
     const idx = name.lastIndexOf('.');
     if (idx < 0) return '';
     return name.substring(idx).toLowerCase();
+}
+
+function getStoredFilePath(value: any): string {
+    if (!value) return '';
+    if (typeof value === 'string') return value.trim();
+    return String(value.filePath || value.file_path || value.path || '').trim();
+}
+
+function getStoredFileName(value: any): string {
+    if (!value) return '';
+    if (value instanceof File) return value.name;
+    if (typeof value === 'string') return value.split('/').pop() || value;
+    return String(
+        value.originalName ||
+        value.original_name ||
+        value.fileName ||
+        value.file_name ||
+        getStoredFilePath(value).split('/').pop() ||
+        '',
+    ).trim();
 }
 
 function safeParseJSON(input: any) {
@@ -580,6 +670,7 @@ export function FormRenderer({
     readOnly = false,
     finalActionLabel,
     onActionButton,
+    onEnsureSubmissionId,
 }: Props) {
     const scrollToFirstInvalidField = useCallback(() => {
         if (typeof window === 'undefined') return;
@@ -606,6 +697,8 @@ export function FormRenderer({
     const [uploadedDocByChecklistId, setUploadedDocByChecklistId] = useState<Record<number, any>>({});
     const [uploadingDocId, setUploadingDocId] = useState<number | null>(null);
     const [uploadErrorByChecklistId, setUploadErrorByChecklistId] = useState<Record<number, string>>({});
+    const [uploadingFileByKey, setUploadingFileByKey] = useState<Record<string, boolean>>({});
+    const [fileUploadErrorByKey, setFileUploadErrorByKey] = useState<Record<string, string>>({});
     const [addMoreGroupErrors, setAddMoreGroupErrors] = useState<Record<number, string>>({});
     const apiBaseUrl = String(process.env.NEXT_PUBLIC_API_URL || '').replace(/\/$/, '');
     const autoFetchedSignatureByFieldRef = React.useRef<Record<string, string>>({});
@@ -615,8 +708,10 @@ export function FormRenderer({
     const pages = config?.pages ?? [];
     const rules = Array.isArray(config?.rules) ? config.rules : [];
     const plugin = useServicePlugin(serviceId);
+    const authUser = useAuthStore((s) => s.user);
     const activePage = pages[activePageIndex];
     const isLastPage = activePageIndex === pages.length - 1;
+    const valuesRef = useRef<Record<string, any>>(values);
 
     useEffect(() => {
         setValues(initialData?.fields || {});
@@ -649,6 +744,39 @@ export function FormRenderer({
             return changed ? next : prev;
         });
     }, [allFields, initialData]);
+
+    useEffect(() => {
+        valuesRef.current = values;
+    }, [values]);
+
+    useEffect(() => {
+        if (!plugin?.onFieldChange) return;
+        let cancelled = false;
+
+        Promise.resolve(plugin.onFieldChange('__INIT__', undefined, valuesRef.current || {}))
+            .then((pluginResult) => {
+                if (cancelled) return;
+                if (!pluginResult || typeof pluginResult !== 'object') return;
+                setValues((prev) => {
+                    let changed = false;
+                    const next = { ...prev };
+                    Object.entries(pluginResult).forEach(([k, v]) => {
+                        if (next[k] !== v) {
+                            next[k] = v;
+                            changed = true;
+                        }
+                    });
+                    return changed ? next : prev;
+                });
+            })
+            .catch(() => {
+                // Ignore plugin init failures to keep form runtime stable.
+            });
+
+        return () => {
+            cancelled = true;
+        };
+    }, [plugin, initialData, authUser?.firstName, authUser?.lastName, authUser?.email]);
 
     // ── Formula Engine: scan all fields for component_props.formula ──────────
     const formulaFields = useMemo(() => {
@@ -782,6 +910,17 @@ export function FormRenderer({
                 if (pluginVis !== undefined) {
                     if (!out[fieldCode]) out[fieldCode] = {};
                     out[fieldCode].visible = pluginVis;
+                }
+            }
+        }
+
+        if (plugin?.isFieldRequired) {
+            for (const field of allFields) {
+                const fieldCode = field.field_code;
+                const pluginRequired = plugin.isFieldRequired(fieldCode, values);
+                if (pluginRequired !== undefined) {
+                    if (!out[fieldCode]) out[fieldCode] = {};
+                    out[fieldCode].required = pluginRequired;
                 }
             }
         }
@@ -1052,7 +1191,7 @@ export function FormRenderer({
     }, [submissionId, serviceId]);
 
     const handleInlineDocumentUpload = useCallback(async (checklistId: number, file?: File | null) => {
-        if (!file || !submissionId || !serviceId) return;
+        if (!file || !serviceId) return;
         const targetDoc = dmsChecklists.find((d: any) => Number(d?.id) === Number(checklistId));
         const allowedExts = normalizeAllowedFormats(targetDoc?.allowedFormats);
         const fileExt = getFileExt(file.name);
@@ -1067,9 +1206,23 @@ export function FormRenderer({
         try {
             setUploadingDocId(checklistId);
             setUploadErrorByChecklistId((prev) => ({ ...prev, [checklistId]: '' }));
+            let resolvedSubmissionId = submissionId;
+            if (!resolvedSubmissionId && onEnsureSubmissionId) {
+                const ensuredId = await onEnsureSubmissionId({
+                    values,
+                    addMoreValues,
+                    currentPageIndex: activePageIndex,
+                });
+                resolvedSubmissionId = Number(ensuredId || 0) || undefined;
+            }
+
+            if (!resolvedSubmissionId) {
+                throw new Error('Please save the application once before uploading documents.');
+            }
+
             const form = new FormData();
             form.append('file', file);
-            form.append('submissionId', String(submissionId));
+            form.append('submissionId', String(resolvedSubmissionId));
             form.append('documentMasterId', String(checklistId));
             form.append('serviceId', String(serviceId));
             form.append('uploadType', 'new');
@@ -1097,7 +1250,7 @@ export function FormRenderer({
         } finally {
             setUploadingDocId(null);
         }
-    }, [submissionId, serviceId, dmsChecklists]);
+    }, [submissionId, serviceId, dmsChecklists, onEnsureSubmissionId, values, addMoreValues, activePageIndex]);
 
     useEffect(() => {
         if (!config || (initialData?.addMore && Object.keys(initialData.addMore).length > 0)) return;
@@ -1136,6 +1289,12 @@ export function FormRenderer({
                 : (typeof rules.max_length === 'number' ? rules.max_length : undefined);
 
         const inputType = String(field.input_type || '').toLowerCase();
+
+        if (['date', 'datetime-local'].includes(inputType) && !allowsPreviousDate(rules) && isPreviousDateValue(value, inputType)) {
+            return inputType === 'date'
+                ? `${field.label || 'This field'} cannot be a previous date`
+                : `${field.label || 'This field'} cannot be a previous date/time`;
+        }
 
         if (['date', 'datetime-local'].includes(inputType) && !allowsFutureDate(rules) && isFutureDateValue(value, inputType)) {
             return inputType === 'date'
@@ -1216,13 +1375,32 @@ export function FormRenderer({
             return '';
         }
 
+        if (plugin?.validateField) {
+            const pluginError = plugin.validateField(String(field.field_code || ''), value, values);
+            if (pluginError) return pluginError;
+        }
+
         return '';
-    }, []);
+    }, [plugin, values]);
 
     const handleChange = (code: string, val: any) => {
         if (readOnly) return;
         // Block direct editing of formula-computed fields
         if (formulaFields[code]) return;
+        if (code === 'UK-FCL-03895_0') {
+            const startValue = values?.['UK-FCL-03894_0'];
+            if (startValue && val) {
+                const startDate = new Date(startValue);
+                const endDate = new Date(val);
+                if (!Number.isNaN(startDate.getTime()) && !Number.isNaN(endDate.getTime()) && endDate < startDate) {
+                    setErrors((prev) => ({
+                        ...prev,
+                        [code]: 'Project End Date cannot be earlier than Project Start Date.',
+                    }));
+                    return;
+                }
+            }
+        }
         setAddMoreGroupErrors({});
         setValues(p => {
             const next = { ...p, [code]: val };
@@ -1272,9 +1450,15 @@ export function FormRenderer({
         let valid = true;
         const newErrors: Record<string, string> = {};
         const newTouched = new Set(touched);
+        const nextAddMoreGroupErrors: Record<number, string> = {};
         newTouched.add('ALL_PAGE');
 
         currentFields.forEach((field: any) => {
+            const isHiddenAddMoreChild =
+                (field?.id && hiddenAddMoreChildFieldIds.ids.has(Number(field.id))) ||
+                (field?.field_code && hiddenAddMoreChildFieldIds.codes.has(String(field.field_code)));
+            if (isHiddenAddMoreChild) return;
+
             if (field.input_type !== 'addmore' && field.input_type !== 'button') {
                 const val = values[field.field_code];
                 const ov = computedOverrides[field.field_code];
@@ -1294,6 +1478,7 @@ export function FormRenderer({
             } else {
                 field.add_more_groups?.forEach((g: any) => {
                     const rows = addMoreValues[g.id] || [];
+                    const groupIssues: string[] = [];
                     if (rows.length < (g.min_rows || 0)) valid = false;
                     if (typeof g.max_rows === 'number' && rows.length > Number(g.max_rows)) valid = false;
 
@@ -1304,31 +1489,22 @@ export function FormRenderer({
                         if (Number.isFinite(expected)) {
                             if (dynamic.mode === 'exact' && rows.length !== expected) {
                                 valid = false;
-                                setAddMoreGroupErrors((prev) => ({
-                                    ...prev,
-                                    [g.id]: dynamic.message || `Rows must be exactly ${expected}. Current: ${rows.length}.`,
-                                }));
+                                nextAddMoreGroupErrors[g.id] = dynamic.message || `Rows must be exactly ${expected}. Current: ${rows.length}.`;
                             }
                             if (dynamic.mode === 'min' && rows.length < expected) {
                                 valid = false;
-                                setAddMoreGroupErrors((prev) => ({
-                                    ...prev,
-                                    [g.id]: dynamic.message || `At least ${expected} row(s) required.`,
-                                }));
+                                nextAddMoreGroupErrors[g.id] = dynamic.message || `At least ${expected} row(s) required.`;
                             }
                             if (dynamic.mode === 'max' && rows.length > expected) {
                                 valid = false;
-                                setAddMoreGroupErrors((prev) => ({
-                                    ...prev,
-                                    [g.id]: dynamic.message || `Maximum ${expected} row(s) allowed.`,
-                                }));
+                                nextAddMoreGroupErrors[g.id] = dynamic.message || `Maximum ${expected} row(s) allowed.`;
                             }
                         }
                     }
                     rows.forEach((row: any, rIdx: number) => {
                         const isRowEmpty = g.columns.every((col: any) => isEmptyValue(row[col.field_code]));
-                        const isDefaultRow = rIdx === 0 && !g.min_rows && isRowEmpty;
-                        if (isDefaultRow) return;
+                        const isOptionalEmptyRow = !g.min_rows && isRowEmpty;
+                        if (isOptionalEmptyRow) return;
                         g.columns.forEach((col: any) => {
                             const val = row[col.field_code];
                             const fieldKey = `${g.id}_${rIdx}_${col.field_code}`;
@@ -1336,6 +1512,7 @@ export function FormRenderer({
                                 valid = false;
                                 newErrors[fieldKey] = `${col.label || 'This field'} is required`;
                                 newTouched.add(fieldKey);
+                                groupIssues.push(`Row ${rIdx + 1}: ${col.label || 'This field'}`);
                                 return;
                             }
                             const err = validateField(col, val);
@@ -1343,9 +1520,14 @@ export function FormRenderer({
                                 valid = false;
                                 newErrors[fieldKey] = err;
                                 newTouched.add(fieldKey);
+                                groupIssues.push(`Row ${rIdx + 1}: ${col.label || 'This field'}`);
                             }
                         });
                     });
+                    if (!nextAddMoreGroupErrors[g.id] && groupIssues.length > 0) {
+                        const uniqueIssues = Array.from(new Set(groupIssues));
+                        nextAddMoreGroupErrors[g.id] = `Please complete required Add More fields: ${uniqueIssues.join(', ')}`;
+                    }
                 });
             }
         });
@@ -1368,6 +1550,7 @@ export function FormRenderer({
 
         setTouched(newTouched);
         setErrors(newErrors);
+        setAddMoreGroupErrors(nextAddMoreGroupErrors);
 
         if (!valid) {
             scrollToFirstInvalidField();
@@ -1514,21 +1697,52 @@ export function FormRenderer({
                 return <div className="mt-2"><Checkbox checked={!!val} onChange={(e) => handleChange(field.field_code, e.checked)} disabled={disabled} /></div>;
             case 'date': {
                 const rules = (typeof field.validation_rule === 'string' ? safeParseJSON(field.validation_rule) : field.validation_rule) || {};
-                const maxDate = allowsFutureDate(rules) ? undefined : new Date();
-                return <Calendar className={css} value={val ? new Date(val) : null} onChange={(e) => handleChange(field.field_code, e.value)} showIcon disabled={disabled} placeholder={placeholder} maxDate={maxDate} />;
+                const { minDate, maxDate } = {
+                    ...getDateValidationBounds('date', rules),
+                    ...getProjectRegistrationDateBounds(String(field.field_code || ''), values),
+                };
+                return <Calendar className={css} value={val ? new Date(val) : null} onChange={(e) => handleChange(field.field_code, e.value)} showIcon disabled={disabled} placeholder={placeholder} minDate={minDate} maxDate={maxDate} />;
             }
             case 'datetime-local': {
                 const rules = (typeof field.validation_rule === 'string' ? safeParseJSON(field.validation_rule) : field.validation_rule) || {};
-                const maxDate = allowsFutureDate(rules) ? undefined : new Date();
-                return <Calendar className={css} value={val ? new Date(val) : null} onChange={(e) => handleChange(field.field_code, e.value)} showIcon showTime disabled={disabled} placeholder={placeholder} maxDate={maxDate} />;
+                const { minDate, maxDate } = getDateValidationBounds('datetime-local', rules);
+                return <Calendar className={css} value={val ? new Date(val) : null} onChange={(e) => handleChange(field.field_code, e.value)} showIcon showTime disabled={disabled} placeholder={placeholder} minDate={minDate} maxDate={maxDate} />;
             }
             case 'file': {
                 const rules = (typeof field.validation_rule === 'string' ? safeParseJSON(field.validation_rule) : field.validation_rule) || {};
+                const fileKey = String(field.field_code || '');
+                const storedPath = getStoredFilePath(val);
+                const storedName = getStoredFileName(val);
+                const isUploading = Boolean(uploadingFileByKey[fileKey]);
+                const uploadError = fileUploadErrorByKey[fileKey];
+                if (readOnly) {
+                    return storedPath ? (
+                        <a href={resolveFileUrl(storedPath)} target="_blank" rel="noreferrer" className="text-primary text-decoration-underline d-inline-flex align-items-center gap-1">
+                            <i className="pi pi-paperclip" />
+                            {storedName || 'View uploaded file'}
+                        </a>
+                    ) : (
+                        <small className="text-muted">No file uploaded</small>
+                    );
+                }
                 return (
                     <div className="d-flex flex-column gap-1">
-                        <input type="file" className={`form-control ${css}`} accept={rules.accept || '*'} onChange={(e) => handleChange(field.field_code, e.target.files?.[0])} disabled={disabled} />
-                        {val instanceof File && <small className="text-success fw-bold"><i className="pi pi-check-circle me-1" /> {val.name}</small>}
-                        {typeof val === 'string' && !isEmptyValue(val) && <small className="text-info"><i className="pi pi-file me-1" /> File Uploaded</small>}
+                        <input
+                            type="file"
+                            className={`form-control ${css}`}
+                            accept={rules.accept || '*'}
+                            onChange={(e) => handleFileFieldUpload(field, e.target.files?.[0] || null)}
+                            disabled={disabled || isUploading}
+                        />
+                        {isUploading && <small className="text-muted"><i className="pi pi-spin pi-spinner me-1" /> Uploading...</small>}
+                        {!isUploading && storedPath && (
+                            <a href={resolveFileUrl(storedPath)} target="_blank" rel="noreferrer" className="text-primary text-decoration-underline d-inline-flex align-items-center gap-1">
+                                <i className="pi pi-paperclip" />
+                                {storedName || 'View uploaded file'}
+                            </a>
+                        )}
+                        {!isUploading && !storedPath && val instanceof File && <small className="text-success fw-bold"><i className="pi pi-check-circle me-1" /> {val.name}</small>}
+                        {!!uploadError && <small className="text-danger">{uploadError}</small>}
                     </div>
                 );
             }
@@ -1642,6 +1856,79 @@ export function FormRenderer({
         setTouched(p => new Set(p).add(`${groupId}_${rowIndex}_${key}`));
     };
 
+    const clearFileUploadError = useCallback((key: string) => {
+        setFileUploadErrorByKey((prev) => {
+            if (!prev[key]) return prev;
+            const next = { ...prev };
+            delete next[key];
+            return next;
+        });
+    }, []);
+
+    const uploadFormBuilderFile = useCallback(async (
+        field: any,
+        file: File | null | undefined,
+        stateKey: string,
+        meta?: { groupId?: number; rowIndex?: number },
+    ) => {
+        if (!file) return null;
+
+        const validationError = validateField(field, file);
+        if (validationError) {
+            setFileUploadErrorByKey((prev) => ({ ...prev, [stateKey]: validationError }));
+            return null;
+        }
+
+        try {
+            setUploadingFileByKey((prev) => ({ ...prev, [stateKey]: true }));
+            clearFileUploadError(stateKey);
+
+            const form = new FormData();
+            form.append('serviceId', String(serviceId || ''));
+            if (submissionId) form.append('submissionId', String(submissionId));
+            form.append('fieldCode', String(field?.field_code || ''));
+            if (meta?.groupId !== undefined) form.append('groupId', String(meta.groupId));
+            if (meta?.rowIndex !== undefined) form.append('rowIndex', String(meta.rowIndex));
+            form.append('file', file);
+
+            const res = await apiClient.post('/common/documents/form-builder-upload', form);
+            return res?.data?.data || null;
+        } catch (e: any) {
+            const message = e?.response?.data?.message || e?.message || 'Upload failed. Please try again.';
+            setFileUploadErrorByKey((prev) => ({ ...prev, [stateKey]: String(message) }));
+            return null;
+        } finally {
+            setUploadingFileByKey((prev) => {
+                if (!prev[stateKey]) return prev;
+                const next = { ...prev };
+                delete next[stateKey];
+                return next;
+            });
+        }
+    }, [clearFileUploadError, serviceId, submissionId, validateField]);
+
+    const handleFileFieldUpload = useCallback(async (field: any, file?: File | null) => {
+        if (readOnly || !file) return;
+        const stateKey = String(field?.field_code || '');
+        const uploaded = await uploadFormBuilderFile(field, file, stateKey);
+        if (!uploaded) return;
+        handleChange(String(field.field_code || ''), uploaded);
+    }, [handleChange, readOnly, uploadFormBuilderFile]);
+
+    const handleAddMoreFileFieldUpload = useCallback(async (
+        groupId: number,
+        rowIndex: number,
+        column: any,
+        file: File | null | undefined,
+        groupColumns: any[],
+    ) => {
+        if (readOnly || !file) return;
+        const stateKey = `${groupId}_${rowIndex}_${String(column?.field_code || '')}`;
+        const uploaded = await uploadFormBuilderFile(column, file, stateKey, { groupId, rowIndex });
+        if (!uploaded) return;
+        onAddMoreCellChange(groupId, rowIndex, column, uploaded, groupColumns);
+    }, [onAddMoreCellChange, readOnly, uploadFormBuilderFile]);
+
     const renderAddMoreColumnInput = (groupId: number, rowIndex: number, col: any, rowValues: Record<string, any>, groupColumns: any[]) => {
         const key = col.field_code;
         const value = rowValues[key];
@@ -1745,20 +2032,20 @@ export function FormRenderer({
             }
             case 'date': {
                 const rules = (typeof col.validation_rule === 'string' ? safeParseJSON(col.validation_rule) : col.validation_rule) || {};
-                const maxDate = allowsFutureDate(rules) ? undefined : new Date();
+                const { minDate, maxDate } = getDateValidationBounds('date', rules);
                 return (
                     <div>
-                        <Calendar className={css} value={value ? new Date(value) : null} onChange={e => onAddMoreCellChange(groupId, rowIndex, col, e.value, groupColumns)} disabled={disabled} showIcon placeholder={col.placeholder} maxDate={maxDate} />
+                        <Calendar className={css} value={value ? new Date(value) : null} onChange={e => onAddMoreCellChange(groupId, rowIndex, col, e.value, groupColumns)} disabled={disabled} showIcon placeholder={col.placeholder} minDate={minDate} maxDate={maxDate} />
                         {showErr ? <small className="text-danger d-block mt-1">{err}</small> : null}
                     </div>
                 );
             }
             case 'datetime-local': {
                 const rules = (typeof col.validation_rule === 'string' ? safeParseJSON(col.validation_rule) : col.validation_rule) || {};
-                const maxDate = allowsFutureDate(rules) ? undefined : new Date();
+                const { minDate, maxDate } = getDateValidationBounds('datetime-local', rules);
                 return (
                     <div>
-                        <Calendar className={css} value={value ? new Date(value) : null} onChange={e => onAddMoreCellChange(groupId, rowIndex, col, e.value, groupColumns)} disabled={disabled} showIcon showTime placeholder={col.placeholder} maxDate={maxDate} />
+                        <Calendar className={css} value={value ? new Date(value) : null} onChange={e => onAddMoreCellChange(groupId, rowIndex, col, e.value, groupColumns)} disabled={disabled} showIcon showTime placeholder={col.placeholder} minDate={minDate} maxDate={maxDate} />
                         {showErr ? <small className="text-danger d-block mt-1">{err}</small> : null}
                     </div>
                 );
@@ -1783,10 +2070,43 @@ export function FormRenderer({
             );
             case 'file': {
                 const rules = (typeof col.validation_rule === 'string' ? safeParseJSON(col.validation_rule) : col.validation_rule) || {};
+                const storedPath = getStoredFilePath(value);
+                const storedName = getStoredFileName(value);
+                const isUploading = Boolean(uploadingFileByKey[fieldKey]);
+                const uploadError = fileUploadErrorByKey[fieldKey];
+                if (readOnly) {
+                    return (
+                        <div className="d-flex flex-column gap-1">
+                            {storedPath ? (
+                                <a href={resolveFileUrl(storedPath)} target="_blank" rel="noreferrer" className="text-primary text-decoration-underline d-inline-flex align-items-center gap-1">
+                                    <i className="pi pi-paperclip" />
+                                    {storedName || 'View uploaded file'}
+                                </a>
+                            ) : (
+                                <small className="text-muted">No file uploaded</small>
+                            )}
+                            {showErr ? <small className="text-danger d-block">{err}</small> : null}
+                        </div>
+                    );
+                }
                 return (
                     <div className="d-flex flex-column gap-1">
-                        <input type="file" className={`form-control ${css}`} accept={rules.accept || '*'} onChange={(e) => onAddMoreCellChange(groupId, rowIndex, col, e.target.files?.[0], groupColumns)} disabled={disabled} />
-                        {value instanceof File && <small className="text-success fw-bold"><i className="pi pi-check-circle me-1" /> {value.name}</small>}
+                        <input
+                            type="file"
+                            className={`form-control ${css}`}
+                            accept={rules.accept || '*'}
+                            onChange={(e) => handleAddMoreFileFieldUpload(groupId, rowIndex, col, e.target.files?.[0] || null, groupColumns)}
+                            disabled={disabled || isUploading}
+                        />
+                        {isUploading && <small className="text-muted"><i className="pi pi-spin pi-spinner me-1" /> Uploading...</small>}
+                        {!isUploading && storedPath && (
+                            <a href={resolveFileUrl(storedPath)} target="_blank" rel="noreferrer" className="text-primary text-decoration-underline d-inline-flex align-items-center gap-1">
+                                <i className="pi pi-paperclip" />
+                                {storedName || 'View uploaded file'}
+                            </a>
+                        )}
+                        {!isUploading && !storedPath && value instanceof File && <small className="text-success fw-bold"><i className="pi pi-check-circle me-1" /> {value.name}</small>}
+                        {!!uploadError && <small className="text-danger d-block">{uploadError}</small>}
                         {showErr ? <small className="text-danger d-block">{err}</small> : null}
                     </div>
                 );
@@ -1945,7 +2265,7 @@ export function FormRenderer({
                         <div className="d-flex align-items-stretch gap-0 upload-affix-group">
                             {inlineDocs.map((doc: any) => {
                                 const isUploading = uploadingDocId === Number(doc.id);
-                                const isDisabled = !submissionId || isUploading;
+                                const isDisabled = isUploading || isSubmitting;
                                 const inputId = `inline-upload-${field.id}-${doc.id}`;
                                 const allowedExts = normalizeAllowedFormats(doc?.allowedFormats);
                                 const acceptAttr = allowedExts.join(',');
@@ -2155,7 +2475,7 @@ export function FormRenderer({
 
                         <div className="p-4 p-md-4 d-flex flex-column gap-4">
                             {activePage?.categories?.map((cat: any) => (
-                                <div key={cat.id} className="border rounded-lg bg-white" style={{ borderColor: '#e5e7eb' }}>
+                                <div key={cat.id} className="border rounded-lg" style={{ borderColor: '#e5e7eb' }}>
                                     <div className="p-4">
                                         <h4 className="fw-semibold text-dark border-bottom pb-3 mb-4" style={{ borderColor: '#e5e7eb', fontSize: '1rem' }}>{cat.name}</h4>
                                         <div className="row g-4">
@@ -2215,7 +2535,7 @@ export function FormRenderer({
                             </>
                         ) : (
                             <>
-                                <span>{isLastPage ? (readOnly ? 'Close View' : (finalActionLabel || 'Submit Application')) : 'Save & Next'}</span>
+                                <span>{isLastPage ? (readOnly ? 'Close View' : (finalActionLabel || 'Submit Application')) : 'Next'}</span>
                                 {!isLastPage && <i className="pi pi-arrow-right" />}
                             </>
                         )}
@@ -2269,4 +2589,3 @@ export function FormRenderer({
         </div>
     );
 }
-
