@@ -33,7 +33,7 @@ export const buildDocumentUrl = (filePath: string, baseApiUrl: string) => {
     return filePath;
   }
   const normalized = baseApiUrl.replace(/\/$/, '');
-  if (!normalized) return filePath;
+  if (!normalized) return filePath.startsWith('/') ? filePath : `/${filePath}`;
   return filePath.startsWith('/')
     ? `${normalized}${filePath}`
     : `${normalized}/${filePath}`;

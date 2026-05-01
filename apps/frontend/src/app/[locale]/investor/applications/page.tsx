@@ -1,7 +1,7 @@
 'use client';
 
-import { useState, useEffect } from 'react';
-import { useParams, useRouter } from 'next/navigation';
+import { useState, useEffect, useRef } from 'react';
+import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { DataTable } from 'primereact/datatable';
 import { Column } from 'primereact/column';
 import { Button } from 'primereact/button';
@@ -10,6 +10,7 @@ import { InputText } from 'primereact/inputtext';
 import { Dropdown } from 'primereact/dropdown';
 import { IconField } from 'primereact/iconfield';
 import { InputIcon } from 'primereact/inputicon';
+import { Toast } from 'primereact/toast';
 import apiClient from '@/lib/api-client';
 
 type SubmissionRow = {
@@ -26,7 +27,7 @@ type SubmissionRow = {
 const EDITABLE_STATUSES = new Set(['I', 'DP', 'H', 'PD']);
 
 const STATUS_OPTIONS = [
-  { label: 'All Status', value: '' },
+  { label: 'All Status', value: 'ALL' },
   { label: 'Pending', value: 'P' },
   { label: 'Processing', value: 'F' },
   { label: 'Approved', value: 'A' },
@@ -43,6 +44,8 @@ const STATUS_MAP: Record<string, { label: string; bg: string; color: string }> =
 export default function TrackApplicationsPage() {
   const router = useRouter();
   const params = useParams();
+  const searchParams = useSearchParams();
+  const toast = useRef<Toast>(null);
 
   const [submissions, setSubmissions] = useState<SubmissionRow[]>([]);
   const [loading, setLoading] = useState(true);
@@ -57,8 +60,21 @@ export default function TrackApplicationsPage() {
       .finally(() => setLoading(false));
   }, []);
 
+  useEffect(() => {
+    if (searchParams?.get('submitted') !== '1') return;
+    toast.current?.show({
+      severity: 'success',
+      summary: 'Submitted',
+      detail: 'Application submitted successfully.',
+    });
+    router.replace(`/${params?.locale ?? 'en'}/investor/applications`);
+  }, [params, router, searchParams]);
+
   const filteredData = submissions.filter((row) => {
-    const matchesStatus = !statusFilter || row.status === statusFilter;
+    const normalizedStatus = String(row.status || '').trim().toUpperCase();
+    const normalizedLabel = String(row.statusLabel || '').trim().toUpperCase();
+    const selectedStatus = String(statusFilter || '').trim().toUpperCase();
+    const matchesStatus = !selectedStatus || selectedStatus === 'ALL' || normalizedStatus === selectedStatus || normalizedLabel === selectedStatus;
     const q = globalFilter.toLowerCase();
     const matchesSearch =
       !q ||
@@ -85,7 +101,7 @@ export default function TrackApplicationsPage() {
         color: cfg.color,
         border: `1px solid ${cfg.color}33`,
         cursor: isEditable ? 'pointer' : 'default',
-        textDecoration: isEditable ? 'underline dotted' : 'none',
+        textDecoration: isEditable ? 'none' : 'none',
       }}>
         {label}
         {isEditable && <span style={{ marginLeft: 4, fontSize: '0.7rem' }}>✏️</span>}
@@ -142,76 +158,64 @@ export default function TrackApplicationsPage() {
 
   return (
     <div style={{ padding: '1.5rem' }}>
+      <Toast ref={toast} />
 
       {/* Page Header */}
-      <div style={{ marginBottom: '1.25rem' }}>
-        <h2 style={{ fontSize: '1.4rem', fontWeight: 700, margin: '0 0 4px 0', color: '#111827' }}>
-          My Applications
-        </h2>
-        <p style={{ margin: 0, color: '#6b7280', fontSize: '0.9rem' }}>
-          Track the status of your submitted departmental service applications.
-        </p>
+      <div className="mb-4">
+        <h2 className="page-title">My Applications</h2>
+        <p className="page-subtitle">Track the status of your submitted departmental service applications.</p>
       </div>
 
       {/* Card wrapper */}
-      <div style={{
-        background: '#fff',
+      <div className="bg-white rounded-4 data-table-wrap" style={{
         border: '1px solid #e5e7eb',
-        borderRadius: '10px',
         boxShadow: '0 1px 4px rgba(0,0,0,0.06)',
         overflow: 'hidden',
       }}>
 
         {/* Toolbar */}
-        <div style={{
-          display: 'flex',
+        <div className="d-flex justify-content-between align-items-center p-4" style={{
           flexWrap: 'wrap',
-          alignItems: 'center',
-          gap: '10px',
-          padding: '14px 16px',
+          gap: '50px',
           borderBottom: '1px solid #e5e7eb',
           background: '#f9fafb',
         }}>
-          <IconField iconPosition="left" style={{ flex: '1 1 200px', maxWidth: '300px' }}>
-            <InputIcon className="pi pi-search" />
-            <InputText
-              value={globalFilter}
-              onChange={(e) => setGlobalFilter(e.target.value)}
-              placeholder="Search App ID, Service..."
-              style={{ width: '100%' }}
-            />
-          </IconField>
+          <div className="d-flex justify-content-between flex-grow-1" style={{ gap: '12px', alignItems: 'center' }}>
+            <div className="d-flex">
+              <IconField iconPosition="left">
+                <InputIcon className="pi pi-search" />
+                <InputText
+                  value={globalFilter}
+                  onChange={(e) => setGlobalFilter(e.target.value)}
+                  placeholder="Search App ID, Service..."
+                  className=""
+                />
+              </IconField>
 
-          <Dropdown
-            value={statusFilter}
-            options={STATUS_OPTIONS}
-            onChange={(e) => setStatusFilter(e.value)}
-            placeholder="Filter by Status"
-            style={{ minWidth: '160px' }}
-          />
+              <Dropdown
+                value={statusFilter}
+                options={STATUS_OPTIONS}
+                onChange={(e) => setStatusFilter(e.value)}
+                placeholder="Filter by Status"
+                style={{ maxWidth: '300px' }}
+              />
 
-          {(globalFilter || statusFilter) && (
-            <Button
-              label="Clear"
-              icon="pi pi-times"
-              outlined
-              severity="secondary"
-              size="small"
-              onClick={() => { setGlobalFilter(''); setStatusFilter(''); }}
-            />
-          )}
+              {(globalFilter || statusFilter) && (
+                <Button
+                  label="Clear"
+                  icon="pi pi-times"
+                  outlined
+                  severity="secondary"
+                  size="small"
+                  onClick={() => { setGlobalFilter(''); setStatusFilter(''); }}
+                />
+              )}
+            </div>
 
-          <span style={{
-            marginLeft: 'auto',
-            fontSize: '0.82rem',
-            color: '#6b7280',
-            background: '#e5e7eb',
-            borderRadius: '999px',
-            padding: '3px 10px',
-            fontWeight: 500,
-          }}>
-            {filteredData.length} record{filteredData.length !== 1 ? 's' : ''}
-          </span>
+            <span className="p-badge p-badge-secondary">
+              {filteredData.length} record{filteredData.length !== 1 ? 's' : ''}
+            </span>
+          </div>
         </div>
 
         {/* Table */}

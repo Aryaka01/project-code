@@ -1,11 +1,12 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { useFbApplicationView, useFbTimeline, useOfficerForm, useDocumentVerification } from '@/hooks/department/fb/useFbInbox';
 import FbTimelineSection from '@/components/(department)/dashboard/fb/FbTimelineSection';
 import FbOfficerForm from '@/components/(department)/dashboard/fb/FbOfficerForm';
 import FbDocumentVerification from '@/components/(department)/dashboard/fb/FbDocumentVerification';
+import { buildDocumentUrl } from '@/components/common/documentUtils';
 
 function Accordion({ title, defaultOpen = false, children }: { title: string; defaultOpen?: boolean; children: React.ReactNode }) {
   const [open, setOpen] = useState(defaultOpen);
@@ -40,9 +41,52 @@ const STATUS_STYLE: Record<string, { bg: string; color: string }> = {
   RBI:      { bg: '#fff7ed', color: '#c2410c' },
 };
 
-function renderValue(val: unknown): string {
+function getFilePathFromValue(val: unknown): string {
+  if (!val) return '';
+  if (typeof val === 'string') {
+    const trimmed = val.trim();
+    if (/^(https?:\/\/|\/?uploads\/)/i.test(trimmed)) return trimmed;
+    return '';
+  }
+  if (typeof val === 'object') {
+    const doc = val as Record<string, unknown>;
+    return String(doc.filePath || doc.file_path || doc.path || '').trim();
+  }
+  return '';
+}
+
+function getFileNameFromValue(val: unknown): string {
+  if (!val) return '';
+  if (typeof val === 'string') return val.split('/').pop() || val;
+  if (typeof val === 'object') {
+    const doc = val as Record<string, unknown>;
+    return String(
+      doc.originalName ||
+      doc.original_name ||
+      doc.fileName ||
+      doc.file_name ||
+      getFilePathFromValue(val).split('/').pop() ||
+      '',
+    ).trim();
+  }
+  return '';
+}
+
+function renderValue(val: unknown, baseApiUrl: string): ReactNode {
   if (val === null || val === undefined || val === '') return '—';
   if (typeof val === 'boolean') return val ? 'Yes' : 'No';
+
+  const filePath = getFilePathFromValue(val);
+  if (filePath) {
+    const fileName = getFileNameFromValue(val) || 'View uploaded file';
+    return (
+      <a href={buildDocumentUrl(filePath, baseApiUrl)} target="_blank" rel="noreferrer" style={{ color: '#2563eb', textDecoration: 'underline', fontWeight: 600 }}>
+        {fileName}
+      </a>
+    );
+  }
+
+  if (Array.isArray(val)) return JSON.stringify(val);
   if (typeof val === 'object') return JSON.stringify(val);
   return String(val);
 }
@@ -63,6 +107,7 @@ export default function FbApplicationViewPage() {
 
   const statusCode = String(appView?.status || 'P').toUpperCase();
   const sStyle = STATUS_STYLE[statusCode] ?? { bg: '#f3f4f6', color: '#374151' };
+  const apiBaseUrl = String(process.env.NEXT_PUBLIC_API_URL || '').replace(/\/$/, '');
 
   // Build label map from fieldSchema: fieldCode → { label, categoryName }
   const labelMap = new Map<string, { label: string; categoryName: string }>();
@@ -114,6 +159,28 @@ export default function FbApplicationViewPage() {
   const sections = categoryOrder
     .filter((c) => grouped[c]?.length)
     .map((c) => ({ key: c, title: categoryNames[c], fields: grouped[c] }));
+
+  const addMoreRaw = (formData as any)?.addMore;
+  const addMoreGroups = !addMoreRaw || typeof addMoreRaw !== 'object'
+    ? []
+    : Object.entries(addMoreRaw)
+        .map(([groupId, rows]) => ({
+          groupId,
+          rows: Array.isArray(rows) ? rows.filter((row) => row && typeof row === 'object') : [],
+        }))
+        .filter((group) => group.rows.length > 0)
+        .map((group) => {
+          const columnCodes = Array.from(
+            new Set(group.rows.flatMap((row: any) => Object.keys(row || {}))),
+          );
+          return {
+            ...group,
+            columns: columnCodes.map((code) => ({
+              code,
+              label: labelMap.get(code)?.label || code,
+            })),
+          };
+        });
 
   // If schema is empty (no form builder fields), fall back to raw display
   const hasSchema = (appView?.fieldSchema?.length ?? 0) > 0;
@@ -186,13 +253,50 @@ export default function FbApplicationViewPage() {
                         {section.fields.map((f, i) => (
                           <div key={i} style={{ display: 'flex', flexDirection: 'column', gap: 4, padding: '6px 0', borderBottom: '1px solid #f9fafb' }}>
                             <span style={{ fontSize: '0.875rem', color: '#111827', fontWeight: 700 }}>{f.label}</span>
-                            <span style={{ fontSize: '0.78rem', color: '#6b7280', fontWeight: 400 }}>{renderValue(f.value)}</span>
+                            <span style={{ fontSize: '0.78rem', color: '#6b7280', fontWeight: 400 }}>{renderValue(f.value, apiBaseUrl)}</span>
                           </div>
                         ))}
                       </div>
                     </div>
                   </div>
                 ))
+              )}
+              {addMoreGroups.length > 0 && (
+                <div style={{ marginTop: '1rem' }}>
+                  {addMoreGroups.map((group) => (
+                    <div key={`addmore-${group.groupId}`} style={{ marginBottom: '1.25rem' }}>
+                      <div style={{ fontWeight: 700, fontSize: '0.85rem', color: '#7c2d12', background: '#fff7ed', padding: '7px 14px', borderRadius: '6px 6px 0 0', borderBottom: '2px solid #fdba74' }}>
+                        Additional Details Group {group.groupId}
+                      </div>
+                      <div style={{ background: '#fff', border: '1px solid #e5e7eb', borderTop: 'none', borderRadius: '0 0 6px 6px', padding: '12px 14px', overflowX: 'auto' }}>
+                        <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 720 }}>
+                          <thead>
+                            <tr>
+                              <th style={{ textAlign: 'left', padding: '8px 10px', borderBottom: '1px solid #e5e7eb', fontSize: '0.75rem', color: '#6b7280', textTransform: 'uppercase' }}>Row</th>
+                              {group.columns.map((column) => (
+                                <th key={`${group.groupId}-${column.code}`} style={{ textAlign: 'left', padding: '8px 10px', borderBottom: '1px solid #e5e7eb', fontSize: '0.75rem', color: '#6b7280', textTransform: 'uppercase' }}>
+                                  {column.label}
+                                </th>
+                              ))}
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {group.rows.map((row: any, index: number) => (
+                              <tr key={`${group.groupId}-row-${index}`} style={{ borderBottom: '1px solid #f3f4f6' }}>
+                                <td style={{ padding: '10px', fontSize: '0.78rem', fontWeight: 700, color: '#111827', verticalAlign: 'top' }}>{index + 1}</td>
+                                {group.columns.map((column) => (
+                                  <td key={`${group.groupId}-${index}-${column.code}`} style={{ padding: '10px', fontSize: '0.78rem', color: '#6b7280', verticalAlign: 'top' }}>
+                                    {renderValue(row?.[column.code], apiBaseUrl)}
+                                  </td>
+                                ))}
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  ))}
+                </div>
               )}
               {!hasSchema && Object.keys(formData).length > 0 && (
                 <RawFormData formData={formData} />
@@ -222,7 +326,7 @@ export default function FbApplicationViewPage() {
             {/* Officer Form */}
             <Accordion title="📝 Department Action" defaultOpen={true}>
               <div style={{ paddingTop: '1rem' }}>
-                <FbOfficerForm data={officerForm} loading={loadingOfficerForm} submissionId={submissionId} />
+                <FbOfficerForm data={officerForm} loading={loadingOfficerForm} submissionId={submissionId} applicationStatus={statusCode} />
               </div>
             </Accordion>
           </>

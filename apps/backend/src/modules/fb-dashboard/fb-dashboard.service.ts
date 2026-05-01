@@ -22,6 +22,18 @@ export class FbDashboardService {
     private readonly engineService: WorkflowBuilderEngineService,
   ) {}
 
+  private getVersionParts(version?: string | null) {
+    if (!version) return { major: -1, minor: -1 };
+    const cleaned = String(version).replace(/^[A-Za-z]+/, '');
+    const [majorRaw, minorRaw] = cleaned.split('.');
+    const major = Number(majorRaw);
+    const minor = Number(minorRaw);
+    if (Number.isNaN(major) || Number.isNaN(minor)) {
+      return { major: -1, minor: -1 };
+    }
+    return { major, minor };
+  }
+
   // ── Inbox ────────────────────────────────────────────────────────────────────
   async getInbox(options: {
     userId: bigint;
@@ -785,24 +797,120 @@ export class FbDashboardService {
 
     if (!docs.length) return { enabled, documents: [] };
 
-    // 5. Fetch document master names
-    const docIds = [...new Set(docs.map((d) => d.documentsId))];
+    // 5. Resolve uploaded investor documents first. `documentsId` stores InvestorDocument.id,
+    // not DocumentMaster.id, so joining directly to document master gives wrong names.
+    const investorDocIds = [...new Set(docs.map((d) => Number(d.documentsId)).filter(Number.isFinite))];
+    const investorDocs = await this.prisma.investorDocument.findMany({
+      where: { id: { in: investorDocIds } },
+      select: {
+        id: true,
+        documentMasterId: true,
+        documentName: true,
+        documentPath: true,
+        documentVersion: true,
+        createdAt: true,
+      },
+    });
+    const investorDocMap = new Map(investorDocs.map((doc) => [Number(doc.id), doc]));
+
+    const latestMappingByMasterId = new Map<number, (typeof docs)[number]>();
+    for (const mapping of docs) {
+      const investorDoc = investorDocMap.get(Number(mapping.documentsId));
+      const masterId = Number(investorDoc?.documentMasterId || 0);
+      if (!masterId) continue;
+
+      const existingMapping = latestMappingByMasterId.get(masterId);
+      if (!existingMapping) {
+        latestMappingByMasterId.set(masterId, mapping);
+        continue;
+      }
+
+      const existingInvestorDoc = investorDocMap.get(Number(existingMapping.documentsId));
+      const currentParts = this.getVersionParts(investorDoc?.documentVersion);
+      const existingParts = this.getVersionParts(existingInvestorDoc?.documentVersion);
+
+      if (
+        currentParts.major > existingParts.major ||
+        (currentParts.major === existingParts.major &&
+          currentParts.minor > existingParts.minor)
+      ) {
+        latestMappingByMasterId.set(masterId, mapping);
+        continue;
+      }
+
+      if (
+        currentParts.major === existingParts.major &&
+        currentParts.minor === existingParts.minor
+      ) {
+        const currentCreatedAt = investorDoc?.createdAt ? new Date(investorDoc.createdAt).getTime() : 0;
+        const existingCreatedAt = existingInvestorDoc?.createdAt ? new Date(existingInvestorDoc.createdAt).getTime() : 0;
+        const currentMappedAt = mapping?.createdOn ? new Date(mapping.createdOn).getTime() : 0;
+        const existingMappedAt = existingMapping?.createdOn ? new Date(existingMapping.createdOn).getTime() : 0;
+
+        if (
+          currentCreatedAt > existingCreatedAt ||
+          (currentCreatedAt === existingCreatedAt && currentMappedAt > existingMappedAt)
+        ) {
+          latestMappingByMasterId.set(masterId, mapping);
+        }
+      }
+    }
+
+    const latestDocs = Array.from(latestMappingByMasterId.values()).sort((a, b) => {
+      const left = a?.createdOn ? new Date(a.createdOn).getTime() : 0;
+      const right = b?.createdOn ? new Date(b.createdOn).getTime() : 0;
+      return left - right;
+    });
+
+    // 6. Prefer service-specific DMS checklist names when available.
+    const service = await this.prisma.service.findFirst({
+      where: { service_id: submission.serviceId },
+      select: { dms: true },
+    });
+    const checklistNameByMasterId = new Map<number, string>();
+    const dms = typeof service?.dms === 'string' ? JSON.parse(service.dms) : service?.dms;
+    const documentTypes = Array.isArray(dms?.documentTypes) ? dms.documentTypes : [];
+    for (const type of documentTypes) {
+      const checklists = Array.isArray(type?.checklists) ? type.checklists : [];
+      for (const checklist of checklists) {
+        const checklistId = Number(checklist?.id);
+        const checklistName = String(checklist?.name || '').trim();
+        if (Number.isFinite(checklistId) && checklistName) {
+          checklistNameByMasterId.set(checklistId, checklistName);
+        }
+      }
+    }
+
+    // 7. Fallback to document master names if service DMS name is unavailable.
+    const masterIds = [...new Set(investorDocs.map((doc) => Number(doc.documentMasterId)).filter(Number.isFinite))];
     const masters = await this.prisma.documentMaster.findMany({
-      where: { id: { in: docIds } },
+      where: { id: { in: masterIds } },
       select: { id: true, checklistDocumentName: true },
     });
-    const masterMap = new Map(masters.map((m) => [m.id, m.checklistDocumentName]));
+    const masterMap = new Map(masters.map((m) => [Number(m.id), m.checklistDocumentName]));
 
     return {
       enabled,
-      documents: docs.map((d) => ({
+      documents: latestDocs.map((d) => ({
         mappingId:    d.mappingId,
-        documentName: masterMap.get(d.documentsId) || `Document #${d.documentsId}`,
+        documentName: (() => {
+          const investorDoc = investorDocMap.get(Number(d.documentsId));
+          const masterId = Number(investorDoc?.documentMasterId || 0);
+          return (
+            checklistNameByMasterId.get(masterId) ||
+            masterMap.get(masterId) ||
+            `Document #${d.documentsId}`
+          );
+        })(),
         fileName:     d.documentFileName,
         status:       d.status || 'U',
         statusLabel:  d.status === 'V' ? 'Verified' : d.status === 'M' ? 'Mismatch' : 'Un-Verified',
         comments:     d.comments || '',
-        fileUrl:      d.documentFileName ? `/uploads/investorDocuments/${d.iuid}/${d.documentFileName}` : null,
+        fileUrl:      (() => {
+          const investorDoc = investorDocMap.get(Number(d.documentsId));
+          if (investorDoc?.documentPath) return `/${String(investorDoc.documentPath).replace(/^\/+/, '')}`;
+          return d.documentFileName ? `/uploads/investorDocuments/${d.iuid}/${d.documentFileName}` : null;
+        })(),
       })),
     };
   }

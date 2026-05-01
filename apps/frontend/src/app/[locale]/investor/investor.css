@@ -147,7 +147,7 @@ body { font-family:var(--font-family);background-color:#FFFFFF;padding-top:0;}
       .m-txt { color:#363636;word-wrap:break-word;}
       &:hover,
       &.active {
-        .m-txt { color:var(--primary-color);}
+        .m-txt { }
       }
       .sm-txt {
         .bg-slate-400 { top:2px;}

@@ -1479,3 +1479,74 @@ body {
         margin-bottom: 2px;
     }
 }
+
+.stat-card {
+  border:1px solid #e5e7eb;border-radius:10px;padding:18px 20px;box-shadow:0 1px 3px rgba(0,0,0,0.06);min-width:140px;flex:1 1 140px;transition:box-shadow 0.15s;
+  .stat-card-label {font-size:12px;font-weight:600;color:#6b7280;margin-bottom:4px;}
+  .stat-card-value {font-size:24px;font-weight:700;color:#111827;line-height:1;}
+  &.pending { border-color:#FCFF99;background-color:#feffec;}
+  &.forwarded { border-color:#75B4FE;background-color:#E5F1FF;}
+  &.approved { border-color:#6DC9B0;background-color:#F0FBF8;}
+  &.rejected { border-color:#FF8787;background-color:#FBF0F0;}
+  &.reverted { border-color:#FFBA76;background-color:#FEF6EE;}
+}
+
+.inner-main-wrap { flex:1;padding:24px;overflow:auto;}
+.page-title { font-size:1.4rem;font-weight:700;margin:0 0 4px 0;color:#111827;}
+.page-subtitle { margin:0;color:#6b7280;font-size:0.9rem;font-weight:500;}
+
+/* Datat Table */
+.data-table-wrap {
+  .p-badge {
+    margin-left:auto;font-size:0.82rem;border-radius:30px;padding:0 10px;font-weight:500;
+    &.p-badge-secondary { color:#6b7280;background:#e5e7eb;}
+  }
+
+  .p-icon-field {
+    flex:1 1 200px;width:300px;position:relative;margin-right:20px;
+    .p-inputtext { border:2px solid #c1c1c1;height:40px;border-radius:6px;padding:0 12px 0 35px;width:250px;}
+    .p-input-icon { position:absolute;left:10px;top:50%;transform:translateY(-50%);}
+  }
+
+  .p-datatable {
+    .p-datatable-wrapper {
+      .p-datatable-table {
+        .p-datatable-thead {
+          th { 
+            padding:15px 20px;font-size:0.875rem;font-weight:600;color:#6b7280;text-align:left;
+            .p-column-header-content {
+              .p-column-title { white-space:nowrap;margin-right:10px;}
+            }
+          }
+        }
+        .p-datatable-tbody {
+          td { padding:15px 20px;font-size:0.875rem;color:#111827;}
+        }
+      }
+    }
+
+    .p-paginator-bottom { 
+      padding:20px 15px;display:flex;justify-content:flex-start;
+      .p-paginator-pages { 
+        .p-paginator-page { 
+          border:1px solid #c1c1c1;border-radius:6px;padding:6px 12px;margin:0 4px;cursor:pointer;
+          &.p-highlight { background-color:var(--primary-color);color:#fff;border-color:var(--primary-color);}
+        }
+      }
+
+      .p-dropdown { width:fit-content;margin-left:auto;}
+    }
+  }
+}
+
+/* Tooltip */
+.p-tooltip {
+  .p-tooltip-text { padding:5px 10px;font-size:0.75rem;}
+}
+
+.user-dropdown {
+  a, button { 
+    font-size:0.875rem;color:#111827;
+    &:hover { color:var(--primary-color);}
+  }
+}

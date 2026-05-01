@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import Image from 'next/image';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { Skeleton } from 'primereact/skeleton';
 import { Toast } from 'primereact/toast';
@@ -13,6 +12,40 @@ type InitialFormData = {
     fields: Record<string, any>;
     addMore: Record<number, any[]>;
 };
+
+type ApprovedProjectOption = {
+    submissionId: number;
+    unitName: string;
+    serviceId: string;
+    registrationNumber: string;
+    projectName: string;
+    promoterName: string;
+    agentName: string;
+    agentType: string;
+    currentStatus: string;
+    approvedCompletionDate: string;
+    registrationValidityEndDate: string;
+    label: string;
+};
+
+const PROJECT_SELECTION_SERVICE_IDS = ['12267', '12265', '12266', '12263'];
+const AGENT_SELECTION_SERVICE_IDS = ['12255', '12254', '12253'];
+const PROJECT_IDENTIFICATION_FIELDS = {
+    registrationNumber: 'UK-FCL-00280_0',
+    projectName: 'UK-FCL-03893_0',
+    transferProjectName: 'UK-FCL-02017_0',
+    promoterName: 'UK-FCL-03886_0',
+    transferPromoterName: 'UK-FCL-03866_0',
+    currentStatus: 'UK-FCL-03867_0',
+    approvedCompletionDate: 'UK-FCL-03895_0',
+} as const;
+const AGENT_IDENTIFICATION_FIELDS = {
+    registrationNumber: 'UK-FCL-03727_0',
+    agentName: 'UK-FCL-03728_0',
+    agentType: 'UK-FCL-03729_0',
+    currentStatus: 'UK-FCL-03730_0',
+    registrationValidityEndDate: 'UK-FCL-03731_0',
+} as const;
 
 export default function ApplicationFormPage() {
     const params = useParams();
@@ -36,6 +69,11 @@ export default function ApplicationFormPage() {
     const [initialData, setInitialData] = useState<InitialFormData>({ fields: {}, addMore: {} });
     const [initialPageIndex, setInitialPageIndex] = useState(0);
     const [draftLoaded, setDraftLoaded] = useState(false);
+    const [approvedProjects, setApprovedProjects] = useState<ApprovedProjectOption[]>([]);
+    const [selectedProject, setSelectedProject] = useState<ApprovedProjectOption | null>(null);
+    const [projectLoading, setProjectLoading] = useState(false);
+    const isProjectFlow = PROJECT_SELECTION_SERVICE_IDS.some((prefix) => String(serviceId).startsWith(prefix));
+    const isAgentRenewalFlow = AGENT_SELECTION_SERVICE_IDS.some((prefix) => String(serviceId).startsWith(prefix));
 
     const pageTitle =
         config?.serviceName ||
@@ -105,6 +143,62 @@ export default function ApplicationFormPage() {
             .finally(() => setDraftLoaded(true));
     }, [submissionId, requestedPageId, config]);
 
+    useEffect(() => {
+        if (!isProjectFlow && !isAgentRenewalFlow) return;
+
+        setProjectLoading(true);
+        apiClient
+            .get('/investor/project-status-update/caf-options', { params: { serviceId } })
+            .then((res) => {
+                const items = Array.isArray(res?.data) ? res.data : [];
+                setApprovedProjects(items.map((item: any) => ({
+                    submissionId: Number(item?.submissionId || 0),
+                    unitName: String(item?.unitName || ''),
+                    serviceId: String(item?.serviceId || ''),
+                    registrationNumber: String(item?.registrationNumber || item?.submissionId || '').trim(),
+                    projectName: String(item?.projectName || '').trim(),
+                    promoterName: String(item?.promoterName || '').trim(),
+                    agentName: String(item?.agentName || '').trim(),
+                    agentType: String(item?.agentType || '').trim(),
+                    currentStatus: String(item?.currentStatus || '').trim(),
+                    approvedCompletionDate: String(item?.approvedCompletionDate || '').trim(),
+                    registrationValidityEndDate: String(item?.registrationValidityEndDate || '').trim(),
+                    label: String(item?.label || '').trim(),
+                })).filter((item: ApprovedProjectOption) => item.submissionId > 0));
+            })
+            .catch(() => setApprovedProjects([]))
+            .finally(() => setProjectLoading(false));
+    }, [isAgentRenewalFlow, isProjectFlow, serviceId]);
+
+    const handleProjectSelect = (project: ApprovedProjectOption) => {
+        const isProjectTransfer = String(serviceId).startsWith('12263');
+        setSelectedProject(project);
+        setInitialData({
+            fields: {
+                ...(isAgentRenewalFlow
+                    ? {
+                        [AGENT_IDENTIFICATION_FIELDS.registrationNumber]: project.registrationNumber || String(project.submissionId),
+                        [AGENT_IDENTIFICATION_FIELDS.agentName]: project.agentName || project.label,
+                        [AGENT_IDENTIFICATION_FIELDS.agentType]: project.agentType,
+                        [AGENT_IDENTIFICATION_FIELDS.currentStatus]: project.currentStatus || 'Approved',
+                        [AGENT_IDENTIFICATION_FIELDS.registrationValidityEndDate]: project.registrationValidityEndDate,
+                    }
+                    : {
+                        [PROJECT_IDENTIFICATION_FIELDS.registrationNumber]: project.registrationNumber || String(project.submissionId),
+                        [PROJECT_IDENTIFICATION_FIELDS.projectName]: project.projectName,
+                        [PROJECT_IDENTIFICATION_FIELDS.transferProjectName]: project.projectName,
+                        [PROJECT_IDENTIFICATION_FIELDS.promoterName]: project.promoterName,
+                        [PROJECT_IDENTIFICATION_FIELDS.transferPromoterName]: project.promoterName,
+                        [PROJECT_IDENTIFICATION_FIELDS.currentStatus]: 'Approved',
+                        ...(isProjectTransfer ? {} : { [PROJECT_IDENTIFICATION_FIELDS.approvedCompletionDate]: project.approvedCompletionDate }),
+                    }),
+            },
+            addMore: {},
+        });
+        setInitialPageIndex(0);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+    };
+
     const loadingDraft = useMemo(() => !draftLoaded, [draftLoaded]);
 
     const saveProgress = async (values: any, addMoreValues: any, currentStep: number) => {
@@ -113,7 +207,7 @@ export default function ApplicationFormPage() {
             serviceId,
             formTypeId: Number(formTypeId),
             formData,
-            cafId: cafId || undefined,
+            cafId: selectedProject?.submissionId ? String(selectedProject.submissionId) : cafId || undefined,
             submissionId: submissionId || undefined,
             currentStep,
         });
@@ -139,6 +233,11 @@ export default function ApplicationFormPage() {
         } finally {
             setIsSubmitting(false);
         }
+    };
+
+    const handleEnsureSubmissionId = async ({ values, addMoreValues, currentPageIndex }: any) => {
+        const saveResult = await saveProgress(values, addMoreValues, currentPageIndex);
+        return Number(saveResult?.submissionId || 0) || null;
     };
 
     const handleSubmit = async (values: any, addMoreValues: any) => {
@@ -177,29 +276,83 @@ export default function ApplicationFormPage() {
     return (
         <div className="max-w mx-auto">
             <Toast ref={toast} />
-            <div className="mb-2 d-flex justify-content-between align-items-center">
-                <div>
-                    <h1 className="text-2xl font-bold text-primary">{pageTitle}</h1>
-                    <p className="text-gray-500 mt-1">
-                        Fill out the form below to submit your application. Fields marked with <span style={{ color: '#dc2626' }}>*</span> are mandatory.
-                    </p>
+            {(isProjectFlow || isAgentRenewalFlow) && (
+                <div className="mb-4 rounded-3 border border-slate-200 bg-white p-4 shadow-sm">
+                    <div className="mb-3">
+                        <h2 className="text-lg font-semibold text-slate-900">{isAgentRenewalFlow ? 'Select an Approved Agent' : 'Select an Approved Project'}</h2>
+                        <p className="text-sm text-slate-500">
+                            {isAgentRenewalFlow
+                                ? 'Choose one approved agent to open the Agent Identification form with Registration Number, Agent Name, Agent Type, Current Registration Status, and Registration Validity End Date prefilled.'
+                                : 'Choose one approved project to open the Project Identification form with Registration Number, Project Name, and Promoter Name prefilled.'}
+                        </p>
+                    </div>
+                    {projectLoading ? (
+                        <div className="text-sm text-slate-500">{isAgentRenewalFlow ? 'Loading approved agents...' : 'Loading approved projects...'}</div>
+                    ) : approvedProjects.length === 0 ? (
+                        <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-4 text-sm text-slate-500">
+                            {isAgentRenewalFlow ? 'No approved agents found for this account.' : 'No approved projects found for this account.'}
+                        </div>
+                    ) : (
+                        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+                            {approvedProjects.map((project) => {
+                                const isActive = selectedProject?.submissionId === project.submissionId;
+                                return (
+                                    <button
+                                        key={project.submissionId}
+                                        type="button"
+                                        onClick={() => handleProjectSelect(project)}
+                                        className={`rounded-xl border p-4 text-left transition ${isActive ? 'border-emerald-500 bg-emerald-50 shadow-sm' : 'border-slate-200 bg-white hover:border-emerald-300 hover:shadow-sm'}`}
+                                    >
+                                        <div className="text-sm font-semibold text-slate-900">
+                                            {isAgentRenewalFlow ? project.agentName || project.label : project.projectName || project.label}
+                                        </div>
+                                        <div className="mt-1 text-xs text-slate-500">Registration No: {project.registrationNumber || project.submissionId}</div>
+                                        <div className="text-xs text-slate-500">
+                                            {isAgentRenewalFlow ? `Agent Type: ${project.agentType || '-'}` : `Promoter: ${project.promoterName || '-'}`}
+                                        </div>
+                                        <div className="mt-2 text-[11px] uppercase tracking-wide text-slate-400">Click to open form</div>
+                                    </button>
+                                );
+                            })}
+                        </div>
+                    )}
                 </div>
-                <img src="/img/line-art.png" alt="Invest Uttarakhand" className="" />
-            </div>
-            <div>
-                <FormRenderer
-                    config={config}
-                    serviceId={serviceId}
-                    submissionId={submissionId || undefined}
-                    initialData={initialData}
-                    initialPageIndex={initialPageIndex}
-                    onSaveNext={handleSaveNext}
-                    onSubmit={handleSubmit}
-                    onCancel={() => router.back()}
-                    isSubmitting={isSubmitting}
-                    finalActionLabel="Save & Continue to Documents"
-                />
-            </div>
+            )}
+            {(isProjectFlow || isAgentRenewalFlow) && !selectedProject && (
+                <div className="rounded-3 border border-dashed border-slate-300 bg-slate-50 p-4 text-sm text-slate-500">
+                    {isAgentRenewalFlow
+                        ? 'Select an approved agent above to open the form with the identification fields prefilled.'
+                        : 'Select an approved project above to open the form with the identification fields prefilled.'}
+                </div>
+            )}
+            {(!(isProjectFlow || isAgentRenewalFlow) || selectedProject) && (
+                <>
+                    <div className="mb-2 d-flex justify-content-between align-items-center">
+                        <div>
+                            <h1 className="text-2xl font-bold text-primary">{pageTitle}</h1>
+                            <p className="text-gray-500 mt-1">
+                                Fill out the form below to submit your application. Fields marked with <span style={{ color: '#dc2626' }}>*</span> are mandatory.
+                            </p>
+                        </div>
+                        <img src="/img/line-art.png" alt="Invest Uttarakhand" className="" />
+                    </div>
+                    <div>
+                        <FormRenderer
+                            config={config}
+                            serviceId={serviceId}
+                            submissionId={submissionId || undefined}
+                            initialData={initialData}
+                            initialPageIndex={initialPageIndex}
+                            onSaveNext={handleSaveNext}
+                            onEnsureSubmissionId={handleEnsureSubmissionId}
+                            onSubmit={handleSubmit}
+                            onCancel={() => router.back()}
+                            isSubmitting={isSubmitting}
+                            finalActionLabel="Save & Continue to Documents"
+                        />
+                    </div>
+                </>
+            )}
         </div>
     );
 }

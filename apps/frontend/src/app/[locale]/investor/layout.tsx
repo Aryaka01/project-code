@@ -1,5 +1,5 @@
 "use client";
-
+import "bootstrap/dist/js/bootstrap.bundle.min.js";
 import "./investor.css";
 import React, { useEffect } from "react";
 import { usePathname } from "next/navigation";
@@ -204,7 +204,6 @@ function InvestorLayoutContent({ children }: { children: React.ReactNode }) {
 
         <main
           className="inner-main-wrap"
-          style={{ flex: 1, padding: 24, overflow: "auto" }}
         >
           {children}
         </main>
