@@ -28,6 +28,28 @@ type ApprovedProjectOption = {
     label: string;
 };
 
+type PopupSection = {
+    type?: 'paragraph' | 'bullets' | 'documents' | 'table';
+    content?: string;
+    items?: string[];
+    headers?: string[];
+    rows?: string[][];
+    muted?: boolean;
+    heading?: 'p' | 'small' | 'h1' | 'h2' | 'h3' | 'h4' | 'h5' | 'h6';
+    bold?: boolean;
+    italic?: boolean;
+    spacing?: string;
+};
+
+type PopupConfig = {
+    title?: string;
+    message?: string;
+    html?: string | null;
+    sections?: PopupSection[];
+    acknowledgementText?: string | null;
+    requiresAcknowledgement?: boolean;
+};
+
 const PROJECT_SELECTION_SERVICE_IDS = ['12267', '12265', '12266', '12263'];
 const AGENT_SELECTION_SERVICE_IDS = ['12255', '12254', '12253'];
 const AGENT_REGISTRATION_SERVICE_PREFIX = '12222';
@@ -51,12 +73,136 @@ const AGENT_IDENTIFICATION_FIELDS = {
     registrationValidityEndDate: 'UK-FCL-03731_0',
 } as const;
 
+const hasPopupContent = (value: unknown) => {
+    if (typeof value === 'string') {
+        return value.trim().length > 0;
+    }
+    if (Array.isArray(value)) {
+        return value.length > 0;
+    }
+    return Boolean(value);
+};
+
+const looksLikeHtml = (value: string) => /<\/?[a-z][\s\S]*>/i.test(value) || value.includes('className=');
+
+const normalizePopupHtml = (value: string) => {
+    let normalized = value
+        .replace(/\bclassName=/g, 'class=')
+        .replace(/\bhtmlFor=/g, 'for=');
+
+    if (!/<style[\s>]/i.test(normalized)) {
+        const cssStart = normalized.search(/(?:^|\n)\s*[.#][\w-][^{\n]*\{[\s\S]*$/m);
+        if (cssStart > -1) {
+            const htmlPart = normalized.slice(0, cssStart).trim();
+            const cssPart = normalized.slice(cssStart).trim();
+            if (looksLikeHtml(htmlPart) && cssPart.includes('{')) {
+                normalized = `${htmlPart}\n<style>${cssPart}</style>`;
+            }
+        }
+    }
+
+    return normalized;
+};
+
+const normalizePopupConfig = (raw: unknown): PopupConfig | null => {
+    if (!raw) return null;
+
+    if (typeof raw === 'string') {
+        const trimmed = raw.trim();
+        if (!trimmed) return null;
+        try {
+            const parsed = JSON.parse(trimmed);
+            return normalizePopupConfig(parsed);
+        } catch {
+            if (looksLikeHtml(trimmed)) {
+                return {
+                    title: '',
+                    html: normalizePopupHtml(trimmed),
+                    sections: [],
+                    acknowledgementText: null,
+                    requiresAcknowledgement: false,
+                };
+            }
+            return {
+                title: '',
+                message: trimmed,
+                sections: [],
+                acknowledgementText: null,
+                requiresAcknowledgement: false,
+            };
+        }
+    }
+
+    if (typeof raw !== 'object') return null;
+
+    const popup = raw as {
+        enabled?: boolean;
+        title?: string;
+        sections?: PopupSection[];
+        acknowledgement_text?: string;
+        acknowledgementText?: string;
+        message?: string;
+        content?: string;
+    };
+
+    if (popup.enabled === false) return null;
+
+    const sections = Array.isArray(popup.sections) ? popup.sections : [];
+    const message = typeof popup.message === 'string'
+        ? popup.message.trim()
+        : typeof popup.content === 'string'
+            ? popup.content.trim()
+            : '';
+    const html = typeof popup.content === 'string' && looksLikeHtml(popup.content)
+        ? normalizePopupHtml(popup.content.trim())
+        : null;
+
+    if (!sections.length && !message && !html) return null;
+
+    return {
+        title: popup.title?.trim() || '',
+        message: html ? undefined : (message || undefined),
+        html,
+        sections,
+        acknowledgementText: popup.acknowledgement_text ?? popup.acknowledgementText ?? null,
+        requiresAcknowledgement: sections.length > 0,
+    };
+};
+
+const renderPopupParagraph = (section: PopupSection, index: number) => {
+    const textClassName = section.muted ? 'text-muted' : '';
+    const content = section.content || '';
+    const style = {
+        fontWeight: section.bold ? 600 : 400,
+        fontStyle: section.italic ? 'italic' : 'normal',
+    } as const;
+
+    switch (section.heading) {
+        case 'small':
+            return <small key={index} className={textClassName} style={style}>{content}</small>;
+        case 'h1':
+            return <h1 key={index} className={textClassName} style={style}>{content}</h1>;
+        case 'h2':
+            return <h2 key={index} className={textClassName} style={style}>{content}</h2>;
+        case 'h3':
+            return <h3 key={index} className={textClassName} style={style}>{content}</h3>;
+        case 'h4':
+            return <h4 key={index} className={textClassName} style={style}>{content}</h4>;
+        case 'h5':
+            return <h5 key={index} className={textClassName} style={style}>{content}</h5>;
+        case 'h6':
+            return <h6 key={index} className={textClassName} style={style}>{content}</h6>;
+        default:
+            return <p key={index} className={`${textClassName} mb-0`} style={style}>{content}</p>;
+    }
+};
+
 export default function ApplicationFormPage() {
     const params = useParams();
     const router = useRouter();
     const searchParams = useSearchParams();
     const toast = useRef<Toast>(null);
-    useAuth();
+    const { user } = useAuth();
 
     const serviceId = params?.serviceId as string;
     const formTypeId = params?.formTypeId as string;
@@ -76,6 +222,9 @@ export default function ApplicationFormPage() {
     const [approvedProjects, setApprovedProjects] = useState<ApprovedProjectOption[]>([]);
     const [selectedProject, setSelectedProject] = useState<ApprovedProjectOption | null>(null);
     const [projectLoading, setProjectLoading] = useState(false);
+    const [showPopup, setShowPopup] = useState(false);
+    const [popupDismissed, setPopupDismissed] = useState(false);
+    const [popupAcknowledged, setPopupAcknowledged] = useState(false);
     const isProjectFlow = PROJECT_SELECTION_SERVICE_IDS.some((prefix) => String(serviceId).startsWith(prefix));
     const isAgentRenewalFlow = AGENT_SELECTION_SERVICE_IDS.some((prefix) => String(serviceId).startsWith(prefix));
     const isAgentRegistrationFlow = String(serviceId || '').startsWith(AGENT_REGISTRATION_SERVICE_PREFIX);
@@ -159,6 +308,7 @@ export default function ApplicationFormPage() {
         effectiveConfig?.service_title ||
         effectiveConfig?.formName ||
         'Application Form';
+    const popupTitle = (popupConfig?.title && popupConfig.title.trim()) || `${pageTitle} Checklist`;
 
     useEffect(() => {
         if (!serviceId || !formTypeId) return;
@@ -351,6 +501,130 @@ export default function ApplicationFormPage() {
     return (
         <div className="max-w mx-auto">
             <Toast ref={toast} />
+
+            {showPopup && popupConfig && (
+                <div className="modal show d-block" style={{ backgroundColor: 'rgba(15, 23, 42, 0.55)', zIndex: 1055 }}>
+                    <div className="modal-dialog modal-dialog-centered modal-lg">
+                        <div className="modal-content border-0 shadow-lg">
+                            <div className="modal-header">
+                                <h5 className="modal-title fw-bold">{popupTitle}</h5>
+                            </div>
+                            <div className="modal-body">
+                                <div className="max-h-[420px] overflow-y-auto text-sm text-gray-700 pe-2 popup-scroll-content">
+                                    {popupConfig.sections?.map((section, index) => (
+                                        <div key={`${section.type || 'section'}-${index}`} className={section.spacing || 'mb-3'}>
+                                            {section.type === 'paragraph' && renderPopupParagraph(section, index)}
+
+                                            {section.type === 'bullets' && (
+                                                <ul className="ps-3 mb-0">
+                                                    {(section.items || []).filter(hasPopupContent).map((item, itemIndex) => (
+                                                        <li key={`${index}-bullet-${itemIndex}`}>{item}</li>
+                                                    ))}
+                                                </ul>
+                                            )}
+
+                                            {section.type === 'documents' && (
+                                                <div>
+                                                    <div className="fw-semibold mb-2">Documents Required</div>
+                                                    <ul className="ps-3 mb-0">
+                                                        {(section.items || []).filter(hasPopupContent).map((item, itemIndex) => (
+                                                            <li key={`${index}-doc-${itemIndex}`}>{item}</li>
+                                                        ))}
+                                                    </ul>
+                                                </div>
+                                            )}
+
+                                            {section.type === 'table' && Array.isArray(section.headers) && section.headers.length > 0 && (
+                                                <div className="table-responsive">
+                                                    <table className="table table-bordered mb-0">
+                                                        <thead>
+                                                            <tr>
+                                                                {section.headers.map((header, headerIndex) => (
+                                                                    <th key={`${index}-header-${headerIndex}`}>{header}</th>
+                                                                ))}
+                                                            </tr>
+                                                        </thead>
+                                                        <tbody>
+                                                            {(section.rows || []).map((row, rowIndex) => (
+                                                                <tr key={`${index}-row-${rowIndex}`}>
+                                                                    {row.map((cell, cellIndex) => (
+                                                                        <td key={`${index}-cell-${rowIndex}-${cellIndex}`}>{cell}</td>
+                                                                    ))}
+                                                                </tr>
+                                                            ))}
+                                                        </tbody>
+                                                    </table>
+                                                </div>
+                                            )}
+                                        </div>
+                                    ))}
+
+                                    {popupConfig.html && (
+                                        <div dangerouslySetInnerHTML={{ __html: popupConfig.html }} />
+                                    )}
+
+                                    {!popupConfig.sections?.length && popupConfig.message && (
+                                        <div className="whitespace-pre-wrap">{popupConfig.message}</div>
+                                    )}
+                                </div>
+                                <style jsx>{`
+                                    .popup-scroll-content :global(.scl-content) {
+                                        height: auto !important;
+                                        max-height: none !important;
+                                        overflow: visible !important;
+                                    }
+
+                                    .popup-scroll-content :global([class*='overflow-y-auto']) {
+                                        overflow-y: visible !important;
+                                    }
+
+                                    .popup-scroll-content :global([class*='max-h-']) {
+                                        max-height: none !important;
+                                    }
+                                `}</style>
+
+                                {popupConfig.requiresAcknowledgement && (
+                                    <div className="form-check mt-4">
+                                        <input
+                                            id="service-popup-ack"
+                                            className="form-check-input"
+                                            type="checkbox"
+                                            checked={popupAcknowledged}
+                                            onChange={(event) => setPopupAcknowledged(event.target.checked)}
+                                        />
+                                        <label className="form-check-label" htmlFor="service-popup-ack">
+                                            {popupConfig.acknowledgementText || 'I have read and understood the above information'}
+                                        </label>
+                                    </div>
+                                )}
+                            </div>
+                            <div className="modal-footer">
+                                <button
+                                    type="button"
+                                    className="btn btn-outline-secondary"
+                                    onClick={() => {
+                                        setShowPopup(false);
+                                        setPopupDismissed(true);
+                                    }}
+                                >
+                                    Cancel
+                                </button>
+                                <button
+                                    type="button"
+                                    className="btn btn-success"
+                                    disabled={popupConfig.requiresAcknowledgement && !popupAcknowledged}
+                                    onClick={() => {
+                                        setShowPopup(false);
+                                        setPopupDismissed(true);
+                                    }}
+                                >
+                                    Proceed
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            )}
             {(isProjectFlow || isAgentRenewalFlow) && (
                 <div className="mb-4 rounded-3 border border-slate-200 bg-white p-4 shadow-sm">
                     <div className="mb-3">
@@ -404,7 +678,9 @@ export default function ApplicationFormPage() {
                                 Fill out the form below to submit your application. Fields marked with <span style={{ color: '#dc2626' }}>*</span> are mandatory.
                             </p>
                         </div>
-                        <img src="/img/line-art.png" alt="Invest Uttarakhand" className="" />
+                        {user?.tenantSlug === 'nmc' && (
+                            <img src="/img/line-art.png" alt="Invest Uttarakhand" className="" />
+                        )}
                     </div>
                     <div>
                         <FormRenderer
