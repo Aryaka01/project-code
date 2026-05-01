@@ -1658,6 +1658,15 @@ export function FormRenderer({
                         </div>
                     );
                 }
+                // Special handling for "Same as Above" checkbox - render with label on same line
+                if (field.field_code === 'UK-FCL-03316_0' || field.field_code === 'UK-FCL-03120_0') {
+                    return (
+                        <label className="d-flex align-items-center gap-1 cursor-pointer">
+                            <Checkbox checked={!!val} onChange={(e) => handleChange(field.field_code, e.checked)} disabled={disabled} />
+                            <span className="fw-medium">{field.label || 'Same as Above'}</span>
+                        </label>
+                    );
+                }
                 return <div className="mt-2"><Checkbox checked={!!val} onChange={(e) => handleChange(field.field_code, e.checked)} disabled={disabled} /></div>;
             case 'date': {
                 const rules = (typeof field.validation_rule === 'string' ? safeParseJSON(field.validation_rule) : field.validation_rule) || {};
@@ -1665,7 +1674,44 @@ export function FormRenderer({
                     ...getDateValidationBounds('date', rules),
                     ...getProjectRegistrationDateBounds(String(field.field_code || ''), values),
                 };
-                return <Calendar className={css} value={val ? new Date(val) : null} onChange={(e) => handleChange(field.field_code, e.value)} showIcon disabled={disabled} placeholder={placeholder} minDate={minDate} maxDate={maxDate} />;
+                return (
+                    <Calendar 
+                        className={css} 
+                        value={val ? new Date(val) : null} 
+                        onChange={(e) => {
+                            const newVal = e.value;
+                            // Create temporary values with the new date for validation context
+                            const contextValues = { ...values, [field.field_code]: newVal };
+                            
+                            // Call plugin validation directly with the updated context
+                            let validationErr = '';
+                            if (plugin?.validateField) {
+                                validationErr = plugin.validateField(String(field.field_code || ''), newVal, contextValues) || '';
+                            }
+                            
+                            if (validationErr) {
+                                // Validation failed - clear the field and show error
+                                setTouched(prev => new Set(prev).add(field.field_code));
+                                setErrors(prev => ({ ...prev, [field.field_code]: validationErr }));
+                                handleChange(field.field_code, null);
+                            } else {
+                                // Validation passed - set the value normally
+                                handleChange(field.field_code, newVal);
+                                // Clear any existing error for this field
+                                setErrors(prev => {
+                                    const updatedErr = { ...prev };
+                                    delete updatedErr[field.field_code];
+                                    return updatedErr;
+                                });
+                            }
+                        }} 
+                        showIcon 
+                        disabled={disabled} 
+                        placeholder={placeholder} 
+                        minDate={minDate} 
+                        maxDate={maxDate} 
+                    />
+                );
             }
             case 'datetime-local': {
                 const rules = (typeof field.validation_rule === 'string' ? safeParseJSON(field.validation_rule) : field.validation_rule) || {};
@@ -2207,20 +2253,26 @@ export function FormRenderer({
 
         const required = (computedOverrides[field.field_code]?.required ?? field.is_required === 'Y');
         const inlineDocs = docsForField(String(field.field_code || ''));
+        
+        // Skip label for "Same as Above" checkbox - label is rendered with checkbox
+        const skipLabel = field.field_code === 'UK-FCL-03316_0' || field.field_code === 'UK-FCL-03120_0';
+        
         return (
             <div className="d-flex flex-column h-100">
-                <div className="mb-2">
-                    <label className="form-label fw-semibold text-secondary d-flex align-items-center m-0" style={{ fontSize: '0.95rem' }}>
-                        <span className="me-1">{field.label}</span>
-                        {required && !readOnly && <span className="text-danger me-2">*</span>}
-                        {field.help_text && (
-                            <>
-                                <i className="pi pi-question-circle text-primary cursor-pointer ms-1" id={`tooltip_${field.id}`} data-pr-tooltip={field.help_text} data-pr-position="top" style={{ fontSize: '1.1rem' }} />
-                                <Tooltip target={`#tooltip_${field.id}`} />
-                            </>
-                        )}
-                    </label>
-                </div>
+                {!skipLabel && (
+                    <div className="mb-2">
+                        <label className="form-label fw-semibold text-secondary d-flex align-items-center m-0" style={{ fontSize: '0.95rem' }}>
+                            <span className="me-1">{field.label}</span>
+                            {required && !readOnly && <span className="text-danger me-2">*</span>}
+                            {field.help_text && (
+                                <>
+                                    <i className="pi pi-question-circle text-primary cursor-pointer ms-1" id={`tooltip_${field.id}`} data-pr-tooltip={field.help_text} data-pr-position="top" style={{ fontSize: '1.1rem' }} />
+                                    <Tooltip target={`#tooltip_${field.id}`} />
+                                </>
+                            )}
+                        </label>
+                    </div>
+                )}
                 <div className="field-input-with-upload d-flex align-items-stretch flex-grow-1">
                     <div className="field-input-holder flex-grow-1">
                         {renderInput(field)}

@@ -222,11 +222,12 @@ export class CommonDocumentService {
       },
     });
 
-    const filteredInvestorDocs = submissionContext.applicationCreatedOn
+    const createdOnDate = submissionContext.applicationCreatedOn;
+    const filteredInvestorDocs = createdOnDate
       ? investorDocs.filter(
           (doc) =>
             doc.createdAt &&
-            doc.createdAt >= submissionContext.applicationCreatedOn,
+            doc.createdAt >= createdOnDate,
         )
       : investorDocs;
 

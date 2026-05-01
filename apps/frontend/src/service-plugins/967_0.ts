@@ -55,8 +55,31 @@ function getDayFromDate(d: any): string | null {
   return days[date.getDay()];
 }
 
+/**
+ * Helper to parse dates safely
+ */
+function parseDate(d: any): Date | null {
+  if (!d) return null;
+  if (d instanceof Date) return isNaN(d.getTime()) ? null : d;
+  const dt = new Date(String(d));
+  return isNaN(dt.getTime()) ? null : dt;
+}
+
 const plugin: ServiceFormPlugin = {
-  validateField(_fieldCode, _value, _allValues) {
+  validateField(fieldCode, value, allValues) {
+    // Validate: Mother's Date of Marriage (UK-FCL-03235_0) must be >= Mother's DOB (UK-FCL-03234_0)
+    if (fieldCode === 'UK-FCL-03235_0') {
+      if (!value) return null; // Empty is allowed
+      
+      const dobDate = parseDate(allValues['UK-FCL-03234_0']);
+      const marriageDate = parseDate(value);
+      
+      if (!dobDate || !marriageDate) return null; // Can't validate if either is missing/invalid
+      
+      if (marriageDate < dobDate) {
+        return "Mother's age at marriage should be greater than DOB";
+      }
+    }
     return null;
   },
 
