@@ -133,14 +133,16 @@ function InvestorLayoutContent({ children }: { children: React.ReactNode }) {
         document.body.style.paddingRight = "";
       }
 
-      document
-        .querySelectorAll(
-          ".p-dialog-mask, .p-sidebar-mask, .p-component-overlay"
-        )
-        .forEach((el) => {
-          const hasActiveDialog = el.querySelector(".p-dialog, .p-sidebar");
-          if (!hasActiveDialog) hideOverlay(el);
-        });
+      const hasPrimeDialog = !!document.querySelector(".p-dialog");
+      const hasPrimeSidebar = !!document.querySelector(".p-sidebar");
+
+      if (!hasPrimeDialog && !hasPrimeSidebar) {
+        document
+          .querySelectorAll(
+            ".p-dialog-mask, .p-sidebar-mask, .p-component-overlay"
+          )
+          .forEach(hideOverlay);
+      }
 
       if (document.body.classList.contains("p-overflow-hidden")) {
         document.body.classList.remove("p-overflow-hidden");
