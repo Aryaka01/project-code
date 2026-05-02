@@ -53,7 +53,6 @@ type PopupConfig = {
 const PROJECT_SELECTION_SERVICE_IDS = ['12267', '12265', '12266', '12263'];
 const AGENT_SELECTION_SERVICE_IDS = ['12255', '12254', '12253'];
 const AGENT_REGISTRATION_SERVICE_PREFIX = '12222';
-const AGENT_REGISTRATION_SERVICE_NAME = 'Agent Registration';
 const AGENT_REGISTRATION_ASSOCIATED_PROJECTS_FIELD = 'UK-FCL-03632_0';
 const AGENT_REGISTRATION_PAN_DOCUMENT_FIELD = 'UK-FCL-03633_0';
 const PROJECT_IDENTIFICATION_FIELDS = {
@@ -229,6 +228,8 @@ export default function ApplicationFormPage() {
     const isAgentRenewalFlow = AGENT_SELECTION_SERVICE_IDS.some((prefix) => String(serviceId).startsWith(prefix));
     const isAgentRegistrationFlow = String(serviceId || '').startsWith(AGENT_REGISTRATION_SERVICE_PREFIX);
 
+    const popupConfig = useMemo(() => normalizePopupConfig(config?.popupData), [config?.popupData]);
+
     const effectiveConfig = useMemo(() => {
         if (!config) return config;
         if (!isAgentRegistrationFlow) return config;
@@ -243,7 +244,6 @@ export default function ApplicationFormPage() {
 
         return {
             ...config,
-            serviceName: AGENT_REGISTRATION_SERVICE_NAME,
             pages: Array.isArray(config?.pages)
                 ? config.pages.map((page: any) => ({
                     ...page,
@@ -309,6 +309,12 @@ export default function ApplicationFormPage() {
         effectiveConfig?.formName ||
         'Application Form';
     const popupTitle = (popupConfig?.title && popupConfig.title.trim()) || `${pageTitle} Checklist`;
+
+    useEffect(() => {
+        if (popupConfig && !popupDismissed) {
+            setShowPopup(true);
+        }
+    }, [popupConfig, popupDismissed]);
 
     useEffect(() => {
         if (!serviceId || !formTypeId) return;
