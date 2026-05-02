@@ -81,4 +81,8 @@ export class CreateServiceDto {
   @IsOptional()
   @IsString()
   popupData?: string | null;
+
+  @IsOptional()
+  @IsBoolean()
+  enablePreview?: boolean;
 }

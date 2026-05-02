@@ -98,7 +98,7 @@ export class ServiceService {
 
     // Fetch tenant/project via raw SQL (stale Prisma client may not know these fields)
     const ids = services.map((s) => s.id);
-    const tenantProjectMap: Record<number, { tenantId: number | null; projectId: number | null; popup_data: string | null; tenantName: string | null; tenantCode: string | null; projectName: string | null; projectCode: string | null }> = {};
+    const tenantProjectMap: Record<number, { tenantId: number | null; projectId: number | null; popup_data: string | null; enable_preview: boolean; tenantName: string | null; tenantCode: string | null; projectName: string | null; projectCode: string | null }> = {};
     if (ids.length) {
       // Inline IDs directly to avoid Prisma array-param limitations
       const idList = ids.map(Number).filter(Number.isFinite).join(',');
@@ -107,6 +107,7 @@ export class ServiceService {
                s.tenant_id          AS "tenantId",
                s.project_id         AS "projectId",
                s.popup_data         AS "popup_data",
+               s.enable_preview     AS "enable_preview",
                t.name               AS "tenantName",
                t.tenant_id_code     AS "tenantCode",
                p.name               AS "projectName",
@@ -154,6 +155,7 @@ export class ServiceService {
         tenantId: tp?.tenantId ?? null,
         projectId: tp?.projectId ?? null,
         popup_data: tp?.popup_data ?? null,
+        enable_preview: tp?.enable_preview ?? false,
         tenant: tp?.tenantName ? { id: tp.tenantId, name: tp.tenantName, tenant_ID: tp.tenantCode } : null,
         project: tp?.projectName ? { id: tp.projectId, name: tp.projectName, project_ID: tp.projectCode, code: tp.projectCode } : null,
 
@@ -190,6 +192,57 @@ export class ServiceService {
       service_name: s.service_name,
 
       nameInHindi: s.nameInHindi,
+
+      sub_department: s.sub_department_id
+        ? String(s.sub_department_id)
+        : '',
+
+      act_name: s.act_id
+        ? String(s.act_id)
+        : '',
+
+      service_go_live_date: s.service_go_live_date,
+
+      service_end_date: s.service_end_date,
+
+    };
+
+  }
+
+  // ================= FIND BY SERVICE_ID (string) =================
+  async findByServiceId(serviceId: string) {
+
+    const s = await this.prisma.service.findFirst({
+
+      where: { service_id: serviceId },
+
+      select: {
+        id: true,
+        service_id: true,
+        service_name: true,
+        nameInHindi: true,
+        enable_preview: true,
+        sub_department_id: true,
+        act_id: true,
+        service_go_live_date: true,
+        service_end_date: true,
+        issuer: true,
+        act: true,
+      },
+
+    });
+
+    if (!s) return null;
+
+    return {
+
+      ...s,
+
+      service_name: s.service_name,
+
+      nameInHindi: s.nameInHindi,
+
+      enable_preview: s.enable_preview,
 
       sub_department: s.sub_department_id
         ? String(s.sub_department_id)
@@ -255,13 +308,14 @@ export class ServiceService {
       },
     });
 
-    // Raw SQL for tenant/project/popup_data (Prisma client may not have regenerated yet)
+    // Raw SQL for tenant/project/popup_data/enable_preview (Prisma client may not have regenerated yet)
     const tenantId = dto.tenantId ?? null;
     const projectId = dto.projectId ?? null;
     const popupData = dto.popupData ?? null;
+    const enablePreview = dto.enablePreview ?? false;
     await this.prisma.$executeRawUnsafe(
-      `UPDATE m_service SET tenant_id = $1, project_id = $2, popup_data = $3 WHERE id = $4`,
-      tenantId, projectId, popupData, created.id,
+      `UPDATE m_service SET tenant_id = $1, project_id = $2, popup_data = $3, enable_preview = $4 WHERE id = $5`,
+      tenantId, projectId, popupData, enablePreview, created.id,
     );
 
     return created;
@@ -312,11 +366,12 @@ export class ServiceService {
 
     const updated = { id };
 
-    // Raw SQL for tenant/project/popup_data (Prisma client may not have regenerated yet)
+    // Raw SQL for tenant/project/popup_data/enable_preview (Prisma client may not have regenerated yet)
     const popupDataValue = typeof dto.popupData === 'string' && dto.popupData.trim() ? dto.popupData.trim() : null;
+    const enablePreview = dto.enablePreview ?? false;
     await this.prisma.$executeRawUnsafe(
-      `UPDATE m_service SET tenant_id = $1, project_id = $2, popup_data = $3 WHERE id = $4`,
-      dto.tenantId ?? null, dto.projectId ?? null, popupDataValue, id,
+      `UPDATE m_service SET tenant_id = $1, project_id = $2, popup_data = $3, enable_preview = $4 WHERE id = $5`,
+      dto.tenantId ?? null, dto.projectId ?? null, popupDataValue, enablePreview, id,
     );
 
     return updated;
