@@ -46,7 +46,7 @@ type InprincipleApplicationListProps = {
 };
 
 export default function InprincipleApplicationList({
-  serviceId = '943.0',
+  serviceId,
   onCountChange,
 }: InprincipleApplicationListProps) {
   const { user, loading } = useAuth();
@@ -73,8 +73,9 @@ export default function InprincipleApplicationList({
         return;
       }
       try {
+        const query = serviceId ? `?serviceId=${encodeURIComponent(serviceId)}` : '';
         const res = await apiClient.get<ApplicationApiRow[]>(
-          `/investor/inprinciple/applications?serviceId=${serviceId}`,
+          `/investor/inprinciple/applications${query}`,
         );
         const items = (res.data || []).map((item, index) => {
           const statusCode = String(item.status || '').trim().toUpperCase();

@@ -39,13 +39,19 @@ export default function ThemeSelector({
     ? theme
     : (themes[0]?.id ?? 'default');
 
+  // Keep a ref so the effect can read the current theme without it being a dep.
+  // This prevents a feedback loop: theme change → effect fires → changeTheme →
+  // event → setTheme in all instances → repeat.
+  const themeRef = React.useRef(theme);
+  themeRef.current = theme;
+
   React.useEffect(() => {
     if (!mounted || themes.length === 0) return;
-
-    if (!themes.some((themeOption) => themeOption.id === theme)) {
+    if (!themes.some((themeOption) => themeOption.id === themeRef.current)) {
       changeTheme(themes[0].id);
     }
-  }, [changeTheme, mounted, theme, themes]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [changeTheme, mounted, themes]); // 'theme' intentionally omitted — use ref
 
   if (!mounted || (isLoading && themes.length === 0)) return null;
 

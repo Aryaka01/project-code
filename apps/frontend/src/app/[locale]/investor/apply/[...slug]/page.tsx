@@ -226,6 +226,8 @@ export default function ApplicationFormPage() {
     : scheme?.pop_message_config;
 
   const isPopupEnabled = popConfig?.enabled === true;
+  const canGoBackToPrePopup = isPopupEnabled && activeStep === 0;
+
   useEffect(() => {
     if (scheme && isPopupEnabled) {
       setShowPrePopup(true);
@@ -247,7 +249,7 @@ export default function ApplicationFormPage() {
 
   // Pass formSections to useDynamicForm for calculation support
   const { values, errors, handleChange, setValues, validate, reset } =
-    useDynamicForm({}, formSections);
+    useDynamicForm({}, formSections, scheme?.service_id);
 
   // Prefill form values if user is editing a REVERTED submission
   useEffect(() => {
@@ -689,6 +691,12 @@ export default function ApplicationFormPage() {
   };
 
   const handlePrevious = () => {
+    if (canGoBackToPrePopup) {
+      setShowPrePopup(true);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      return;
+    }
+
     if (activeStep > 0) {
       setActiveStep((prev) => prev - 1);
       window.scrollTo({ top: 0, behavior: "smooth" });
@@ -1118,6 +1126,7 @@ export default function ApplicationFormPage() {
                 formStructure={currentStepSections}
                 fieldMaster={fieldMaster}
                 values={values}
+                serviceId={scheme?.service_id}
                 onChange={handleChange}
                 errors={errors}
                 requiredDocuments={values.required_documents}
@@ -1128,6 +1137,7 @@ export default function ApplicationFormPage() {
               formStructure={formSections}
               fieldMaster={fieldMaster}
               values={values}
+              serviceId={scheme?.service_id}
               onChange={handleChange}
               errors={errors}
               requiredDocuments={values.required_documents}
@@ -1139,11 +1149,11 @@ export default function ApplicationFormPage() {
             {/* Previous button - only in multi-step mode */}
             {isMultiStep ? (
               <Button
-                label="Previous"
+                label={canGoBackToPrePopup ? "Back" : "Previous"}
                 icon="pi pi-chevron-left"
                 className="p-button-outlined p-button-secondary btn btn-secondary"
                 type="button"
-                disabled={isFirstStep}
+                disabled={!canGoBackToPrePopup && activeStep === 0}
                 onClick={handlePrevious}
               />
             ) : (

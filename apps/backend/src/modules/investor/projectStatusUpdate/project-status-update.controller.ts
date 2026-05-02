@@ -16,7 +16,7 @@ export class ProjectStatusUpdateController {
     if (!userId) {
       throw new BadRequestException('User not found');
     }
-    return this.service.getCafOptions(userId);
+    return this.service.getCafOptions(userId, String(req.query?.serviceId || ''));
   }
 
   @Post()

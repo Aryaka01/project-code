@@ -41,6 +41,8 @@ export default function DocumentUploadModal({
 }: DocumentUploadModalProps) {
   if (!isOpen || !doc) return null;
 
+  const selectedFileName = uploadForm.file?.name || 'No file selected';
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
       <div className="bg-white rounded-lg w-[560px] max-w-[90vw] p-6 shadow-lg">
@@ -66,25 +68,30 @@ export default function DocumentUploadModal({
                 className="w-full px-3 py-2.5 border rounded text-sm bg-gray-50 border-gray-300"
               >
                 <option value="new">New</option>
-                <option value="duplicate">Duplicate</option>
+                <option value="duplicate">Replace</option>
               </select>
             </div>
           )}
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">
-              Select File
-            </label>
-            <div className="mt-1">
-              <input
-                type="file"
-                accept={buildAccept(doc.extension)}
-                onChange={(event) =>
-                  setUploadForm({
-                    ...uploadForm,
-                    file: event.target.files?.[0] || null,
-                  })
-                }
-              />
+          <div className="space-y-3">
+            <label className="block text-sm font-medium text-gray-700">Select File</label>
+            <div className="flex flex-wrap items-center gap-3">
+              <label className="inline-flex cursor-pointer items-center justify-center rounded-md bg-red-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-red-700">
+                Choose file
+                <input
+                  type="file"
+                  accept={buildAccept(doc.extension)}
+                  onChange={(event) =>
+                    setUploadForm({
+                      ...uploadForm,
+                      file: event.target.files?.[0] || null,
+                    })
+                  }
+                  className="hidden"
+                />
+              </label>
+              <span className="max-w-[260px] truncate text-xs leading-4 text-gray-500">
+                {selectedFileName}
+              </span>
             </div>
           </div>
           {doc?.isDocValidityRequired ? (

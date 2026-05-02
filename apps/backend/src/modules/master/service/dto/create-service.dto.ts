@@ -77,4 +77,8 @@ export class CreateServiceDto {
   @IsOptional()
   @IsNumber()
   projectId?: number;
+
+  @IsOptional()
+  @IsString()
+  popupData?: string | null;
 }

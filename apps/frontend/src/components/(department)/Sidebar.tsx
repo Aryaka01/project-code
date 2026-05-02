@@ -91,7 +91,12 @@ export default function DepartmentSidebar() {
         return href;
     };
 
-    const menuItems = getDepartmentMenuByRole(Number(user?.roleId || 0));
+    const menuItems = getDepartmentMenuByRole({
+        roleId: Number(user?.roleId || 0),
+        roleName: user?.roleName,
+        tenantSlug: tenant?.slug ?? user?.tenantSlug ?? null,
+        tenantName: tenant?.name ?? user?.tenantName ?? null,
+    });
     const resolveIcon = (key?: DepartmentSidebarIconKey) =>
         key ? (Icons[key] as React.ReactNode) : null;
 

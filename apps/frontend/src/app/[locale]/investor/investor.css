@@ -147,7 +147,7 @@ body { font-family:var(--font-family);background-color:#FFFFFF;padding-top:0;}
       .m-txt { color:#363636;word-wrap:break-word;}
       &:hover,
       &.active {
-        .m-txt { color:var(--primary-color);}
+        .m-txt { }
       }
       .sm-txt {
         .bg-slate-400 { top:2px;}
@@ -304,7 +304,15 @@ body { font-family:var(--font-family);background-color:#FFFFFF;padding-top:0;}
   }
 }
 
-.investor-main-content { background-image:var(--bg-pattern);background-repeat:no-repeat;background-size:cover;}
+.investor-main-content {
+  background-image: var(--footer-illustration, none), var(--bg-pattern);
+  background-repeat: no-repeat, no-repeat;
+  background-position: var(--footer-illustration-position, center bottom), center top;
+  background-size: var(--footer-illustration-size, 0 0), cover;
+}
+.inner-main-wrap {
+  padding-bottom: var(--footer-illustration-space, 0);
+}
 .footer-main { 
   background-color:var(--primary-light-color);
   p, a { font-size: 0.75rem;}

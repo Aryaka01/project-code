@@ -8,6 +8,7 @@ import { Toast } from 'primereact/toast';
 import { Tag } from 'primereact/tag';
 import { Toolbar } from 'primereact/toolbar';
 import { InputText } from 'primereact/inputtext';
+import { InputTextarea } from 'primereact/inputtextarea';
 import { MultiSelect } from 'primereact/multiselect';
 
 import 'primereact/resources/themes/lara-light-blue/theme.css';
@@ -76,6 +77,7 @@ interface Service {
   projectId?: number | null;
   tenant?: { id: number; name: string; tenant_ID?: string | null } | null;
   project?: { id: number; name: string; project_ID?: string | null; code: string } | null;
+  popup_data?: string | null;
 }
 
 interface ServiceFormData {
@@ -100,6 +102,7 @@ interface ServiceFormData {
   tenantId?: number | null;
   projectId?: number | null;
   service_type_id?: number | null;
+  popup_data?: string | null;
 }
 
 export const ServiceMaster = () => {
@@ -196,6 +199,7 @@ export const ServiceMaster = () => {
     tenantId: null,
     projectId: null,
     act_name: "",
+    popup_data: "",
   });
 
   const serviceStatusOptions = [
@@ -578,6 +582,7 @@ export const ServiceMaster = () => {
       isActive: service.isActive,
       tenantId: tId,
       projectId: pId,
+      popup_data: service.popup_data || '',
     }));
 
     setEditingId(service.id);
@@ -1083,6 +1088,18 @@ export const ServiceMaster = () => {
                 value={serviceData.comments}
                 onChange={handleInputChange}
                 placeholder="Enter comments"
+                className="w-100"
+              />
+            </div>
+
+            <div className="col-md-12 mb-3">
+              <label className="form-label">Popup Content (shown to investor when opening the form)</label>
+              <InputTextarea
+                name="popup_data"
+                value={serviceData.popup_data || ''}
+                onChange={(e) => setformData({ ...serviceData, popup_data: e.target.value })}
+                placeholder="Enter popup content to display when the service form is opened (leave blank for no popup)"
+                rows={4}
                 className="w-100"
               />
             </div>

@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Dropdown } from 'primereact/dropdown';
 import { useCommonDocuments } from '@/hooks/common/useCommonDocuments';
 import DocumentUploadModal from '@/components/common/DocumentUploadModal';
+import { buildDocumentUrl } from '@/components/common/documentUtils';
 
 type DocumentItem = {
   id: number;
@@ -71,6 +72,7 @@ export default function CommonDocumentPage({
   const typeChecklistMap = useMemo(() => buildChecklistMap(dmsTypes), [dmsTypes]);
   const rows = useMemo(() => buildRows(dmsTypes), [dmsTypes]);
   const checklistLookup = useMemo(() => buildChecklistLookup(dms), [dms]);
+  const apiBaseUrl = String(process.env.NEXT_PUBLIC_API_URL || '').replace(/\/$/, '');
 
   const [selectedDocs, setSelectedDocs] = useState<Record<string, number>>({});
 
@@ -152,7 +154,7 @@ export default function CommonDocumentPage({
       if (typeof window !== 'undefined') {
         window.dispatchEvent(
           new CustomEvent('common-documents:uploaded', {
-            detail: { submissionId, serviceId, documentId: doc.id },
+            detail: { submissionId, serviceId, documentId: doc.id, uploaded },
           })
         );
       }
@@ -219,6 +221,8 @@ export default function CommonDocumentPage({
                   statusLabel,
                   selectedOption,
                 } = item;
+                const documentUrl = buildDocumentUrl(uploaded?.filePath || '', apiBaseUrl);
+                const displayFileName = getUploadedDisplayName(uploaded, docItem?.name);
                 return (
                 <tr key={row.rowKey}>
                   <td className="px-4 py-3 border border-gray-200 text-center">{index + 1}</td>
@@ -259,9 +263,10 @@ export default function CommonDocumentPage({
                   </td>
                   <td className="px-4 py-3 border border-gray-200 text-center w-40">
                     <div className="flex items-center justify-center gap-2">
-                      {uploaded?.filePath ? (
+                      {documentUrl ? (
                         <a
-                          href={`/${uploaded.filePath}`}
+                          href={documentUrl}
+                          download={displayFileName}
                           target="_blank"
                           rel="noreferrer"
                           className="inline-flex h-10 w-10 items-center justify-center rounded bg-emerald-500 text-white hover:bg-emerald-600"
@@ -295,22 +300,20 @@ export default function CommonDocumentPage({
                               : 'bg-red-600/20 text-red-700 cursor-not-allowed'
                           }`}
                         >
-                          Upload New
+                          Upload
                         </button>
                       )}
                     </div>
-                    {uploaded?.filePath ? (
+                    {documentUrl ? (
                       <div className="mt-2 text-xs">
                         <a
-                          href={`/${uploaded.filePath}`}
+                          href={documentUrl}
+                          download={displayFileName}
                           target="_blank"
                           rel="noreferrer"
                           className="text-blue-600 hover:text-blue-700 underline"
                         >
-                          {uploaded?.fileName ||
-                            uploaded?.originalName ||
-                            docItem?.name ||
-                            'View Document'}
+                          {displayFileName}
                         </a>
                       </div>
                     ) : null}
@@ -361,6 +364,8 @@ export default function CommonDocumentPage({
                 const docInfo = checklistLookup.get(Number(row.documentMasterId));
                 const version =
                   row.versionType && row.version ? `${row.versionType}${row.version}` : '--';
+                const documentUrl = buildDocumentUrl(row.filePath || '', apiBaseUrl);
+                const displayFileName = getUploadedDisplayName(row, docInfo?.name);
                 return (
                   <tr key={`${row.documentMasterId}-${index}`}>
                     <td className="px-4 py-3 border border-gray-200 text-center">{index + 1}</td>
@@ -377,17 +382,18 @@ export default function CommonDocumentPage({
                       </span>
                     </td>
                     <td className="px-4 py-3 border border-gray-200 text-center">
-                      {row.filePath ? (
+                      {documentUrl ? (
                         <a
-                          href={`/${row.filePath}`}
+                          href={documentUrl}
                           target="_blank"
                           rel="noreferrer"
+                          download={displayFileName}
                           className="text-blue-600 hover:text-blue-700 underline"
                         >
-                          {row.fileName || row.originalName || 'View'}
+                          {displayFileName}
                         </a>
                       ) : (
-                        row.fileName || row.originalName || '--'
+                        displayFileName
                       )}
                     </td>
                   </tr>
@@ -467,6 +473,16 @@ const getStatusClassName = (status?: string) => {
   if (normalized === 'R') return 'text-red-600 font-semibold';
   if (normalized === 'V') return 'text-emerald-600';
   return 'text-gray-700';
+};
+
+const getUploadedDisplayName = (uploaded: any, fallback?: string) => {
+  return (
+    String(uploaded?.originalName || '').trim() ||
+    String(uploaded?.displayName || '').trim() ||
+    String(uploaded?.fileName || '').trim() ||
+    String(fallback || '').trim() ||
+    'View Document'
+  );
 };
 
 const buildRows = (types: DmsType[]): RowItem[] => {

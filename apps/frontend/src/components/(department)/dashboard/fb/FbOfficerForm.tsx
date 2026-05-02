@@ -135,14 +135,21 @@ function CategorySection({
   onAction,
   submitting,
   doneAction,
+  applicationStatus = 'P',
 }: {
-  cat:        OfficerFormData['categories'][number];
-  onAction:   (label: string, fieldCode?: string) => void;
+  cat: OfficerFormData['categories'][number];
+  onAction: (label: string, fieldCode?: string) => void;
   submitting: string;
   doneAction: string | null;
+  applicationStatus?: string;
 }) {
   const inputFields   = cat.fields.filter((f) => f.inputType !== 'button');
   const actionButtons = cat.fields.filter((f) => f.inputType === 'button');
+  const isForwarded = String(applicationStatus).toUpperCase() === 'F';
+  const isButtonDisabled = (label: string) => {
+    const actionLabel = label.toLowerCase();
+    return isForwarded && actionLabel.includes('forward');
+  };
 
   return (
     <div style={{ marginBottom: '1.25rem' }}>
@@ -217,10 +224,12 @@ export default function FbOfficerForm({
   data,
   loading,
   submissionId,
+  applicationStatus = 'P',
 }: {
-  data:         OfficerFormData | undefined;
-  loading:      boolean;
+  data: OfficerFormData | undefined;
+  loading: boolean;
   submissionId: number;
+  applicationStatus?: string;
 }) {
   const router                      = useRouter();
   const formRef                     = useRef<HTMLFormElement>(null);
@@ -330,6 +339,7 @@ export default function FbOfficerForm({
           onAction={handleAction}
           submitting={submitting ?? ''}
           doneAction={doneAction}
+          applicationStatus={applicationStatus}
         />
       ))}
     </form>
