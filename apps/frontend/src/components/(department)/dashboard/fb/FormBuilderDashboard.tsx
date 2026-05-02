@@ -13,15 +13,11 @@ function StatCard({ label, value, accent, onClick }: {
       className={`stat-card ${accent}`}
       onClick={onClick}
       style={{
-<<<<<<< HEAD
-        background: accent,
-=======
         background: '#fff',
         border: '1px solid #e5e7eb',
         borderTop: `8px solid ${accent}`,
         borderRadius: 10,
         padding: '18px 20px',
->>>>>>> origin/main
         cursor: onClick ? 'pointer' : 'default',
       }}
       onMouseEnter={(e) => onClick && (e.currentTarget.style.boxShadow = '0 4px 20px rgba(0,0,0,0.01)')}
@@ -72,10 +68,10 @@ export default function FormBuilderDashboard() {
       {/* Header */}
       <div style={{ marginBottom: '1.5rem' }}>
         <h2 style={{ fontSize: '1.4rem', fontWeight: 700, margin: '0 0 4px', color: '#111827' }}>
-          Officer Dashboard
+          Welcome to {user?.roleName || config.roleLabel} Dashboard Panel
         </h2>
         <p style={{ margin: 0, color: '#6b7280', fontSize: '0.875rem' }}>
-          {config.roleLabel} — manage your pending service applications.
+          {user?.roleName || config.roleLabel} — manage your pending service applications.
         </p>
       </div>
 

@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
+import Modal from '@/components/common/Modal';
 import InprincipleNewProjectModal from './inprinciple/InprincipleNewProjectModal';
 import { InprincipleApplicationList } from './inprinciple/applicationcomponent';
 import { PopupTabContent } from '@/components/popups/UnifiedServicePopup';
@@ -217,8 +218,7 @@ const handleOpenMarriageChecklist = () => {
       <div className="min-h-full">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h1 className="text-2xl font-semibold text-gray-900">Dashboard</h1>
-            <p className="mt-1 text-sm text-gray-500">Welcome to Investor Monitoring Panel</p>
+            <h1 className="text-3xl font-semibold text-gray-900">Welcome to Applicant Monitoring Panel</h1>
           </div>
 
           {/* <button
@@ -238,7 +238,7 @@ const handleOpenMarriageChecklist = () => {
           </div>
 
           <button
-            className="flex items-center gap-2 rounded-full px-6 py-2.5 text-sm font-semibold text-white bg-primary transition"
+            className="flex items-center gap-2 rounded-full bg-primary px-6 py-2.5 text-sm font-semibold text-white transition"
             onClick={() => setShowNewProject(true)}
           >
             <svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -329,4 +329,3 @@ const handleOpenMarriageChecklist = () => {
     </div>
   );
 };
-

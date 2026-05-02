@@ -654,6 +654,7 @@ export default function Sidebar() {
             >
               <summary
                 className="menu-link flex items-start justify-between py-2 rounded-md cursor-pointer list-none px-2"
+                title={item.name}
                 onClick={(e) => {
                   e.preventDefault();
                   if (!isSidebarOpen) return;
@@ -678,7 +679,7 @@ export default function Sidebar() {
               </summary>
               {isSidebarOpen && (
                 <div className="ml-4 mt-1 space-y-1">
-                  {item.children!.map((child) => {
+                  {item.children!.map((child, childIdx) => {
                     const hasGrandChildren =
                       child.children && child.children.length > 0;
 
@@ -688,7 +689,7 @@ export default function Sidebar() {
 
                       return (
                         <details
-                          key={child.name}
+                          key={`${childIdx}-${child.name}`}
                           className="ml-2 group"
                           open={isOpen}
                         >
@@ -709,11 +710,11 @@ export default function Sidebar() {
                           </summary>
 
                           <div className="ml-4 space-y-1">
-                            {child.children!.map((scheme) => {
+                            {child.children!.map((scheme, schemeIdx) => {
                               const active = pathname === scheme.href;
                               return (
                                 <Link
-                                  key={scheme.href}
+                                  key={`${schemeIdx}-${scheme.href || scheme.name}`}
                                   href={withLocale(scheme.href!)}
                                   prefetch
                                   className={`sidebar-submenu-link flex items-center gap-2 px-3 py-2 text-sm rounded-md ${active ? "active" : ""
@@ -732,7 +733,7 @@ export default function Sidebar() {
                     // 🔹 Normal child
                     return (
                       <Link
-                        key={child.href}
+                        key={`${childIdx}-${child.href || child.name}`}
                         href={withLocale(child.href!)}
                         prefetch
                         className="sidebar-submenu-link flex items-center gap-2 px-3 py-2 text-sm rounded-md"

@@ -1514,6 +1514,7 @@ def srs_text_to_json(
     existing_categories: list,
     existing_fields: list,
     existing_masters:list,
+    tenant_id: int = None,
     file_bytes: bytes = None,
     filename: str = None,
     pre_uploaded=None,

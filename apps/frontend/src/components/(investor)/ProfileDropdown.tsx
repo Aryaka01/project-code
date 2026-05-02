@@ -2,7 +2,7 @@
 
 import { useTranslations } from 'next-intl';
 import { Link } from '@/navigation';
-import { User } from '@/types'; // Assuming there's a User type
+import type { User } from '@/types/user';
 
 interface ProfileDropdownProps {
   user: User | null;

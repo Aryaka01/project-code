@@ -30,6 +30,15 @@ export class FormBuilderService {
     return String(value ?? '').trim().replace(/\.0$/, '');
   }
 
+  private resolveInvestorServiceName(
+    serviceId?: string | null,
+    serviceName?: string | null,
+    nameInHindi?: string | null,
+  ): string {
+    const normalizedServiceId = this.normalizeServiceKey(serviceId);
+    return String(serviceName ?? nameInHindi ?? serviceId ?? '').trim() || normalizedServiceId;
+  }
+
   private normalizeLocale(locale?: string): string {
     const normalized = String(locale ?? 'en').trim().toLowerCase();
     if (!normalized) return 'en';
@@ -228,7 +237,7 @@ export class FormBuilderService {
       return {
         id: idx + 1,
         serviceId: sid,
-        serviceName: s.service_name,
+        serviceName: this.resolveInvestorServiceName(sid, s.service_name, null),
         forms: byService.get(sid) ?? byService.get(sidNoDotZero) ?? [],
         tenantId: tp?.tenantId ?? null,
         projectId: tp?.projectId ?? null,
@@ -354,9 +363,11 @@ export class FormBuilderService {
       if (!rawServiceId || !serviceKey) return;
       if (!mappedServiceKeys.has(serviceKey) || !fieldMappedServiceKeys.has(serviceKey)) return;
 
-      const displayName = String(
-        service.service_name ?? service.nameInHindi ?? rawServiceId,
-      ).trim() || rawServiceId;
+      const displayName = this.resolveInvestorServiceName(
+        rawServiceId,
+        service.service_name,
+        service.nameInHindi,
+      );
 
       const existing = bestByServiceKey.get(serviceKey);
       const isTenantSpecific =

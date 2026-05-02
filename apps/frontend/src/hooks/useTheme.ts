@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 
 export const ACTIVE_TENANT_SLUG_STORAGE_KEY = 'activeTenantSlug';
 const THEME_STORAGE_KEY = 'theme';
@@ -82,7 +82,8 @@ export function useTheme() {
 
     const handleThemeChange = (event: Event) => {
       const customEvent = event as CustomEvent<string>;
-      setTheme(normalizeThemeValue(customEvent.detail));
+      const next = normalizeThemeValue(customEvent.detail);
+      setTheme(prev => (prev === next ? prev : next));
     };
 
     const handleStorageChange = (event: StorageEvent) => {
@@ -102,10 +103,10 @@ export function useTheme() {
     };
   }, []);
 
-  const changeTheme = (newTheme: string) => {
+  const changeTheme = useCallback((newTheme: string) => {
     const normalizedTheme = applyTheme(newTheme);
     setTheme(normalizedTheme);
-  };
+  }, []);
 
   return { theme, changeTheme, mounted };
 }
