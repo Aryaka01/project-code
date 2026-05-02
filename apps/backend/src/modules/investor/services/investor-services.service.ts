@@ -1779,13 +1779,18 @@ export class InvestorServicesService {
     if (submissions.length === 0) return [];
 
     const serviceIds = [...new Set(submissions.map(s => s.serviceId))];
-    const [services, actionMasters] = await Promise.all([
+    const appIds = submissions.map(s => Number(s.submissionId));
+    const [services, actionMasters, pendingPayments] = await Promise.all([
       this.prisma.service.findMany({
         where: { service_id: { in: serviceIds } },
         select: { service_id: true, service_name: true },
       }),
       this.prisma.workflowActionMaster.findMany({
         select: { code: true, name: true },
+      }),
+      this.prisma.paymentDetail.findMany({
+        where: { applicationId: { in: appIds }, statusCode: 'P' },
+        select: { applicationId: true }
       }),
     ]);
 
@@ -1802,6 +1807,7 @@ export class InvestorServicesService {
 
     return submissions.map(sub => {
       const statusCode = String(sub.applicationStatus || '').toUpperCase();
+      const hasPendingPayment = pendingPayments.some(p => p.applicationId === Number(sub.submissionId));
       return {
         submissionId: sub.submissionId.toString(),
         serviceCode:  sub.serviceId,
@@ -1810,6 +1816,7 @@ export class InvestorServicesService {
         status:       statusCode,
         statusLabel:  actionLabelMap.get(statusCode) || statusCode,
         submittedOn:  sub.applicationCreatedDate,
+        pendingPayment: hasPendingPayment,
       };
     });
   }

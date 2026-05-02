@@ -2173,6 +2173,7 @@ model PaymentDetail {
   token                            String              @map("Token")
   worldlineMerchantTransactionTime DateTime            @map("worldline_Merchant_Transaction_Time")
   paymentMode                      String?             @map("paymentMode") @db.VarChar(255)
+  bifurcationDetails               Json?               @map("bifurcation_details")
   created                          DateTime            @map("created")
   updated                          DateTime?           @map("updated")
 
@@ -2789,6 +2790,7 @@ enum user_log_type {
 enum payment_status_code {
   F
   S
+  P
 
   @@map("payment_status_code")
 }

@@ -21,6 +21,7 @@ type SubmissionRow = {
   status:       string;
   statusLabel:  string;
   submittedOn:  string;
+  pendingPayment?: boolean;
 };
 
 // Statuses where applicant can edit & resubmit
@@ -143,6 +144,19 @@ export default function TrackApplicationsPage() {
           router.push(`/${params?.locale ?? 'en'}/investor/applications/${rowData.submissionId}`)
         }
       />
+      {rowData.pendingPayment && (
+        <Button
+          icon="pi pi-wallet"
+          rounded
+          text
+          severity="warning"
+          tooltip="Pay Fee"
+          tooltipOptions={{ position: 'top' }}
+          onClick={() =>
+            router.push(`/${params?.locale ?? 'en'}/investor/payment/${rowData.submissionId}`)
+          }
+        />
+      )}
       {rowData.status === 'A' && (
         <Button
           icon="pi pi-download"
