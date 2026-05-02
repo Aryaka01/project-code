@@ -112,13 +112,14 @@ export class FbDashboardService {
       return { items: [], total: 0, page, limit, counts: { pending: 0, total: 0 } };
     }
 
-    // ── 5. Load submissions filtered by applicationStatus based on tab ────────
+    // ── 5. Load all submissions for this role (status filter applied AFTER resolving display status) ──
+    // We cannot filter by applicationStatus in DB because the resolved/displayed status depends on
+    // the forward row's approvStatus/actionStatus, which can differ from applicationStatus.
     const tabStatuses = TAB_STATUS_FILTER[tab] ?? TAB_STATUS_FILTER['pending'];
     const submissions = await this.prisma.applicationSubmission.findMany({
       where: {
         submissionId: { in: submissionIds },
         ...(options.serviceId ? { serviceId: String(options.serviceId) } : {}),
-        ...(tabStatuses.length > 0 ? { applicationStatus: { in: tabStatuses } } : {}),
       },
       select: {
         submissionId:               true,
@@ -210,6 +211,13 @@ export class FbDashboardService {
     });
 
     let rows = Array.from(combinedMap.values());
+
+    // Apply tab filter on the RESOLVED display status (not raw applicationStatus from DB)
+    // This ensures pending tab shows only rows whose resolved status is 'P', etc.
+    if (tabStatuses.length > 0) {
+      rows = rows.filter((row) => tabStatuses.includes(String(row.status || '').trim().toUpperCase()));
+    }
+
     // Sort combined rows by date descending
     rows.sort((a, b) => new Date(b.receivedDate).getTime() - new Date(a.receivedDate).getTime());
 
@@ -1059,7 +1067,7 @@ export class FbDashboardService {
     return { success: true, action, submissionId };
   }
 
-  // ── Counts per status (from t_application_submission.applicationStatus) ────
+  // ── Counts per status — uses SAME resolved-status logic as getInbox ─────────
   async getCounts(options: { userId: bigint; userRoleId: number }) {
     const deptUser = await this.prisma.department_users.findFirst({
       where: { user_id: options.userId },
@@ -1072,8 +1080,12 @@ export class FbDashboardService {
     const [forwardRows, v2Rows] = await Promise.all([
       this.prisma.forwardApplication.findMany({
         where: { nextRoleId: options.userRoleId, appSubId: { not: null } },
-        select: { appSubId: true, nextUserId: true, forwardedDeptId: true, forwardedDistId: true },
+        select: {
+          appSubId: true, nextUserId: true, forwardedDeptId: true, forwardedDistId: true,
+          approvStatus: true, actionStatus: true,
+        },
         distinct: ['appSubId'],
+        orderBy: [{ createdOn: 'desc' }, { apprLvlId: 'desc' }],
       }),
       this.prisma.tWorkflowForwardLevel.findMany({
         where: { currentRoleId: options.userRoleId },
@@ -1085,8 +1097,16 @@ export class FbDashboardService {
       this.matchAssignment(row, { actorUserId, actorDeptId, actorDistrictId, actorRoleId: options.userRoleId }),
     );
 
+    // Build submissionId → forward row fields for V1 (status resolved after DB fetch)
+    const v1FwdMeta = new Map<number, { approvStatus: string | null; actionStatus: string | null }>();
     const idsSet = new Set<number>();
-    matchedV1.forEach(r => { const id = Number(r.appSubId); if (Number.isFinite(id) && id > 0) idsSet.add(id); });
+
+    matchedV1.forEach((r) => {
+      const id = Number(r.appSubId);
+      if (!Number.isFinite(id) || id <= 0) return;
+      idsSet.add(id);
+      v1FwdMeta.set(id, { approvStatus: r.approvStatus ?? null, actionStatus: r.actionStatus ?? null });
+    });
     v2Rows.forEach(r => { const id = Number(r.applicationId); if (Number.isFinite(id) && id > 0) idsSet.add(id); });
 
     const allIds = Array.from(idsSet);
@@ -1096,17 +1116,37 @@ export class FbDashboardService {
 
     const subs = await this.prisma.applicationSubmission.findMany({
       where: { submissionId: { in: allIds } },
-      select: { applicationStatus: true },
+      select: { submissionId: true, applicationStatus: true },
     });
+    const subMap = new Map(subs.map(s => [Number(s.submissionId), String(s.applicationStatus || '')]));
+
+    // V2 submission IDs (override V1 if both exist)
+    const v2IdSet = new Set(v2Rows.map(r => Number(r.applicationId)).filter(id => id > 0));
 
     const byTab: Record<string, number> = { pending: 0, forwarded: 0, approved: 0, rejected: 0, reverted: 0 };
-    for (const sub of subs) {
-      const s = String(sub.applicationStatus || '').trim().toUpperCase();
-      if (s === 'P')                     byTab.pending++;
-      else if (s === 'F')                byTab.forwarded++;
-      else if (s === 'A')                byTab.approved++;
-      else if (s === 'R')                byTab.rejected++;
-      else if (s === 'H' || s === 'RBI') byTab.reverted++;
+
+    for (const id of allIds) {
+      const dbStatus = subMap.get(id) ?? '';
+      let resolved: string;
+
+      if (v2IdSet.has(id)) {
+        // V2: status comes directly from applicationStatus (same as getInbox V2 path)
+        resolved = String(dbStatus || 'P').trim().toUpperCase();
+      } else {
+        // V1: status resolved from forward row fields, same as resolveInboxStatusFromForward
+        const fwdMeta = v1FwdMeta.get(id);
+        resolved = this.resolveInboxStatusFromForward(
+          fwdMeta?.approvStatus,
+          fwdMeta?.actionStatus,
+          dbStatus,
+        );
+      }
+
+      if (resolved === 'P')                     byTab.pending++;
+      else if (resolved === 'F')                byTab.forwarded++;
+      else if (resolved === 'A')                byTab.approved++;
+      else if (resolved === 'R')                byTab.rejected++;
+      else if (resolved === 'H' || resolved === 'RBI') byTab.reverted++;
     }
 
     return { byTab, total: byTab.pending };

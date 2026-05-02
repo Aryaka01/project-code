@@ -31,13 +31,7 @@ export class InvestorServicesService {
   private resolveServiceNameByLocale(
     locale: 'en' | 'hi',
     service: { service_name?: string | null; nameInHindi?: string | null } | null | undefined,
-    serviceId?: string | null,
   ): string {
-    const normalizedServiceId = String(serviceId ?? '').trim().replace(/\.0$/, '');
-    if (normalizedServiceId === '12222') {
-      return 'Agent Registration';
-    }
-
     const en = String(service?.service_name ?? '').trim();
     const hi = String(service?.nameInHindi ?? '').trim();
     if (locale === 'hi') return hi || en || 'Unknown Service';
@@ -865,7 +859,6 @@ export class InvestorServicesService {
       const localizedServiceName = this.resolveServiceNameByLocale(
         normalizedLocale,
         { service_name: s.service_name, nameInHindi: (s as any).nameInHindi },
-        s.service_id,
       );
 
       // Combine Service Name + Form Name only when they differ.
@@ -1758,7 +1751,7 @@ export class InvestorServicesService {
       serviceId,
       formTypeId,
       serviceName: service
-        ? this.resolveServiceNameByLocale(normalizedLocale, service as any, service.service_id)
+        ? this.resolveServiceNameByLocale(normalizedLocale, service as any)
         : null,
       formName: mapping.form_name,
       dms: service?.dms ? (typeof service.dms === 'string' ? JSON.parse(service.dms) : service.dms) : null,
@@ -1802,7 +1795,6 @@ export class InvestorServicesService {
         this.resolveServiceNameByLocale(
           'en',
           { service_name: s.service_name, nameInHindi: null },
-          s.service_id,
         ),
       ]),
     );

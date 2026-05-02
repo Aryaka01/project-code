@@ -36,10 +36,6 @@ export class FormBuilderService {
     nameInHindi?: string | null,
   ): string {
     const normalizedServiceId = this.normalizeServiceKey(serviceId);
-    if (normalizedServiceId === '12222') {
-      return 'Agent Registration';
-    }
-
     return String(serviceName ?? nameInHindi ?? serviceId ?? '').trim() || normalizedServiceId;
   }
 
