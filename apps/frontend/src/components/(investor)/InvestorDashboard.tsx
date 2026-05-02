@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
+import Modal from '@/components/common/Modal';
 import InprincipleNewProjectModal from './inprinciple/InprincipleNewProjectModal';
 import { InprincipleApplicationList } from './inprinciple/applicationcomponent';
 
