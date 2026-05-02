@@ -21,6 +21,7 @@ import {
 } from '@/utils/formFieldRuntime';
 import { useServicePlugin } from '@/service-plugins/_loader';
 import { useAuthStore } from '@/store/authStore';
+import { FormPreview } from './FormPreview';
 
 const BOOTSTRAP_SPANS: Record<number, string> = { 1: "col-md-1", 2: "col-md-2", 3: "col-md-3", 4: "col-md-4", 5: "col-md-5", 6: "col-md-6", 7: "col-md-7", 8: "col-md-8", 9: "col-md-9", 10: "col-md-10", 11: "col-md-11", 12: "col-md-12" };
 
@@ -700,6 +701,7 @@ export function FormRenderer({
     const [uploadingFileByKey, setUploadingFileByKey] = useState<Record<string, boolean>>({});
     const [fileUploadErrorByKey, setFileUploadErrorByKey] = useState<Record<string, string>>({});
     const [addMoreGroupErrors, setAddMoreGroupErrors] = useState<Record<number, string>>({});
+    const [showPreview, setShowPreview] = useState(false);
     const apiBaseUrl = String(process.env.NEXT_PUBLIC_API_URL || '').replace(/\/$/, '');
     const autoFetchedSignatureByFieldRef = React.useRef<Record<string, string>>({});
     const autoFetchResponseCacheRef = React.useRef<Record<string, any>>({});
@@ -1720,20 +1722,20 @@ export function FormRenderer({
                     ...getProjectRegistrationDateBounds(String(field.field_code || ''), values),
                 };
                 return (
-                    <Calendar 
-                        className={css} 
-                        value={val ? new Date(val) : null} 
+                    <Calendar
+                        className={css}
+                        value={val ? new Date(val) : null}
                         onChange={(e) => {
                             const newVal = e.value;
                             // Create temporary values with the new date for validation context
                             const contextValues = { ...values, [field.field_code]: newVal };
-                            
+
                             // Call plugin validation directly with the updated context
                             let validationErr = '';
                             if (plugin?.validateField) {
                                 validationErr = plugin.validateField(String(field.field_code || ''), newVal, contextValues) || '';
                             }
-                            
+
                             if (validationErr) {
                                 // Validation failed - clear the field and show error
                                 setTouched(prev => new Set(prev).add(field.field_code));
@@ -1749,12 +1751,12 @@ export function FormRenderer({
                                     return updatedErr;
                                 });
                             }
-                        }} 
-                        showIcon 
-                        disabled={disabled} 
-                        placeholder={placeholder} 
-                        minDate={minDate} 
-                        maxDate={maxDate} 
+                        }}
+                        showIcon
+                        disabled={disabled}
+                        placeholder={placeholder}
+                        minDate={minDate}
+                        maxDate={maxDate}
                     />
                 );
             }
@@ -2298,10 +2300,10 @@ export function FormRenderer({
 
         const required = (computedOverrides[field.field_code]?.required ?? field.is_required === 'Y');
         const inlineDocs = docsForField(String(field.field_code || ''));
-        
+
         // Skip label for "Same as Above" checkbox - label is rendered with checkbox
         const skipLabel = field.field_code === 'UK-FCL-03316_0' || field.field_code === 'UK-FCL-03120_0';
-        
+
         return (
             <div className="d-flex flex-column h-100">
                 {!skipLabel && (
@@ -2580,6 +2582,18 @@ export function FormRenderer({
                 </div>
 
                 <div className="d-flex gap-2">
+                    {isLastPage && (String(serviceId) === '12235' || String(serviceId) === '12235.0') && (
+                        <button
+                            type="button"
+                            onClick={() => setShowPreview(true)}
+                            disabled={isSubmitting}
+                            className="px-4 py-2 border-1 rounded fw-medium text-sm d-flex align-items-center gap-2"
+                            style={{ background: '#f5f3ff', color: '#7c3aed', border: '1px solid #ede9fe', opacity: isSubmitting ? 0.6 : 1 }}
+                        >
+                            <i className="pi pi-eye" />
+                            <span>Preview Application</span>
+                        </button>
+                    )}
                     <button
                         type="button"
                         onClick={onNext}
@@ -2647,6 +2661,15 @@ export function FormRenderer({
                     box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.16);
                 }
             `}</style>
+
+            {showPreview && (
+                <FormPreview
+                    config={config}
+                    values={values}
+                    addMoreValues={addMoreValues}
+                    onClose={() => setShowPreview(false)}
+                />
+            )}
         </div>
     );
 }
