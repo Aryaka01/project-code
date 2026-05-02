@@ -6,6 +6,7 @@ import { useFbApplicationView, useFbTimeline, useOfficerForm, useDocumentVerific
 import FbTimelineSection from '@/components/(department)/dashboard/fb/FbTimelineSection';
 import FbOfficerForm from '@/components/(department)/dashboard/fb/FbOfficerForm';
 import FbDocumentVerification from '@/components/(department)/dashboard/fb/FbDocumentVerification';
+import { buildApplicationDisplaySections } from '@/components/(department)/dashboard/fb/applicationDetailsLayout';
 import { buildDocumentUrl } from '@/components/common/documentUtils';
 
 function Accordion({ title, defaultOpen = false, children }: { title: string; defaultOpen?: boolean; children: React.ReactNode }) {
@@ -86,7 +87,18 @@ function renderValue(val: unknown, baseApiUrl: string): ReactNode {
     );
   }
 
-  if (Array.isArray(val)) return JSON.stringify(val);
+  if (typeof val === 'string') {
+    const trimmed = val.trim();
+    if (/^\d{4}-\d{2}-\d{2}(T.*)?$/.test(trimmed)) {
+      const parsed = new Date(trimmed);
+      if (!Number.isNaN(parsed.getTime())) {
+        return parsed.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+      }
+    }
+    return trimmed;
+  }
+
+  if (Array.isArray(val)) return val.join(', ');
   if (typeof val === 'object') return JSON.stringify(val);
   return String(val);
 }
@@ -114,51 +126,12 @@ export default function FbApplicationViewPage() {
   for (const f of appView?.fieldSchema ?? []) {
     labelMap.set(f.fieldCode, { label: f.label, categoryName: f.categoryName });
   }
-
-  // Build category order from fieldSchema
-  const categoryOrder: string[] = [];
-  const categoryNames: Record<string, string> = {};
-  for (const f of appView?.fieldSchema ?? []) {
-    const cat = f.categoryCode ?? f.categoryName;
-    if (!categoryOrder.includes(cat)) {
-      categoryOrder.push(cat);
-      categoryNames[cat] = f.categoryName;
-    }
-  }
-
-  // Group field values by category using fieldSchema
-  // formData can be flat { fieldCode: value } or nested { sectionKey: { fieldCode: value } }
   const formData = (appView?.formData ?? {}) as Record<string, unknown>;
-
-  // Flatten formData: handle both flat and one-level-nested structures
-  // Only store keys once — no prefixed duplicates
-  const flatData: Record<string, unknown> = {};
-  for (const [k, v] of Object.entries(formData)) {
-    if (v && typeof v === 'object' && !Array.isArray(v)) {
-      for (const [nk, nv] of Object.entries(v as Record<string, unknown>)) {
-        flatData[nk] = nv;
-      }
-    } else {
-      flatData[k] = v;
-    }
-  }
-
-  // Group by category using schema only — no "Other" fallback
-  const grouped: Record<string, Array<{ label: string; value: unknown }>> = {};
-
-  for (const f of appView?.fieldSchema ?? []) {
-    const cat = f.categoryCode ?? f.categoryName;
-    if (!grouped[cat]) grouped[cat] = [];
-    const val = flatData[f.fieldCode] ?? flatData[f.fieldCode.toLowerCase()];
-    if (val !== undefined && val !== null && val !== '') {
-      grouped[cat].push({ label: f.label, value: val });
-    }
-  }
-
-  // Final sections to render — only schema-matched categories
-  const sections = categoryOrder
-    .filter((c) => grouped[c]?.length)
-    .map((c) => ({ key: c, title: categoryNames[c], fields: grouped[c] }));
+  const sections = buildApplicationDisplaySections({
+    fieldSchema: appView?.fieldSchema ?? [],
+    formData,
+    documents: docVerification?.documents ?? [],
+  });
 
   const addMoreRaw = (formData as any)?.addMore;
   const addMoreGroups = !addMoreRaw || typeof addMoreRaw !== 'object'

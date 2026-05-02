@@ -1076,6 +1076,7 @@ model Service {
   service_go_live_date        DateTime?
   service_end_date            DateTime?
   act_id                      Int?
+  popup_data                  String?                            @map("popup_data") @db.Text
   workflowConfigs             ApplicationWorkflowConfiguration[]
   inspectionChecklists        InspectionChecklist[]
   inspectionTransactions      InspectionTransaction[]

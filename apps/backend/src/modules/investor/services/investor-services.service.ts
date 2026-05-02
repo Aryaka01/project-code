@@ -861,10 +861,12 @@ export class InvestorServicesService {
         { service_name: s.service_name, nameInHindi: (s as any).nameInHindi },
       );
 
-      // Combine Service Name and Form Name for clarity
-      const displayName = mapping?.form_name
-        ? `${localizedServiceName} (${mapping.form_name})`
-        : localizedServiceName;
+      // Combine Service Name + Form Name only when they differ.
+      const mappedFormName = String(mapping?.form_name || '').trim();
+      const displayName =
+        mappedFormName && mappedFormName.toLowerCase() !== localizedServiceName.toLowerCase()
+          ? `${localizedServiceName} (${mappedFormName})`
+          : localizedServiceName;
 
       return {
         id: `${s.id}_${mapping?.form_type_id ?? 0}`,
@@ -1530,6 +1532,16 @@ export class InvestorServicesService {
       select: { service_name: true, nameInHindi: true, service_id: true, dms: true },
     });
 
+    // popup_data fetched via raw SQL so it works before Prisma client regeneration
+    let popupData: string | null = null;
+    try {
+      const popupRows = await this.prisma.$queryRawUnsafe<{ popup_data: string | null }[]>(
+        `SELECT popup_data FROM m_service WHERE service_id = ANY($1::text[]) LIMIT 1`,
+        serviceIdCandidates,
+      );
+      popupData = popupRows[0]?.popup_data ?? null;
+    } catch { /* column may not exist yet */ }
+
     const pages = await this.prisma.formPageMaster.findMany({
       where: { service_id: { in: serviceIdCandidates }, form_id: formTypeId, is_active: YnFlag.Y },
       orderBy: { preference: 'asc' }
@@ -1743,6 +1755,7 @@ export class InvestorServicesService {
         : null,
       formName: mapping.form_name,
       dms: service?.dms ? (typeof service.dms === 'string' ? JSON.parse(service.dms) : service.dms) : null,
+      popupData: popupData || null,
       pages: pagesOut,
       rules,
     };
@@ -1781,7 +1794,15 @@ export class InvestorServicesService {
       }),
     ]);
 
-    const serviceMap    = new Map(services.map(s => [s.service_id, s.service_name]));
+    const serviceMap = new Map(
+      services.map((s) => [
+        s.service_id,
+        this.resolveServiceNameByLocale(
+          'en',
+          { service_name: s.service_name, nameInHindi: null },
+        ),
+      ]),
+    );
     const actionLabelMap = new Map(actionMasters.map(a => [a.code.toUpperCase(), a.name]));
 
     return submissions.map(sub => {

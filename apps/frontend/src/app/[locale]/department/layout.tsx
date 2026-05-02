@@ -1,6 +1,6 @@
 "use client";
 
-import { ReactNode, useEffect } from 'react';
+import { ReactNode, useEffect, useRef } from 'react';
 import '../investor/investor.css'; // Re-use investor styles for consistent dashboard look
 import DepartmentHeader from '@/components/(department)/Header';
 import DepartmentSidebar from '@/components/(department)/Sidebar';
@@ -8,6 +8,7 @@ import DepartmentFooter from '@/components/(department)/Footer';
 import { SidebarProvider, useSidebar } from '@/context/SidebarContext';
 import { useAuth } from '@/hooks/useAuth';
 import { resolveTenantTheme, useTheme } from '@/hooks/useTheme';
+import { useTenant } from '@/hooks/common/useTenants';
 
 const bottomImages: Record<string, string> = {
   cpcb: '/img/img-bottom/cpcb.png',
@@ -27,18 +28,26 @@ const themeToImageKey: Record<string, string> = {
 function DepartmentLayoutContent({ children }: { children: ReactNode }) {
   const { collapsed } = useSidebar();
   const { user } = useAuth();
+  const { data: tenant } = useTenant(user?.tenantId);
   const { theme, changeTheme, mounted } = useTheme();
-  const tenantTheme = resolveTenantTheme(user?.tenantSlug, user?.availableThemes);
+  const themeSource = tenant?.availableThemes ?? user?.availableThemes;
+  const hasConfiguredThemes = Array.isArray(themeSource) && themeSource.length > 0;
+  const tenantTheme = hasConfiguredThemes
+    ? resolveTenantTheme(tenant?.slug ?? user?.tenantSlug, themeSource)
+    : 'default';
   const imageKey = themeToImageKey[theme] ?? themeToImageKey[tenantTheme] ?? 'default';
   const bottomImage = bottomImages[imageKey];
 
+  // Track the last tenant theme we applied so we only call changeTheme when it
+  // actually changes — NOT on every theme update from other components.
+  const appliedTenantTheme = useRef('');
   useEffect(() => {
     if (!mounted) return;
-
-    if (theme !== tenantTheme) {
+    if (tenantTheme !== 'default' && tenantTheme !== appliedTenantTheme.current) {
+      appliedTenantTheme.current = tenantTheme;
       changeTheme(tenantTheme);
     }
-  }, [changeTheme, mounted, tenantTheme, theme]);
+  }, [mounted, tenantTheme, changeTheme]); // 'theme' intentionally omitted
 
   return (
     <div className="tailwind-scope" style={{ minHeight: '100vh' }}>

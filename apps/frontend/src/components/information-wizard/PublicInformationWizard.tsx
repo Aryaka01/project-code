@@ -18,6 +18,7 @@ import { useDataTableManager } from '@/hooks/useDataTableManager';
 import { usePublicInformationWizards } from '@/hooks/useInformationWizard';
 import { useExportHandler } from '@/hooks/useExportHandler';
 import { informationWizardExportConfig } from '@/lib/export-configs';
+import { UnifiedServicePopup, PopupTabContent } from '@/components/popups/UnifiedServicePopup';
 
 type PublicWizardRecord = {
   id: number;
@@ -134,17 +135,215 @@ export const PublicInformationWizard = () => {
     );
   const [exporting, setExporting] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
-  const [showChecklistDialog, setShowChecklistDialog] = useState(false);
-  const [checklistItems, setChecklistItems] = useState<
-    PublicWizardRecord['documentChecklistItems']
-  >([]);
-  const [checklistTitle, setChecklistTitle] = useState('Document Checklist');
+  
+  // Unified popup state
+  const [showServicePopup, setShowServicePopup] = useState(false);
+  const [popupTabs, setPopupTabs] = useState<PopupTabContent[]>([]);
+  const [currentServiceName, setCurrentServiceName] = useState('');
+  const [currentRow, setCurrentRow] = useState<PublicWizardRecord | null>(null);
 
-  const openChecklistDialog = (row: PublicWizardRecord) => {
-    const items = row.documentChecklistItems || [];
-    setChecklistItems(items);
-    setChecklistTitle(row.service?.service_name || 'Document Checklist');
-    setShowChecklistDialog(true);
+  const generatePopupTabs = (row: PublicWizardRecord): PopupTabContent[] => {
+    const tabs: PopupTabContent[] = [];
+
+    // Tab 1: Document Checklist
+    const checklistItems = row.documentChecklistItems || [];
+    if (checklistItems.length > 0) {
+      tabs.push({
+        id: 'document-checklist',
+        label: 'Document Checklist',
+        icon: 'bi bi-file-earmark-check',
+        content: (
+          <div className="table-responsive">
+            <table className="table table-bordered table-sm align-middle">
+              <thead className="table-light">
+                <tr>
+                  <th style={{ width: '60px' }}>S.No</th>
+                  <th style={{ width: '140px' }}>Document Code</th>
+                  <th>Document Type</th>
+                  <th style={{ width: '160px' }}>Issued By</th>
+                  <th>Document Name</th>
+                  <th style={{ width: '100px' }}>Is Required</th>
+                  <th style={{ width: '220px' }}>Comment</th>
+                </tr>
+              </thead>
+              <tbody>
+                {checklistItems.map((item, index) => (
+                  <tr key={`${item.doc_id}-${index}`}>
+                    <td>{index + 1}</td>
+                    <td>{item.documentCode || 'N/A'}</td>
+                    <td>{item.documentType || 'N/A'}</td>
+                    <td>{item.issuedBy || 'N/A'}</td>
+                    <td>{item.documentName || 'N/A'}</td>
+                    <td>
+                      <span className={`badge ${item.is_required === 'Y' ? 'bg-success' : 'bg-secondary'}`}>
+                        {item.is_required === 'Y' ? 'Required' : 'Optional'}
+                      </span>
+                    </td>
+                    <td>{item.doc_comment || ''}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ),
+      });
+    }
+
+    // Tab 2: Standard Operating Procedure (SOP) / Process
+    if (row.sopDocumentPath) {
+      tabs.push({
+        id: 'process-sop',
+        label: 'Process & SOP',
+        icon: 'bi bi-diagram-3',
+        content: (
+          <div className="card border-0">
+            <div className="card-body">
+              <h6 className="mb-3 fw-bold">
+                <i className="bi bi-file-pdf text-danger me-2"></i>
+                Standard Operating Procedure
+              </h6>
+              <p className="text-muted mb-3">
+                Access the complete SOP document for detailed process information.
+              </p>
+              <a 
+                href={row.sopDocumentPath} 
+                target="_blank" 
+                rel="noopener noreferrer"
+                className="btn btn-primary"
+              >
+                <i className="bi bi-download me-2"></i>
+                View/Download SOP
+              </a>
+            </div>
+          </div>
+        ),
+      });
+    }
+
+    // Tab 3: Timeline & Fee Structure
+    if (row.stageWiseTimelinePath || row.feeStructurePath) {
+      tabs.push({
+        id: 'timeline-fees',
+        label: 'Timeline & Fees',
+        icon: 'bi bi-clock-history',
+        content: (
+          <div className="row g-3">
+            {row.stageWiseTimelinePath && (
+              <div className="col-md-6">
+                <div className="card border-0 shadow-sm">
+                  <div className="card-body">
+                    <h6 className="card-title fw-bold mb-3">
+                      <i className="bi bi-timeline text-info me-2"></i>
+                      Stage-wise Timeline
+                    </h6>
+                    <a 
+                      href={row.stageWiseTimelinePath} 
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="btn btn-outline-primary btn-sm"
+                    >
+                      <i className="bi bi-download me-1"></i>
+                      View Timeline
+                    </a>
+                  </div>
+                </div>
+              </div>
+            )}
+            {row.feeStructurePath && (
+              <div className="col-md-6">
+                <div className="card border-0 shadow-sm">
+                  <div className="card-body">
+                    <h6 className="card-title fw-bold mb-3">
+                      <i className="bi bi-currency-dollar text-success me-2"></i>
+                      Fee Structure
+                    </h6>
+                    <a 
+                      href={row.feeStructurePath} 
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="btn btn-outline-success btn-sm"
+                    >
+                      <i className="bi bi-download me-1"></i>
+                      View Fees
+                    </a>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        ),
+      });
+    }
+
+    // Tab 4: Statutory Information
+    if (row.statuaryFormPath || row.statuaryTimelinePath) {
+      tabs.push({
+        id: 'statutory',
+        label: 'Statutory Info',
+        icon: 'bi bi-file-text',
+        content: (
+          <div className="row g-3">
+            {row.statuaryFormPath && (
+              <div className="col-md-6">
+                <div className="card border-0 shadow-sm">
+                  <div className="card-body">
+                    <h6 className="card-title fw-bold mb-3">
+                      <i className="bi bi-file-earmark-pdf text-danger me-2"></i>
+                      Statutory Form
+                    </h6>
+                    <a 
+                      href={row.statuaryFormPath} 
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="btn btn-outline-danger btn-sm"
+                    >
+                      <i className="bi bi-download me-1"></i>
+                      Download Form
+                    </a>
+                  </div>
+                </div>
+              </div>
+            )}
+            {row.statuaryTimelinePath && (
+              <div className="col-md-6">
+                <div className="card border-0 shadow-sm">
+                  <div className="card-body">
+                    <h6 className="card-title fw-bold mb-3">
+                      <i className="bi bi-hourglass-split text-warning me-2"></i>
+                      Statutory Timeline
+                    </h6>
+                    <a 
+                      href={row.statuaryTimelinePath} 
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="btn btn-outline-warning btn-sm"
+                    >
+                      <i className="bi bi-download me-1"></i>
+                      View Timeline
+                    </a>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        ),
+      });
+    }
+
+    return tabs.length > 0 ? tabs : [
+      {
+        id: 'empty',
+        label: 'No Data',
+        content: <div className="alert alert-info">No additional information available for this service.</div>,
+      },
+    ];
+  };
+
+  const openServicePopup = (row: PublicWizardRecord) => {
+    setCurrentRow(row);
+    setCurrentServiceName(row.service?.service_name || 'Service Details');
+    setPopupTabs(generatePopupTabs(row));
+    setShowServicePopup(true);
   };
 
   const downloadChecklist = (row: PublicWizardRecord) => {
@@ -176,7 +375,7 @@ export const PublicInformationWizard = () => {
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = 'document-checklist.csv';
+    link.download = `document-checklist-${new Date().toISOString().split('T')[0]}.csv`;
     link.click();
     URL.revokeObjectURL(url);
   };
@@ -317,23 +516,41 @@ export const PublicInformationWizard = () => {
           filterType: 'none',
           body: (row) => {
             const hasChecklist = (row.documentChecklistItems || []).length > 0;
-            if (!hasChecklist) return 'N/A';
+            const hasAdditionalInfo = row.sopDocumentPath || row.stageWiseTimelinePath || row.feeStructurePath || row.statuaryFormPath || row.statuaryTimelinePath;
+            
+            if (!hasChecklist && !hasAdditionalInfo) return 'N/A';
+            
             return (
               <div className="d-flex gap-2">
-                <button
-                  type="button"
-                  className="btn btn-link p-0"
-                  onClick={() => openChecklistDialog(row)}
-                >
-                  View
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-link p-0"
-                  onClick={() => downloadChecklist(row)}
-                >
-                  Download
-                </button>
+                {hasChecklist && (
+                  <>
+                    <button
+                      type="button"
+                      className="btn btn-link p-0 text-primary"
+                      onClick={() => openServicePopup(row)}
+                      title="View all service information"
+                    >
+                      <i className="bi bi-eye"></i> View Details
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-link p-0 text-success"
+                      onClick={() => downloadChecklist(row)}
+                      title="Download checklist as CSV"
+                    >
+                      <i className="bi bi-download"></i> Download
+                    </button>
+                  </>
+                )}
+                {!hasChecklist && hasAdditionalInfo && (
+                  <button
+                    type="button"
+                    className="btn btn-link p-0 text-primary"
+                    onClick={() => openServicePopup(row)}
+                  >
+                    <i className="bi bi-eye"></i> View Info
+                  </button>
+                )}
               </div>
             );
           },
@@ -666,43 +883,17 @@ export const PublicInformationWizard = () => {
           onGlobalFilterChange={handleGlobalFilterChange}
         />
 
-        <Dialog
-          visible={showChecklistDialog}
-          onHide={() => setShowChecklistDialog(false)}
-          header={checklistTitle}
-          modal
-          style={{ width: '80vw' }}
-          breakpoints={{ '960px': '90vw', '640px': '95vw' }}
-        >
-          <div className="table-responsive">
-            <table className="table table-bordered table-sm align-middle">
-              <thead className="table-light">
-                <tr>
-                  <th style={{ width: '60px' }}>S.No</th>
-                  <th style={{ width: '140px' }}>Document Code</th>
-                  <th>Document Type</th>
-                  <th style={{ width: '160px' }}>Issued By</th>
-                  <th>Document Name</th>
-                  <th style={{ width: '100px' }}>Is Required</th>
-                  <th style={{ width: '220px' }}>Comment</th>
-                </tr>
-              </thead>
-              <tbody>
-                {(checklistItems || []).map((item, index) => (
-                  <tr key={`${item.doc_id}-${index}`}>
-                    <td>{index + 1}</td>
-                    <td>{item.documentCode || 'N/A'}</td>
-                    <td>{item.documentType || 'N/A'}</td>
-                    <td>{item.issuedBy || 'N/A'}</td>
-                    <td>{item.documentName || 'N/A'}</td>
-                    <td>{item.is_required || 'N'}</td>
-                    <td>{item.doc_comment || ''}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </Dialog>
+        {/* Unified Service Information Popup */}
+        <UnifiedServicePopup
+          visible={showServicePopup}
+          onHide={() => setShowServicePopup(false)}
+          title="Service Information & Requirements"
+          serviceName={currentServiceName}
+          tabs={popupTabs}
+          size="large"
+          showDownloadButton={currentRow?.documentChecklistItems && (currentRow.documentChecklistItems.length > 0)}
+          onDownload={() => currentRow && downloadChecklist(currentRow)}
+        />
       </div>
     </div>
   );

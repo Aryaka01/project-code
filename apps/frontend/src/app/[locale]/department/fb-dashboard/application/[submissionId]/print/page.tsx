@@ -4,6 +4,7 @@ import { type ReactNode } from 'react';
 import { useParams } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 import apiClient from '@/lib/api-client';
+import { buildApplicationDisplaySections } from '@/components/(department)/dashboard/fb/applicationDetailsLayout';
 import { buildDocumentUrl } from '@/components/common/documentUtils';
 
 // ─── helpers ─────────────────────────────────────────────────────────────────
@@ -52,7 +53,18 @@ function renderVal(val: unknown, baseApiUrl: string): ReactNode {
     );
   }
 
-  if (Array.isArray(val)) return JSON.stringify(val);
+  if (typeof val === 'string') {
+    const trimmed = val.trim();
+    if (/^\d{4}-\d{2}-\d{2}(T.*)?$/.test(trimmed)) {
+      const parsed = new Date(trimmed);
+      if (!Number.isNaN(parsed.getTime())) {
+        return parsed.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+      }
+    }
+    return trimmed;
+  }
+
+  if (Array.isArray(val)) return val.join(', ');
   if (typeof val === 'object') return JSON.stringify(val);
   return String(val);
 }
@@ -61,33 +73,6 @@ function chunk<T>(arr: T[], n: number): T[][] {
   const out: T[][] = [];
   for (let i = 0; i < arr.length; i += n) out.push(arr.slice(i, i + n));
   return out;
-}
-
-function buildSections(data: any) {
-  if (!data) return [];
-  const formData = (data.formData ?? {}) as Record<string, unknown>;
-  const flatData: Record<string, unknown> = {};
-  for (const [k, v] of Object.entries(formData)) {
-    if (v && typeof v === 'object' && !Array.isArray(v)) {
-      for (const [nk, nv] of Object.entries(v as Record<string, unknown>)) flatData[nk] = nv;
-    } else {
-      flatData[k] = v;
-    }
-  }
-  const categoryOrder: string[] = [];
-  const categoryNames: Record<string, string> = {};
-  for (const f of data.fieldSchema ?? []) {
-    const cat = f.categoryCode ?? f.categoryName;
-    if (!categoryOrder.includes(cat)) { categoryOrder.push(cat); categoryNames[cat] = f.categoryName; }
-  }
-  const grouped: Record<string, Array<{ label: string; value: unknown }>> = {};
-  for (const f of data.fieldSchema ?? []) {
-    const cat = f.categoryCode ?? f.categoryName;
-    if (!grouped[cat]) grouped[cat] = [];
-    const val = flatData[f.fieldCode] ?? flatData[f.fieldCode.toLowerCase()];
-    if (val !== undefined && val !== null && val !== '') grouped[cat].push({ label: f.label, value: val });
-  }
-  return categoryOrder.filter((c) => grouped[c]?.length).map((c) => ({ key: c, title: categoryNames[c], fields: grouped[c] }));
 }
 
 // ─── Page ─────────────────────────────────────────────────────────────────────
@@ -105,7 +90,20 @@ export default function FbApplicationPrintPage() {
     },
   });
 
-  const sections = buildSections(data);
+  const { data: docVerification } = useQuery({
+    queryKey: ['doc-verification', submissionId, 'print'],
+    enabled: submissionId > 0,
+    queryFn: async () => {
+      const res = await apiClient.get(`/fb-dashboard/document-verification?submissionId=${submissionId}`);
+      return res.data;
+    },
+  });
+
+  const sections = buildApplicationDisplaySections({
+    fieldSchema: data?.fieldSchema ?? [],
+    formData: (data?.formData ?? {}) as Record<string, unknown>,
+    documents: docVerification?.documents ?? [],
+  });
   const printFormData = (data?.formData ?? {}) as Record<string, unknown>;
   const printAddMoreRaw = (printFormData as any)?.addMore;
   const printLabelMap = new Map<string, string>();

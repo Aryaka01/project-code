@@ -109,4 +109,8 @@ export class UpdateServiceDto {
   @IsOptional()
   @IsNumber()
   projectId?: number;
+
+  @IsOptional()
+  @IsString()
+  popupData?: string | null;
 }
