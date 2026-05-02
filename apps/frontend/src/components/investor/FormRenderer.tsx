@@ -20,6 +20,7 @@ import {
     isValidAadhaarNumber,
 } from '@/utils/formFieldRuntime';
 import { useServicePlugin } from '@/service-plugins/_loader';
+import { useAuthStore } from '@/store/authStore';
 
 const BOOTSTRAP_SPANS: Record<number, string> = { 1: "col-md-1", 2: "col-md-2", 3: "col-md-3", 4: "col-md-4", 5: "col-md-5", 6: "col-md-6", 7: "col-md-7", 8: "col-md-8", 9: "col-md-9", 10: "col-md-10", 11: "col-md-11", 12: "col-md-12" };
 
@@ -707,8 +708,10 @@ export function FormRenderer({
     const pages = config?.pages ?? [];
     const rules = Array.isArray(config?.rules) ? config.rules : [];
     const plugin = useServicePlugin(serviceId);
+    const authUser = useAuthStore((s) => s.user);
     const activePage = pages[activePageIndex];
     const isLastPage = activePageIndex === pages.length - 1;
+    const valuesRef = useRef<Record<string, any>>(values);
 
     useEffect(() => {
         setValues(initialData?.fields || {});
@@ -741,6 +744,39 @@ export function FormRenderer({
             return changed ? next : prev;
         });
     }, [allFields, initialData]);
+
+    useEffect(() => {
+        valuesRef.current = values;
+    }, [values]);
+
+    useEffect(() => {
+        if (!plugin?.onFieldChange) return;
+        let cancelled = false;
+
+        Promise.resolve(plugin.onFieldChange('__INIT__', undefined, valuesRef.current || {}))
+            .then((pluginResult) => {
+                if (cancelled) return;
+                if (!pluginResult || typeof pluginResult !== 'object') return;
+                setValues((prev) => {
+                    let changed = false;
+                    const next = { ...prev };
+                    Object.entries(pluginResult).forEach(([k, v]) => {
+                        if (next[k] !== v) {
+                            next[k] = v;
+                            changed = true;
+                        }
+                    });
+                    return changed ? next : prev;
+                });
+            })
+            .catch(() => {
+                // Ignore plugin init failures to keep form runtime stable.
+            });
+
+        return () => {
+            cancelled = true;
+        };
+    }, [plugin, initialData, authUser?.firstName, authUser?.lastName, authUser?.email]);
 
     // ── Formula Engine: scan all fields for component_props.formula ──────────
     const formulaFields = useMemo(() => {
@@ -2614,4 +2650,3 @@ export function FormRenderer({
         </div>
     );
 }
-

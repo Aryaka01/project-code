@@ -1,5 +1,5 @@
 import type { ServiceFormPlugin } from './_types';
-
+import { useAuthStore } from '@/store/authStore';
 /* =========================
    PLACE YOUR FIELD CODES HERE
 ========================= */
@@ -29,7 +29,9 @@ const CONVERSION_CERTIFICATE = 'UK-FCL-04022_0';
 ========================= */
 const MARRIAGE_INVITATION_FIELD = 'UK-FCL-03018_0'; // Yes/No field
 const UPLOAD_INVITATION_CARD_FIELD = 'UK-FCL-03019_0'; // add field code later (Upload field)
-
+const UPLOAD_GENERAL_STAMP_PAPER_FIELD = 'UK-FCL-04077_0'; // add field code later (Upload field)
+const DEFAULT_INVITATION_YES_VALUE = '3048';
+const APPLICANT_NAME_FIELD = 'UK-FCL-04059_0';
 /**
  * Normalize select / multiselect value
  */
@@ -115,17 +117,58 @@ function shouldShowNikahnama(values: Record<string, any>): boolean {
   return false;
 }
 
-function isInvitationYes(value: unknown): boolean {
-  const token = normalize(value).replace(/\s+/g, ' ');
-  if (!token) return false;
+type InvitationAnswer = 'yes' | 'no' | 'unknown';
+
+function getInvitationTokens(value: unknown): string[] {
+  const tokens: string[] = [];
+
+  const pushToken = (raw: unknown) => {
+    if (raw === null || raw === undefined) return;
+    const token = String(raw).trim().toLowerCase().replace(/\s+/g, ' ');
+    if (token) tokens.push(token);
+  };
+
+  const visit = (input: unknown) => {
+    if (input === null || input === undefined) return;
+
+    if (Array.isArray(input)) {
+      if (input.length > 0) visit(input[0]);
+      return;
+    }
+
+    if (typeof input === 'object') {
+      const obj = input as Record<string, unknown>;
+      // Include both coded values and readable labels for robust matching.
+      pushToken(obj.value);
+      pushToken(obj.code);
+      pushToken(obj.id);
+      pushToken(obj.label);
+      pushToken(obj.name);
+      return;
+    }
+
+    pushToken(input);
+  };
+
+  visit(value);
+  return Array.from(new Set(tokens));
+}
+
+function getInvitationAnswer(value: unknown): InvitationAnswer {
+  const tokens = getInvitationTokens(value);
+  if (tokens.length === 0) return 'unknown';
 
   // Master-data ids from the live 968.0 form config:
   // 3048 = Yes, I Have Invitation Card
   // 3049 = No, I Do Not Have Invitation Card
-  if (token === '3048') return true;
-  if (token === '3049') return false;
+  if (tokens.includes('3048')) return 'yes';
+  if (tokens.includes('3049')) return 'no';
 
-  if (
+  // Common generic master values.
+  if (tokens.includes('1')) return 'yes';
+  if (tokens.includes('2')) return 'no';
+
+  const hasNoToken = tokens.some((token) =>
     token === 'no' ||
     token === 'n' ||
     token === '0' ||
@@ -134,23 +177,71 @@ function isInvitationYes(value: unknown): boolean {
     token.startsWith('no') ||
     token.includes('not available') ||
     token.includes("don't have") ||
-    token.includes('do not have')
-  ) {
-    return false;
+    token.includes('do not have') ||
+    token.includes('dont have')
+  );
+  if (hasNoToken) {
+    return 'no';
   }
 
-  if (['yes', 'y', '1', 'true', 'on'].includes(token)) return true;
-  if (['available', 'invitation card available'].includes(token)) return true;
+  const hasYesToken = tokens.some((token) =>
+    ['yes', 'y', '1', 'true', 'on'].includes(token) ||
+    token.startsWith('yes') ||
+    ['available', 'invitation card available'].includes(token)
+  );
+  if (hasYesToken) {
+    return 'yes';
+  }
 
-  // Handles full-label options like:
-  // "Yes, I Have Invitation Card"
-  return token.startsWith('yes') || token.includes('available');
+  return 'unknown';
+}
+
+function isInvitationYes(value: unknown): boolean {
+  return getInvitationAnswer(value) === 'yes';
+}
+
+function isInvitationNo(value: unknown): boolean {
+  return getInvitationAnswer(value) === 'no';
 }
 
 function shouldShowInvitationUpload(values: Record<string, any>): boolean {
   if (!MARRIAGE_INVITATION_FIELD) return false;
-  return isInvitationYes(values[MARRIAGE_INVITATION_FIELD]);
+  return getInvitationAnswer(values[MARRIAGE_INVITATION_FIELD]) === 'yes';
 }
+
+function shouldShowStampPaperUpload(values: Record<string, any>): boolean {
+  if (!MARRIAGE_INVITATION_FIELD) return false;
+  return getInvitationAnswer(values[MARRIAGE_INVITATION_FIELD]) === 'no';
+}
+
+function hasText(value: unknown): boolean {
+  return String(value ?? '').trim().length > 0;
+}
+
+function shouldDefaultInvitationToYes(values: Record<string, any> | undefined): boolean {
+  const invitationAnswer = getInvitationAnswer(values?.[MARRIAGE_INVITATION_FIELD]);
+  if (invitationAnswer !== 'unknown') return false;
+
+  const hasInvitationUpload = hasText(values?.[UPLOAD_INVITATION_CARD_FIELD]);
+  const hasStampPaperUpload = hasText(values?.[UPLOAD_GENERAL_STAMP_PAPER_FIELD]);
+  return !hasInvitationUpload && !hasStampPaperUpload;
+}
+
+function getLoggedInApplicantName(): string {
+  if (typeof window === 'undefined') return '';
+
+  const user = useAuthStore.getState().user;
+  if (!user) return '';
+
+  const firstName = String(user.firstName || '').trim();
+  const lastName = String(user.lastName || '').trim();
+  const fullName = [firstName, lastName].filter(Boolean).join(' ').trim();
+
+  if (fullName) return fullName;
+  if (firstName) return firstName;
+  return String(user.email || '').trim();
+}
+
 
 const plugin: ServiceFormPlugin = {
   isFieldVisible(fieldCode, values) {
@@ -217,6 +308,15 @@ const plugin: ServiceFormPlugin = {
       return shouldShowInvitationUpload(values);
     }
 
+    if (
+        MARRIAGE_INVITATION_FIELD &&
+        UPLOAD_GENERAL_STAMP_PAPER_FIELD &&
+        fieldCode === UPLOAD_GENERAL_STAMP_PAPER_FIELD
+    ) {
+  return shouldShowStampPaperUpload(values);
+    }    
+    
+
     /* =========================
        Default
     ========================= */
@@ -227,15 +327,41 @@ const plugin: ServiceFormPlugin = {
   onFieldChange(fieldCode, value, allValues) {
     const updates: Record<string, any> = {};
     const nextValues = { ...(allValues || {}), [fieldCode]: value };
+    const loginApplicantName = getLoggedInApplicantName();
+    const applicantNameInForm = nextValues[APPLICANT_NAME_FIELD];
 
-    // If marriage invitation != Yes, clear upload invitation card.
+    if (fieldCode === '__INIT__') {
+      if (shouldDefaultInvitationToYes(allValues)) {
+        updates[MARRIAGE_INVITATION_FIELD] = DEFAULT_INVITATION_YES_VALUE;
+      }
+      if (loginApplicantName && !hasText(allValues?.[APPLICANT_NAME_FIELD])) {
+        updates[APPLICANT_NAME_FIELD] = loginApplicantName;
+      }
+      return Object.keys(updates).length ? updates : undefined;
+    }
+
+    if (
+      fieldCode !== APPLICANT_NAME_FIELD &&
+      loginApplicantName &&
+      !hasText(applicantNameInForm)
+    ) {
+      updates[APPLICANT_NAME_FIELD] = loginApplicantName;
+    }
+
+    // Keep only the relevant upload field based on invitation answer.
     if (
       MARRIAGE_INVITATION_FIELD &&
       UPLOAD_INVITATION_CARD_FIELD &&
-      fieldCode === MARRIAGE_INVITATION_FIELD &&
-      !isInvitationYes(value)
+      UPLOAD_GENERAL_STAMP_PAPER_FIELD &&
+      fieldCode === MARRIAGE_INVITATION_FIELD
     ) {
-      updates[UPLOAD_INVITATION_CARD_FIELD] = null;
+      const invitationAnswer = getInvitationAnswer(value);
+      if (invitationAnswer === 'yes') updates[UPLOAD_GENERAL_STAMP_PAPER_FIELD] = null;
+      if (invitationAnswer === 'no') updates[UPLOAD_INVITATION_CARD_FIELD] = null;
+      if (invitationAnswer === 'unknown') {
+        updates[UPLOAD_INVITATION_CARD_FIELD] = null;
+        updates[UPLOAD_GENERAL_STAMP_PAPER_FIELD] = null;
+      }
     }
 
     const groomStatus = fieldCode === GROOM_MARITAL_STATUS ? value : undefined;
@@ -297,12 +423,20 @@ const plugin: ServiceFormPlugin = {
       return 'Upload Marriage Invitation Card is required';
     }
 
+    if (
+        fieldCode === UPLOAD_GENERAL_STAMP_PAPER_FIELD && isInvitationNo(invitationStatus) && !value) {
+        return 'Upload General Stamp Paper is required';
+      }
+
     return undefined;
   },
 
   isFieldRequired(fieldCode, values) {
     if (fieldCode === UPLOAD_INVITATION_CARD_FIELD) {
       return shouldShowInvitationUpload(values);
+    }
+      if (fieldCode === UPLOAD_GENERAL_STAMP_PAPER_FIELD) {
+      return shouldShowStampPaperUpload(values);
     }
 
     return undefined;
