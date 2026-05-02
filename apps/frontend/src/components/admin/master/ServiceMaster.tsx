@@ -78,6 +78,7 @@ interface Service {
   tenant?: { id: number; name: string; tenant_ID?: string | null } | null;
   project?: { id: number; name: string; project_ID?: string | null; code: string } | null;
   popup_data?: string | null;
+  enable_preview?: boolean;
 }
 
 interface ServiceFormData {
@@ -103,6 +104,7 @@ interface ServiceFormData {
   projectId?: number | null;
   service_type_id?: number | null;
   popup_data?: string | null;
+  enable_preview?: boolean;
 }
 
 export const ServiceMaster = () => {
@@ -200,6 +202,7 @@ export const ServiceMaster = () => {
     projectId: null,
     act_name: "",
     popup_data: "",
+    enable_preview: false,
   });
 
   const serviceStatusOptions = [
@@ -583,6 +586,7 @@ export const ServiceMaster = () => {
       tenantId: tId,
       projectId: pId,
       popup_data: service.popup_data || '',
+      enable_preview: (service as any).enable_preview || false,
     }));
 
     setEditingId(service.id);
@@ -651,6 +655,7 @@ export const ServiceMaster = () => {
       tenantId: service.tenantId ?? null,
       projectId: service.projectId ?? null,
       service_type_id: null,
+      enable_preview: false,
     });
     setShowDialog(true);
   };
@@ -734,6 +739,7 @@ export const ServiceMaster = () => {
       isActive: true,
       tenantId: null,
       projectId: null,
+      enable_preview: false,
     });
 
     setEditingId(null);
@@ -869,7 +875,7 @@ export const ServiceMaster = () => {
                 onChange={(e) => {
                   setSelectedTenantId(e.value ?? null);
                   setSelectedProjectId(null);
-                                setformData((p) => ({ ...p, tenantId: e.value ?? null, projectId: null, department_id: 0, sub_department: '' }));
+                  setformData((p) => ({ ...p, tenantId: e.value ?? null, projectId: null, department_id: 0, sub_department: '' }));
                 }}
                 placeholder="Select Tenant"
                 className="w-100"
@@ -886,7 +892,7 @@ export const ServiceMaster = () => {
                 options={projectOptions}
                 onChange={(e) => {
                   setSelectedProjectId(e.value ?? null);
-                                setformData((p) => ({ ...p, projectId: e.value ?? null, department_id: 0, sub_department: '' }));
+                  setformData((p) => ({ ...p, projectId: e.value ?? null, department_id: 0, sub_department: '' }));
                 }}
                 placeholder={serviceData.tenantId ? 'Select Project' : 'Select Tenant first'}
                 className="w-100"
@@ -942,12 +948,12 @@ export const ServiceMaster = () => {
                   {!serviceData.tenantId
                     ? 'Select Tenant first'
                     : isMasterDefsLoading || isDeptLoading
-                    ? 'Loading...'
-                    : masterDefinitions.length === 0
-                    ? 'No masters configured for this tenant/project'
-                    : deptDataOptions.length === 0
-                    ? `No data in "${deptDefinition?.name || 'definition'}"`
-                    : 'Select Department'}
+                      ? 'Loading...'
+                      : masterDefinitions.length === 0
+                        ? 'No masters configured for this tenant/project'
+                        : deptDataOptions.length === 0
+                          ? `No data in "${deptDefinition?.name || 'definition'}"`
+                          : 'Select Department'}
                 </option>
                 {deptDataOptions?.map((d: any) => (
                   <option key={d.id} value={d.id}>
@@ -977,12 +983,12 @@ export const ServiceMaster = () => {
                   {!serviceData.tenantId
                     ? 'Select Tenant first'
                     : isMasterDefsLoading || isSubDeptLoading
-                    ? 'Loading...'
-                    : masterDefinitions.length === 0
-                    ? 'No masters configured for this tenant/project'
-                    : subDeptDataOptions.length === 0
-                    ? 'No sub-department data'
-                    : 'Select Sub Department'}
+                      ? 'Loading...'
+                      : masterDefinitions.length === 0
+                        ? 'No masters configured for this tenant/project'
+                        : subDeptDataOptions.length === 0
+                          ? 'No sub-department data'
+                          : 'Select Sub Department'}
                 </option>
                 {subDeptDataOptions?.map((d: any) => (
                   <option key={d.id} value={d.id}>
@@ -1009,7 +1015,7 @@ export const ServiceMaster = () => {
                 className="w-100"
               />
             </div>
-            
+
 
             <div className="col-md-6 mb-3">
               <label className="form-label">Act / Rules</label>
@@ -1107,6 +1113,11 @@ export const ServiceMaster = () => {
             <div className="col-md-4 mb-3 form-check">
               <input id="is_in_SWCS_act" name="is_in_SWCS_act" type="checkbox" className="form-check-input" checked={serviceData.is_in_SWCS_act} onChange={handleInputChange} />
               <label className="form-check-label" htmlFor="is_in_SWCS_act">Is in SWCS Act</label>
+            </div>
+
+            <div className="col-md-4 mb-3 form-check">
+              <input id="enable_preview" name="enable_preview" type="checkbox" className="form-check-input" checked={serviceData.enable_preview ?? false} onChange={(e) => setformData({ ...serviceData, enable_preview: e.target.checked })} />
+              <label className="form-check-label" htmlFor="enable_preview">Enable Preview Feature</label>
             </div>
 
             <div className="col-md-4 mb-3 form-check">

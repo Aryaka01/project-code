@@ -45,6 +45,7 @@ const ACTION_BUTTON_STYLES: Record<string, { bg: string; border: string }> = {
 type Props = {
     config: any;
     serviceId?: string;
+    enablePreview?: boolean;
     submissionId?: number;
     onSubmit?: (values: any, addMoreValues: any) => void;
     onSaveNext?: (payload: {
@@ -661,6 +662,7 @@ function DynamicFieldDropdown({ masterId, parentValue, value, onChange, disabled
 export function FormRenderer({
     config,
     serviceId,
+    enablePreview,
     submissionId,
     onSubmit,
     onSaveNext,
@@ -2582,7 +2584,7 @@ export function FormRenderer({
                 </div>
 
                 <div className="d-flex gap-2">
-                    {isLastPage && (String(serviceId) === '12235' || String(serviceId) === '12235.0') && (
+                    {isLastPage && enablePreview && (
                         <button
                             type="button"
                             onClick={() => setShowPreview(true)}

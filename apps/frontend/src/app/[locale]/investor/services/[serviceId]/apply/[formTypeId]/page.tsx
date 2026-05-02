@@ -218,6 +218,7 @@ export default function ApplicationFormPage() {
     const [initialData, setInitialData] = useState<InitialFormData>({ fields: {}, addMore: {} });
     const [initialPageIndex, setInitialPageIndex] = useState(0);
     const [draftLoaded, setDraftLoaded] = useState(false);
+    const [enablePreview, setEnablePreview] = useState(false);
     const [approvedProjects, setApprovedProjects] = useState<ApprovedProjectOption[]>([]);
     const [selectedProject, setSelectedProject] = useState<ApprovedProjectOption | null>(null);
     const [projectLoading, setProjectLoading] = useState(false);
@@ -326,6 +327,16 @@ export default function ApplicationFormPage() {
             .then((res) => setConfig(res.data))
             .catch(() => setError(true))
             .finally(() => setLoading(false));
+
+        // Fetch service details to get enable_preview flag
+        apiClient
+            .get(`/master/service/service-id/${serviceId}`)
+            .then((res) => {
+                setEnablePreview(res.data?.enable_preview || false);
+            })
+            .catch(() => {
+                setEnablePreview(false);
+            });
     }, [serviceId, formTypeId, locale]);
 
     useEffect(() => {
@@ -692,6 +703,7 @@ export default function ApplicationFormPage() {
                         <FormRenderer
                             config={effectiveConfig}
                             serviceId={serviceId}
+                            enablePreview={enablePreview}
                             submissionId={submissionId || undefined}
                             initialData={initialData}
                             initialPageIndex={initialPageIndex}
