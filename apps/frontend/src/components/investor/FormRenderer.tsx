@@ -2449,7 +2449,7 @@ export function FormRenderer({
                         {pages.length === 0 ? (
                             <div className="p-3 text-muted bg-white rounded-3 border">No pages configured.</div>
                         ) : (
-                            <div className="d-flex justify-content-between align-items-top process-wrap mt-5">
+                            <div className="d-flex justify-content-start align-items-top process-wrap mt-5">
                                 {pages.map((p: any, idx: number) => {
                                     const isCurrent = idx === activePageIndex;
                                     const isCompleted = completedPages.has(idx);
