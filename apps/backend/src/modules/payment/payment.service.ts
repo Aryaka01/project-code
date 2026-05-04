@@ -37,11 +37,11 @@ export class PaymentService {
     await this.prisma.applicationHistory.create({
       data: {
         spTag: 'PAYMENT',
-        appId: BigInt(applicationId),
-        actionStatus: 'PAYMENT_SUCCESS',
+        appId: String(applicationId),
+        applicationStatus: 'PAYMENT_SUCCESS',
         comments: 'Payment completed successfully by Investor',
-        roleId: pendingPayment.userId ? Number(pendingPayment.userId) : 2,
-        createdOn: now,
+        roleId: String(pendingPayment.userId ?? 2),
+        addedDateTime: now,
       }
     });
 
@@ -53,9 +53,10 @@ export class PaymentService {
       if (submission) {
         await this.workflowRuntimeService.processAction({
           submissionId: applicationId,
-          userId: Number(pendingPayment.userId) || 2,
-          userRoleId: 2, // Assuming investor role
-          action: 'F', // Forward back to officer
+          serviceId: submission.serviceId,
+          userId: BigInt(pendingPayment.userId ?? 2),
+          userRoleId: 2,
+          action: 'F',
           comments: 'Payment completed successfully',
         });
       }
