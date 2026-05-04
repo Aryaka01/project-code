@@ -4,6 +4,32 @@ import { Strategy } from 'passport-jwt';
 import { Request } from 'express';
 import { PrismaService } from '../../database/prisma.service';
 
+const jwtUserSelect = {
+  id: true,
+  email: true,
+  user_type: true,
+  role_id: true,
+  tenant_id: true,
+  project_id: true,
+  is_email_verified: true,
+  last_login_at: true,
+  deleted_at: true,
+  role: {
+    select: {
+      name: true,
+    },
+  },
+  assignments: {
+    where: { is_active: true },
+    orderBy: { valid_from: 'desc' as const },
+    take: 1,
+    select: {
+      tenant_id: true,
+      project_id: true,
+    },
+  },
+};
+
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy) {
   constructor(private readonly prisma: PrismaService) {
@@ -20,14 +46,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
 
     const user = await this.prisma.users.findUnique({
       where: { id: userId },
-      include: {
-        role: true,
-        assignments: {
-          where: { is_active: true },
-          orderBy: { valid_from: 'desc' },
-          take: 1,
-        },
-      },
+      select: jwtUserSelect,
     });
 
     if (!user || user.deleted_at) {

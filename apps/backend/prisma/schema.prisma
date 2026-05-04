@@ -174,32 +174,32 @@ model Village {
 }
 
 model Department {
-  id               Int                                @id @default(autoincrement())
-  name             String
-  uniqueTag        String                             @unique
-  ip               String
-  secretKey        String
-  baseUrl          String
-  publicKey        String
-  abbreviation     String
-  boDeptId         Int?
-  order            Int?
-  icon             String?
-  deptType         Int                                @default(2)
-  tenant_id        Int?
-  isActive         Boolean                            @default(true)
-  createdAt        DateTime                           @default(now())
-  updatedAt        DateTime                           @updatedAt
-  issuerId         Int?
-  workflowConfigs  ApplicationWorkflowConfiguration[]
-  actMappings      ActPolicyNotificationDepartment[]
-  issuer           Issuer?                            @relation(fields: [issuerId], references: [id])
-  tenant           Tenant?                            @relation(fields: [tenant_id], references: [id])
-  documentMasters  DocumentMaster[]
+  id                Int                                @id @default(autoincrement())
+  name              String
+  uniqueTag         String                             @unique
+  ip                String
+  secretKey         String
+  baseUrl           String
+  publicKey         String
+  abbreviation      String
+  boDeptId          Int?
+  order             Int?
+  icon              String?
+  deptType          Int                                @default(2)
+  tenant_id         Int?
+  isActive          Boolean                            @default(true)
+  createdAt         DateTime                           @default(now())
+  updatedAt         DateTime                           @updatedAt
+  issuerId          Int?
+  workflowConfigs   ApplicationWorkflowConfiguration[]
+  actMappings       ActPolicyNotificationDepartment[]
+  issuer            Issuer?                            @relation(fields: [issuerId], references: [id])
+  tenant            Tenant?                            @relation(fields: [tenant_id], references: [id])
+  documentMasters   DocumentMaster[]
   investorDocuments InvestorDocument[]
-  kyiIcCalculators KyiIcCalculator[]
-  policies         policy_master[]
-  subDepartments   SubDepartment[]
+  kyiIcCalculators  KyiIcCalculator[]
+  policies          policy_master[]
+  subDepartments    SubDepartment[]
 
   @@map("m_departments")
 }
@@ -1076,6 +1076,8 @@ model Service {
   service_go_live_date        DateTime?
   service_end_date            DateTime?
   act_id                      Int?
+  popup_data                  String?                            @map("popup_data") @db.Text
+  enable_preview              Boolean                            @default(false) @map("enable_preview")
   workflowConfigs             ApplicationWorkflowConfiguration[]
   inspectionChecklists        InspectionChecklist[]
   inspectionTransactions      InspectionTransaction[]
@@ -2171,6 +2173,7 @@ model PaymentDetail {
   token                            String              @map("Token")
   worldlineMerchantTransactionTime DateTime            @map("worldline_Merchant_Transaction_Time")
   paymentMode                      String?             @map("paymentMode") @db.VarChar(255)
+  bifurcationDetails               Json?               @map("bifurcation_details")
   created                          DateTime            @map("created")
   updated                          DateTime?           @map("updated")
 
@@ -2787,6 +2790,7 @@ enum user_log_type {
 enum payment_status_code {
   F
   S
+  P
 
   @@map("payment_status_code")
 }

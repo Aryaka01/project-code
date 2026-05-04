@@ -68,6 +68,13 @@ export class ServiceController {
 
   // ================= GET ONE =================
 
+  @Get('service-id/:serviceId')
+  async findByServiceId(@Param('serviceId') serviceId: string) {
+
+    return this.serviceService.findByServiceId(serviceId);
+
+  }
+
   @Get(':id')
   async findOne(@Param('id') id: string) {
 

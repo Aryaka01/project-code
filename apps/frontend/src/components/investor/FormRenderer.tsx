@@ -20,6 +20,8 @@ import {
     isValidAadhaarNumber,
 } from '@/utils/formFieldRuntime';
 import { useServicePlugin } from '@/service-plugins/_loader';
+import { useAuthStore } from '@/store/authStore';
+import { FormPreview } from './FormPreview';
 
 const BOOTSTRAP_SPANS: Record<number, string> = { 1: "col-md-1", 2: "col-md-2", 3: "col-md-3", 4: "col-md-4", 5: "col-md-5", 6: "col-md-6", 7: "col-md-7", 8: "col-md-8", 9: "col-md-9", 10: "col-md-10", 11: "col-md-11", 12: "col-md-12" };
 
@@ -43,6 +45,7 @@ const ACTION_BUTTON_STYLES: Record<string, { bg: string; border: string }> = {
 type Props = {
     config: any;
     serviceId?: string;
+    enablePreview?: boolean;
     submissionId?: number;
     onSubmit?: (values: any, addMoreValues: any) => void;
     onSaveNext?: (payload: {
@@ -659,6 +662,7 @@ function DynamicFieldDropdown({ masterId, parentValue, value, onChange, disabled
 export function FormRenderer({
     config,
     serviceId,
+    enablePreview,
     submissionId,
     onSubmit,
     onSaveNext,
@@ -699,6 +703,7 @@ export function FormRenderer({
     const [uploadingFileByKey, setUploadingFileByKey] = useState<Record<string, boolean>>({});
     const [fileUploadErrorByKey, setFileUploadErrorByKey] = useState<Record<string, string>>({});
     const [addMoreGroupErrors, setAddMoreGroupErrors] = useState<Record<number, string>>({});
+    const [showPreview, setShowPreview] = useState(false);
     const apiBaseUrl = String(process.env.NEXT_PUBLIC_API_URL || '').replace(/\/$/, '');
     const autoFetchedSignatureByFieldRef = React.useRef<Record<string, string>>({});
     const autoFetchResponseCacheRef = React.useRef<Record<string, any>>({});
@@ -707,8 +712,10 @@ export function FormRenderer({
     const pages = config?.pages ?? [];
     const rules = Array.isArray(config?.rules) ? config.rules : [];
     const plugin = useServicePlugin(serviceId);
+    const authUser = useAuthStore((s) => s.user);
     const activePage = pages[activePageIndex];
     const isLastPage = activePageIndex === pages.length - 1;
+    const valuesRef = useRef<Record<string, any>>(values);
 
     useEffect(() => {
         setValues(initialData?.fields || {});
@@ -741,6 +748,39 @@ export function FormRenderer({
             return changed ? next : prev;
         });
     }, [allFields, initialData]);
+
+    useEffect(() => {
+        valuesRef.current = values;
+    }, [values]);
+
+    useEffect(() => {
+        if (!plugin?.onFieldChange) return;
+        let cancelled = false;
+
+        Promise.resolve(plugin.onFieldChange('__INIT__', undefined, valuesRef.current || {}))
+            .then((pluginResult) => {
+                if (cancelled) return;
+                if (!pluginResult || typeof pluginResult !== 'object') return;
+                setValues((prev) => {
+                    let changed = false;
+                    const next = { ...prev };
+                    Object.entries(pluginResult).forEach(([k, v]) => {
+                        if (next[k] !== v) {
+                            next[k] = v;
+                            changed = true;
+                        }
+                    });
+                    return changed ? next : prev;
+                });
+            })
+            .catch(() => {
+                // Ignore plugin init failures to keep form runtime stable.
+            });
+
+        return () => {
+            cancelled = true;
+        };
+    }, [plugin, initialData, authUser?.firstName, authUser?.lastName, authUser?.email]);
 
     // ── Formula Engine: scan all fields for component_props.formula ──────────
     const formulaFields = useMemo(() => {
@@ -1328,6 +1368,15 @@ export function FormRenderer({
         }
 
         if (value instanceof File || (value && typeof value === 'object' && value.name)) {
+            const maxSizeMbRaw = rules.max_size_mb ?? rules.maxSizeMb ?? rules.max_size ?? rules.maxSize;
+            const maxSizeMb = Number(maxSizeMbRaw);
+            if (Number.isFinite(maxSizeMb) && maxSizeMb > 0) {
+                const fileSize = Number((value as any)?.size || 0);
+                if (fileSize > maxSizeMb * 1024 * 1024) {
+                    return `File size must be up to ${maxSizeMb} MB`;
+                }
+            }
+
             const accept = rules.accept;
             if (accept) {
                 const fileExt = '.' + value.name.split('.').pop()?.toLowerCase();
@@ -1658,6 +1707,15 @@ export function FormRenderer({
                         </div>
                     );
                 }
+                // Special handling for "Same as Above" checkbox - render with label on same line
+                if (field.field_code === 'UK-FCL-03316_0' || field.field_code === 'UK-FCL-03120_0') {
+                    return (
+                        <label className="d-flex align-items-center gap-1 cursor-pointer">
+                            <Checkbox checked={!!val} onChange={(e) => handleChange(field.field_code, e.checked)} disabled={disabled} />
+                            <span className="fw-medium">{field.label || 'Same as Above'}</span>
+                        </label>
+                    );
+                }
                 return <div className="mt-2"><Checkbox checked={!!val} onChange={(e) => handleChange(field.field_code, e.checked)} disabled={disabled} /></div>;
             case 'date': {
                 const rules = (typeof field.validation_rule === 'string' ? safeParseJSON(field.validation_rule) : field.validation_rule) || {};
@@ -1665,7 +1723,44 @@ export function FormRenderer({
                     ...getDateValidationBounds('date', rules),
                     ...getProjectRegistrationDateBounds(String(field.field_code || ''), values),
                 };
-                return <Calendar className={css} value={val ? new Date(val) : null} onChange={(e) => handleChange(field.field_code, e.value)} showIcon disabled={disabled} placeholder={placeholder} minDate={minDate} maxDate={maxDate} />;
+                return (
+                    <Calendar
+                        className={css}
+                        value={val ? new Date(val) : null}
+                        onChange={(e) => {
+                            const newVal = e.value;
+                            // Create temporary values with the new date for validation context
+                            const contextValues = { ...values, [field.field_code]: newVal };
+
+                            // Call plugin validation directly with the updated context
+                            let validationErr = '';
+                            if (plugin?.validateField) {
+                                validationErr = plugin.validateField(String(field.field_code || ''), newVal, contextValues) || '';
+                            }
+
+                            if (validationErr) {
+                                // Validation failed - clear the field and show error
+                                setTouched(prev => new Set(prev).add(field.field_code));
+                                setErrors(prev => ({ ...prev, [field.field_code]: validationErr }));
+                                handleChange(field.field_code, null);
+                            } else {
+                                // Validation passed - set the value normally
+                                handleChange(field.field_code, newVal);
+                                // Clear any existing error for this field
+                                setErrors(prev => {
+                                    const updatedErr = { ...prev };
+                                    delete updatedErr[field.field_code];
+                                    return updatedErr;
+                                });
+                            }
+                        }}
+                        showIcon
+                        disabled={disabled}
+                        placeholder={placeholder}
+                        minDate={minDate}
+                        maxDate={maxDate}
+                    />
+                );
             }
             case 'datetime-local': {
                 const rules = (typeof field.validation_rule === 'string' ? safeParseJSON(field.validation_rule) : field.validation_rule) || {};
@@ -2207,20 +2302,26 @@ export function FormRenderer({
 
         const required = (computedOverrides[field.field_code]?.required ?? field.is_required === 'Y');
         const inlineDocs = docsForField(String(field.field_code || ''));
+
+        // Skip label for "Same as Above" checkbox - label is rendered with checkbox
+        const skipLabel = field.field_code === 'UK-FCL-03316_0' || field.field_code === 'UK-FCL-03120_0';
+
         return (
             <div className="d-flex flex-column h-100">
-                <div className="mb-2">
-                    <label className="form-label fw-semibold text-secondary d-flex align-items-center m-0" style={{ fontSize: '0.95rem' }}>
-                        <span className="me-1">{field.label}</span>
-                        {required && !readOnly && <span className="text-danger me-2">*</span>}
-                        {field.help_text && (
-                            <>
-                                <i className="pi pi-question-circle text-primary cursor-pointer ms-1" id={`tooltip_${field.id}`} data-pr-tooltip={field.help_text} data-pr-position="top" style={{ fontSize: '1.1rem' }} />
-                                <Tooltip target={`#tooltip_${field.id}`} />
-                            </>
-                        )}
-                    </label>
-                </div>
+                {!skipLabel && (
+                    <div className="mb-2">
+                        <label className="form-label fw-semibold text-secondary d-flex align-items-center m-0" style={{ fontSize: '0.95rem' }}>
+                            <span className="me-1">{field.label}</span>
+                            {required && !readOnly && <span className="text-danger me-2">*</span>}
+                            {field.help_text && (
+                                <>
+                                    <i className="pi pi-question-circle text-primary cursor-pointer ms-1" id={`tooltip_${field.id}`} data-pr-tooltip={field.help_text} data-pr-position="top" style={{ fontSize: '1.1rem' }} />
+                                    <Tooltip target={`#tooltip_${field.id}`} />
+                                </>
+                            )}
+                        </label>
+                    </div>
+                )}
                 <div className="field-input-with-upload d-flex align-items-stretch flex-grow-1">
                     <div className="field-input-holder flex-grow-1">
                         {renderInput(field)}
@@ -2314,7 +2415,7 @@ export function FormRenderer({
         );
     };
 
-    const completionPercent = pages.length ? Math.round(((activePageIndex + 1) / pages.length) * 100) : 0;
+    const completionPercent = pages.length ? Math.round((activePageIndex / pages.length) * 100) : 0;
 
     return (
         <div className="p-fluid investor-runtime-form">
@@ -2483,6 +2584,18 @@ export function FormRenderer({
                 </div>
 
                 <div className="d-flex gap-2">
+                    {isLastPage && enablePreview && (
+                        <button
+                            type="button"
+                            onClick={() => setShowPreview(true)}
+                            disabled={isSubmitting}
+                            className="px-4 py-2 border-1 rounded fw-medium text-sm d-flex align-items-center gap-2"
+                            style={{ background: '#f5f3ff', color: '#7c3aed', border: '1px solid #ede9fe', opacity: isSubmitting ? 0.6 : 1 }}
+                        >
+                            <i className="pi pi-eye" />
+                            <span>Preview Application</span>
+                        </button>
+                    )}
                     <button
                         type="button"
                         onClick={onNext}
@@ -2550,7 +2663,15 @@ export function FormRenderer({
                     box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.16);
                 }
             `}</style>
+
+            {showPreview && (
+                <FormPreview
+                    config={config}
+                    values={values}
+                    addMoreValues={addMoreValues}
+                    onClose={() => setShowPreview(false)}
+                />
+            )}
         </div>
     );
 }
-

@@ -148,6 +148,21 @@ const ActionShell = ({
   const [submitError, setSubmitError] = useState<string | null>(null);
   const { data: departments = [] } = useDepartments();
 
+  // Payment Demand State
+  const [generatePayment, setGeneratePayment] = useState(false);
+  const [paymentAmount, setPaymentAmount] = useState<number>(0);
+  const [bifurcations, setBifurcations] = useState<Array<{ name: string; amount: number }>>([]);
+
+  const updatePaymentPayload = (amount: number, bifs: Array<{ name: string; amount: number }>) => {
+    setShellState((prev) => ({
+      ...prev,
+      blockPayload: {
+        ...(prev.blockPayload || {}),
+        paymentDemand: { amount, bifurcation: bifs },
+      },
+    }));
+  };
+
   const updateSupportiveDocument = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (!file) return;
@@ -500,6 +515,19 @@ const ActionShell = ({
       setSubmitError("Remarks are required for Revert Back to Investor.");
       return;
     }
+
+    if (generatePayment) {
+      if (paymentAmount <= 0) {
+        setSubmitError("Payment amount must be greater than 0");
+        return;
+      }
+      const totalBifurcation = bifurcations.reduce((sum, b) => sum + Number(b.amount || 0), 0);
+      if (bifurcations.length > 0 && totalBifurcation !== paymentAmount) {
+        setSubmitError("Bifurcation total must equal the payment amount");
+        return;
+      }
+    }
+
     onSubmit();
   }, [
     currentAction,
@@ -533,6 +561,104 @@ const ActionShell = ({
           />
         </div>
       </div>
+
+      {isActionable && (
+        <div className="mb-3">
+          <div className="form-check">
+            <input
+              type="checkbox"
+              className="form-check-input"
+              id="genPaymentDemand"
+              checked={generatePayment}
+              onChange={(e) => {
+                setGeneratePayment(e.target.checked);
+                if (!e.target.checked) {
+                  setShellState((prev) => {
+                    const newPayload = { ...prev.blockPayload };
+                    delete newPayload.paymentDemand;
+                    return { ...prev, blockPayload: newPayload };
+                  });
+                } else {
+                  updatePaymentPayload(paymentAmount, bifurcations);
+                }
+              }}
+            />
+            <label className="form-check-label fw-semibold" htmlFor="genPaymentDemand">
+              Generate Payment Demand
+            </label>
+          </div>
+          {generatePayment && (
+            <div className="mt-2 p-3 border rounded bg-light">
+              <div className="mb-3">
+                <label className="form-label">Total Amount</label>
+                <input
+                  type="number"
+                  className="form-control"
+                  value={paymentAmount}
+                  onChange={(e) => {
+                    const amt = Number(e.target.value);
+                    setPaymentAmount(amt);
+                    updatePaymentPayload(amt, bifurcations);
+                  }}
+                />
+              </div>
+              <div className="mb-2">
+                <label className="form-label fw-semibold">Fee Bifurcation (Optional)</label>
+                {bifurcations.map((bif, idx) => (
+                  <div key={idx} className="d-flex gap-2 mb-2">
+                    <input
+                      type="text"
+                      className="form-control"
+                      placeholder="Fee Name (e.g., Application Fee)"
+                      value={bif.name}
+                      onChange={(e) => {
+                        const newBifs = [...bifurcations];
+                        newBifs[idx].name = e.target.value;
+                        setBifurcations(newBifs);
+                        updatePaymentPayload(paymentAmount, newBifs);
+                      }}
+                    />
+                    <input
+                      type="number"
+                      className="form-control"
+                      placeholder="Amount"
+                      value={bif.amount}
+                      onChange={(e) => {
+                        const newBifs = [...bifurcations];
+                        newBifs[idx].amount = Number(e.target.value);
+                        setBifurcations(newBifs);
+                        updatePaymentPayload(paymentAmount, newBifs);
+                      }}
+                    />
+                    <button
+                      type="button"
+                      className="btn btn-outline-danger btn-sm"
+                      onClick={() => {
+                        const newBifs = bifurcations.filter((_, i) => i !== idx);
+                        setBifurcations(newBifs);
+                        updatePaymentPayload(paymentAmount, newBifs);
+                      }}
+                    >
+                      Remove
+                    </button>
+                  </div>
+                ))}
+                <button
+                  type="button"
+                  className="btn btn-outline-primary btn-sm mt-1"
+                  onClick={() => {
+                    const newBifs = [...bifurcations, { name: "", amount: 0 }];
+                    setBifurcations(newBifs);
+                    updatePaymentPayload(paymentAmount, newBifs);
+                  }}
+                >
+                  + Add Fee Component
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
 
       {forwardNeedsDepartmentSelection && (
         <div className="mb-3">

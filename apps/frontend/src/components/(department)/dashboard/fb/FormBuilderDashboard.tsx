@@ -64,10 +64,10 @@ export default function FormBuilderDashboard() {
       {/* Header */}
       <div style={{ marginBottom: '1.5rem' }}>
         <h2 style={{ fontSize: '1.4rem', fontWeight: 700, margin: '0 0 4px', color: '#111827' }}>
-          Officer Dashboard
+          Welcome to {user?.roleName || config.roleLabel} Dashboard Panel
         </h2>
         <p style={{ margin: 0, color: '#6b7280', fontSize: '0.875rem' }}>
-          {config.roleLabel} — manage your pending service applications.
+          {user?.roleName || config.roleLabel} — manage your pending service applications.
         </p>
       </div>
 

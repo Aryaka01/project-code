@@ -77,4 +77,12 @@ export class CreateServiceDto {
   @IsOptional()
   @IsNumber()
   projectId?: number;
+
+  @IsOptional()
+  @IsString()
+  popupData?: string | null;
+
+  @IsOptional()
+  @IsBoolean()
+  enablePreview?: boolean;
 }

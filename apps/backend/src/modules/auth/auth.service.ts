@@ -33,6 +33,96 @@ function generateIuid(): string {
   return String(n);
 }
 
+const userBaseSelect = {
+  id: true,
+  email: true,
+  password_hash: true,
+  salt: true,
+  user_type: true,
+  role_id: true,
+  tenant_id: true,
+  project_id: true,
+  is_email_verified: true,
+  last_login_at: true,
+  deleted_at: true,
+};
+
+const roleSelect = {
+  id: true,
+  name: true,
+};
+
+const tenantSelect = {
+  slug: true,
+  name: true,
+  logo_url: true,
+  availableThemes: true,
+};
+
+const assignmentSelect = {
+  tenant_id: true,
+  project_id: true,
+  tenant: {
+    select: tenantSelect,
+  },
+};
+
+const investorProfileSelect = {
+  id: true,
+  uid: true,
+  first_name: true,
+  last_name: true,
+  pan_card: true,
+  adhaar_number: true,
+  mobile_number: true,
+  country_name: true,
+  state_name: true,
+  city_name: true,
+  district_name: true,
+  pin_code: true,
+  address: true,
+  legal_entity_name: true,
+  cons_pan_card: true,
+  cons_first_name: true,
+  cons_last_name: true,
+  cons_mobile_number: true,
+  cons_email: true,
+  cons_country_name: true,
+  cons_state_name: true,
+};
+
+const departmentUserSelect = {
+  id: true,
+  full_name: true,
+  email: true,
+  mobile: true,
+  dept_id: true,
+  district_id: true,
+  office_id: true,
+};
+
+const authUserSelect = {
+  ...userBaseSelect,
+  investor_profile: {
+    select: investorProfileSelect,
+  },
+  department_user: {
+    select: departmentUserSelect,
+  },
+  role: {
+    select: roleSelect,
+  },
+  tenant: {
+    select: tenantSelect,
+  },
+  assignments: {
+    where: { is_active: true },
+    orderBy: { valid_from: 'desc' as const },
+    take: 1,
+    select: assignmentSelect,
+  },
+};
+
 @Injectable()
 export class AuthService {
   constructor(
@@ -44,6 +134,7 @@ export class AuthService {
   async register(dto: RegisterDto) {
     const existing = await this.prisma.users.findFirst({
       where: { email: dto.email, deleted_at: null },
+      select: userBaseSelect,
     });
 
     if (existing) {
@@ -70,6 +161,7 @@ export class AuthService {
         is_email_verified: 0,
         role_id: roleId,
       },
+      select: userBaseSelect,
     });
 
     if (registrationUserType === 'DEPARTMENT') {
@@ -123,18 +215,7 @@ export class AuthService {
     try {
       const user = await this.prisma.users.findFirst({
         where: { email: dto.email, deleted_at: null },
-        include: {
-          investor_profile: true,
-          department_user: true,
-          role: true,
-          tenant: true,
-          assignments: {
-            where: { is_active: true },
-            orderBy: { valid_from: 'desc' },
-            take: 1,
-            include: { tenant: true },
-          },
-        },
+        select: authUserSelect,
       });
 
       if (!user) {
@@ -185,6 +266,7 @@ export class AuthService {
       await this.prisma.users.update({
         where: { id: user.id },
         data: { last_login_at: new Date() },
+        select: { id: true },
       });
 
       await this.logUserEvent(
@@ -219,18 +301,7 @@ export class AuthService {
   async getCurrentUser(userId: bigint) {
     const user = await this.prisma.users.findUnique({
       where: { id: userId },
-      include: {
-        investor_profile: true,
-        department_user: true,
-        role: true,
-        tenant: true,
-        assignments: {
-          where: { is_active: true },
-          orderBy: { valid_from: 'desc' },
-          take: 1,
-          include: { tenant: true },
-        },
-      },
+      select: authUserSelect,
     });
 
     if (!user || user.deleted_at) {
@@ -251,7 +322,12 @@ export class AuthService {
   async updateCurrentInvestorProfile(userId: bigint, dto: UpdateProfileDto) {
     const user = await this.prisma.users.findUnique({
       where: { id: userId },
-      include: { investor_profile: true },
+      select: {
+        ...userBaseSelect,
+        investor_profile: {
+          select: investorProfileSelect,
+        },
+      },
     });
 
     if (!user || user.deleted_at) {
@@ -302,6 +378,7 @@ export class AuthService {
   async changePassword(userId: bigint, dto: ChangePasswordDto) {
     const user = await this.prisma.users.findUnique({
       where: { id: userId },
+      select: userBaseSelect,
     });
 
     if (!user || user.deleted_at) {
@@ -334,6 +411,7 @@ export class AuthService {
         password_hash: passwordHash,
         salt,
       },
+      select: { id: true },
     });
 
     return ResponseHelper.success('Password updated successfully');
@@ -600,18 +678,7 @@ export class AuthService {
       where: { token_hash: token },
       include: {
         user: {
-          include: {
-            investor_profile: true,
-            department_user: true,
-            role: true,
-            tenant: true,
-            assignments: {
-              where: { is_active: true },
-              orderBy: { valid_from: 'desc' },
-              take: 1,
-              include: { tenant: true },
-            },
-          },
+          select: authUserSelect,
         },
       },
     });
@@ -628,6 +695,7 @@ export class AuthService {
       await tx.users.update({
         where: { id: userToken.user_id },
         data: { is_email_verified: 1 },
+        select: { id: true },
       });
 
       await tx.user_tokens.update({
@@ -665,6 +733,7 @@ export class AuthService {
   async resendVerificationEmail(email: string) {
     const user = await this.prisma.users.findFirst({
       where: { email, deleted_at: null },
+      select: userBaseSelect,
     });
 
     if (!user) throw new UnauthorizedException('User not found');
@@ -708,6 +777,7 @@ export class AuthService {
   async forgotPassword(email: string) {
     const user = await this.prisma.users.findFirst({
       where: { email, deleted_at: null },
+      select: userBaseSelect,
     });
 
     if (!user) {
@@ -756,7 +826,11 @@ export class AuthService {
   async resetPassword(token: string, newPassword: string) {
     const userToken = await this.prisma.user_tokens.findUnique({
       where: { token_hash: token },
-      include: { user: true },
+      include: {
+        user: {
+          select: userBaseSelect,
+        },
+      },
     });
 
     if (!userToken || userToken.used_at || userToken.expires_at < new Date()) {
@@ -773,6 +847,7 @@ export class AuthService {
       await tx.users.update({
         where: { id: userToken.user_id },
         data: { password_hash: passwordHash },
+        select: { id: true },
       });
 
       await tx.user_tokens.update({
@@ -797,6 +872,7 @@ export class AuthService {
     if (email) {
       const user = await this.prisma.users.findFirst({
         where: { email, deleted_at: null },
+        select: userBaseSelect,
       });
 
       if (user) {
@@ -837,18 +913,7 @@ export class AuthService {
   async getUserById(userId: bigint) {
   const user = await this.prisma.users.findUnique({
     where: { id: userId },
-    include: {
-      investor_profile: true,
-      department_user: true,
-      role: true,
-      tenant: true,
-      assignments: {
-        where: { is_active: true },
-        orderBy: { valid_from: 'desc' },
-        take: 1,
-        include: { tenant: true },
-      },
-    },
+    select: authUserSelect,
   });
 
   if (!user || user.deleted_at) {
