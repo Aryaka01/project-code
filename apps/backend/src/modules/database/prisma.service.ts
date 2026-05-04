@@ -1,4 +1,4 @@
-import { Injectable, OnModuleInit, OnModuleDestroy } from '@nestjs/common';
+import { Injectable, OnModuleInit, OnModuleDestroy, Logger } from '@nestjs/common';
 import { PrismaClient, Prisma } from '@prisma/client';
 
 /**
@@ -51,8 +51,21 @@ export class PrismaService
   extends PrismaClient
   implements OnModuleInit, OnModuleDestroy
 {
+  private readonly logger = new Logger(PrismaService.name);
+
   constructor() {
-    super();
+    // Limit connection pool to prevent exhausting PostgreSQL max_connections
+    const databaseUrl = process.env.DATABASE_URL || '';
+    const separator = databaseUrl.includes('?') ? '&' : '?';
+    const pooledUrl = `${databaseUrl}${separator}connection_limit=10&pool_timeout=10`;
+
+    super({
+      datasources: {
+        db: {
+          url: pooledUrl,
+        },
+      },
+    });
     
     // Prisma 6 universal solution using Extensions ($extends)
     // We return the extended client from the constructor to replace the instance
@@ -84,14 +97,14 @@ export class PrismaService
   }
 
   async onModuleInit() {
-    // Note: The extended client doesn't have $connect, 
-    // but the base client does. However, since we returned 'any', 
-    // we should be careful. 
-    // Usually $connect is called automatically on first query.
+    this.logger.log('Connecting to database (pool_size=10)...');
     await (this as any).$connect?.();
+    this.logger.log('Database connected successfully.');
   }
 
   async onModuleDestroy() {
+    this.logger.log('Disconnecting from database...');
     await (this as any).$disconnect?.();
+    this.logger.log('Database disconnected.');
   }
 }

@@ -56,6 +56,7 @@ export default function LayoutClient({
       />
       <Script
         src="https://cdn.jsdelivr.net/npm/altcha/dist/altcha.min.js"
+        type="module"
         strategy="afterInteractive"
       />
     </>

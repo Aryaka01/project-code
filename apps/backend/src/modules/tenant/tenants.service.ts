@@ -172,7 +172,7 @@ export class TenantsService {
   async getThemes(id: number) {
     const tenant = await this.prisma.tenant.findUnique({ where: { id } });
     if (!tenant) {
-      throw new Error(`Tenant with id ${id} not found`);
+      return [];
     }
     return tenant.availableThemes || [];
   }

@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from 'react';
-import { useRouter } from '@/navigation';
+import { useRouter, Link } from '@/navigation';
 import { useFbInbox, useFbTimeline, FbInboxItem } from '@/hooks/department/fb/useFbInbox';
 import { useAuth } from '@/hooks/useAuth';
 import type { TabConfig } from './roleConfig';
@@ -222,13 +222,19 @@ export function MiddleSection({ tabs, statusFilter, enabled }: MiddleSectionProp
                     </td>
                     <td style={{ padding: '10px 14px' }}>
                       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                        { item.status !='A' && item.statusLabel !='Approved' && <button
-                          title="View / Process Application"
-                          onClick={() => router.push(`/department/fb-dashboard/application/${item.submissionId}` as any)}
-                          style={{ background: '#2563eb', color: '#fff', border: 'none', borderRadius: 6, padding: '5px 12px', fontSize: '0.78rem', fontWeight: 600, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 4 }}
-                        >
-                          ⚙️ Process
-                        </button> }
+                        { item.status !='A' && item.statusLabel !='Approved' && (
+                          <Link
+                            href={`/department/fb-dashboard/application/${item.submissionId}`}
+                            style={{ textDecoration: 'none' }}
+                          >
+                            <button
+                              title="View / Process Application"
+                              style={{ background: '#2563eb', color: '#fff', border: 'none', borderRadius: 6, padding: '5px 12px', fontSize: '0.78rem', fontWeight: 600, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 4 }}
+                            >
+                              ⚙️ Process
+                            </button>
+                          </Link>
+                        ) }
                         <button
                           title="Print Application"
                           onClick={() => window.open(`/en/department/fb-dashboard/application/${item.submissionId}/print`, '_blank')}

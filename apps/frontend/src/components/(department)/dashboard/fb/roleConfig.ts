@@ -147,6 +147,22 @@ export const ROLE_CONFIG: Record<number, RoleDashboardConfig> = {
     ],
     tableColumns: ['submissionId', 'unitName', 'serviceName', 'department', 'receivedDate', 'statusLabel', 'action'],
   },
+
+  // ── Content Approver (role 222) ───────────────────────────────────────────
+  222: {
+    roleLabel: 'Content Approver',
+    tabs: DEFAULT_TABS,
+    leftStats: [
+      { key: 'P', label: 'Pending',  color: '#f59e0b' },
+      { key: 'A', label: 'Approved', color: '#10b981' },
+      { key: 'R', label: 'Rejected', color: '#ef4444' },
+    ],
+    quickLinks: [
+      { label: 'Open Inbox', href: '/department/workflow', icon: '📥' },
+    ],
+    tableColumns: DEFAULT_COLUMNS,
+  },
+
 };
 
 /** Returns config for roleId, falling back to a sensible default. */

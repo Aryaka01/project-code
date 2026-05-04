@@ -53,7 +53,6 @@ export const useDynamicPopupService = () => {
 
 import React from 'react';
 import { Dialog } from 'primereact/dialog';
-import { DynamicPopupConfig, PopupSection } from '@/types/popupConfig';
 
 interface DynamicServicePopupProps {
   visible: boolean;
@@ -70,7 +69,7 @@ export const DynamicServicePopup: React.FC<DynamicServicePopupProps> = ({
 
   useEffect(() => {
     if (config && visible) {
-      setActiveSection(config.defaultSection || config.sections[0]?.id || '');
+      setActiveSection((config as any).defaultSection || config.sections[0]?.id || '');
     }
   }, [config, visible]);
 
@@ -159,7 +158,7 @@ const DynamicSectionRenderer: React.FC<DynamicSectionRendererProps> = ({ section
 
 // Individual section components would fetch their data dynamically
 const ChecklistSection: React.FC<{ sectionId: string }> = ({ sectionId }) => {
-  const [checklistItems, setChecklistItems] = useState([]);
+  const [checklistItems, setChecklistItems] = useState<any[]>([]);
 
   useEffect(() => {
     fetch(`/api/popups/sections/${sectionId}/checklist`)
@@ -183,7 +182,7 @@ const ChecklistSection: React.FC<{ sectionId: string }> = ({ sectionId }) => {
 };
 
 const ProcessSection: React.FC<{ sectionId: string }> = ({ sectionId }) => {
-  const [processSteps, setProcessSteps] = useState([]);
+  const [processSteps, setProcessSteps] = useState<any[]>([]);
 
   useEffect(() => {
     fetch(`/api/popups/sections/${sectionId}/process`)
@@ -209,3 +208,5 @@ const ProcessSection: React.FC<{ sectionId: string }> = ({ sectionId }) => {
 };
 
 // Similar implementations for TimelineSection and DocumentsSection...
+const TimelineSection: React.FC<{ sectionId: string }> = () => <div>Timeline implementation coming soon</div>;
+const DocumentsSection: React.FC<{ sectionId: string }> = () => <div>Documents implementation coming soon</div>;
