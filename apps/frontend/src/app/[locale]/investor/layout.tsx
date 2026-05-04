@@ -1,9 +1,4 @@
 "use client";
-<<<<<<< HEAD
-
-import "bootstrap/dist/js/bootstrap.bundle.min.js";
-=======
->>>>>>> origin/main
 import "./investor.css";
 import React, { useEffect, useMemo } from "react";
 import { usePathname } from "next/navigation";
@@ -103,7 +98,6 @@ function InvestorLayoutContent({ children }: { children: React.ReactNode }) {
   /* ✅ Load Bootstrap client-side only */
   useEffect(() => {
     if (typeof document === "undefined") return;
-    // @ts-ignore - Bootstrap bundle doesn't have type definitions
     import("bootstrap/dist/js/bootstrap.bundle.min.js").catch(() => {
       // Bootstrap already loaded or optional
     });

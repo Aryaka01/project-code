@@ -1494,8 +1494,8 @@ body {
 }
 
 .inner-main-wrap { flex:1;padding:24px;overflow:auto;}
-.page-title { font-size:1.4rem;font-weight:700;margin:0 0 4px 0;color:#111827;}
-.page-subtitle { margin:0;color:#6b7280;font-size:0.9rem;font-weight:500;}
+.page-title { font-size:1.4rem;font-weight:600;margin:0 0 4px 0;color:var(--primary-color);}
+.page-subtitle { margin:0;color:var(--primary-color);font-size:0.9rem;font-weight:400;}
 
 /* Datat Table */
 .data-table-wrap {

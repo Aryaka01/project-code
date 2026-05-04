@@ -1,11 +1,7 @@
 'use client';
-<<<<<<< HEAD
-import Modal from '@/components/common/Modal';
-import Image from 'next/image';
-=======
->>>>>>> origin/main
 import { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
+import Image from 'next/image';
 import Modal from '@/components/common/Modal';
 import InprincipleNewProjectModal from './inprinciple/InprincipleNewProjectModal';
 import { InprincipleApplicationList } from './inprinciple/applicationcomponent';
@@ -18,11 +14,7 @@ export const InvestorDashboard = () => {
   const params = useParams();
   const locale = (params?.locale as string) || 'en';
   const [showNewProject, setShowNewProject] = useState(false);
-<<<<<<< HEAD
   const [showChecklistModal, setShowChecklistModal] = useState(false);
-  const [checklistStep, setChecklistStep] = useState(1);
-=======
->>>>>>> origin/main
   const [isRouting, setIsRouting] = useState(false);
   const [applicationCount, setApplicationCount] = useState(0);
   const [popupVisible, setPopupVisible] = useState(false);
@@ -278,7 +270,6 @@ const handleOpenMarriageChecklist = () => {
           }}
         />
 
-<<<<<<< HEAD
         <Modal isOpen={showChecklistModal} onClose={() => setShowChecklistModal(false)} title="Marriage Registration Checklist">
           <div className="max-h-[520px] overflow-y-auto space-y-4 text-sm text-gray-700 pr-2 scl-content">
             <p className="font-semibold mb-2">• Memorandum of marriage Form D details are correctly entered</p>
@@ -288,133 +279,9 @@ const handleOpenMarriageChecklist = () => {
               <li>b. Birth certificate</li>
               <li>c. Passport</li>
               <li>d. Domicile certificate</li>
-              <li>e. SSC / HSC certificate</li>
             </ul>
-            <p className="font-semibold mb-2">Proof of residence (Attested photocopy of any one of the following)</p>
-            <ul className="list-disc space-y-2 pl-6">
-              <li>a. Ration Card</li>
-              <li>b. Election Card</li>
-              <li>c. Electricity bill (in the name of person)</li>
-              <li>d. Telephone bill (in the name of person)</li>
-              <li>e. Passport</li>
-              <li>f. Aadhaar Card</li>
-              <li>g. Others</li>
-            </ul>
-            <p className="font-semibold mb-2">Registered Address proof of Witnesses</p>
-            <p>Witness 1 / 2 / 3</p>
-            <ul className="list-disc space-y-2 pl-6">
-              <li>a. Ration Card</li>
-              <li>b. Election Card</li>
-              <li>c. Electricity bill (in the name of person)</li>
-              <li>d. Telephone bill (in the name of person)</li>
-              <li>e. Passport</li>
-              <li>f. Aadhaar Card</li>
-              <li>Others</li>
-            </ul>
-            <p className="font-semibold mb-2">Copy of Wedding card</p>
-            <ul className="list-disc space-y-2 pl-6">
-              <li>a. Invitation Card (Marriage Invitation Card / Lagnachi Nimantran Patrika)</li>
-              <li>b. Alternative to Invitation Card (If the invitation card is not available, a ₹100/- General Stamp Paper)</li>
-            </ul>
-            <ul className="list-disc space-y-2 pl-6">
-              <li>a. Name and sign of the Bride, Groom, Witness 1 / 2 / 3, Priest</li>
-              <li>b. Passport size photographs of the Bride, Groom, Witness 1 / 2 / 3, Priest / Qazi</li>
-              <li>c. Self Declaration Letter of the Bride, Groom (Attested copy)</li>
-              <li>d. Colored Photo of Marriage Ceremony</li>
-            </ul>
-            <p className="font-semibold mb-2">Additional documents</p>
-            <ul className="list-disc space-y-2 pl-6">
-              <li>a. Signed marriage declaration from both partners</li>
-              <li>b. Marriage invitation card or ₹100/- general stamp paper</li>
-              <li>c. Two passport photographs of both partners</li>
-            </ul>
-          </div>
-          <div className="mt-6 flex justify-between">
-            {checklistStep === 1 ? (
-              <button
-                type="button"
-                onClick={() => {
-                  setShowChecklistModal(false);
-                  setChecklistStep(1);
-                }}
-                className="rounded-full border border-gray-300 bg-white px-5 py-2.5 text-sm font-semibold text-gray-700 hover:bg-gray-50"
-              >
-                Cancel
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => setChecklistStep(1)}
-                className="rounded-full border border-gray-300 bg-white px-5 py-2.5 text-sm font-semibold text-gray-700 hover:bg-gray-50"
-              >
-                Back
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={() => {
-                if (checklistStep === 1) {
-                  setChecklistStep(2);
-                } else {
-                  setShowChecklistModal(false);
-                  setChecklistStep(1);
-                }
-              }}
-              className="rounded-full bg-primary px-5 py-2.5 text-sm font-semibold text-white hover:bg-primary-dark"
-            >
-              Proceed
-            </button>
           </div>
         </Modal>
-=======
-        {/* Unified Service Popup with Radio Buttons */}
-        {popupVisible && (
-          <div className="fixed inset-0 z-[10000] flex items-center justify-center bg-black/40 p-4">
-            <div className="w-full max-w-5xl overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-2xl">
-              <div className="flex flex-col gap-2 border-b px-6 py-4 sm:flex-row sm:items-start sm:justify-between">
-                <div>
-                  <h2 className="text-xl font-semibold text-slate-900">{popupTitle}</h2>
-                  <p className="text-sm text-slate-600">{popupServiceName}</p>
-                </div>
-                <button
-                  type="button"
-                  className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-50 hover:text-slate-900"
-                  onClick={() => setPopupVisible(false)}
-                  aria-label="Close popup"
-                >
-                  <span className="text-2xl leading-none">×</span>
-                </button>
-              </div>
-
-              <div className="border-b px-6 py-4">
-                <div className="flex flex-wrap gap-3">
-                  {popupTabs.map((tab) => (
-                    <div key={tab.id} className="form-check">
-                      <input
-                        className="form-check-input"
-                        type="radio"
-                        name="investorPopupTab"
-                        id={`tab-${tab.id}`}
-                        value={tab.id}
-                        checked={activeTab === tab.id}
-                        onChange={(e) => setActiveTab(e.target.value)}
-                      />
-                      <label className="form-check-label" htmlFor={`tab-${tab.id}`}>
-                        {tab.icon && <i className={`${tab.icon} me-2`}></i>}
-                        <span className="fw-semibold">{tab.label}</span>
-                      </label>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              <div className="max-h-[70vh] overflow-y-auto px-6 py-5">
-                {popupTabs.find((tab) => tab.id === activeTab)?.content}
-              </div>
-            </div>
-          </div>
-        )}
->>>>>>> origin/main
 
         {isRouting && (
           <div className="investor-route-loader pointer-events-none">
@@ -424,7 +291,6 @@ const handleOpenMarriageChecklist = () => {
                 alt="Invest Uttarakhand"
                 className="investor-route-loader-logo"
                 width={100}
-                height={100}
               />
             </div>
           </div>
