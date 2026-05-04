@@ -365,6 +365,7 @@ def generate_json(req: GenerateRequest):
             form_type_id=req.form_type_id,
             existing_categories=existing_cats,
             existing_fields=existing_fields,
+            tenant_id=req.tenant_id,
             existing_masters=existing_masters,
             tenant_id=req.tenant_id,
             file_bytes=cached_bytes,

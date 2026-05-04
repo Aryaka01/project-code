@@ -1,7 +1,8 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useRef, useState, useMemo, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
+import { Plus, Trash2, CreditCard } from 'lucide-react';
 import apiClient from '@/lib/api-client';
 import type { OfficerFormData } from '@/hooks/department/fb/useFbInbox';
 
@@ -50,6 +51,7 @@ const BTN_COLOR: Record<string, { bg: string; color: string; border: string }> =
   forward:               { bg: '#2563eb', color: '#fff', border: '#1d4ed8' },
   revert:                { bg: '#f59e0b', color: '#fff', border: '#d97706' },
   'revert to applicant': { bg: '#f59e0b', color: '#fff', border: '#d97706' },
+  challan:               { bg: '#0ea5e9', color: '#fff', border: '#0284c7' },
 };
 
 function btnStyle(label: string, disabled: boolean): React.CSSProperties {
@@ -237,7 +239,19 @@ export default function FbOfficerForm({
   const [doneAction, setDoneAction] = useState<string | null>(null);
   const [error, setError]           = useState<string | null>(null);
 
+  // --- Payment Demand State ---
+  const [generatePayment, setGeneratePayment] = useState(true); // Always true if step allows it
+  const [bifurcations, setBifurcations] = useState([{ name: '', amount: 0 }]);
+
+  const totalAmount = useMemo(() => 
+    bifurcations.reduce((sum, b) => sum + (Number(b.amount) || 0), 0)
+  , [bifurcations]);
+
+  // Check if current process node allows payment demand
+  const paymentDemandAllowed = !!data?.allowPaymentDemand;
+
   const handleAction = async (label: string, fieldCode?: string) => {
+    const canDemandPayment = paymentDemandAllowed;
     // V2 workflow: fieldCode IS the actionCode (e.g. FORWARD, REJECT)
     // V1 legacy: fall back to label-based mapping
     const action = fieldCode || getActionCode(label);
@@ -292,13 +306,34 @@ export default function FbOfficerForm({
         supportiveDocument = uploadRes.data?.filename || '';
       }
 
-      await apiClient.post('/fb-dashboard/submit-action', {
+      const payload: any = {
         submissionId,
         action,
         comment,
         supportiveDocument: supportiveDocument || undefined,
         applicationData: dynamicData,
-      });
+      };
+
+      // Add payment demand if action is CHALLAN or flag is enabled
+      const isChallanAction = action === 'CHALLAN';
+      
+      if (canDemandPayment && (isChallanAction || generatePayment)) {
+        if (totalAmount <= 0) {
+          setError('Please enter a valid payment amount for the challan.');
+          setSubmitting(null);
+          return;
+        }
+        payload.applicationData = {
+          ...dynamicData,
+          paymentDemand: {
+            generate: true,
+            totalAmount,
+            bifurcations: bifurcations.filter(b => b.name.trim() && b.amount > 0),
+          }
+        };
+      }
+
+      await apiClient.post('/fb-dashboard/submit-action', payload);
       setDoneAction(action);
       setTimeout(() => router.back(), 1500);
     } catch (e: any) {
@@ -330,6 +365,105 @@ export default function FbOfficerForm({
         }}>
           {error}
         </div>
+      )}
+
+      {/* Payment Demand Section (Moved above actions) */}
+      {paymentDemandAllowed && !doneAction && (
+        <div style={{
+          marginBottom: '1.25rem',
+          padding: '1.25rem',
+          background: '#fff',
+          border: '1px solid #e5e7eb',
+          borderRadius: '8px',
+          boxShadow: '0 1px 3px rgba(0,0,0,0.05)'
+        }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '1rem' }}>
+            <div style={{
+              background: '#eff6ff',
+              padding: '8px',
+              borderRadius: '6px',
+              color: '#2563eb'
+            }}>
+              <CreditCard size={18} />
+            </div>
+            <h3 style={{ fontSize: '0.95rem', fontWeight: 700, margin: 0, color: '#111827' }}>
+              Challan Details
+            </h3>
+          </div>
+
+          <div style={{ padding: '1rem', background: '#f8fafc', borderRadius: '6px', border: '1px dashed #cbd5e1' }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+                <thead>
+                  <tr>
+                    <th style={{ textAlign: 'left', fontSize: '0.7rem', color: '#64748b', paddingBottom: '8px', textTransform: 'uppercase' }}>Fee Component</th>
+                    <th style={{ textAlign: 'right', fontSize: '0.7rem', color: '#64748b', paddingBottom: '8px', width: '150px', textTransform: 'uppercase' }}>Amount (₹)</th>
+                    <th style={{ width: '40px' }}></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {bifurcations.map((b, idx) => (
+                    <tr key={idx}>
+                      <td style={{ padding: '4px 0' }}>
+                        <input
+                          type="text"
+                          placeholder="e.g. Processing Fee"
+                          value={b.name}
+                          onChange={(e) => {
+                            const next = [...bifurcations];
+                            next[idx].name = e.target.value;
+                            setBifurcations(next);
+                          }}
+                          style={INPUT_BASE}
+                        />
+                      </td>
+                      <td style={{ padding: '4px 0 4px 10px' }}>
+                        <input
+                          type="number"
+                          placeholder="0.00"
+                          value={b.amount || ''}
+                          onChange={(e) => {
+                            const next = [...bifurcations];
+                            next[idx].amount = Number(e.target.value);
+                            setBifurcations(next);
+                          }}
+                          style={{ ...INPUT_BASE, textAlign: 'right' }}
+                        />
+                      </td>
+                      <td style={{ textAlign: 'right', paddingLeft: '10px' }}>
+                        {bifurcations.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() => setBifurcations(bifurcations.filter((_, i) => i !== idx))}
+                            style={{ background: 'none', border: 'none', color: '#94a3b8', cursor: 'pointer', padding: '4px' }}
+                          >
+                            <Trash2 size={16} />
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '1rem' }}>
+                <button
+                  type="button"
+                  onClick={() => setBifurcations([...bifurcations, { name: '', amount: 0 }])}
+                  style={{
+                    display: 'flex', alignItems: 'center', gap: '5px',
+                    background: 'none', border: 'none', color: '#2563eb',
+                    fontSize: '0.75rem', fontWeight: 600, cursor: 'pointer'
+                  }}
+                >
+                  <Plus size={14} /> Add Component
+                </button>
+                <div style={{ textAlign: 'right' }}>
+                  <span style={{ fontSize: '0.75rem', color: '#64748b', marginRight: '10px' }}>TOTAL:</span>
+                  <span style={{ fontSize: '1rem', fontWeight: 800, color: '#111827' }}>₹ {totalAmount.toLocaleString()}</span>
+                </div>
+              </div>
+            </div>
+          </div>
       )}
 
       {data.categories.map((cat) => (

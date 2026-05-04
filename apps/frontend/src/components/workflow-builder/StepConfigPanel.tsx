@@ -11,6 +11,7 @@ const DEFAULT_ACTIONS = [
   { actionCode: 'REJECT', actionLabel: 'Reject' },
   { actionCode: 'REVERT', actionLabel: 'Revert to Applicant' },
   { actionCode: 'HOLD', actionLabel: 'Hold' },
+  { actionCode: 'CHALLAN', actionLabel: 'Generate Challan' },
 ];
 
 interface StepConfigPanelProps {
@@ -36,6 +37,7 @@ export default function StepConfigPanel({ open, onClose, nodeData, roles, formTy
     slaBreachPercentage: '',
     canVerifyDocument: false,
     canRevertToApplicant: false,
+    allowPaymentDemand: false,
     actions: [],
   });
 
@@ -53,6 +55,7 @@ export default function StepConfigPanel({ open, onClose, nodeData, roles, formTy
         slaBreachPercentage: nodeData.slaBreachPercentage || '',
         canVerifyDocument: nodeData.canVerifyDocument || false,
         canRevertToApplicant: nodeData.canRevertToApplicant || false,
+        allowPaymentDemand: nodeData.allowPaymentDemand || false,
         actions: nodeData.actions || [{ actionCode: 'FORWARD', actionLabel: 'Forward' }],
       });
     }
@@ -314,7 +317,7 @@ export default function StepConfigPanel({ open, onClose, nodeData, roles, formTy
                   />
                 </div>
               </div>
-              <div className="d-flex justify-content-between align-items-center mb-3">
+              <div className="d-flex justify-content-between align-items-center mb-2">
                 <label style={{ fontSize: 13, color: '#333' }}>Allow Revert to Applicant</label>
                 <div className="form-check form-switch">
                   <input
@@ -322,6 +325,17 @@ export default function StepConfigPanel({ open, onClose, nodeData, roles, formTy
                     type="checkbox"
                     checked={formData.canRevertToApplicant}
                     onChange={(e) => handleChange('canRevertToApplicant', e.target.checked)}
+                  />
+                </div>
+              </div>
+              <div className="d-flex justify-content-between align-items-center mb-3">
+                <label style={{ fontSize: 13, color: '#333' }}>Allow Payment Demand (Challan)</label>
+                <div className="form-check form-switch">
+                  <input
+                    className="form-check-input"
+                    type="checkbox"
+                    checked={formData.allowPaymentDemand}
+                    onChange={(e) => handleChange('allowPaymentDemand', e.target.checked)}
                   />
                 </div>
               </div>
@@ -368,6 +382,9 @@ export default function StepConfigPanel({ open, onClose, nodeData, roles, formTy
                       >
                         <option value="">Select</option>
                         {DEFAULT_ACTIONS.map(a => <option key={a.actionCode} value={a.actionCode}>{a.actionCode}</option>)}
+                        {act.actionCode && !DEFAULT_ACTIONS.find(a => a.actionCode === act.actionCode) && (
+                          <option value={act.actionCode}>{act.actionCode}</option>
+                        )}
                       </select>
                     </div>
                     <div style={{ flex: 1 }}>

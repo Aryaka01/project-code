@@ -120,10 +120,11 @@ body { font-family:var(--font-family);background-color:#FFFFFF;padding-top:0;}
   }
   .logo-investuk { width:190px;}
   .sidebar-toggle { 
-    background-color:var(--primary-color);width:30px;height:30px;position:absolute;right:5px;border-radius:5px;
+    background-color:#e5e7eb;width:30px;height:30px;position:absolute;right:5px;border-radius:5px;
     svg {
-      path { stroke:#FFFFFF;}
+      path { fill:#4b5563; stroke:none;}
     }
+    &:hover { background-color:#d1d5db;}
   }
   nav {
     background-color: transparent !important;

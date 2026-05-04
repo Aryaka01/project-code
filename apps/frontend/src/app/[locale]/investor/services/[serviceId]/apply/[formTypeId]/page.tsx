@@ -225,6 +225,7 @@ export default function ApplicationFormPage() {
     const [showPopup, setShowPopup] = useState(false);
     const [popupDismissed, setPopupDismissed] = useState(false);
     const [popupAcknowledged, setPopupAcknowledged] = useState(false);
+    const loadingDraft = useMemo(() => !draftLoaded, [draftLoaded]);
     const isProjectFlow = PROJECT_SELECTION_SERVICE_IDS.some((prefix) => String(serviceId).startsWith(prefix));
     const isAgentRenewalFlow = AGENT_SELECTION_SERVICE_IDS.some((prefix) => String(serviceId).startsWith(prefix));
     const isAgentRegistrationFlow = String(serviceId || '').startsWith(AGENT_REGISTRATION_SERVICE_PREFIX);
@@ -310,6 +311,13 @@ export default function ApplicationFormPage() {
         effectiveConfig?.formName ||
         'Application Form';
     const popupTitle = (popupConfig?.title && popupConfig.title.trim()) || `${pageTitle} Checklist`;
+
+
+    useEffect(() => {
+        if (!loading && !loadingDraft && popupConfig && !popupDismissed && !showPopup) {
+            setShowPopup(true);
+        }
+    }, [loading, loadingDraft, popupConfig, popupDismissed, showPopup]);
 
     useEffect(() => {
         if (popupConfig && !popupDismissed) {
@@ -441,7 +449,6 @@ export default function ApplicationFormPage() {
         window.scrollTo({ top: 0, behavior: 'smooth' });
     };
 
-    const loadingDraft = useMemo(() => !draftLoaded, [draftLoaded]);
 
     const saveProgress = async (values: any, addMoreValues: any, currentStep: number) => {
         const formData = { fields: values, addMore: addMoreValues };

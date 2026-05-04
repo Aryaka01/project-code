@@ -44,13 +44,42 @@ export default function FormBuilderDashboard() {
   const rejected  = byTab['rejected']  ?? 0;
   const reverted  = byTab['reverted']  ?? 0;
 
-  if (authLoading) {
+  if (authLoading && !roleId) {
     return (
-      <div style={{ padding: '2rem', textAlign: 'center', color: '#6b7280' }}>
-        Loading dashboard…
+      <div 
+        onClick={() => typeof window !== 'undefined' && window.location.reload()}
+        style={{ 
+          padding: '4rem 2rem', 
+          textAlign: 'center', 
+          color: '#6b7280',
+          cursor: 'pointer',
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          justifyContent: 'center',
+          minHeight: '40vh'
+        }}
+        title="Click to retry"
+      >
+        <div style={{ 
+          width: 40, 
+          height: 40, 
+          border: '3px solid #e5e7eb', 
+          borderTopColor: '#2563eb', 
+          borderRadius: '50%', 
+          marginBottom: 16,
+          animation: 'spin 1s linear infinite'
+        }} />
+        <style>{`
+          @keyframes spin { to { transform: rotate(360deg); } }
+        `}</style>
+        <div style={{ fontSize: '1.1rem', fontWeight: 500, color: '#374151' }}>Loading dashboard…</div>
+        <div style={{ fontSize: '0.85rem', marginTop: 8, color: '#9ca3af' }}>If this takes too long, click here to refresh</div>
       </div>
     );
   }
+
+
 
   if (!roleId) {
     return (

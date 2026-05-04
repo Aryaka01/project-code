@@ -1115,7 +1115,7 @@ model InvestorDocument {
   documentMasterId        Int
   documentTypeId          Int
   issuerId                Int
-  departmentId            Int
+  departmentId            Int?
   investorProfileUid      String
   userId                  BigInt
   documentReferenceNumber String            @unique
@@ -1135,7 +1135,7 @@ model InvestorDocument {
   investorProfile         investor_profiles @relation(fields: [investorProfileUid], references: [uid], onDelete: Cascade)
   issuer                  Issuer            @relation(fields: [issuerId], references: [id], onDelete: Cascade)
   user                    users             @relation(fields: [userId], references: [id], onDelete: Cascade)
-  department              Department        @relation(fields: [departmentId], references: [id], onDelete: Cascade)
+  department              Department?       @relation(fields: [departmentId], references: [id], onDelete: Cascade)
 
   @@index([documentMasterId, investorProfileUid])
   @@index([investorProfileUid])
@@ -2112,7 +2112,7 @@ model ApplicationDmsDocumentsMapping {
   documentFileName String    @map("document_file_name") @db.VarChar(255)
   status           String    @db.VarChar(10)
   ipAddress        String?   @map("ip_address") @db.VarChar(100)
-  userAgent        String?   @map("user_agent") @db.VarChar(255)
+  userAgent        String?   @map("user_agent") @db.Text
   createdOn        DateTime  @map("created_on")
   lastUpdated      DateTime? @map("last_updated")
   comments         String?
@@ -2135,11 +2135,11 @@ model ApplicationDmsDocumentsMappingLog {
   deptUserId          Int      @map("dept_user_id")
   verifierName        String?  @map("verifier_name") @db.VarChar(100)
   verifierDesignation String?  @map("verifier_designation") @db.VarChar(100)
-  verifierComments    String?  @map("verifier_comments") @db.VarChar(255)
+  verifierComments    String?  @map("verifier_comments") @db.Text
   createdTime         DateTime @map("created_time")
   isDraft             String   @default("0") @map("is_draft") @db.VarChar(1)
-  remoteIp            String?  @map("remote_ip") @db.VarChar(20)
-  userAgent           String?  @map("user_agent") @db.VarChar(255)
+  remoteIp            String?  @map("remote_ip") @db.VarChar(100)
+  userAgent           String?  @map("user_agent") @db.Text
 
   @@index([mappingId])
   @@index([documentsId])

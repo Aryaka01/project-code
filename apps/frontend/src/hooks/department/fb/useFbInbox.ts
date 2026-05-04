@@ -138,6 +138,7 @@ export type OfficerFormField = {
   placeholder: string | null;
   helpText:    string | null;
   gridSpan:    number;
+  payload?:    any;
 };
 
 export type OfficerFormCategory = {
@@ -150,6 +151,7 @@ export type OfficerFormData = {
   formName:   string | null;
   formTypeId: number | null;
   step:       number | null;
+  allowPaymentDemand?: boolean;
   categories: OfficerFormCategory[];
 };
 

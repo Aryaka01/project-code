@@ -4,7 +4,7 @@ import { PrismaService } from '../../database/prisma.service';
 
 @Injectable()
 export class CommonDocumentService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: PrismaService) { }
 
   private getVersionParts(version?: string | null) {
     if (!version) return { major: -1, minor: -1 };
@@ -230,8 +230,8 @@ export class CommonDocumentService {
     const applicationCreatedOn = submissionContext.applicationCreatedOn;
     const filteredInvestorDocs = applicationCreatedOn
       ? investorDocs.filter(
-          (doc) => doc.createdAt && doc.createdAt >= applicationCreatedOn,
-        )
+        (doc) => doc.createdAt && doc.createdAt >= applicationCreatedOn,
+      )
       : investorDocs;
 
     const latestByMaster = new Map<number, any>();
@@ -434,9 +434,9 @@ export class CommonDocumentService {
     const rawAllowedExtensions = (fromDms.size
       ? Array.from(fromDms)
       : String(master.checklistDocumentExtension || '')
-          .split(',')
-          .map((item) => item.trim().toLowerCase().replace(/^\./, ''))
-          .filter(Boolean));
+        .split(',')
+        .map((item) => item.trim().toLowerCase().replace(/^\./, ''))
+        .filter(Boolean));
     const allowedExtensionSet = new Set<string>();
     rawAllowedExtensions.forEach((ext) => {
       allowedExtensionSet.add(ext);
@@ -475,8 +475,8 @@ export class CommonDocumentService {
 
     const issuerId =
       submission &&
-      submission.processingLevel &&
-      String(submission.processingLevel).toLowerCase() === 'state'
+        submission.processingLevel &&
+        String(submission.processingLevel).toLowerCase() === 'state'
         ? 2
         : 1;
 
@@ -539,8 +539,8 @@ export class CommonDocumentService {
           verifierComments: null,
           createdTime: new Date(),
           isDraft: '0',
-          remoteIp: ipAddress || null,
-          userAgent: userAgent || null,
+          remoteIp: ipAddress ? String(ipAddress).slice(0, 100) : null,
+          userAgent: userAgent ? String(userAgent).slice(0, 500) : null,
         },
       });
     }
@@ -571,10 +571,90 @@ export class CommonDocumentService {
       select: { uid: true },
     });
     if (!investorProfile?.uid) return;
+return;
 
-    // Documents are now mapped at upload time. Keeping sync conservative avoids
-    // pulling older uploads from other submissions into the current application.
-    return;
+    /* 
+    // Legacy sync logic disabled - kept for reference
+    const investorDocs = await this.prisma.investorDocument.findMany({
+      where: {
+        investorProfileUid: investorProfile.uid,
+        documentMasterId: { in: docIds },
+      },
+      select: {
+        id: true,
+        documentMasterId: true,
+        documentName: true,
+        documentVersion: true,
+        createdAt: true,
+      },
+    });
 
+    const latestByMaster = new Map<number, any>();
+    for (const doc of investorDocs) {
+      const existing = latestByMaster.get(doc.documentMasterId);
+      if (!existing) {
+        latestByMaster.set(doc.documentMasterId, doc);
+        continue;
+      }
+      const currentParts = this.getVersionParts(doc.documentVersion);
+      const existingParts = this.getVersionParts(existing.documentVersion);
+      if (
+        currentParts.major > existingParts.major ||
+        (currentParts.major === existingParts.major &&
+          currentParts.minor > existingParts.minor)
+      ) {
+        latestByMaster.set(doc.documentMasterId, doc);
+      } else if (
+        currentParts.major === existingParts.major &&
+        currentParts.minor === existingParts.minor &&
+        doc.createdAt &&
+        existing.createdAt &&
+        doc.createdAt > existing.createdAt
+      ) {
+        latestByMaster.set(doc.documentMasterId, doc);
+      }
+    }
+
+    for (const doc of latestByMaster.values()) {
+      const docId = Number(doc.id);
+      if (!Number.isSafeInteger(docId)) continue;
+      if (mappedDocumentIds.has(docId)) continue;
+
+      const mapping = await this.prisma.applicationDmsDocumentsMapping.create({
+        data: {
+          iuid: BigInt(investorProfile.uid),
+          userId: BigInt(options.userId),
+          sno: resolvedSno,
+          serviceId: options.serviceId,
+          deptId: options.deptId ?? 0,
+          documentsId: docId,
+          documentFileName: doc.documentName,
+          status: 'U',
+          ipAddress: options.ipAddress || null,
+          userAgent: options.userAgent || null,
+          createdOn: new Date(),
+          lastUpdated: null,
+          comments: null,
+          isUploadedFlag: 1,
+        },
+      });
+
+      await this.prisma.applicationDmsDocumentsMappingLog.create({
+        data: {
+          mappingId: BigInt(mapping.mappingId),
+          documentsId: BigInt(docId),
+          status: 'U',
+          deptUserId: 0,
+          verifierName: null,
+          verifierDesignation: null,
+          verifierComments: null,
+          createdTime: new Date(),
+          isDraft: '0',
+          remoteIp: options.ipAddress ? options.ipAddress.slice(0, 20) : null,
+          userAgent: options.userAgent ? options.userAgent.slice(0, 255) : null,
+        },
+      });
+    }
+    */
   }
 }

@@ -8,7 +8,7 @@ export class PaymentService {
     private prisma: PrismaService,
     @Inject(forwardRef(() => WorkflowRuntimeService))
     private workflowRuntimeService: WorkflowRuntimeService,
-  ) {}
+  ) { }
 
   async simulatePayment(applicationId: number) {
     const pendingPayment = await this.prisma.paymentDetail.findFirst({
@@ -37,11 +37,11 @@ export class PaymentService {
     await this.prisma.applicationHistory.create({
       data: {
         spTag: 'PAYMENT',
-        appId: BigInt(applicationId),
-        actionStatus: 'PAYMENT_SUCCESS',
+        appId: String(applicationId),
+        applicationStatus: 'PAYMENT_SUCCESS',
         comments: 'Payment completed successfully by Investor',
-        roleId: pendingPayment.userId ? Number(pendingPayment.userId) : 2,
-        createdOn: now,
+        roleId: pendingPayment.userId ? String(pendingPayment.userId) : '2',
+        addedDateTime: now,
       }
     });
 
@@ -53,7 +53,8 @@ export class PaymentService {
       if (submission) {
         await this.workflowRuntimeService.processAction({
           submissionId: applicationId,
-          userId: Number(pendingPayment.userId) || 2,
+          serviceId: submission.serviceId,
+          userId: BigInt(pendingPayment.userId || 2),
           userRoleId: 2, // Assuming investor role
           action: 'F', // Forward back to officer
           comments: 'Payment completed successfully',
@@ -73,19 +74,40 @@ export class PaymentService {
 
   async getPaymentDetails(applicationId: number) {
     const payment = await this.prisma.paymentDetail.findFirst({
-      where: { applicationId },
+      where: { 
+        OR: [
+          { appSubId: applicationId },
+          { applicationId: applicationId }
+        ]
+      },
       orderBy: { created: 'desc' },
     });
-    
+
     if (payment) {
-        return {
-            ...payment,
-            id: Number(payment.paymentId),
-            amount: Number(payment.amount),
-            totalAmount: Number(payment.totalAmount),
-            paymentId: Number(payment.paymentId),
-            bifurcationDetails: payment.bifurcationDetails || [],
-        };
+      const submission = await this.prisma.applicationSubmission.findUnique({
+        where: { submissionId: applicationId },
+        select: { submissionId: true, serviceId: true }
+      });
+
+      let serviceName = 'N/A';
+      if (submission?.serviceId) {
+        const service = await this.prisma.service.findUnique({
+          where: { service_id: submission.serviceId },
+          select: { service_name: true }
+        });
+        serviceName = service?.service_name || 'N/A';
+      }
+
+      return {
+        ...payment,
+        id: Number(payment.paymentId),
+        amount: Number(payment.amount),
+        totalAmount: Number(payment.totalAmount),
+        paymentId: Number(payment.paymentId),
+        bifurcationDetails: (payment.bifurcationDetails as any) || [],
+        serviceName: serviceName,
+        applicationNumber: submission?.submissionId ? String(submission.submissionId) : String(applicationId),
+      };
     }
     return null;
   }

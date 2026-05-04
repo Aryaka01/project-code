@@ -72,7 +72,7 @@ llm = ChatGoogleGenerativeAI(
     model="gemini-2.5-flash",
     temperature=0,
     max_output_tokens=5000,
-    google_api_key=GOOGLE_API_KEY
+    google_api_key=os.getenv("GEMINI_API_KEY")
 )
 #AIzaSyDWHb0i1ZM-pVl8AXWXQBGBnTJYf96Fkko
 #AIzaSyD2NWANYZcfocMW9RMZMCyIHQ8t40-J6Yc
@@ -102,7 +102,7 @@ class CustomDocumentLoader(BaseLoader):
 
 class GeminiEmbeddings(Embeddings):
     def __init__(self):
-        self.client = genai.Client(api_key=GOOGLE_API_KEY)
+        self.client = genai.Client(api_key=os.getenv("GEMINI_API_KEY"))
 
     def embed_documents(self, texts):
         vectors = []

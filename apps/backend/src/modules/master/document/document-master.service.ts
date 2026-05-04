@@ -8,7 +8,7 @@ import { existsSync } from 'fs';
 
 @Injectable()
 export class DocumentMasterService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: PrismaService) { }
 
   /** Get state abbreviation or throw (keeps your current behavior) */
   private async getStateAbbreviation(stateId: number): Promise<string> {

@@ -1,6 +1,10 @@
 import { Controller, Post, Body, Get, Param, ParseIntPipe } from '@nestjs/common';
 import { PaymentService } from './payment.service';
+import { Public } from '../../common/public.decorator';
+import { SkipResourceCheck } from '../../common/skip-resource-check.decorator';
 
+@Public()
+@SkipResourceCheck()
 @Controller('payment')
 export class PaymentController {
   constructor(private readonly paymentService: PaymentService) {}

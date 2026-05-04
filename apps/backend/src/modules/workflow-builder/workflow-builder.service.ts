@@ -340,6 +340,7 @@ export class WorkflowBuilderService {
           slaBreachPercentage: node.data?.slaBreachPercentage ? Number(node.data.slaBreachPercentage) : null,
           canVerifyDocument: !!node.data?.canVerifyDocument,
           canRevertToApplicant: !!node.data?.canRevertToApplicant,
+          allowPaymentDemand: !!node.data?.allowPaymentDemand,
           positionX: Number(node.position?.x || 0),
           positionY: Number(node.position?.y || 0),
           actions: nodeActions,
