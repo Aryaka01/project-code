@@ -40,7 +40,7 @@ export class PaymentService {
         appId: String(applicationId),
         applicationStatus: 'PAYMENT_SUCCESS',
         comments: 'Payment completed successfully by Investor',
-        roleId: pendingPayment.userId ? String(pendingPayment.userId) : '2',
+        roleId: String(pendingPayment.userId ?? 2),
         addedDateTime: now,
       }
     });
@@ -54,9 +54,9 @@ export class PaymentService {
         await this.workflowRuntimeService.processAction({
           submissionId: applicationId,
           serviceId: submission.serviceId,
-          userId: BigInt(pendingPayment.userId || 2),
-          userRoleId: 2, // Assuming investor role
-          action: 'F', // Forward back to officer
+          userId: BigInt(pendingPayment.userId ?? 2),
+          userRoleId: 2,
+          action: 'F',
           comments: 'Payment completed successfully',
         });
       }
