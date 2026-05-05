@@ -7,10 +7,8 @@ type FooterProps = {
 };
 
 export default function Footer({ tenantTheme = "default" }: FooterProps) {
-  const safeTenantTheme = String(tenantTheme || "default").toLowerCase();
-
   return (
-    <footer className={`footer tenant-${safeTenantTheme}`} data-tenant-theme={safeTenantTheme}>
+    <footer className="footer">
       <div className="footer-bottom">
         <div className="contact">
           <p className="tenant-footer-email">ranjeet.jha@in.ey.com | shishir.sharma@in.ey.com</p>
