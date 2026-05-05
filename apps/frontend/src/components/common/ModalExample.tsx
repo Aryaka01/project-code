@@ -28,11 +28,6 @@ export default function ModalExample() {
         isOpen={isOpen}
         onClose={() => setIsOpen(false)}
         title="Example Modal"
-        size="md"
-        primaryButtonText="Save"
-        secondaryButtonText="Cancel"
-        onPrimaryClick={handlePrimaryClick}
-        isPrimaryLoading={isLoading}
       >
         <p>This is the modal content. Add your form or message here.</p>
         <form>
@@ -59,6 +54,24 @@ export default function ModalExample() {
             />
           </div>
         </form>
+        <div className="mt-4 d-flex gap-2 justify-content-end">
+          <button
+            type="button"
+            className="btn btn-outline-secondary"
+            onClick={() => setIsOpen(false)}
+            disabled={isLoading}
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={handlePrimaryClick}
+            disabled={isLoading}
+          >
+            {isLoading ? "Saving..." : "Save"}
+          </button>
+        </div>
       </Modal>
     </div>
   );

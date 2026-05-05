@@ -4,6 +4,7 @@ import {
   IsNotEmpty,
   IsOptional,
   IsString,
+  IsDateString,
   Matches,
   MaxLength,
   MinLength,
@@ -36,6 +37,23 @@ export class RegisterDto {
 
   @IsOptional()
   tenant?: string;
+
+  @IsOptional()
+  @IsDateString()
+  dateOfBirth?: string;
+
+  @IsOptional()
+  @IsString()
+  otpVerificationToken?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(255)
+  username?: string;
+
+  @IsOptional()
+  @IsString()
+  gender?: string;
 
   @IsOptional()
   pan?: string;

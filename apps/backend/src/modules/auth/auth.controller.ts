@@ -66,6 +66,24 @@ export class AuthController {
   }
 
   @Public()
+  @Post('register-otp/send')
+  async sendRegisterOtp(@Body() body: { mobile?: string; tenant?: string }) {
+    return this.authService.sendRegistrationOtp(body.mobile, body.tenant);
+  }
+
+  @Public()
+  @Post('register-otp/verify')
+  async verifyRegisterOtp(
+    @Body() body: { mobile?: string; otp?: string; tenant?: string },
+  ) {
+    return this.authService.verifyRegistrationOtp(
+      body.mobile,
+      body.otp,
+      body.tenant,
+    );
+  }
+
+  @Public()
   @Post('forgot-password')
   async forgotPassword(@Body('email') email: string) {
     return this.authService.forgotPassword(email);
