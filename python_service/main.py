@@ -10,6 +10,8 @@ Endpoints:
   POST /api/srs/insert         - Approve generated JSON → DB insert (with versioning)
   GET  /api/forms              - List all generated forms
 """
+import warnings
+warnings.filterwarnings("ignore", category=FutureWarning, module="langchain_google_genai")
 import os
 import json
 import io
@@ -41,6 +43,7 @@ from ai_mapping import get_ai_mapping
 from migrator import run_migration
 from typing import List
 from migrator import run_excel_csv_migration,rollback_migration_batch
+from waste_classifier import router as waste_router
 
 app = FastAPI(
     title="SWCS AI Form Generator",
@@ -55,8 +58,9 @@ app.add_middleware(
     allow_origins=[FRONTEND_URL, "http://localhost:3000", "http://localhost:3001","http://localhost:4000"],
     allow_methods=["*"],
     allow_headers=["*"],
+    
 )
-
+app.include_router(waste_router)
 
 # ── Pydantic Models ───────────────────────────────────────────────────────────
 
@@ -367,7 +371,6 @@ def generate_json(req: GenerateRequest):
             existing_fields=existing_fields,
             tenant_id=req.tenant_id,
             existing_masters=existing_masters,
-            tenant_id=req.tenant_id,
             file_bytes=cached_bytes,
             filename=req.filename or None,
         )

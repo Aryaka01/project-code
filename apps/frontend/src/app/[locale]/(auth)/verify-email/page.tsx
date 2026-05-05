@@ -17,6 +17,8 @@ export default function VerifyEmailPage() {
 
     const [status, setStatus] = useState<'idle' | 'verifying' | 'success' | 'error'>('idle');
     const [message, setMessage] = useState('Verifying your email...');
+    const registrationMessage =
+        'Registration completed successfully. A verification email has been sent to your registered email address. Please click the link to activate your account.';
 
     useEffect(() => {
         if (!token && !isRegistered) {
@@ -33,17 +35,14 @@ export default function VerifyEmailPage() {
 
         if (token && isRegistered) {
             setStatus('verifying');
-            setMessage('Registration successful! Preparing your account verification...');
-            const timeoutId = setTimeout(() => {
-                handleVerify();
-            }, 900);
-
-            return () => clearTimeout(timeoutId);
+            setMessage('Registration successful! Activating your account...');
+            handleVerify();
+            return;
         }
 
         if (isRegistered) {
             setStatus('verifying'); // Re-use verifying state for "Check Email" UI
-            setMessage('Registration successful! Please check your email to verify your account.');
+            setMessage(registrationMessage);
             return;
         }
 
