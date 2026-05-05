@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useMemo, useCallback } from "react";
+import { format, parse } from "date-fns";
 import { InputText } from "primereact/inputtext";
 import { InputTextarea } from "primereact/inputtextarea";
 import { InputNumber } from "primereact/inputnumber";
@@ -324,6 +325,48 @@ const evaluateCondition = (
 
 const getNestedValue = (obj: any, path: string): any => {
   return path.split(".").reduce((acc, key) => acc?.[key], obj);
+};
+
+// Helper to parse dates in multiple formats
+const parseDateValue = (value: any): Date | null => {
+  if (!value) return null;
+  
+  const valueStr = String(value).trim();
+  
+  // Try ISO format first (2026-04-12)
+  if (valueStr.includes('-') && valueStr.length === 10) {
+    try {
+      return new Date(valueStr);
+    } catch (e) {
+      // Fall through to next format
+    }
+  }
+  
+  // Try DD/MM/YYYY format
+  try {
+    return parse(valueStr, 'dd/MM/yyyy', new Date());
+  } catch (e) {
+    // Fall through to next format
+  }
+  
+  // Try MM/DD/YYYY format
+  try {
+    return parse(valueStr, 'MM/dd/yyyy', new Date());
+  } catch (e) {
+    // Fall through to next format
+  }
+  
+  // Fallback: try JavaScript's Date constructor
+  try {
+    const result = new Date(valueStr);
+    if (!isNaN(result.getTime())) {
+      return result;
+    }
+  } catch (e) {
+    // Do nothing
+  }
+  
+  return null;
 };
 
 // Check if value is "empty"
@@ -752,10 +795,11 @@ const FieldRenderer = ({
         return (
           <Calendar
             {...extraProps}
-            value={value ? new Date(value) : null}
-            onChange={(e) => handleChange(e.value)}
+            value={parseDateValue(value)}
+            onChange={(e) => handleChange(e.value ? format(e.value, 'dd/MM/yyyy') : null)}
             showIcon
             dateFormat="dd/mm/yy"
+            locale="en"
             className={inputClassName}
           />
         );

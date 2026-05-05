@@ -1,4 +1,5 @@
 import type { ServiceFormPlugin } from './_types';
+import { parse } from 'date-fns';
 
 /**
  * Service-specific plugin for: 971.0
@@ -55,8 +56,87 @@ function getDayFromDate(d: any): string | null {
   return days[date.getDay()];
 }
 
+/**
+ * Helper to parse dates safely.
+ * Handles multiple date formats: ISO (2026-04-12), DD/MM/YYYY, MM/DD/YYYY
+ * Returns null if the date is missing or unparseable.
+ */
+function parseDate(d: any): Date | null {
+  if (!d) return null;
+  if (d instanceof Date) return isNaN(d.getTime()) ? null : d;
+  
+  const valueStr = String(d).trim();
+  
+  // Try ISO format first (2026-04-12 or 2026-04-12T...)
+  if (valueStr.includes('-') && (valueStr.length === 10 || valueStr.includes('T'))) {
+    try {
+      const result = new Date(valueStr);
+      if (!isNaN(result.getTime())) {
+        return result;
+      }
+    } catch (e) {
+      // Fall through to next format
+    }
+  }
+  
+  // Try DD/MM/YYYY format (most common in India/UK)
+  try {
+    const result = parse(valueStr, 'dd/MM/yyyy', new Date());
+    if (!isNaN(result.getTime())) {
+      return result;
+    }
+  } catch (e) {
+    // Fall through to next format
+  }
+  
+  // Try MM/DD/YYYY format (US format)
+  try {
+    const result = parse(valueStr, 'MM/dd/yyyy', new Date());
+    if (!isNaN(result.getTime())) {
+      return result;
+    }
+  } catch (e) {
+    // Fall through to next format
+  }
+  
+  // Fallback: try JavaScript's Date constructor
+  try {
+    const result = new Date(valueStr);
+    if (!isNaN(result.getTime())) {
+      return result;
+    }
+  } catch (e) {
+    // Do nothing
+  }
+  
+  return null;
+}
+
 const plugin: ServiceFormPlugin = {
-  validateField(_fieldCode, _value, _allValues) {
+  validateField(fieldCode, value, allValues) {
+    // Validate: Date of Death (UK-FCL-03033_0) must be >= Date of Birth (UK-FCL-03021_0)
+    if (fieldCode === 'UK-FCL-03033_0') {
+      if (!value) return null; // Empty is allowed
+      const dobDate = parseDate(allValues['UK-FCL-03021_0']);
+      const deathDate = parseDate(value);
+      
+      console.debug('[971_0 validateField] Death Date validation:', {
+        fieldCode,
+        value,
+        dobDate,
+        deathDate,
+        isValid: !deathDate || !dobDate || deathDate >= dobDate
+      });
+      
+      if (!dobDate || !deathDate) return null; // Can't validate if either is missing/invalid
+      if (deathDate < dobDate) {
+        console.warn('[971_0 validateField] INVALID: Death date earlier than birth date', {
+          deathDate: deathDate.toISOString(),
+          dobDate: dobDate.toISOString()
+        });
+        return 'Date of Death cannot be earlier than Date of Birth.';
+      }
+    }
     return null;
   },
 
@@ -74,16 +154,61 @@ const plugin: ServiceFormPlugin = {
   },
 
   onFieldChange(fieldCode, value, allValues) {
-    // ── Task 0 & 1: Day of Birth auto-fill + Age calculations ──────────────
-    // UK-FCL-00281_0 = Date of Birth
-    // UK-FCL-03022_0 = Day of Birth (auto-extract from DOB)
-    // UK-FCL-03087_0 = Mother Age at Delivery
+    // ── Task: Date of Death validation ─────────────────────────────────────
+    // UK-FCL-03021_0 = Date of Birth
+    // UK-FCL-03033_0 = Date of Death
+    // If Date of Death < Date of Birth, the field is not allowed
     if (fieldCode === 'UK-FCL-03033_0') {
+      const dobDate = parseDate(allValues['UK-FCL-03021_0']);
+      const deathDate = parseDate(value);
+      
+      console.debug('[971_0 onFieldChange] UK-FCL-03033_0 (Death Date) changed:', {
+        value,
+        dobDate,
+        deathDate,
+      });
+      
+      // If Death Date is provided and is less than DOB, reject it
+      if (value && deathDate && dobDate && deathDate < dobDate) {
+        console.warn('[971_0 onFieldChange] Clearing invalid Death Date', {
+          deathDate: deathDate.toISOString(),
+          dobDate: dobDate.toISOString(),
+        });
+        // Return cleared field - user cannot set invalid death date
+        return {
+          'UK-FCL-03033_0': null
+        };
+      }
+      
+      // Otherwise, proceed with extracting day of week from death date
       const current: Record<string, any> = { ...allValues, [fieldCode]: value };
       return {
         'UK-FCL-03034_0': getDayFromDate(value),
         'UK-FCL-03087_0': yearsBetween(current['UK-FCL-03234_0'], current['UK-FCL-00281_0']),
       };
+    }
+
+    // If Date of Birth changes, verify that existing Death Date is still valid
+    if (fieldCode === 'UK-FCL-03021_0') {
+      const dobDate = parseDate(value);
+      const deathDate = parseDate(allValues['UK-FCL-03033_0']);
+      
+      console.debug('[971_0 onFieldChange] UK-FCL-03021_0 (Birth Date) changed:', {
+        value,
+        dobDate,
+        deathDate,
+      });
+      
+      // If Death Date exists and becomes earlier than new DOB, clear it
+      if (deathDate && dobDate && deathDate < dobDate) {
+        console.warn('[971_0 onFieldChange] Clearing Death Date due to new Birth Date', {
+          deathDate: deathDate.toISOString(),
+          dobDate: dobDate.toISOString(),
+        });
+        return {
+          'UK-FCL-03033_0': null
+        };
+      }
     }
 
     // Mother Age at Delivery = years between Mother DOB and Child Delivery Date
@@ -109,6 +234,8 @@ const plugin: ServiceFormPlugin = {
     // UK-FCL-03120_0 = "Select Same as Above" checkbox
     // When checked  → copy above-address fields into correspondence address fields
     // When unchecked → clear correspondence address fields
+    // Auto-deselection: If a user changes any "above" field while checkbox is checked,
+    //                   auto-deselect the checkbox
     if (fieldCode === 'UK-FCL-03120_0') {
       const checked = value === true || value === 'Y' || value === 1 || value === '1';
 
@@ -136,6 +263,48 @@ const plugin: ServiceFormPlugin = {
           'UK-FCL-03253_0': null,
           'UK-FCL-03254_0': null,
           'UK-FCL-03255_0': null,
+        };
+      }
+    }
+
+    // ── Auto-deselection logic ─────────────────────────────────────────────
+    // If any address field (above OR below) changes while "Same as Above" is checked,
+    // auto-deselect the checkbox so user can review changes
+    const aboveAddressFields = [
+      'UK-FCL-03121_0',  // Address (Line 1)
+      'UK-FCL-03122_0',  // Address (Line 2)
+      'UK-FCL-03123_0',  // Any Landmark
+      'UK-FCL-03243_0',  // State
+      'UK-FCL-03124_0',  // District
+      'UK-FCL-03125_0',  // Village / Town Type
+      'UK-FCL-03114_0',  // Zone
+      'UK-FCL-03118_0',  // Prabhag
+      'UK-FCL-00017_0',  // Pin Code
+    ];
+
+    const belowAddressFields = [
+      'UK-FCL-03247_0',  // Address (Line 1) [Correspondence]
+      'UK-FCL-03248_0',  // Address (Line 2) [Correspondence]
+      'UK-FCL-03249_0',  // Any Landmark [Correspondence]
+      'UK-FCL-03250_0',  // State [Correspondence]
+      'UK-FCL-03251_0',  // District [Correspondence]
+      'UK-FCL-03252_0',  // Village / Town Type [Correspondence]
+      'UK-FCL-03253_0',  // Zone [Correspondence]
+      'UK-FCL-03254_0',  // Prabhag [Correspondence]
+      'UK-FCL-03255_0',  // Pin Code [Correspondence]
+    ];
+
+    if (aboveAddressFields.includes(fieldCode) || belowAddressFields.includes(fieldCode)) {
+      // Check if "Same as Above" checkbox is currently checked
+      const sameAsAboveChecked = allValues['UK-FCL-03120_0'] === true || 
+                                  allValues['UK-FCL-03120_0'] === 'Y' || 
+                                  allValues['UK-FCL-03120_0'] === 1 || 
+                                  allValues['UK-FCL-03120_0'] === '1';
+      
+      if (sameAsAboveChecked) {
+        // Auto-deselect the checkbox to alert user of change
+        return {
+          'UK-FCL-03120_0': false,
         };
       }
     }

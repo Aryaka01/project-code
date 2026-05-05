@@ -2,6 +2,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
 import React, { useCallback, useEffect, useMemo, useState, useRef } from 'react';
+import { format, parse } from 'date-fns';
 import { Button } from 'primereact/button';
 import { InputText } from 'primereact/inputtext';
 import { InputTextarea } from 'primereact/inputtextarea';
@@ -96,6 +97,51 @@ function isEmptyValue(v: any) {
     if (typeof v === 'string') return v.trim().length === 0;
     if (Array.isArray(v)) return v.length === 0;
     return false;
+}
+
+// Helper to parse dates in multiple formats
+function parseDateValue(value: any): Date | null {
+    if (!value) return null;
+    
+    const valueStr = String(value).trim();
+    
+    // Try ISO format first (2026-04-12)
+    if (valueStr.includes('-') && valueStr.length === 10) {
+        try {
+            const result = new Date(valueStr);
+            if (!isNaN(result.getTime())) {
+                return result;
+            }
+        } catch (e) {
+            // Fall through to next format
+        }
+    }
+    
+    // Try DD/MM/YYYY format
+    try {
+        return parse(valueStr, 'dd/MM/yyyy', new Date());
+    } catch (e) {
+        // Fall through to next format
+    }
+    
+    // Try MM/DD/YYYY format
+    try {
+        return parse(valueStr, 'MM/dd/yyyy', new Date());
+    } catch (e) {
+        // Fall through to next format
+    }
+    
+    // Fallback: try JavaScript's Date constructor
+    try {
+        const result = new Date(valueStr);
+        if (!isNaN(result.getTime())) {
+            return result;
+        }
+    } catch (e) {
+        // Do nothing
+    }
+    
+    return null;
 }
 
 function allowsFutureDate(rules: unknown) {
@@ -1726,16 +1772,17 @@ export function FormRenderer({
                 return (
                     <Calendar
                         className={css}
-                        value={val ? new Date(val) : null}
+                        value={parseDateValue(val)}
                         onChange={(e) => {
                             const newVal = e.value;
+                            const formattedVal = newVal ? format(newVal, 'dd/MM/yyyy') : null;
                             // Create temporary values with the new date for validation context
-                            const contextValues = { ...values, [field.field_code]: newVal };
+                            const contextValues = { ...values, [field.field_code]: formattedVal };
 
                             // Call plugin validation directly with the updated context
                             let validationErr = '';
                             if (plugin?.validateField) {
-                                validationErr = plugin.validateField(String(field.field_code || ''), newVal, contextValues) || '';
+                                validationErr = plugin.validateField(String(field.field_code || ''), formattedVal, contextValues) || '';
                             }
 
                             if (validationErr) {
@@ -1745,7 +1792,7 @@ export function FormRenderer({
                                 handleChange(field.field_code, null);
                             } else {
                                 // Validation passed - set the value normally
-                                handleChange(field.field_code, newVal);
+                                handleChange(field.field_code, formattedVal);
                                 // Clear any existing error for this field
                                 setErrors(prev => {
                                     const updatedErr = { ...prev };
@@ -1759,13 +1806,15 @@ export function FormRenderer({
                         placeholder={placeholder}
                         minDate={minDate}
                         maxDate={maxDate}
+                        dateFormat="dd/mm/yy"
+                        locale="en"
                     />
                 );
             }
             case 'datetime-local': {
                 const rules = (typeof field.validation_rule === 'string' ? safeParseJSON(field.validation_rule) : field.validation_rule) || {};
                 const { minDate, maxDate } = getDateValidationBounds('datetime-local', rules);
-                return <Calendar className={css} value={val ? new Date(val) : null} onChange={(e) => handleChange(field.field_code, e.value)} showIcon showTime disabled={disabled} placeholder={placeholder} minDate={minDate} maxDate={maxDate} />;
+                return <Calendar className={css} value={parseDateValue(val)} onChange={(e) => handleChange(field.field_code, e.value ? format(e.value, 'dd/MM/yyyy HH:mm') : null)} showIcon showTime disabled={disabled} placeholder={placeholder} minDate={minDate} maxDate={maxDate} dateFormat="dd/mm/yy" locale="en" />;
             }
             case 'file': {
                 const rules = (typeof field.validation_rule === 'string' ? safeParseJSON(field.validation_rule) : field.validation_rule) || {};
@@ -2094,7 +2143,7 @@ export function FormRenderer({
                 const { minDate, maxDate } = getDateValidationBounds('date', rules);
                 return (
                     <div>
-                        <Calendar className={css} value={value ? new Date(value) : null} onChange={e => onAddMoreCellChange(groupId, rowIndex, col, e.value, groupColumns)} disabled={disabled} showIcon placeholder={col.placeholder} minDate={minDate} maxDate={maxDate} />
+                        <Calendar className={css} value={parseDateValue(value)} onChange={e => onAddMoreCellChange(groupId, rowIndex, col, e.value ? format(e.value, 'dd/MM/yyyy') : null, groupColumns)} disabled={disabled} showIcon placeholder={col.placeholder} minDate={minDate} maxDate={maxDate} dateFormat="dd/mm/yy" locale="en" />
                         {showErr ? <small className="text-danger d-block mt-1">{err}</small> : null}
                     </div>
                 );
@@ -2104,7 +2153,7 @@ export function FormRenderer({
                 const { minDate, maxDate } = getDateValidationBounds('datetime-local', rules);
                 return (
                     <div>
-                        <Calendar className={css} value={value ? new Date(value) : null} onChange={e => onAddMoreCellChange(groupId, rowIndex, col, e.value, groupColumns)} disabled={disabled} showIcon showTime placeholder={col.placeholder} minDate={minDate} maxDate={maxDate} />
+                        <Calendar className={css} value={parseDateValue(value)} onChange={e => onAddMoreCellChange(groupId, rowIndex, col, e.value ? format(e.value, 'dd/MM/yyyy HH:mm') : null, groupColumns)} disabled={disabled} showIcon showTime placeholder={col.placeholder} minDate={minDate} maxDate={maxDate} dateFormat="dd/mm/yy" locale="en" />
                         {showErr ? <small className="text-danger d-block mt-1">{err}</small> : null}
                     </div>
                 );

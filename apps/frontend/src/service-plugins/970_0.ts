@@ -1,4 +1,5 @@
 import type { ServiceFormPlugin } from './_types';
+import { parse } from 'date-fns';
 
 /**
  * Service-specific plugin for: 970.0
@@ -56,13 +57,59 @@ function getDayFromDate(d: any): string | null {
 }
 
 /**
- * Helper to parse dates safely
+ * Helper to parse dates safely.
+ * Handles multiple date formats: ISO (2026-04-12), DD/MM/YYYY, MM/DD/YYYY
+ * Returns null if the date is missing or unparseable.
  */
 function parseDate(d: any): Date | null {
   if (!d) return null;
   if (d instanceof Date) return isNaN(d.getTime()) ? null : d;
-  const dt = new Date(String(d));
-  return isNaN(dt.getTime()) ? null : dt;
+  
+  const valueStr = String(d).trim();
+  
+  // Try ISO format first (2026-04-12 or 2026-04-12T...)
+  if (valueStr.includes('-') && (valueStr.length === 10 || valueStr.includes('T'))) {
+    try {
+      const result = new Date(valueStr);
+      if (!isNaN(result.getTime())) {
+        return result;
+      }
+    } catch (e) {
+      // Fall through to next format
+    }
+  }
+  
+  // Try DD/MM/YYYY format (most common in India/UK)
+  try {
+    const result = parse(valueStr, 'dd/MM/yyyy', new Date());
+    if (!isNaN(result.getTime())) {
+      return result;
+    }
+  } catch (e) {
+    // Fall through to next format
+  }
+  
+  // Try MM/DD/YYYY format (US format)
+  try {
+    const result = parse(valueStr, 'MM/dd/yyyy', new Date());
+    if (!isNaN(result.getTime())) {
+      return result;
+    }
+  } catch (e) {
+    // Fall through to next format
+  }
+  
+  // Fallback: try JavaScript's Date constructor
+  try {
+    const result = new Date(valueStr);
+    if (!isNaN(result.getTime())) {
+      return result;
+    }
+  } catch (e) {
+    // Do nothing
+  }
+  
+  return null;
 }
 
 const plugin: ServiceFormPlugin = {
@@ -129,9 +176,11 @@ const plugin: ServiceFormPlugin = {
     }
 
     // ── Task 2: "Same as Above" checkbox ────────────────────────────────────
-    // UK-FCL-03120_0 = "Select Same as Above" checkbox
+    // UK-FCL-03316_0 = "Select Same as Above" checkbox
     // When checked  → copy above-address fields into correspondence address fields
     // When unchecked → clear correspondence address fields
+    // Auto-deselection: If a user changes any "above" field while checkbox is checked,
+    //                   auto-deselect the checkbox
     if (fieldCode === 'UK-FCL-03316_0') {
       const checked = value === true || value === 'Y' || value === 1 || value === '1';
 
@@ -159,6 +208,48 @@ const plugin: ServiceFormPlugin = {
           'UK-FCL-03186_0': null,
           'UK-FCL-03242_0': null,
           'UK-FCL-03187_0': null,
+        };
+      }
+    }
+
+    // ── Auto-deselection logic ─────────────────────────────────────────────
+    // If any address field (above OR below) changes while "Same as Above" is checked,
+    // auto-deselect the checkbox so user can review changes
+    const aboveAddressFields = [
+      'UK-FCL-03121_0',  // Address (Line 1)
+      'UK-FCL-03122_0',  // Address (Line 2)
+      'UK-FCL-03123_0',  // Any Landmark
+      'UK-FCL-03243_0',  // State
+      'UK-FCL-03124_0',  // District
+      'UK-FCL-03125_0',  // Village / Town Type
+      'UK-FCL-03114_0',  // Zone
+      'UK-FCL-03118_0',  // Prabhag
+      'UK-FCL-00017_0',  // Pin Code
+    ];
+
+    const belowAddressFields = [
+      'UK-FCL-03178_0',  // Address (Line 1) [Correspondence]
+      'UK-FCL-03179_0',  // Address (Line 2) [Correspondence]
+      'UK-FCL-03181_0',  // Any Landmark [Correspondence]
+      'UK-FCL-03189_0',  // State [Correspondence]
+      'UK-FCL-03188_0',  // District [Correspondence]
+      'UK-FCL-03182_0',  // Village / Town Type [Correspondence]
+      'UK-FCL-03186_0',  // Zone [Correspondence]
+      'UK-FCL-03242_0',  // Prabhag [Correspondence]
+      'UK-FCL-03187_0',  // Pin Code [Correspondence]
+    ];
+
+    if (aboveAddressFields.includes(fieldCode) || belowAddressFields.includes(fieldCode)) {
+      // Check if "Same as Above" checkbox is currently checked
+      const sameAsAboveChecked = allValues['UK-FCL-03316_0'] === true || 
+                                  allValues['UK-FCL-03316_0'] === 'Y' || 
+                                  allValues['UK-FCL-03316_0'] === 1 || 
+                                  allValues['UK-FCL-03316_0'] === '1';
+      
+      if (sameAsAboveChecked) {
+        // Auto-deselect the checkbox to alert user of change
+        return {
+          'UK-FCL-03316_0': false,
         };
       }
     }

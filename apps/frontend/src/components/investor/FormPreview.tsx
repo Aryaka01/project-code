@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import { format, parse } from 'date-fns';
 
 type FormPreviewProps = {
     config: any;
@@ -291,9 +292,74 @@ export function FormPreview({ config, values, addMoreValues, onClose }: FormPrev
         return html;
     };
 
+    // Helper to parse and format dates
+    const formatDateForDisplay = (value: any, inputType: string): string => {
+        if (!value) return '';
+
+        try {
+            const valueStr = String(value).trim();
+            let dateObj: Date | null = null;
+
+            // Try ISO format first (2026-04-12)
+            if (valueStr.includes('-') && valueStr.length === 10) {
+                dateObj = new Date(valueStr);
+            }
+            
+            // Try DD/MM/YYYY format
+            if (!dateObj || isNaN(dateObj.getTime())) {
+                try {
+                    dateObj = parse(valueStr, 'dd/MM/yyyy', new Date());
+                } catch (e) {
+                    // Fall through
+                }
+            }
+
+            // Try MM/DD/YYYY format
+            if (!dateObj || isNaN(dateObj.getTime())) {
+                try {
+                    dateObj = parse(valueStr, 'MM/dd/yyyy', new Date());
+                } catch (e) {
+                    // Fall through
+                }
+            }
+
+            // Fallback: try JavaScript's Date constructor
+            if (!dateObj || isNaN(dateObj.getTime())) {
+                dateObj = new Date(valueStr);
+            }
+
+            if (dateObj && !isNaN(dateObj.getTime())) {
+                if (inputType === 'time') {
+                    return format(dateObj, 'HH:mm');
+                }
+                return format(dateObj, 'dd/MM/yyyy');
+            }
+        } catch (e) {
+            // Silent fail, return original value
+        }
+
+        return String(value);
+    };
+
     const formatValue = (field: any, value: any) => {
         if (value === null || value === undefined || value === '') {
             return <span className="text-muted">-</span>;
+        }
+
+        // Handle date and time fields
+        if (field?.input_type === 'date' || field?.input_type === 'time' || field?.input_type === 'daterange') {
+            if (field?.input_type === 'daterange' && Array.isArray(value)) {
+                return (
+                    <div>
+                        {value.map((date, idx) => (
+                            <div key={idx} className="badge bg-light text-dark me-2 mb-1">
+                                {formatDateForDisplay(date, 'date')}
+                            </div>
+                        ))}
+                    </div>
+                );
+            }
+            return <span>{formatDateForDisplay(value, field?.input_type)}</span>;
         }
 
         // Handle dropdown/select fields - look up label from options

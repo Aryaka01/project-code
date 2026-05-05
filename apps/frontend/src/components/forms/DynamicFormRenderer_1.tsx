@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useMemo, useCallback } from "react";
+import { format, parse } from "date-fns";
 import { InputText } from "primereact/inputtext";
 import { InputTextarea } from "primereact/inputtextarea";
 import { InputNumber } from "primereact/inputnumber";
@@ -197,6 +198,48 @@ const evaluateCondition = (
 // Helper to get nested value from object using dot path
 const getNestedValue = (obj: any, path: string): any => {
   return path.split(".").reduce((acc, key) => acc?.[key], obj);
+};
+
+// Helper to parse dates in multiple formats
+const parseDateValue = (value: any): Date | null => {
+  if (!value) return null;
+  
+  const valueStr = String(value).trim();
+  
+  // Try ISO format first (2026-04-12)
+  if (valueStr.includes('-') && valueStr.length === 10) {
+    try {
+      return new Date(valueStr);
+    } catch (e) {
+      // Fall through to next format
+    }
+  }
+  
+  // Try DD/MM/YYYY format
+  try {
+    return parse(valueStr, 'dd/MM/yyyy', new Date());
+  } catch (e) {
+    // Fall through to next format
+  }
+  
+  // Try MM/DD/YYYY format
+  try {
+    return parse(valueStr, 'MM/dd/yyyy', new Date());
+  } catch (e) {
+    // Fall through to next format
+  }
+  
+  // Fallback: try JavaScript's Date constructor
+  try {
+    const result = new Date(valueStr);
+    if (!isNaN(result.getTime())) {
+      return result;
+    }
+  } catch (e) {
+    // Do nothing
+  }
+  
+  return null;
 };
 
 // Individual Field Renderer Component
@@ -629,11 +672,12 @@ const FieldRenderer = ({
       case "date":
         return (
           <Calendar
-            value={value ? new Date(value) : null}
-            onChange={(e) => onChange(e.value)}
+            value={parseDateValue(value)}
+            onChange={(e) => onChange(e.value ? format(e.value, 'dd/MM/yyyy') : null)}
             placeholder={placeholder}
             className={inputClassName}
             dateFormat="dd/mm/yy"
+            locale="en"
             showIcon
           />
         );
@@ -653,12 +697,20 @@ const FieldRenderer = ({
       case "daterange":
         return (
           <Calendar
-            value={value}
-            onChange={(e) => onChange(e.value)}
+            value={value && Array.isArray(value) ? value.map((d: any) => parseDateValue(d)) : null}
+            onChange={(e) => {
+              if (e.value && Array.isArray(e.value)) {
+                const formatted = e.value.map((d: any) => d ? format(d, 'dd/MM/yyyy') : null);
+                onChange(formatted);
+              } else {
+                onChange(e.value);
+              }
+            }}
             placeholder={placeholder}
             className={inputClassName}
             selectionMode="range"
             dateFormat="dd/mm/yy"
+            locale="en"
             showIcon
           />
         );

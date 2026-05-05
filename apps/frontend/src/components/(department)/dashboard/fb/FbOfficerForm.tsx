@@ -241,7 +241,7 @@ export default function FbOfficerForm({
 
   // --- Payment Demand State ---
   const [generatePayment, setGeneratePayment] = useState(true); // Always true if step allows it
-  const [bifurcations, setBifurcations] = useState([{ name: '', amount: 0 }]);
+  const [bifurcations, setBifurcations] = useState([{ id: Date.now(), name: '', amount: 0 }]);
 
   const totalAmount = useMemo(() => 
     bifurcations.reduce((sum, b) => sum + (Number(b.amount) || 0), 0)
@@ -401,8 +401,8 @@ export default function FbOfficerForm({
                   </tr>
                 </thead>
                 <tbody>
-                  {bifurcations.map((b, idx) => (
-                    <tr key={idx}>
+                  {bifurcations.map((b) => (
+                    <tr key={b.id}>
                       <td style={{ padding: '4px 0' }}>
                         <input
                           type="text"
@@ -410,7 +410,8 @@ export default function FbOfficerForm({
                           value={b.name}
                           onChange={(e) => {
                             const next = [...bifurcations];
-                            next[idx].name = e.target.value;
+                            const idx = next.findIndex(item => item.id === b.id);
+                            if (idx >= 0) next[idx].name = e.target.value;
                             setBifurcations(next);
                           }}
                           style={INPUT_BASE}
@@ -423,7 +424,8 @@ export default function FbOfficerForm({
                           value={b.amount || ''}
                           onChange={(e) => {
                             const next = [...bifurcations];
-                            next[idx].amount = Number(e.target.value);
+                            const idx = next.findIndex(item => item.id === b.id);
+                            if (idx >= 0) next[idx].amount = Number(e.target.value);
                             setBifurcations(next);
                           }}
                           style={{ ...INPUT_BASE, textAlign: 'right' }}
@@ -433,7 +435,7 @@ export default function FbOfficerForm({
                         {bifurcations.length > 1 && (
                           <button
                             type="button"
-                            onClick={() => setBifurcations(bifurcations.filter((_, i) => i !== idx))}
+                            onClick={() => setBifurcations(bifurcations.filter((item) => item.id !== b.id))}
                             style={{ background: 'none', border: 'none', color: '#94a3b8', cursor: 'pointer', padding: '4px' }}
                           >
                             <Trash2 size={16} />
@@ -448,7 +450,7 @@ export default function FbOfficerForm({
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '1rem' }}>
                 <button
                   type="button"
-                  onClick={() => setBifurcations([...bifurcations, { name: '', amount: 0 }])}
+                  onClick={() => setBifurcations([...bifurcations, { id: Date.now(), name: '', amount: 0 }])}
                   style={{
                     display: 'flex', alignItems: 'center', gap: '5px',
                     background: 'none', border: 'none', color: '#2563eb',
