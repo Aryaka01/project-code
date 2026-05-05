@@ -61,6 +61,7 @@ export default function AuthForm() {
   const queryClient = useQueryClient();
   const searchParams = useSearchParams();
   const tenantParam = String(searchParams.get("tenant") || "").toLowerCase().trim();
+  const registeredStatus = searchParams.get("registered");
   const tenantTheme = TENANT_LOGIN_THEMES.includes(tenantParam as typeof TENANT_LOGIN_THEMES[number])
     ? tenantParam
     : "default";
@@ -337,6 +338,12 @@ export default function AuthForm() {
             Welcome back! Please sign in to continue.
           </p>
           <form onSubmit={onSubmit} noValidate>
+            {registeredStatus === "success" && (
+              <div className="alert alert-success" role="alert">
+                Registration successful. Please log in with your new account.
+              </div>
+            )}
+
             {errorMsg && (
               <div className="alert alert-danger" role="alert">
                 {errorMsg}

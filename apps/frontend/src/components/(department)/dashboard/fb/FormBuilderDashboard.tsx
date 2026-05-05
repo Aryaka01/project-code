@@ -13,11 +13,7 @@ function StatCard({ label, value, accent, onClick }: {
       className={`stat-card ${accent}`}
       onClick={onClick}
       style={{
-        background: '#fff',
-        border: '1px solid #e5e7eb',
-        borderTop: `8px solid ${accent}`,
-        borderRadius: 10,
-        padding: '18px 20px',
+        background: accent,
         cursor: onClick ? 'pointer' : 'default',
       }}
       onMouseEnter={(e) => onClick && (e.currentTarget.style.boxShadow = '0 4px 20px rgba(0,0,0,0.01)')}

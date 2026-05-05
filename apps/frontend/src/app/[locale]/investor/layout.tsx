@@ -98,7 +98,6 @@ function InvestorLayoutContent({ children }: { children: React.ReactNode }) {
   /* ✅ Load Bootstrap client-side only */
   useEffect(() => {
     if (typeof document === "undefined") return;
-    // @ts-ignore - Bootstrap bundle doesn't have type definitions
     import("bootstrap/dist/js/bootstrap.bundle.min.js").catch(() => {
       // Bootstrap already loaded or optional
     });

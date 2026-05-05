@@ -5,7 +5,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
-import { user_type } from '@prisma/client';
+import { Prisma, user_type } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
 import { PrismaService } from '../database/prisma.service';
 import { ChangePasswordDto } from './dto/change-password.dto';
@@ -27,6 +27,13 @@ type UserLogType =
   | 'EMAIL_VERIFIED'
   | 'PASSWORD_RESET_REQUESTED'
   | 'PASSWORD_RESET_COMPLETED';
+
+type RegistrationContext = {
+  tenantId: number | null;
+  projectId: number | null;
+};
+
+type VerificationDispatchReason = 'register' | 'resend';
 
 function generateIuid(): string {
   const n = Math.floor(10_000_000 + Math.random() * 89_999_999);
@@ -144,9 +151,16 @@ export class AuthService {
       throw new ConflictException('Email already exists');
     }
 
+    const existingMobileUser = await this.findExistingUserByMobile(dto.mobile);
+    if (existingMobileUser) {
+      throw new ConflictException('Mobile already registered');
+    }
+
     const passwordHash = await bcrypt.hash(dto.password, 10);
     const roleId = await this.resolveRegistrationRoleId(dto);
     const registrationUserType = this.resolveRegistrationUserType(dto);
+    const registrationContext = this.resolveRegistrationContext(dto);
+    this.validateCommonRegistrationData(dto);
 
     if (registrationUserType === 'DEPARTMENT') {
       this.validateDepartmentRegistrationData(dto);
@@ -158,8 +172,10 @@ export class AuthService {
         password_hash: passwordHash,
         password_algo: 'argon2',
         user_type: registrationUserType,
-        is_email_verified: 0,
+        is_email_verified: this.getInitialEmailVerificationStatus(),
         role_id: roleId,
+        tenant_id: registrationContext.tenantId,
+        project_id: registrationContext.projectId,
       },
       select: userBaseSelect,
     });
@@ -167,7 +183,7 @@ export class AuthService {
     if (registrationUserType === 'DEPARTMENT') {
       await this.createDepartmentUserIfMissing(user.id, dto);
     } else {
-      await this.createInvestorProfileIfMissing(user.id, dto);
+      await this.createInvestorProfileIfMissing(user.id, dto, registrationContext);
     }
     await this.logUserEvent(
       user.id,
@@ -176,38 +192,12 @@ export class AuthService {
       'User registered',
       registrationUserType,
     );
-
-    // Generate and send verification token
-    const token = uuidv4();
-    await this.prisma.user_tokens.create({
-      data: {
-        user_id: user.id,
-        token_hash: token,
-        token_type: 'EMAIL_VERIFICATION',
-        expires_at: new Date(Date.now() + 24 * 60 * 60 * 1000),
-      },
-    });
-
-    let verificationUrl: string | undefined;
-
-    if (user.email) {
-      const mailResult = await this.mailService.sendVerificationEmail(user.email, token);
-      verificationUrl = mailResult.previewUrl;
-      await this.logUserEvent(
-        user.id,
-        user.email,
-        'EMAIL_VERIFICATION_SENT',
-        mailResult.delivered
-          ? 'Verification email sent'
-          : 'Verification email preview generated',
-        user.user_type,
-      );
-    }
+    const activationDispatch = await this.dispatchActivationLink(user, 'register');
 
     return {
       accessToken: this.generateToken(user),
       user: this.mapUserResponse(user),
-      ...(verificationUrl ? { verificationUrl } : {}),
+      ...activationDispatch,
     };
   }
 
@@ -497,6 +487,7 @@ export class AuthService {
   private async createInvestorProfileIfMissing(
     userId: bigint,
     dto: RegisterDto,
+    registrationContext: RegistrationContext,
   ) {
     const existing = await this.prisma.investor_profiles.findUnique({
       where: { user_id: userId },
@@ -528,6 +519,9 @@ export class AuthService {
         cons_email: dto.cons_email || null,
         cons_country_name: dto.cons_country || null,
         cons_state_name: dto.cons_state || null,
+        project_id: registrationContext.projectId
+          ? String(registrationContext.projectId)
+          : null,
       },
     });
   }
@@ -577,6 +571,38 @@ export class AuthService {
     if ((dto.mobile?.length ?? 0) > 16) {
       throw new BadRequestException(
         'ULB mobile number must be 16 characters or fewer.',
+      );
+    }
+  }
+
+  private validateCommonRegistrationData(dto: RegisterDto) {
+    const fullName = `${dto.firstName} ${dto.lastName === '.' ? '' : dto.lastName}`.trim();
+
+    if (!fullName) {
+      throw new BadRequestException('Full name is required.');
+    }
+
+    if (fullName.length > 60) {
+      throw new BadRequestException(
+        'Full name must be 60 characters or fewer.',
+      );
+    }
+
+    if (dto.email.length > 128) {
+      throw new BadRequestException(
+        'Email must be 128 characters or fewer.',
+      );
+    }
+
+    if (dto.mobile && !/^\d{10}$/.test(dto.mobile.trim())) {
+      throw new BadRequestException(
+        'Mobile number must be exactly 10 digits.',
+      );
+    }
+
+    if ((dto.address?.trim().length ?? 0) > 255) {
+      throw new BadRequestException(
+        'Address must be 255 characters or fewer.',
       );
     }
   }
@@ -656,6 +682,77 @@ export class AuthService {
     }
 
     return 'INVESTOR';
+  }
+
+  private resolveRegistrationContext(dto: RegisterDto): RegistrationContext {
+    if (dto.tenant?.toLowerCase() === 'nmc') {
+      return {
+        tenantId: 5,
+        projectId: 5,
+      };
+    }
+
+    return {
+      tenantId: null,
+      projectId: null,
+    };
+  }
+
+  private isEmailVerificationRequired(): boolean {
+    const rawValue = process.env.AUTH_REQUIRE_EMAIL_VERIFICATION
+      ?.trim()
+      .toLowerCase();
+
+    return rawValue === '1' || rawValue === 'true' || rawValue === 'yes';
+  }
+
+  private getInitialEmailVerificationStatus(): number {
+    return this.isEmailVerificationRequired() ? 0 : 1;
+  }
+
+  private async createEmailVerificationToken(userId: bigint): Promise<string> {
+    const token = uuidv4();
+    await this.prisma.user_tokens.create({
+      data: {
+        user_id: userId,
+        token_hash: token,
+        token_type: 'EMAIL_VERIFICATION',
+        expires_at: new Date(Date.now() + 24 * 60 * 60 * 1000),
+      },
+    });
+
+    return token;
+  }
+
+  private async dispatchActivationLink(
+    user: { id: bigint; email: string | null; user_type: user_type },
+    reason: VerificationDispatchReason,
+  ): Promise<{ verificationUrl?: string }> {
+    if (!this.isEmailVerificationRequired() || !user.email) {
+      return {};
+    }
+
+    const token = await this.createEmailVerificationToken(user.id);
+    const mailResult = await this.mailService.sendActivationEmail(
+      user.email,
+      token,
+    );
+
+    await this.logUserEvent(
+      user.id,
+      user.email,
+      'EMAIL_VERIFICATION_SENT',
+      mailResult.delivered
+        ? reason === 'resend'
+          ? 'Activation email resent'
+          : 'Activation email sent'
+        : 'Activation email preview generated',
+      user.user_type,
+    );
+
+    return mailResult.previewUrl
+      ? { verificationUrl: mailResult.previewUrl }
+      : {};
   }
 
   private async getResourcesForRole(
@@ -740,37 +837,17 @@ export class AuthService {
     if (user.is_email_verified === 1) {
       throw new ConflictException('Email already verified');
     }
-
-    const token = uuidv4();
-    await this.prisma.user_tokens.create({
-      data: {
-        user_id: user.id,
-        token_hash: token,
-        token_type: 'EMAIL_VERIFICATION',
-        expires_at: new Date(Date.now() + 24 * 60 * 60 * 1000),
-      },
-    });
-
-    let verificationUrl: string | undefined;
-
-    if (user.email) {
-      const mailResult = await this.mailService.sendVerificationEmail(user.email, token);
-      verificationUrl = mailResult.previewUrl;
-      await this.logUserEvent(
-        user.id,
-        user.email,
-        'EMAIL_VERIFICATION_SENT',
-        mailResult.delivered
-          ? 'Verification email resent'
-          : 'Verification email preview generated',
-        user.user_type,
+    if (!this.isEmailVerificationRequired()) {
+      throw new ConflictException(
+        'Email activation is currently disabled. New registrations are activated automatically.',
       );
     }
+    const activationDispatch = await this.dispatchActivationLink(user, 'resend');
 
     return {
       success: true,
-      message: 'Verification email sent',
-      ...(verificationUrl ? { verificationUrl } : {}),
+      message: 'Activation link sent',
+      ...activationDispatch,
     };
   }
 
@@ -866,48 +943,165 @@ export class AuthService {
     return { success: true, message: 'Password reset successfully' };
   }
 
-  async checkRegistrationStatus(email?: string, pan?: string) {
+  async checkRegistrationStatus(email?: string, pan?: string, mobile?: string) {
     const result: any = {};
 
-    if (email) {
-      const user = await this.prisma.users.findFirst({
-        where: { email, deleted_at: null },
-        select: userBaseSelect,
-      });
+    try {
+      if (email) {
+        const user = await this.prisma.users.findFirst({
+          where: { email, deleted_at: null },
+          select: userBaseSelect,
+        });
 
-      if (user) {
-        if (user.is_email_verified === 0) {
-          result.email = {
-            status: 'EMAIL_EXISTS_UNVERIFIED',
-            message: 'Email exists but not verified',
+        if (user) {
+          if (user.is_email_verified === 0) {
+            result.email = {
+              status: 'EMAIL_EXISTS_UNVERIFIED',
+              message: 'Email exists but not verified',
+            };
+          } else {
+            result.email = {
+              status: 'EMAIL_EXISTS',
+              message: 'Email already registered',
+            };
+          }
+        } else {
+          result.email = { status: 'AVAILABLE', message: 'Available' };
+        }
+      }
+
+      if (pan) {
+        const investor = await this.prisma.investor_profiles.findFirst({
+          where: {
+            pan_card: pan,
+            user: { deleted_at: null },
+          },
+        });
+
+        if (investor) {
+          result.pan = { status: 'PAN_EXISTS', message: 'PAN already registered' };
+        } else {
+          result.pan = { status: 'AVAILABLE', message: 'Available' };
+        }
+      }
+
+      if (mobile?.trim()) {
+        const existingMobileUser = await this.findExistingUserByMobile(mobile);
+
+        if (existingMobileUser) {
+          result.mobile = {
+            status: 'MOBILE_EXISTS',
+            message: 'Mobile already registered',
           };
         } else {
-          result.email = {
-            status: 'EMAIL_EXISTS',
-            message: 'Email already registered',
-          };
+          result.mobile = { status: 'AVAILABLE', message: 'Available' };
         }
-      } else {
-        result.email = { status: 'AVAILABLE', message: 'Available' };
       }
+
+      return result;
+    } catch (error) {
+      if (this.isDatabaseUnavailableError(error)) {
+        return this.buildRegistrationCheckUnavailableResult({
+          email,
+          pan,
+          mobile,
+        });
+      }
+
+      throw error;
+    }
+  }
+
+  private normalizeMobile(mobile?: string | null): string {
+    return (mobile || '').trim();
+  }
+
+  private toMobileDigits(mobile?: string | null): string {
+    return this.normalizeMobile(mobile).replace(/\D/g, '');
+  }
+
+  private async findExistingUserByMobile(mobile?: string | null) {
+    const normalizedMobile = this.normalizeMobile(mobile);
+    if (!normalizedMobile) {
+      return null;
     }
 
-    if (pan) {
-      const investor = await this.prisma.investor_profiles.findFirst({
-        where: {
-          pan_card: pan,
-          user: { deleted_at: null },
+    const mobileDigits = this.toMobileDigits(normalizedMobile);
+
+    const investor = mobileDigits
+      ? await this.prisma.investor_profiles.findFirst({
+          where: {
+            mobile_number: BigInt(mobileDigits),
+            user: { deleted_at: null },
+          },
+          select: {
+            user_id: true,
+            user: {
+              select: {
+                id: true,
+                email: true,
+                is_email_verified: true,
+              },
+            },
+          },
+        })
+      : null;
+
+    if (investor?.user) {
+      return investor.user;
+    }
+
+    const departmentUser = await this.prisma.department_users.findFirst({
+      where: {
+        user: { deleted_at: null },
+        OR: [
+          { mobile: normalizedMobile },
+          ...(mobileDigits && mobileDigits !== normalizedMobile
+            ? [{ mobile: mobileDigits }]
+            : []),
+        ],
+      },
+      select: {
+        user: {
+          select: {
+            id: true,
+            email: true,
+            is_email_verified: true,
+          },
         },
-      });
+      },
+    });
 
-      if (investor) {
-        result.pan = { status: 'PAN_EXISTS', message: 'PAN already registered' };
-      } else {
-        result.pan = { status: 'AVAILABLE', message: 'Available' };
-      }
-    }
+    return departmentUser?.user ?? null;
+  }
 
-    return result;
+  private isDatabaseUnavailableError(error: unknown): boolean {
+    return (
+      (error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P1001') ||
+      error instanceof Prisma.PrismaClientInitializationError
+    );
+  }
+
+  private buildRegistrationCheckUnavailableResult({
+    email,
+    pan,
+    mobile,
+  }: {
+    email?: string;
+    pan?: string;
+    mobile?: string;
+  }) {
+    const unavailable = {
+      status: 'UNAVAILABLE',
+      message: 'Availability check is temporarily unavailable. You can still continue filling the form.',
+    };
+
+    return {
+      ...(email ? { email: unavailable } : {}),
+      ...(pan ? { pan: unavailable } : {}),
+      ...(mobile?.trim() ? { mobile: unavailable } : {}),
+    };
   }
 
   async getUserById(userId: bigint) {
