@@ -509,6 +509,7 @@ export default function Sidebar() {
         { name: "Reporting", icon: Icons.M10, href: "#" },
       ]
       : []),
+      { name: "Tree Cutting/Trimming Permission", icon: Icons.M3, href: "/investor/tree-cutting-permission" },
     ...roleBasedMenuItems,
   ];
 

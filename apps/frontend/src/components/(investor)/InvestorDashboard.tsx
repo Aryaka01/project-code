@@ -1,16 +1,20 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
+import Image from 'next/image';
 import Modal from '@/components/common/Modal';
 import InprincipleNewProjectModal from './inprinciple/InprincipleNewProjectModal';
 import { InprincipleApplicationList } from './inprinciple/applicationcomponent';
 import { PopupTabContent } from '@/components/popups/UnifiedServicePopup';
+
+
 
 export const InvestorDashboard = () => {
   const router = useRouter();
   const params = useParams();
   const locale = (params?.locale as string) || 'en';
   const [showNewProject, setShowNewProject] = useState(false);
+  const [showChecklistModal, setShowChecklistModal] = useState(false);
   const [isRouting, setIsRouting] = useState(false);
   const [applicationCount, setApplicationCount] = useState(0);
   const [popupVisible, setPopupVisible] = useState(false);
@@ -266,61 +270,27 @@ const handleOpenMarriageChecklist = () => {
           }}
         />
 
-        {/* Unified Service Popup with Radio Buttons */}
-        {popupVisible && (
-          <div className="fixed inset-0 z-[10000] flex items-center justify-center bg-black/40 p-4">
-            <div className="w-full max-w-5xl overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-2xl">
-              <div className="flex flex-col gap-2 border-b px-6 py-4 sm:flex-row sm:items-start sm:justify-between">
-                <div>
-                  <h2 className="text-xl font-semibold text-slate-900">{popupTitle}</h2>
-                  <p className="text-sm text-slate-600">{popupServiceName}</p>
-                </div>
-                <button
-                  type="button"
-                  className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-50 hover:text-slate-900"
-                  onClick={() => setPopupVisible(false)}
-                  aria-label="Close popup"
-                >
-                  <span className="text-2xl leading-none">×</span>
-                </button>
-              </div>
-
-              <div className="border-b px-6 py-4">
-                <div className="flex flex-wrap gap-3">
-                  {popupTabs.map((tab) => (
-                    <div key={tab.id} className="form-check">
-                      <input
-                        className="form-check-input"
-                        type="radio"
-                        name="investorPopupTab"
-                        id={`tab-${tab.id}`}
-                        value={tab.id}
-                        checked={activeTab === tab.id}
-                        onChange={(e) => setActiveTab(e.target.value)}
-                      />
-                      <label className="form-check-label" htmlFor={`tab-${tab.id}`}>
-                        {tab.icon && <i className={`${tab.icon} me-2`}></i>}
-                        <span className="fw-semibold">{tab.label}</span>
-                      </label>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              <div className="max-h-[70vh] overflow-y-auto px-6 py-5">
-                {popupTabs.find((tab) => tab.id === activeTab)?.content}
-              </div>
-            </div>
+        <Modal isOpen={showChecklistModal} onClose={() => setShowChecklistModal(false)} title="Marriage Registration Checklist">
+          <div className="max-h-[520px] overflow-y-auto space-y-4 text-sm text-gray-700 pr-2 scl-content">
+            <p className="font-semibold mb-2">• Memorandum of marriage Form D details are correctly entered</p>
+            <p className="font-semibold mb-2">• Proof of Age (attested photocopy of any one)</p>
+            <ul className="list-disc space-y-2 pl-6">
+              <li>a. School / College leaving certificate</li>
+              <li>b. Birth certificate</li>
+              <li>c. Passport</li>
+              <li>d. Domicile certificate</li>
+            </ul>
           </div>
-        )}
+        </Modal>
 
         {isRouting && (
           <div className="investor-route-loader pointer-events-none">
             <div className="investor-route-loader-track">
-              <img
+              <Image
                 src="https://investuttarakhand.uk.gov.in/themes/new_investuk/img/logo-invest-uttarakhand.png"
                 alt="Invest Uttarakhand"
                 className="investor-route-loader-logo"
+                width={100}
               />
             </div>
           </div>

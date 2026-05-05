@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../database/prisma.service';
 import { Prisma, OptionSourceType, YnFlag } from '@prisma/client';
 import { CreateBuilderFieldDto } from './dto/create-builder-field.dto';
@@ -24,6 +24,8 @@ type MasterOptionsQuery = {
 
 @Injectable()
 export class FormBuilderService {
+  private logger = new Logger(FormBuilderService.name);
+
   constructor(private readonly prisma: PrismaService) { }
 
   private normalizeServiceKey(value?: string | null): string {
@@ -250,6 +252,9 @@ export class FormBuilderService {
   }
 
   async getInvestorApplyServices(tenantId?: number | null, projectId?: number | null) {
+    console.log(`[SERVICE] getInvestorApplyServices called with tenantId=${tenantId}, projectId=${projectId}`);
+    this.logger.debug(`[getInvestorApplyServices] Called with tenantId=${tenantId}, projectId=${projectId}`);
+    
     const requestedTenantId =
       typeof tenantId === 'number' && Number.isFinite(tenantId) && tenantId > 0
         ? tenantId
@@ -258,6 +263,9 @@ export class FormBuilderService {
       typeof projectId === 'number' && Number.isFinite(projectId) && projectId > 0
         ? projectId
         : null;
+    
+    console.log(`[SERVICE] Resolved: requestedTenantId=${requestedTenantId}, requestedProjectId=${requestedProjectId}`);
+    this.logger.debug(`[getInvestorApplyServices] Resolved: requestedTenantId=${requestedTenantId}, requestedProjectId=${requestedProjectId}`);
 
     const services = await this.prisma.service.findMany({
       where: {
@@ -281,6 +289,12 @@ export class FormBuilderService {
       },
       orderBy: { id: 'asc' },
     });
+    console.log(`[SERVICE] Found ${services.length} active services`);
+    this.logger.debug(`[getInvestorApplyServices] Found ${services.length} active services`);
+    if (services.length > 0) {
+      console.log(`[SERVICE] Services sample:`, services.slice(0, 2));
+      this.logger.debug(`[getInvestorApplyServices] Services: ${JSON.stringify(services.slice(0, 3))}${services.length > 3 ? '...' : ''}`);
+    }
 
     const serviceIdVariants = Array.from(
       new Set(
@@ -291,8 +305,14 @@ export class FormBuilderService {
         }),
       ),
     );
+    console.log(`[SERVICE] Service ID variants (${serviceIdVariants.length}):`, serviceIdVariants.slice(0, 5));
+    this.logger.debug(`[getInvestorApplyServices] Service ID variants (${serviceIdVariants.length}): ${JSON.stringify(serviceIdVariants.slice(0, 5))}${serviceIdVariants.length > 5 ? '...' : ''}`);
 
-    if (serviceIdVariants.length === 0) return [];
+    if (serviceIdVariants.length === 0) {
+      console.warn(`[SERVICE] ⚠️ No service ID variants found, returning empty array`);
+      this.logger.warn(`[getInvestorApplyServices] No service ID variants found, returning empty array`);
+      return [];
+    }
 
     const mappings = await this.prisma.formMapping.findMany({
       where: {
@@ -316,6 +336,12 @@ export class FormBuilderService {
         project_id: true,
       },
     });
+    console.log(`[SERVICE] Found ${mappings.length} form mappings`);
+    this.logger.debug(`[getInvestorApplyServices] Found ${mappings.length} form mappings`);
+    if (mappings.length > 0) {
+      console.log(`[SERVICE] Mappings sample:`, mappings.slice(0, 2));
+      this.logger.debug(`[getInvestorApplyServices] Mappings: ${JSON.stringify(mappings.slice(0, 3))}${mappings.length > 3 ? '...' : ''}`);
+    }
 
     const builderFields = await this.prisma.formBuilderField.findMany({
       where: {
@@ -339,6 +365,12 @@ export class FormBuilderService {
         project_id: true,
       },
     });
+    console.log(`[SERVICE] Found ${builderFields.length} form builder fields`);
+    this.logger.debug(`[getInvestorApplyServices] Found ${builderFields.length} form builder fields`);
+    if (builderFields.length > 0) {
+      console.log(`[SERVICE] Fields sample:`, builderFields.slice(0, 2));
+      this.logger.debug(`[getInvestorApplyServices] Fields: ${JSON.stringify(builderFields.slice(0, 3))}${builderFields.length > 3 ? '...' : ''}`);
+    }
 
     const mappedServiceKeys = new Set(
       mappings.map((mapping) => this.normalizeServiceKey(mapping.service_id)),
@@ -346,6 +378,8 @@ export class FormBuilderService {
     const fieldMappedServiceKeys = new Set(
       builderFields.map((field) => this.normalizeServiceKey(field.service_id)),
     );
+    console.log(`[SERVICE] Mapped service keys: ${mappedServiceKeys.size}, Field mapped service keys: ${fieldMappedServiceKeys.size}`);
+    this.logger.debug(`[getInvestorApplyServices] Mapped service keys: ${mappedServiceKeys.size}, Field mapped service keys: ${fieldMappedServiceKeys.size}`);
 
     const bestByServiceKey = new Map<
       string,
@@ -357,11 +391,22 @@ export class FormBuilderService {
       }
     >();
 
+    let includedCount = 0;
+    let excludedCount = 0;
     services.forEach((service) => {
       const rawServiceId = String(service.service_id ?? '').trim();
       const serviceKey = this.normalizeServiceKey(rawServiceId);
-      if (!rawServiceId || !serviceKey) return;
-      if (!mappedServiceKeys.has(serviceKey) || !fieldMappedServiceKeys.has(serviceKey)) return;
+      if (!rawServiceId || !serviceKey) {
+        excludedCount++;
+        return;
+      }
+      if (!mappedServiceKeys.has(serviceKey) || !fieldMappedServiceKeys.has(serviceKey)) {
+        console.log(`[SERVICE] Service '${rawServiceId}' (key: ${serviceKey}) excluded - hasMapping: ${mappedServiceKeys.has(serviceKey)}, hasField: ${fieldMappedServiceKeys.has(serviceKey)}`);
+        this.logger.debug(`[getInvestorApplyServices] Service '${rawServiceId}' (key: ${serviceKey}) excluded - hasMapping: ${mappedServiceKeys.has(serviceKey)}, hasField: ${fieldMappedServiceKeys.has(serviceKey)}`);
+        excludedCount++;
+        return;
+      }
+      includedCount++;
 
       const displayName = this.resolveInvestorServiceName(
         rawServiceId,
@@ -389,10 +434,22 @@ export class FormBuilderService {
         });
       }
     });
+    console.log(`[SERVICE] Processing summary - Included: ${includedCount}, Excluded: ${excludedCount}, Final count: ${bestByServiceKey.size}`);
+    this.logger.debug(`[getInvestorApplyServices] Processing summary - Included: ${includedCount}, Excluded: ${excludedCount}, Final count: ${bestByServiceKey.size}`);
 
-    return Array.from(bestByServiceKey.values()).sort((a, b) =>
+    const result = Array.from(bestByServiceKey.values()).sort((a, b) =>
       a.serviceName.localeCompare(b.serviceName),
     );
+    console.log(`[SERVICE] Returning ${result.length} services`);
+    this.logger.debug(`[getInvestorApplyServices] Returning ${result.length} services`);
+    if (result.length > 0) {
+      console.log(`[SERVICE] Result:`, result);
+      this.logger.debug(`[getInvestorApplyServices] Result: ${JSON.stringify(result)}`);
+    } else {
+      console.warn(`[SERVICE] ⚠️ BLANK RESPONSE - No services matched all criteria`);
+      this.logger.warn(`[getInvestorApplyServices] BLANK RESPONSE - No services matched all criteria`);
+    }
+    return result;
   }
 
   async previewFormCode(serviceId: string, formTypeId: number) {
