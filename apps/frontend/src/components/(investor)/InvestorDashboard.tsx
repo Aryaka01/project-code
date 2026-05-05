@@ -220,13 +220,6 @@ const handleOpenMarriageChecklist = () => {
           <div>
             <h1 className="text-3xl font-semibold text-gray-900">Welcome to Applicant Monitoring Panel</h1>
           </div>
-
-          {/* <button
-            className="rounded-full bg-primary px-6 py-2.5 text-sm font-semibold text-white transition hover:bg-primary-dark"
-            onClick={handleOpenMarriageChecklist}
-          >
-            Marriage Checklist
-          </button> */}
         </div>
 
         <div className="mt-4 flex items-center gap-6">
@@ -249,7 +242,15 @@ const handleOpenMarriageChecklist = () => {
         </div>
 
         <div className="mt-10">
-          <InprincipleApplicationList serviceId="943.0" onCountChange={setApplicationCount} />
+          <InprincipleApplicationList 
+            serviceId="943.0" 
+            onCountChange={setApplicationCount}
+            onServiceClick={(serviceName) => {
+              if (serviceName.toLowerCase().includes('marriage')) {
+                handleOpenMarriageChecklist();
+              }
+            }}
+          />
         </div>
 
         <InprincipleNewProjectModal

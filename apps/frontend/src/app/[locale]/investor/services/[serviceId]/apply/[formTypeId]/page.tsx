@@ -228,7 +228,138 @@ export default function ApplicationFormPage() {
     const isAgentRenewalFlow = AGENT_SELECTION_SERVICE_IDS.some((prefix) => String(serviceId).startsWith(prefix));
     const isAgentRegistrationFlow = String(serviceId || '').startsWith(AGENT_REGISTRATION_SERVICE_PREFIX);
 
-    const popupConfig = useMemo(() => normalizePopupConfig(config?.popupData), [config?.popupData]);
+    const MARRIAGE_SERVICE_IDS = new Set(['968.0', '968']);
+    const marriageFallbackPopupConfig = useMemo<PopupConfig | null>(() => {
+        if (!serviceId || !MARRIAGE_SERVICE_IDS.has(serviceId)) return null;
+
+        return {
+            title: 'Marriage Registration Information',
+            sections: [
+                {
+                    type: 'paragraph',
+                    heading: 'h3',
+                    content: 'Document Checklist',
+                    bold: true,
+                    spacing: 'mb-4',
+                },
+                {
+                    type: 'paragraph',
+                    content: '1. Memorandum of Marriage',
+                    bold: true,
+                },
+                {
+                    type: 'bullets',
+                    items: ['Form D details are correctly entered'],
+                    spacing: 'mb-3',
+                },
+                {
+                    type: 'paragraph',
+                    content: '2. Proof of Age (Attested photocopy of any one)',
+                    bold: true,
+                },
+                {
+                    type: 'bullets',
+                    items: [
+                        'School / College Leaving Certificate',
+                        'Birth Certificate',
+                        'Passport',
+                        'Domicile Certificate',
+                        'SSC / HSC Certificate',
+                    ],
+                    spacing: 'mb-3',
+                },
+                {
+                    type: 'paragraph',
+                    content: '3. Proof of Residence (Attested photocopy of any one)',
+                    bold: true,
+                },
+                {
+                    type: 'bullets',
+                    items: [
+                        'Ration Card',
+                        'Election Card',
+                        'Electricity Bill (in the name of person)',
+                        'Telephone Bill (in the name of person)',
+                        'Passport',
+                        'Aadhaar Card',
+                        'Others',
+                    ],
+                    spacing: 'mb-3',
+                },
+                {
+                    type: 'paragraph',
+                    content: '4. Registered Address Proof of Witnesses',
+                    bold: true,
+                },
+                {
+                    type: 'bullets',
+                    items: [
+                        'Ration Card',
+                        'Election Card',
+                        'Electricity Bill',
+                        'Telephone Bill',
+                        'Passport',
+                        'Aadhaar Card',
+                        'Others',
+                    ],
+                    spacing: 'mb-3',
+                },
+                {
+                    type: 'paragraph',
+                    content: '5. Wedding Card Proof',
+                    bold: true,
+                },
+                {
+                    type: 'bullets',
+                    items: [
+                        'Marriage Invitation Card',
+                        '₹100/- General Stamp Paper (if invitation card is not available)',
+                    ],
+                    spacing: 'mb-3',
+                },
+                {
+                    type: 'paragraph',
+                    content: '6. Photographs & Declarations',
+                    bold: true,
+                },
+                {
+                    type: 'bullets',
+                    items: [
+                        'Passport-size photographs of Bride & Groom',
+                        'Passport-size photographs of Witness 1 / 2 / 3',
+                        'Self Declaration Letter of Bride & Groom (Attested copy)',
+                        'Colored Photo of Marriage Ceremony',
+                    ],
+                    spacing: 'mb-4',
+                },
+                {
+                    type: 'paragraph',
+                    heading: 'h3',
+                    content: 'Process Flow',
+                    bold: true,
+                    spacing: 'mb-4',
+                },
+                {
+                    type: 'bullets',
+                    items: [
+                        '1. Fill Application Form - Fill the Marriage Application Form and complete document checklist',
+                        '2. Submit & Get Registration Number - Registration number generated after submission',
+                        '3. Make Online Payment - Pay scrutiny fees and get appointment date & time',
+                        '4. Visit Office for Verification - Visit registrar office with original documents',
+                        '5. Approval & Certificate Issued - Certificate issued after approval',
+                    ],
+                    spacing: 'mb-0',
+                },
+            ],
+            acknowledgementText: 'I have read and understood the marriage registration information.',
+            requiresAcknowledgement: true,
+        };
+    }, [serviceId]);
+
+    const popupConfig = useMemo(
+        () => normalizePopupConfig(config?.popupData) || marriageFallbackPopupConfig,
+        [config?.popupData, marriageFallbackPopupConfig]
+    );
 
     const effectiveConfig = useMemo(() => {
         if (!config) return config;

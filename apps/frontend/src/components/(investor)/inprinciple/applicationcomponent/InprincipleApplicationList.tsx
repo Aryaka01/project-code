@@ -43,11 +43,13 @@ type ApplicationApiRow = {
 type InprincipleApplicationListProps = {
   serviceId?: string;
   onCountChange?: (count: number) => void;
+  onServiceClick?: (serviceName: string) => void;
 };
 
 export default function InprincipleApplicationList({
   serviceId,
   onCountChange,
+  onServiceClick,
 }: InprincipleApplicationListProps) {
   const { user, loading } = useAuth();
   const [openAccordion, setOpenAccordion] = useState<number | null>(0);
@@ -237,6 +239,12 @@ export default function InprincipleApplicationList({
                             },
                           ]
                         : []),
+                      {
+                        label: 'Service Info',
+                        iconDefault: '/investor/icons/info-default.svg',
+                        iconActive: '/investor/icons/info-active.svg',
+                        onClick: () => onServiceClick?.(item.proposalType || 'Marriage Registration'),
+                      },
                       {
                         label: 'Print Application',
                         iconDefault: '/investor/icons/eye-default.svg',
