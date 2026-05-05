@@ -10,6 +10,11 @@ import styles from './RegisterForm.module.css';
 const COMMON_DOMAINS = ['gmail.com', 'yahoo.com', 'outlook.com', 'hotmail.com', 'icloud.com'];
 const TENANT_REGISTER_THEMES = ['trera', 'nmc', 'cpcb'] as const;
 const INVESTOR_ROLE_ID = 2;
+const FULL_NAME_MAX_LENGTH = 60;
+const ADDRESS_MAX_LENGTH = 255;
+const EMAIL_MAX_LENGTH = 128;
+const MOBILE_LENGTH = 10;
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 type TenantRegisterTheme = (typeof TENANT_REGISTER_THEMES)[number] | 'default';
 
@@ -68,6 +73,7 @@ export default function RegisterForm() {
     const tenantTheme: TenantRegisterTheme = TENANT_REGISTER_THEMES.includes(tenantParam as (typeof TENANT_REGISTER_THEMES)[number])
         ? (tenantParam as TenantRegisterTheme)
         : 'default';
+    const isNmcTenant = tenantTheme === 'nmc';
     const stakeholderOptions = useMemo(
         () => STAKEHOLDER_OPTIONS[tenantTheme] || STAKEHOLDER_OPTIONS.default,
         [tenantTheme],
@@ -104,6 +110,7 @@ export default function RegisterForm() {
     const [showPasswordCriteria, setShowPasswordCriteria] = useState(false);
     const [submitting, setSubmitting] = useState(false);
     const [error, setError] = useState<string | null>(null);
+    const [success, setSuccess] = useState<string | null>(null);
 
     // PAN Upload State
     const [isUploadingInvestorPan, setIsUploadingInvestorPan] = useState(false);
@@ -113,8 +120,11 @@ export default function RegisterForm() {
     // Check Registration State
     const [emailCheckStatus, setEmailCheckStatus] = useState<{ status: string; message: string } | null>(null);
     const [panCheckStatus, setPanCheckStatus] = useState<{ status: string; message: string } | null>(null);
+    const [mobileCheckStatus, setMobileCheckStatus] = useState<{ status: string; message: string } | null>(null);
     const [isCheckingEmail, setIsCheckingEmail] = useState(false);
     const [isCheckingPan, setIsCheckingPan] = useState(false);
+    const [isCheckingMobile, setIsCheckingMobile] = useState(false);
+    const activationSuccessMessage = 'Registration completed successfully. A verification email has been sent to your registered email address. Please click the link to activate your account.';
 
     useEffect(() => {
         const firstAllowedOption = stakeholderOptions[0]?.key || 'applicant';
@@ -126,11 +136,12 @@ export default function RegisterForm() {
     // Check Email Status
     useEffect(() => {
         const checkEmail = async () => {
-            if (formData.email && formData.email.includes('@')) {
+            const trimmedEmail = formData.email.trim();
+            if (trimmedEmail && trimmedEmail.length <= EMAIL_MAX_LENGTH && EMAIL_REGEX.test(trimmedEmail)) {
                 setIsCheckingEmail(true);
                 try {
                     const res = await apiClient.post('/auth/check-registration', {
-                        email: formData.email
+                        email: trimmedEmail
                     });
                     setEmailCheckStatus(res.data.email);
                 } catch (err) {
@@ -173,8 +184,39 @@ export default function RegisterForm() {
         return () => clearTimeout(timeoutId);
     }, [formData.pan]);
 
+    useEffect(() => {
+        const checkMobile = async () => {
+            const trimmedMobile = formData.mobile.trim();
+            if (trimmedMobile.length === MOBILE_LENGTH) {
+                setIsCheckingMobile(true);
+                try {
+                    const res = await apiClient.post('/auth/check-registration', {
+                        mobile: trimmedMobile
+                    });
+                    setMobileCheckStatus(res.data.mobile);
+                } catch (err) {
+                    console.error(err);
+                    setMobileCheckStatus(null);
+                } finally {
+                    setIsCheckingMobile(false);
+                }
+            } else {
+                setMobileCheckStatus(null);
+            }
+        };
+
+        const timeoutId = setTimeout(checkMobile, 1000);
+        return () => clearTimeout(timeoutId);
+    }, [formData.mobile]);
+
     const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
-        const { name, value } = e.target;
+        const { name } = e.target;
+        let { value } = e.target;
+
+        if (name === 'mobile' || name === 'cons_mobile') {
+            value = value.replace(/\D/g, '').slice(0, MOBILE_LENGTH);
+        }
+
         setFormData(prev => ({ ...prev, [name]: value }));
 
         // Email suggestion logic
@@ -306,6 +348,11 @@ export default function RegisterForm() {
         return "Registration failed. Please try again.";
     };
 
+    const buildLoginSuccessHref = () => {
+        const separator = loginHref.includes('?') ? '&' : '?';
+        return `${loginHref}${separator}registered=success`;
+    };
+
     const resolveVerificationHref = (verificationUrl?: string) => {
         if (!verificationUrl) {
             return verifyEmailHref;
@@ -329,6 +376,37 @@ export default function RegisterForm() {
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
         setError(null);
+        setSuccess(null);
+
+        const trimmedFullName = formData.fullName.trim();
+        const trimmedMobile = formData.mobile.trim();
+        const trimmedEmail = formData.email.trim();
+        const trimmedAddress = formData.address.trim();
+
+        if (!trimmedFullName) {
+            setError("Full name is required");
+            return;
+        }
+
+        if (trimmedFullName.length > FULL_NAME_MAX_LENGTH) {
+            setError(`Full name must be ${FULL_NAME_MAX_LENGTH} characters or fewer`);
+            return;
+        }
+
+        if (!/^\d{10}$/.test(trimmedMobile)) {
+            setError("Mobile number must be exactly 10 digits");
+            return;
+        }
+
+        if (trimmedAddress.length > ADDRESS_MAX_LENGTH) {
+            setError(`Address must be ${ADDRESS_MAX_LENGTH} characters or fewer`);
+            return;
+        }
+
+        if (!EMAIL_REGEX.test(trimmedEmail) || trimmedEmail.length > EMAIL_MAX_LENGTH) {
+            setError("Please enter a valid email address");
+            return;
+        }
 
         if (formData.password !== formData.confirmPassword) {
             setError("Passwords do not match");
@@ -343,22 +421,26 @@ export default function RegisterForm() {
         setSubmitting(true);
 
         try {
-            const nameParts = formData.fullName.trim().split(' ');
+            const nameParts = trimmedFullName.split(' ');
             const firstName = nameParts[0];
             const lastName = nameParts.slice(1).join(' ') || '.';
 
             const payload: any = {
-                email: formData.email,
+                email: trimmedEmail,
                 password: formData.password,
                 firstName,
                 lastName,
-                pan: formData.pan,
-                mobile: formData.mobile,
-                legalEntityName: formData.legalEntityName,
-                address: formData.address,
+                mobile: trimmedMobile,
+                address: trimmedAddress,
                 stakeholderType: registerAs,
                 roleId: activeStakeholder?.roleId ?? INVESTOR_ROLE_ID,
+                tenant: tenantTheme !== 'default' ? tenantTheme : undefined,
             };
+
+            if (!isNmcTenant) {
+                payload.pan = formData.pan;
+                payload.legalEntityName = formData.legalEntityName;
+            }
 
             // Add Applicant Info if "On Behalf of Investor"
             if (registerAs === 'onBehalf') {
@@ -372,10 +454,22 @@ export default function RegisterForm() {
             const verificationUrl =
                 response?.data?.verificationUrl ||
                 response?.data?.data?.verificationUrl;
+            const isEmailVerified =
+                response?.data?.user?.isEmailVerified === 1 ||
+                response?.data?.data?.user?.isEmailVerified === 1;
 
-            // Redirect to verify email page instead of login.
-            // In local/dev without SMTP, backend may return a preview verification URL.
-            router.push(resolveVerificationHref(verificationUrl));
+            if (isEmailVerified) {
+                setSuccess("Registration successful! Your account is active now. Redirecting to login...");
+                window.setTimeout(() => {
+                    router.push(buildLoginSuccessHref());
+                }, 700);
+                return;
+            }
+
+            setSuccess(activationSuccessMessage);
+            window.setTimeout(() => {
+                router.push(resolveVerificationHref(verificationUrl));
+            }, 700);
         } catch (err: any) {
             const message = err?.response?.data?.message;
             if (message === 'EMAIL_EXISTS_UNVERIFIED') {
@@ -444,6 +538,7 @@ export default function RegisterForm() {
                 )}
             </div>
 
+            {success && <div className="alert alert-success">{success}</div>}
             {error && error !== 'EMAIL_EXISTS_UNVERIFIED' && <div className="alert alert-danger">{error}</div>}
 
             <form onSubmit={handleSubmit} className={styles.formBody}>
@@ -499,51 +594,55 @@ export default function RegisterForm() {
                     <h5 className={`mb-0 ${styles.sectionTitle}`}>
                         {activeStakeholder?.label || t("Investor")} Information
                     </h5>
-                    <div>
-                        <button
-                            className={`btn btn-sm ${styles.secondaryAction}`}
-                            type="button"
-                            onClick={() => investorPanRef.current?.click()}
-                            disabled={isUploadingInvestorPan}
-                        >
-                            {isUploadingInvestorPan ? (
-                                <React.Fragment><span className="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>Uploading...</React.Fragment>
-                            ) : (
-                                <React.Fragment><i className="bi bi-upload me-2"></i>{t("Upload PAN")}</React.Fragment>
-                            )}
-                        </button>
-                        <input
-                            type="file"
-                            ref={investorPanRef}
-                            className="d-none"
-                            accept="image/*,.pdf"
-                            onChange={(e) => handleFileUpload(e, 'pan')}
-                        />
-                    </div>
+                    {!isNmcTenant && (
+                        <div>
+                            <button
+                                className={`btn btn-sm ${styles.secondaryAction}`}
+                                type="button"
+                                onClick={() => investorPanRef.current?.click()}
+                                disabled={isUploadingInvestorPan}
+                            >
+                                {isUploadingInvestorPan ? (
+                                    <React.Fragment><span className="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>Uploading...</React.Fragment>
+                                ) : (
+                                    <React.Fragment><i className="bi bi-upload me-2"></i>{t("Upload PAN")}</React.Fragment>
+                                )}
+                            </button>
+                            <input
+                                type="file"
+                                ref={investorPanRef}
+                                className="d-none"
+                                accept="image/*,.pdf"
+                                onChange={(e) => handleFileUpload(e, 'pan')}
+                            />
+                        </div>
+                    )}
                 </div>
                 <div className="row g-3">
                     {/* PAN */}
-                    <div className="col-md-4">
-                        <label className="form-label">{t("PAN")}</label>
-                        <input
-                            type="text"
-                            className="form-control"
-                            name="pan"
-                            value={formData.pan}
-                            onChange={handleChange}
-                            placeholder="Enter your PAN"
-                        />
-                        {isCheckingPan && <div className="text-muted small mt-1">Checking availability...</div>}
-                        {!isCheckingPan && panCheckStatus && (
-                            <div className={`small mt-1 ${panCheckStatus.status === 'AVAILABLE' ? 'text-success' : 'text-danger'}`}>
-                                {panCheckStatus.status === 'AVAILABLE' ? <i className="bi bi-check-circle me-1"></i> : <i className="bi bi-exclamation-circle me-1"></i>}
-                                {panCheckStatus.message}
-                            </div>
-                        )}
-                    </div>
+                    {!isNmcTenant && (
+                        <div className="col-md-4">
+                            <label className="form-label">{t("PAN")}</label>
+                            <input
+                                type="text"
+                                className="form-control"
+                                name="pan"
+                                value={formData.pan}
+                                onChange={handleChange}
+                                placeholder="Enter your PAN"
+                            />
+                            {isCheckingPan && <div className="text-muted small mt-1">Checking availability...</div>}
+                            {!isCheckingPan && panCheckStatus && (
+                                <div className={`small mt-1 ${panCheckStatus.status === 'AVAILABLE' ? 'text-success' : 'text-danger'}`}>
+                                    {panCheckStatus.status === 'AVAILABLE' ? <i className="bi bi-check-circle me-1"></i> : <i className="bi bi-exclamation-circle me-1"></i>}
+                                    {panCheckStatus.message}
+                                </div>
+                            )}
+                        </div>
+                    )}
 
                     {/* Full Name */}
-                    <div className="col-md-4">
+                    <div className={isNmcTenant ? 'col-md-6' : 'col-md-4'}>
                         <label className="form-label">{t("Full Name")}</label>
                         <input
                             type="text"
@@ -552,25 +651,29 @@ export default function RegisterForm() {
                             value={formData.fullName}
                             onChange={handleChange}
                             placeholder="Enter your full name"
+                            maxLength={FULL_NAME_MAX_LENGTH}
+                            title={`Full name must be ${FULL_NAME_MAX_LENGTH} characters or fewer`}
                             required
                         />
                     </div>
 
                     {/* Legal Entity Name */}
-                    <div className="col-md-4">
-                        <label className="form-label">{t("Legal Entity Name")}</label>
-                        <input
-                            type="text"
-                            className="form-control"
-                            name="legalEntityName"
-                            value={formData.legalEntityName}
-                            onChange={handleChange}
-                            placeholder="Enter legal entity name"
-                        />
-                    </div>
+                    {!isNmcTenant && (
+                        <div className="col-md-4">
+                            <label className="form-label">{t("Legal Entity Name")}</label>
+                            <input
+                                type="text"
+                                className="form-control"
+                                name="legalEntityName"
+                                value={formData.legalEntityName}
+                                onChange={handleChange}
+                                placeholder="Enter legal entity name"
+                            />
+                        </div>
+                    )}
 
                     {/* Mobile */}
-                    <div className="col-md-4">
+                    <div className={isNmcTenant ? 'col-md-6' : 'col-md-4'}>
                         <label className="form-label">{t("Mobile")}</label>
                         <input
                             type="tel"
@@ -579,12 +682,24 @@ export default function RegisterForm() {
                             value={formData.mobile}
                             onChange={handleChange}
                             placeholder="Enter your mobile no."
+                            inputMode="numeric"
+                            pattern="\d{10}"
+                            minLength={MOBILE_LENGTH}
+                            maxLength={MOBILE_LENGTH}
+                            title="Mobile number must be exactly 10 digits"
                             required
                         />
+                        {isCheckingMobile && <div className="text-muted small mt-1">Checking availability...</div>}
+                        {!isCheckingMobile && mobileCheckStatus && (
+                            <div className={`small mt-1 ${mobileCheckStatus.status === 'AVAILABLE' ? 'text-success' : 'text-danger'}`}>
+                                {mobileCheckStatus.status === 'AVAILABLE' ? <i className="bi bi-check-circle me-1"></i> : <i className="bi bi-exclamation-circle me-1"></i>}
+                                {mobileCheckStatus.message}
+                            </div>
+                        )}
                     </div>
 
                     {/* Address */}
-                    <div className="col-md-8">
+                    <div className={isNmcTenant ? 'col-md-12' : 'col-md-8'}>
                         <label className="form-label">{t("Address")}</label>
                         <input
                             type="text"
@@ -593,6 +708,8 @@ export default function RegisterForm() {
                             value={formData.address}
                             onChange={handleChange}
                             placeholder="Enter your address"
+                            maxLength={ADDRESS_MAX_LENGTH}
+                            title={`Address must be ${ADDRESS_MAX_LENGTH} characters or fewer`}
                         />
                     </div>
 
@@ -606,6 +723,8 @@ export default function RegisterForm() {
                             value={formData.email}
                             onChange={handleChange}
                             placeholder="Enter your email"
+                            maxLength={EMAIL_MAX_LENGTH}
+                            title="Enter a valid email address"
                             required
                             autoComplete="off"
                         />
@@ -657,6 +776,7 @@ export default function RegisterForm() {
                                 onFocus={() => setShowPasswordCriteria(true)}
                                 onBlur={() => setShowPasswordCriteria(false)}
                                 placeholder="Enter your password"
+                                minLength={8}
                                 required
                             />
                             <button
@@ -701,6 +821,7 @@ export default function RegisterForm() {
                                 value={formData.confirmPassword}
                                 onChange={handleChange}
                                 placeholder="Enter your password again"
+                                minLength={8}
                                 required
                             />
                             <button
