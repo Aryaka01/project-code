@@ -61,8 +61,8 @@ export class AuthController {
 
   @Public()
   @Post('check-registration')
-  async checkRegistration(@Body() body: { email?: string; pan?: string }) {
-    return this.authService.checkRegistrationStatus(body.email, body.pan);
+  async checkRegistration(@Body() body: { email?: string; pan?: string; mobile?: string }) {
+    return this.authService.checkRegistrationStatus(body.email, body.pan, body.mobile);
   }
 
   @Public()
