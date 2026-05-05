@@ -5,9 +5,10 @@ import { OptionSourceType, YnFlag } from '@prisma/client';
 
 // Tab → applicationStatus codes from t_application_submission
 // P=Pending, F=Forwarded, A=Approved, R=Rejected, H/RBI=Reverted
+// PD=Payment Pending, DP=Demand Pending, I=Incomplete/Submitted
 const TAB_STATUS_FILTER: Record<string, string[]> = {
-  pending: ['P'],
-  forwarded: ['F'],
+  pending: ['P', 'PD', 'DP', 'I', 'F'],
+  forwarded: ['F', 'PD', 'DP'],
   completed: ['F', 'A'],
   approved: ['A'],
   rejected: ['R'],
@@ -101,6 +102,27 @@ export class FbDashboardService {
       orderBy: { startedAt: 'desc' },
     });
 
+    // ── 2b. Forwarded/Completed Tab Logic (Applications acted upon by this user) ──
+    let actedByMeIds: number[] = [];
+    if (tab === 'forwarded' || tab === 'completed' || tab === 'history') {
+      const actedRows = await this.prisma.forwardApplication.findMany({
+        where: { verifierUserId: actorUserId },
+        select: { appSubId: true },
+        orderBy: { createdOn: 'desc' },
+        take: 500, // Limit for performance
+      });
+      actedByMeIds = actedRows.map(r => Number(r.appSubId)).filter(id => id > 0);
+      
+      // Also check V2 history if applicable
+      const actedV2Rows = await this.prisma.tWorkflowAudit.findMany({
+        where: { actorUserId: BigInt(actorUserId) },
+        select: { forwardLevel: { select: { applicationId: true } } },
+        orderBy: { createdAt: 'desc' },
+        take: 500,
+      });
+      actedByMeIds = [...new Set([...actedByMeIds, ...actedV2Rows.map(r => Number(r.forwardLevel.applicationId))])];
+    }
+
     // ── 3. Match rows to this officer (by userId OR dept+district) ────────────
     const matchedV1 = forwardRows.filter((row) =>
       this.matchAssignment(row, { actorUserId, actorDeptId, actorDistrictId, actorRoleId: options.userRoleId }),
@@ -115,6 +137,7 @@ export class FbDashboardService {
       const id = Number(r.applicationId);
       if (Number.isFinite(id) && id > 0) submissionIdsSet.add(id);
     });
+    actedByMeIds.forEach(id => submissionIdsSet.add(id));
 
     const submissionIds = Array.from(submissionIdsSet);
     console.log(`[FB-DASHBOARD] Submission IDs to lookup:`, submissionIds);
@@ -279,6 +302,8 @@ export class FbDashboardService {
         categoryCode: f.formField?.category?.categoryCode ?? null,
         categoryName: f.formField?.category?.categoryName ?? 'General',
         inputType: f.input_type,
+        gridSpan: f.gridSpan || 12,
+        preference: f.preference || 0,
       }));
 
     // Load service name
@@ -533,7 +558,15 @@ export class FbDashboardService {
       if (officerUserId) {
         builderFields = await this.prisma.formBuilderField.findMany({
           where: { ...commonWhere, user_id: Number(officerUserId) },
-          include: { formField: true }, orderBy: { preference: 'asc' }
+          include: { 
+            formField: { include: { category: true } },
+            addMoreGroups: { 
+              include: { 
+                columns: { include: { builderField: { include: { formField: true } } } } 
+              } 
+            }
+          }, 
+          orderBy: { preference: 'asc' }
         });
       }
 
@@ -541,7 +574,15 @@ export class FbDashboardService {
       if (builderFields.length === 0 && roleId) {
         builderFields = await this.prisma.formBuilderField.findMany({
           where: { ...commonWhere, role_id: Number(roleId) },
-          include: { formField: true }, orderBy: { preference: 'asc' }
+          include: { 
+            formField: { include: { category: true } },
+            addMoreGroups: { 
+              include: { 
+                columns: { include: { builderField: { include: { formField: true } } } } 
+              } 
+            }
+          }, 
+          orderBy: { preference: 'asc' }
         });
       }
 
@@ -556,7 +597,15 @@ export class FbDashboardService {
               { tenant_id: null }
             ]
           },
-          include: { formField: true }, orderBy: { preference: 'asc' }
+          include: { 
+            formField: { include: { category: true } },
+            addMoreGroups: { 
+              include: { 
+                columns: { include: { builderField: { include: { formField: true } } } } 
+              } 
+            }
+          }, 
+          orderBy: { preference: 'asc' }
         });
       }
 
@@ -590,7 +639,12 @@ export class FbDashboardService {
       const categoryMap = new Map<number, any>();
       for (const bf of finalFields) {
         if (!categoryMap.has(bf.category_id)) {
-          categoryMap.set(bf.category_id, { categoryCode: String(bf.category_id), categoryName: `Section ${bf.category_id}`, fields: [] });
+          const categoryName = bf.formField?.category?.categoryName || `Section ${bf.category_id}`;
+          categoryMap.set(bf.category_id, { 
+            categoryCode: String(bf.category_id), 
+            categoryName: categoryName, 
+            fields: [] 
+          });
         }
         categoryMap.get(bf.category_id).fields.push({
           fieldCode: bf.formField?.formCheckId || `field_${bf.id}`,
@@ -600,6 +654,24 @@ export class FbDashboardService {
           isRequired: bf.is_required === YnFlag.Y,
           isReadonly: bf.is_readonly === YnFlag.Y,
           gridSpan: bf.gridSpan || 12,
+          preference: bf.preference || 0,
+          helpText: bf.help_text,
+          addMoreGroups: bf.addMoreGroups?.map((g: any) => ({
+            id: g.id,
+            label: g.label,
+            minRows: g.min_rows,
+            maxRows: g.max_rows,
+            columns: g.columns?.map((c: any) => ({
+              fieldCode: c.builderField?.formField?.formCheckId,
+              label: c.builderField?.custom_label || c.builderField?.formField?.name,
+              inputType: c.builderField?.input_type,
+              isRequired: c.builderField?.is_required === YnFlag.Y,
+              isReadonly: c.builderField?.is_readonly === YnFlag.Y,
+              placeholder: c.builderField?.placeholder,
+              gridSpan: c.builderField?.gridSpan || 4,
+              preference: c.builderField?.preference || 0,
+            }))
+          }))
         });
       }
 
@@ -687,14 +759,30 @@ export class FbDashboardService {
     if (officerUserId) {
       builderFields = await this.prisma.formBuilderField.findMany({
         where: { ...commonWhere, user_id: Number(officerUserId) },
-        include: { formField: true }, orderBy: { preference: 'asc' }
+        include: { 
+          formField: { include: { category: true } },
+          addMoreGroups: { 
+            include: { 
+              columns: { include: { builderField: { include: { formField: true } } } } 
+            } 
+          }
+        }, 
+        orderBy: { preference: 'asc' }
       });
     }
 
     if (builderFields.length === 0 && roleId) {
       builderFields = await this.prisma.formBuilderField.findMany({
         where: { ...commonWhere, role_id: Number(roleId) },
-        include: { formField: true }, orderBy: { preference: 'asc' }
+        include: { 
+          formField: { include: { category: true } },
+          addMoreGroups: { 
+            include: { 
+              columns: { include: { builderField: { include: { formField: true } } } } 
+            } 
+          }
+        }, 
+        orderBy: { preference: 'asc' }
       });
     }
 
@@ -708,7 +796,15 @@ export class FbDashboardService {
             { tenant_id: null }
           ]
         },
-        include: { formField: true }, orderBy: { preference: 'asc' }
+        include: { 
+          formField: { include: { category: true } },
+          addMoreGroups: { 
+            include: { 
+              columns: { include: { builderField: { include: { formField: true } } } } 
+            } 
+          }
+        }, 
+        orderBy: { preference: 'asc' }
       });
     }
 
@@ -737,7 +833,12 @@ export class FbDashboardService {
     const categoryMap = new Map<number, any>();
     for (const bf of finalFields) {
       if (!categoryMap.has(bf.category_id)) {
-        categoryMap.set(bf.category_id, { categoryId: bf.category_id, fields: [] });
+        const categoryName = bf.formField?.category?.categoryName || `Section ${bf.category_id}`;
+        categoryMap.set(bf.category_id, { 
+          categoryCode: String(bf.category_id), 
+          categoryName: categoryName, 
+          fields: [] 
+        });
       }
       categoryMap.get(bf.category_id).fields.push({
         ...bf.formField,
@@ -746,6 +847,24 @@ export class FbDashboardService {
         is_required: bf.is_required === YnFlag.Y,
         is_readonly: bf.is_readonly === YnFlag.Y,
         gridSpan: bf.gridSpan || 12,
+        preference: bf.preference || 0,
+        helpText: bf.help_text,
+        addMoreGroups: bf.addMoreGroups?.map((g: any) => ({
+          id: g.id,
+          label: g.label,
+          minRows: g.min_rows,
+          maxRows: g.max_rows,
+          columns: g.columns?.map((c: any) => ({
+            fieldCode: c.builderField?.formField?.formCheckId,
+            label: c.builderField?.custom_label || c.builderField?.formField?.name,
+            inputType: c.builderField?.input_type,
+            isRequired: c.builderField?.is_required === YnFlag.Y,
+            isReadonly: c.builderField?.is_readonly === YnFlag.Y,
+            placeholder: c.builderField?.placeholder,
+            gridSpan: c.builderField?.gridSpan || 4,
+            preference: c.builderField?.preference || 0,
+          }))
+        }))
       });
     }
 
@@ -1020,6 +1139,7 @@ export class FbDashboardService {
         actionStatus: action,
         verifierUserComment: comment,
         supportiveDocument: supportiveDocument || null,
+        postInfo: applicationData ? JSON.stringify(applicationData) : null,
         updatedDateTime: now,
         commentDate: now,
         approvStatus: 'V',
@@ -1517,6 +1637,7 @@ export class FbDashboardService {
   private friendlyStatus(status?: string | null) {
     const code = String(status || '').toUpperCase();
     if (['P', 'PENDING'].includes(code)) return 'Pending';
+    if (['DP', 'PD'].includes(code)) return 'Payment Pending';
     if (['F', 'FORWARDED'].includes(code)) return 'Forwarded';
     if (['FA'].includes(code)) return 'Forwarded to Approver';
     if (['A', 'APPROVED'].includes(code)) return 'Approved';

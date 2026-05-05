@@ -3,6 +3,8 @@ type FieldSchemaLike = {
   label: string;
   categoryCode?: string | null;
   categoryName?: string | null;
+  gridSpan?: number;
+  preference?: number;
 };
 
 type DocumentLike = {
@@ -17,6 +19,8 @@ type SectionField = {
   label: string;
   value: unknown;
   fieldCode?: string;
+  gridSpan?: number;
+  preference?: number;
 };
 
 export type ApplicationDisplaySection = {
@@ -178,6 +182,8 @@ function fallbackSections(
       label: f.label,
       value,
       fieldCode: f.fieldCode,
+      gridSpan: f.gridSpan,
+      preference: f.preference,
     });
   }
 
@@ -186,7 +192,7 @@ function fallbackSections(
     .map((key) => ({
       key,
       title: categoryNames[key] || 'General',
-      fields: grouped[key],
+      fields: grouped[key].sort((a, b) => (a.preference || 0) - (b.preference || 0)),
     }));
 }
 
@@ -206,7 +212,7 @@ export function buildApplicationDisplaySections(options: {
 
   const flatData = flattenFormData(formData || {});
 
-  const byNormalizedLabel = new Map<string, Array<{ label: string; value: unknown; fieldCode: string }>>();
+  const byNormalizedLabel = new Map<string, Array<{ label: string; value: unknown; fieldCode: string; gridSpan?: number; preference?: number }>>();
   for (const field of fieldSchema) {
     const value = flatData[field.fieldCode] ?? flatData[field.fieldCode.toLowerCase()];
     const normalizedLabel = normalize(field.label);
@@ -215,6 +221,8 @@ export function buildApplicationDisplaySections(options: {
       label: field.label,
       value,
       fieldCode: field.fieldCode,
+      gridSpan: field.gridSpan,
+      preference: field.preference,
     });
   }
 
@@ -230,6 +238,8 @@ export function buildApplicationDisplaySections(options: {
     const fields: SectionField[] = section.fields.map((templateField) => {
       let value: unknown = undefined;
       let fieldCode: string | undefined = undefined;
+      let gridSpan: number | undefined = undefined;
+      let preference: number | undefined = undefined;
 
       if (Array.isArray(templateField.documentNames) && templateField.documentNames.length > 0) {
         const match = templateField.documentNames
@@ -253,6 +263,9 @@ export function buildApplicationDisplaySections(options: {
           if (!isEmptyValue(candidate)) {
             value = candidate;
             fieldCode = code;
+            const schemaMatch = fieldSchema.find(s => s.fieldCode === code);
+            gridSpan = schemaMatch?.gridSpan;
+            preference = schemaMatch?.preference;
             break;
           }
         }
@@ -267,6 +280,8 @@ export function buildApplicationDisplaySections(options: {
           if (candidate) {
             value = candidate.value;
             fieldCode = candidate.fieldCode;
+            gridSpan = candidate.gridSpan;
+            preference = candidate.preference;
             break;
           }
         }
@@ -278,13 +293,15 @@ export function buildApplicationDisplaySections(options: {
         label: templateField.label,
         value,
         fieldCode,
+        gridSpan,
+        preference,
       };
     });
 
     return {
       key: section.key,
       title: section.title,
-      fields,
+      fields: fields.sort((a, b) => (a.preference || 0) - (b.preference || 0)),
     };
   });
 

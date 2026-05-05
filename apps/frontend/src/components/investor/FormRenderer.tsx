@@ -2443,7 +2443,7 @@ export function FormRenderer({
                             </div>
                         </div>
                         <div className="mb-2">
-                            <div className="fw-semibold text-dark">Application Pages 1</div>
+                            <div className="fw-semibold text-dark">Application Pages</div>
                             <small className="text-muted">Select a page to navigate the form</small>
                         </div>
                         {pages.length === 0 ? (

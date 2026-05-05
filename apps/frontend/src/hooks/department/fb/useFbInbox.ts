@@ -70,6 +70,8 @@ export type FbFieldSchema = {
   categoryCode: string | null;
   categoryName: string;
   inputType:    string;
+  gridSpan?:     number;
+  preference?:   number;
 };
 
 export type FbApplicationView = {
@@ -138,6 +140,8 @@ export type OfficerFormField = {
   placeholder: string | null;
   helpText:    string | null;
   gridSpan:    number;
+  preference:  number;
+  addMoreGroups?: any[];
   payload?:    any;
 };
 

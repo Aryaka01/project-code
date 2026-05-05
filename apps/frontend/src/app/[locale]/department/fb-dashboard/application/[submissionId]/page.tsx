@@ -216,23 +216,23 @@ export default function FbApplicationViewPage() {
               {sections.length === 0 ? (
                 <div style={{ color: '#9ca3af', fontSize: '0.875rem', paddingTop: '1rem' }}>No form data available.</div>
               ) : (
-                sections.map((section) => (
-                  <div key={section.key} style={{ marginBottom: '1.25rem', marginTop: '1rem' }}>
-                    <div style={{ fontWeight: 700, fontSize: '0.85rem', color: '#1e40af', background: '#eff6ff', padding: '7px 14px', borderRadius: '6px 6px 0 0', borderBottom: '2px solid #bfdbfe' }}>
-                      {section.title}
-                    </div>
-                    <div style={{ background: '#fff', border: '1px solid #e5e7eb', borderTop: 'none', borderRadius: '0 0 6px 6px', padding: '12px 14px' }}>
-                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: '10px 24px' }}>
-                        {section.fields.map((f, i) => (
-                          <div key={i} style={{ display: 'flex', flexDirection: 'column', gap: 4, padding: '6px 0', borderBottom: '1px solid #f9fafb' }}>
+                (() => {
+                  const allFields = sections.flatMap(s => s.fields)
+                    .sort((a, b) => (a.preference || 0) - (b.preference || 0));
+                  
+                  return (
+                    <div style={{ background: '#fff', border: '1px solid #e5e7eb', borderRadius: '8px', padding: '24px', boxShadow: '0 1px 3px rgba(0,0,0,0.05)', marginTop: '1rem' }}>
+                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(12, 1fr)', gap: '12px 24px' }}>
+                        {allFields.map((f, i) => (
+                          <div key={i} style={{ gridColumn: `span ${f.gridSpan || 4} / span ${f.gridSpan || 4}`, display: 'flex', flexDirection: 'column', gap: 4, padding: '6px 0', borderBottom: '1px solid #f9fafb' }}>
                             <span style={{ fontSize: '0.875rem', color: '#111827', fontWeight: 700 }}>{f.label}</span>
                             <span style={{ fontSize: '0.78rem', color: '#6b7280', fontWeight: 400 }}>{renderValue(f.value, apiBaseUrl)}</span>
                           </div>
                         ))}
                       </div>
                     </div>
-                  </div>
-                ))
+                  );
+                })()
               )}
               {addMoreGroups.length > 0 && (
                 <div style={{ marginTop: '1rem' }}>
@@ -299,7 +299,17 @@ export default function FbApplicationViewPage() {
             {/* Officer Form */}
             <Accordion title="📝 Department Action" defaultOpen={true}>
               <div style={{ paddingTop: '1rem' }}>
-                <FbOfficerForm data={officerForm} loading={loadingOfficerForm} submissionId={submissionId} applicationStatus={statusCode} />
+                {loadingOfficerForm ? (
+                  <div style={{ padding: '2rem', textAlign: 'center', color: '#9ca3af', fontSize: '0.875rem' }}>Loading form configuration…</div>
+                ) : officerForm ? (
+                  <FbOfficerForm 
+                    data={officerForm} 
+                    submissionId={submissionId} 
+                    applicationStatus={statusCode} 
+                  />
+                ) : (
+                  <div style={{ padding: '1rem', color: '#9ca3af', fontSize: '0.875rem' }}>No action form configured.</div>
+                )}
               </div>
             </Accordion>
           </>
