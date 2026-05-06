@@ -9,7 +9,7 @@ export default function RegisterPage() {
         <section className="auth-wrap">
             <div className="auth-box">
                 <RegisterForm />
-                <JharkhandAssistant />
+            
             </div>
         </section>
     );
