@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useMemo, useCallback } from "react";
+import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { format, parse } from "date-fns";
 import { InputText } from "primereact/inputtext";
 import { InputTextarea } from "primereact/inputtextarea";
@@ -717,6 +717,27 @@ const FieldRenderer = ({
     lookupOptions,
     baseOptions,
   ]);
+
+  // Match plugin-provided default label against option values
+  useEffect(() => {
+    if (
+      !value ||
+      !options.length ||
+      (typeof value === 'string' && options.some((opt: any) => opt.value === value))
+    ) {
+      return; // Value is already set or matches an option value
+    }
+
+    // If value is a string (like "Maharashtra") but not in options, try to find matching label
+    if (typeof value === 'string') {
+      const matchingOption = options.find(
+        (opt: any) => opt.label?.toLowerCase() === value.toLowerCase(),
+      );
+      if (matchingOption && matchingOption.value !== value) {
+        onChange(matchingOption.value);
+      }
+    }
+  }, [options, value, onChange]);
 
   // ✅ CSS: Theme Aware Input Classes
   const inputClassName = classNames(
@@ -1446,6 +1467,38 @@ export const useDynamicForm = (
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [touched, setTouched] = useState<Record<string, boolean>>({});
   const plugin = useServicePlugin(serviceId);
+  const defaultsAppliedRef = useRef(false);
+
+  // Apply plugin default values on mount or when formStructure changes
+  useEffect(() => {
+    if (!plugin?.getFieldDefaultValue || !formStructure || defaultsAppliedRef.current) return;
+
+    const defaultValues: Record<string, any> = {};
+    let hasDefaults = false;
+
+    formStructure.forEach((section) => {
+      section.fields.forEach((field) => {
+        // Only apply default if field doesn't already have a value in current state
+        if (
+          !values[field.field_code] ||
+          values[field.field_code] === undefined ||
+          values[field.field_code] === null ||
+          values[field.field_code] === ''
+        ) {
+          const defaultValue = plugin?.getFieldDefaultValue?.(field.field_code, values);
+          if (defaultValue !== undefined) {
+            defaultValues[field.field_code] = defaultValue;
+            hasDefaults = true;
+          }
+        }
+      });
+    });
+
+    if (hasDefaults) {
+      defaultsAppliedRef.current = true;
+      setValues((prev) => ({ ...prev, ...defaultValues }));
+    }
+  }, [formStructure, plugin]);
 
   // Extract calculated fields
   const calculatedFields = useMemo(() => {

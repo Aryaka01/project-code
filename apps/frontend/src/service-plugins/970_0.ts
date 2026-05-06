@@ -143,6 +143,37 @@ const plugin: ServiceFormPlugin = {
     return undefined;
   },
 
+  /**
+   * Set default values for State and District fields.
+   * State defaults to "Maharashtra", District defaults to "Nashik".
+   * Returns the label (will be matched against options by the form).
+   */
+  getFieldDefaultValue(fieldCode, _values) {
+    // State fields default to Maharashtra
+    const stateFields = [
+      'UK-FCL-03243_0', // Parents address at the time of Birth - State
+      'UK-FCL-03189_0', // Parents Permanent / Current Address - State
+      'UK-FCL-03320_0', // Mother's Permanent Residence (Hometown) - State
+    ];
+    
+    // District fields default to Nashik
+    const districtFields = [
+      'UK-FCL-03124_0', // Parents address at the time of Birth - District
+      'UK-FCL-03188_0', // Parents Permanent / Current Address - District
+      'UK-FCL-03321_0', // Mother's Permanent Residence (Hometown) - District
+    ];
+    
+    if (stateFields.includes(fieldCode)) {
+      return 'Maharashtra';
+    }
+    
+    if (districtFields.includes(fieldCode)) {
+      return 'Nashik';
+    }
+    
+    return undefined;
+  },
+
   onFieldChange(fieldCode, value, allValues) {
     // ── Task 0 & 1: Day of Birth auto-fill + Age calculations ──────────────
     // UK-FCL-00281_0 = Date of Birth

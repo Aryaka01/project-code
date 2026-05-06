@@ -153,6 +153,35 @@ const plugin: ServiceFormPlugin = {
     return undefined;
   },
 
+  /**
+   * Set default values for State and District fields.
+   * State defaults to "Maharashtra", District defaults to "Nashik".
+   * Returns the label (will be matched against options by the form).
+   */
+  getFieldDefaultValue(fieldCode, _values) {
+    // State fields default to Maharashtra
+    const stateFields = [
+      'UK-FCL-03243_0', // Deceased's Address at the Time of Death - State
+      'UK-FCL-03250_0', // Deceased's Permanent / Current Address - State
+    ];
+    
+    // District fields default to Nashik
+    const districtFields = [
+      'UK-FCL-03124_0', // Deceased's Address at the Time of Death - District
+      'UK-FCL-03251_0', // Deceased's Permanent / Current Address - District
+    ];
+    
+    if (stateFields.includes(fieldCode)) {
+      return 'Maharashtra';
+    }
+    
+    if (districtFields.includes(fieldCode)) {
+      return 'Nashik';
+    }
+    
+    return undefined;
+  },
+
   onFieldChange(fieldCode, value, allValues) {
     // ── Task: Date of Death validation ─────────────────────────────────────
     // UK-FCL-03021_0 = Date of Birth

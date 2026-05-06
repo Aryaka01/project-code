@@ -677,6 +677,27 @@ function MasterDropdown({ masterCode, parentValue, value, onChange, disabled, pl
 
     const normalizedOpts = opts.map(o => ({ label: o.label, value: String(o.value) }));
 
+    // Match plugin-provided default label against option values
+    useEffect(() => {
+        if (
+            !value ||
+            !normalizedOpts.length ||
+            (typeof value === 'string' && normalizedOpts.some((opt: any) => opt.value === value))
+        ) {
+            return; // Value is already set or matches an option value
+        }
+
+        // If value is a string (like "Maharashtra") but not in options, try to find matching label
+        if (typeof value === 'string') {
+            const matchingOption = normalizedOpts.find(
+                (opt: any) => opt.label?.toLowerCase() === value.toLowerCase(),
+            );
+            if (matchingOption && matchingOption.value !== value) {
+                onChange(matchingOption.value);
+            }
+        }
+    }, [normalizedOpts, value, onChange]);
+
     if (isMulti) return <MultiSelect className={className} value={value ?? []} options={normalizedOpts} onChange={(e) => onChange(e.value)} disabled={disabled} placeholder={placeholder} filter display="chip" appendTo={appendTo} />;
     return <Dropdown className={className} value={value ? String(value) : null} options={normalizedOpts} onChange={(e) => onChange(e.value)} placeholder={placeholder} disabled={disabled} filter appendTo={appendTo} showClear />;
 }
@@ -700,6 +721,27 @@ function DynamicFieldDropdown({ masterId, parentValue, value, onChange, disabled
     }, [masterId, parentValue]);
 
     const normalizedOpts = opts.map(o => ({ label: o.label, value: String(o.value) }));
+
+    // Match plugin-provided default label against option values
+    useEffect(() => {
+        if (
+            !value ||
+            !normalizedOpts.length ||
+            (typeof value === 'string' && normalizedOpts.some((opt: any) => opt.value === value))
+        ) {
+            return; // Value is already set or matches an option value
+        }
+
+        // If value is a string (like "Maharashtra") but not in options, try to find matching label
+        if (typeof value === 'string') {
+            const matchingOption = normalizedOpts.find(
+                (opt: any) => opt.label?.toLowerCase() === value.toLowerCase(),
+            );
+            if (matchingOption && matchingOption.value !== value) {
+                onChange(matchingOption.value);
+            }
+        }
+    }, [normalizedOpts, value, onChange]);
 
     if (isMulti) return <MultiSelect className={className} value={value ?? []} options={normalizedOpts} onChange={(e) => onChange(e.value)} disabled={disabled} placeholder={placeholder} filter display="chip" appendTo={appendTo} />;
     return <Dropdown className={className} value={value ? String(value) : null} options={normalizedOpts} onChange={(e) => onChange(e.value)} placeholder={placeholder} disabled={disabled} filter appendTo={appendTo} showClear />;
@@ -794,6 +836,58 @@ export function FormRenderer({
             return changed ? next : prev;
         });
     }, [allFields, initialData]);
+
+    // When service/initialData changes, immediately apply plugin defaults to override old values
+    useEffect(() => {
+        if (!plugin?.getFieldDefaultValue || !allFields.length) return;
+        
+        // When initialData changes (service changed), reapply defaults even if fields have values
+        const serviceDefaults: Record<string, any> = {};
+        let hasServiceDefaults = false;
+
+        allFields.forEach((field: any) => {
+            const defaultValue = plugin?.getFieldDefaultValue?.(field.field_code, {});
+            if (defaultValue !== undefined) {
+                serviceDefaults[field.field_code] = defaultValue;
+                hasServiceDefaults = true;
+            }
+        });
+
+        if (hasServiceDefaults) {
+            setValues((prev) => {
+                const next = { ...prev };
+                // Only apply defaults to empty fields to preserve user input
+                Object.entries(serviceDefaults).forEach(([code, defVal]) => {
+                    if (isEmptyValue(next[code])) {
+                        next[code] = defVal;
+                    }
+                });
+                return next;
+            });
+        }
+    }, [plugin, allFields, initialData]);
+
+    // Apply plugin default values for empty fields during normal rendering
+    useEffect(() => {
+        if (!plugin?.getFieldDefaultValue || !allFields.length) return;
+
+        const pluginDefaults: Record<string, any> = {};
+        let hasDefaults = false;
+
+        allFields.forEach((field: any) => {
+            if (isEmptyValue(values[field.field_code])) {
+                const defaultValue = plugin?.getFieldDefaultValue?.(field.field_code, values);
+                if (defaultValue !== undefined) {
+                    pluginDefaults[field.field_code] = defaultValue;
+                    hasDefaults = true;
+                }
+            }
+        });
+
+        if (hasDefaults) {
+            setValues((prev) => ({ ...prev, ...pluginDefaults }));
+        }
+    }, [plugin, allFields]);
 
     useEffect(() => {
         valuesRef.current = values;
@@ -1473,21 +1567,42 @@ export function FormRenderer({
             }
 
             // Clear cascading children when parent changes (Country -> State -> District)
-            const queue = [code];
-            const visited = new Set<string>();
-            while (queue.length) {
-                const changedCode = queue.shift()!;
-                if (visited.has(changedCode)) continue;
-                visited.add(changedCode);
+            // But NOT if this is just a label-to-value conversion for the same selection
+            const oldVal = p[code];
+            const isLabelConversion = 
+              typeof oldVal === 'string' && 
+              oldVal.length > 0 && 
+              typeof val === 'string' && 
+              val.length > 0 &&
+              oldVal !== val;
+            
+            // If this might be a label-to-value conversion, check if the field is a dropdown
+            let shouldSkipClearingChildren = false;
+            if (isLabelConversion) {
+              const fieldMeta = allFields.find((f: any) => f.field_code === code);
+              if (fieldMeta && (fieldMeta.master_code || fieldMeta.option_config?.master_table_id)) {
+                // This is a dropdown field converting label to value, preserve cascading children
+                shouldSkipClearingChildren = true;
+              }
+            }
 
-                allFields.forEach((f: any) => {
-                    const pId = f?.option_config?.parent_builder_field_id;
-                    if (!pId) return;
-                    const pCode = fieldIdToCode.get(Number(pId));
-                    if (pCode !== changedCode) return;
-                    if (next[f.field_code] !== undefined) delete next[f.field_code];
-                    queue.push(f.field_code);
-                });
+            if (!shouldSkipClearingChildren) {
+              const queue = [code];
+              const visited = new Set<string>();
+              while (queue.length) {
+                  const changedCode = queue.shift()!;
+                  if (visited.has(changedCode)) continue;
+                  visited.add(changedCode);
+
+                  allFields.forEach((f: any) => {
+                      const pId = f?.option_config?.parent_builder_field_id;
+                      if (!pId) return;
+                      const pCode = fieldIdToCode.get(Number(pId));
+                      if (pCode !== changedCode) return;
+                      if (next[f.field_code] !== undefined) delete next[f.field_code];
+                      queue.push(f.field_code);
+                  });
+              }
             }
 
             return next;
