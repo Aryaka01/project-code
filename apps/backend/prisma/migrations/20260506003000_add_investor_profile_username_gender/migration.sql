@@ -1,0 +1,3 @@
+ALTER TABLE "investor_profiles"
+ADD COLUMN IF NOT EXISTS "username" VARCHAR(255),
+ADD COLUMN IF NOT EXISTS "gender" VARCHAR(32);
