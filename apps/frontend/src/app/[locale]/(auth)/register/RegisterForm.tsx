@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import Image from 'next/image';
 import { useRouter } from '@/navigation';
 import apiClient from '@/lib/api-client';
 import { useTranslations } from "next-intl";
@@ -17,6 +18,7 @@ const USERNAME_MAX_LENGTH = 255;
 const MOBILE_LENGTH = 10;
 const MIN_NMC_AGE = 18;
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const NMC_LOGIN_HREF = 'https://dev-upyog.nmc.gov.in/upyog-ui/citizen/login';
 
 type TenantRegisterTheme = (typeof TENANT_REGISTER_THEMES)[number] | 'default';
 
@@ -371,7 +373,11 @@ export default function RegisterForm() {
     }, []);
     const activeStakeholder = stakeholderOptions.find((option) => option.key === registerAs) || stakeholderOptions[0];
     const themeCopy = THEME_COPY[tenantTheme];
-    const loginHref = tenantTheme === 'default' ? '/login' : `/login?tenant=${tenantTheme}`;
+    const loginHref = tenantTheme === 'nmc'
+        ? NMC_LOGIN_HREF
+        : tenantTheme === 'default'
+            ? '/login'
+            : `/login?tenant=${tenantTheme}`;
     const verifyEmailHref = tenantTheme === 'default'
         ? '/verify-email?registered=true'
         : `/verify-email?registered=true&tenant=${tenantTheme}`;
@@ -766,61 +772,113 @@ export default function RegisterForm() {
     };
 
     return (
-        <div className={`${styles.registerShell} ${THEME_CLASS_MAP[tenantTheme]}`}>
-            <div className={styles.heroBand}>
-                <span className={styles.kicker}>{themeCopy.badge}</span>
-                <h4 className="mb-2">{t("Register as")}</h4>
-                <p className={styles.summary}>{themeCopy.summary}</p>
+        <div className="register-wrap d-flex">
+            <div className="reg-lft-image w-100">
+                <img src="/img/img-registration.jpg" alt="Registration" className="w-100" />
             </div>
-
-            {/* Role Selection - Radio Buttons */}
-            <div className="mb-4" style={{ marginTop: '3rem' }}>
-                <div className={styles.optionGrid}>
-                    {stakeholderOptions.map(({ key, label }) => (
-                        <label
-                            key={key}
-                            className={`${styles.optionCard} ${registerAs === key ? styles.optionCardActive : ''}`}
-                            htmlFor={`role-${key}`}
-                        >
-                            <input
-                                className={styles.optionInput}
-                                type="radio"
-                                name="registerAs"
-                                id={`role-${key}`}
-                                value={key}
-                                checked={registerAs === key}
-                                onChange={() => setRegisterAs(key)}
-                            />
-                            <span className={styles.optionLabel}>{label}</span>
-                        </label>
-                    ))}
+            <div className="reg-rgt-form">
+                <div className="top-patch">
+                    <span className="badge bg-primary text-white mb-2 d-none">{t("Register as")}</span>
+                    <h4 className="mb-2">{themeCopy.badge}</h4>
+                    <p className={`${styles.summary} d-none`}>{themeCopy.summary}</p>
                 </div>
-                {tenantTheme === 'cpcb' && (
-                    <div className={styles.helperNote}>
-                        ULB and BWG registrations create or reuse dedicated roles during registration. Other CPCB stakeholder options currently use the applicant role.
+
+                {/* Role Selection - Radio Buttons */}
+                <div className="p-5 d-none">
+                    <div className={styles.optionGrid}>
+                        {stakeholderOptions.map(({ key, label }) => (
+                            <label
+                                key={key}
+                                className={`${styles.optionCard} ${registerAs === key ? styles.optionCardActive : ''}`}
+                                htmlFor={`role-${key}`}
+                            >
+                                <input
+                                    className={styles.optionInput}
+                                    type="radio"
+                                    name="registerAs"
+                                    id={`role-${key}`}
+                                    value={key}
+                                    checked={registerAs === key}
+                                    onChange={() => setRegisterAs(key)}
+                                />
+                                <span className={styles.optionLabel}>{label}</span>
+                            </label>
+                        ))}
                     </div>
-                )}
-            </div>
+                    {tenantTheme === 'cpcb' && (
+                        <div className={styles.helperNote}>
+                            ULB and BWG registrations create or reuse dedicated roles during registration. Other CPCB stakeholder options currently use the applicant role.
+                        </div>
+                    )}
+                </div>
 
             <div ref={feedbackRef}>
                 {success && <div className="alert alert-success">{success}</div>}
                 {error && error !== 'EMAIL_EXISTS_UNVERIFIED' && <div className="alert alert-danger">{error}</div>}
             </div>
 
-            <form ref={formRef} onSubmit={handleSubmit} className={styles.formBody}>
-                {/* Applicant Information Section (Conditional) */}
-                {registerAs === 'onBehalf' && (
-                    <div className={`mb-4 p-3 border rounded ${styles.consultantCard}`}>
-                        <div className="d-flex justify-content-between align-items-center mb-3">
-                            <h5 className="mb-0">{t("Consultant Information")}</h5>
+                <form ref={formRef} onSubmit={handleSubmit} className={`${styles.formBody} reg-form`}>
+                    {/* Applicant Information Section (Conditional) */}
+                    {registerAs === 'onBehalf' && (
+                        <div className={`mb-4 p-5 border rounded ${styles.consultantCard}`}>
+                            <div className="d-flex justify-content-between align-items-center mb-3">
+                                <h5 className="mb-0">{t("Consultant Information")}</h5>
+                                <div>
+                                    <button
+                                        className={`btn btn-sm ${styles.secondaryAction}`}
+                                        type="button"
+                                        onClick={() => consultantPanRef.current?.click()}
+                                        disabled={isUploadingConsultantPan}
+                                    >
+                                        {isUploadingConsultantPan ? (
+                                            <React.Fragment><span className="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>Uploading...</React.Fragment>
+                                        ) : (
+                                            <React.Fragment><i className="bi bi-upload me-2"></i>{t("Upload PAN")}</React.Fragment>
+                                        )}
+                                    </button>
+                                    <input
+                                        type="file"
+                                        ref={consultantPanRef}
+                                        className="d-none"
+                                        accept="image/*,.pdf"
+                                        onChange={(e) => handleFileUpload(e, 'cons_pan')}
+                                    />
+                                </div>
+                            </div>
+                            <div className="row g-3">
+                                <div className="col-md-6">
+                                    <label className="form-label">{t("Full Name")}</label>
+                                    <input type="text" className="form-control" name="cons_fullName" value={formData.cons_fullName} onChange={handleChange} required />
+                                </div>
+                                <div className="col-md-6">
+                                    <label className="form-label">{t("Email")}</label>
+                                    <input type="email" className="form-control" name="cons_email" value={formData.cons_email} onChange={handleChange} required />
+                                </div>
+                                <div className="col-md-6">
+                                    <label className="form-label">{t("Mobile")}</label>
+                                    <input type="tel" className="form-control" name="cons_mobile" value={formData.cons_mobile} onChange={handleChange} required />
+                                </div>
+                                <div className="col-md-6">
+                                    <label className="form-label">{t("PAN")}</label>
+                                    <input type="text" className="form-control" name="cons_pan" value={formData.cons_pan} onChange={handleChange} required />
+                                </div>
+                            </div>
+                        </div>
+                    )}
+
+                    <div className="d-flex justify-content-between align-items-center mb-3">
+                        <h5 className="mb-0 form-title d-none">
+                            {activeStakeholder?.label || t("Investor")} Information
+                        </h5>
+                        {!isNmcTenant && (
                             <div>
                                 <button
                                     className={`btn btn-sm ${styles.secondaryAction}`}
                                     type="button"
-                                    onClick={() => consultantPanRef.current?.click()}
-                                    disabled={isUploadingConsultantPan}
+                                    onClick={() => investorPanRef.current?.click()}
+                                    disabled={isUploadingInvestorPan}
                                 >
-                                    {isUploadingConsultantPan ? (
+                                    {isUploadingInvestorPan ? (
                                         <React.Fragment><span className="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>Uploading...</React.Fragment>
                                     ) : (
                                         <React.Fragment><i className="bi bi-upload me-2"></i>{t("Upload PAN")}</React.Fragment>
@@ -828,100 +886,52 @@ export default function RegisterForm() {
                                 </button>
                                 <input
                                     type="file"
-                                    ref={consultantPanRef}
+                                    ref={investorPanRef}
                                     className="d-none"
                                     accept="image/*,.pdf"
-                                    onChange={(e) => handleFileUpload(e, 'cons_pan')}
+                                    onChange={(e) => handleFileUpload(e, 'pan')}
                                 />
                             </div>
-                        </div>
-                        <div className="row g-3">
-                            <div className="col-md-6">
-                                <label className="form-label">{t("Full Name")}</label>
-                                <input type="text" className="form-control" name="cons_fullName" value={formData.cons_fullName} onChange={handleChange} required />
-                            </div>
-                            <div className="col-md-6">
-                                <label className="form-label">{t("Email")}</label>
-                                <input type="email" className="form-control" name="cons_email" value={formData.cons_email} onChange={handleChange} required />
-                            </div>
-                            <div className="col-md-6">
-                                <label className="form-label">{t("Mobile")}</label>
-                                <input type="tel" className="form-control" name="cons_mobile" value={formData.cons_mobile} onChange={handleChange} required />
-                            </div>
-                            <div className="col-md-6">
-                                <label className="form-label">{t("PAN")}</label>
-                                <input type="text" className="form-control" name="cons_pan" value={formData.cons_pan} onChange={handleChange} required />
-                            </div>
-                        </div>
+                        )}
                     </div>
-                )}
-
-                <div className="d-flex justify-content-between align-items-center mb-3">
-                    <h5 className={`mb-0 ${styles.sectionTitle}`}>
-                        {activeStakeholder?.label || t("Investor")} Information
-                    </h5>
-                    {!isNmcTenant && (
-                        <div>
-                            <button
-                                className={`btn btn-sm ${styles.secondaryAction}`}
-                                type="button"
-                                onClick={() => investorPanRef.current?.click()}
-                                disabled={isUploadingInvestorPan}
-                            >
-                                {isUploadingInvestorPan ? (
-                                    <React.Fragment><span className="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>Uploading...</React.Fragment>
-                                ) : (
-                                    <React.Fragment><i className="bi bi-upload me-2"></i>{t("Upload PAN")}</React.Fragment>
+                    <div className="row g-3">
+                        {/* PAN */}
+                        {!isNmcTenant && (
+                            <div className="col-md-4">
+                                <label className="form-label">{t("PAN")}</label>
+                                <input
+                                    type="text"
+                                    className="form-control"
+                                    name="pan"
+                                    value={formData.pan}
+                                    onChange={handleChange}
+                                    placeholder="Enter your PAN"
+                                />
+                                {isCheckingPan && <div className="text-muted small mt-1">Checking availability...</div>}
+                                {!isCheckingPan && panCheckStatus && (
+                                    <div className={`small mt-1 ${panCheckStatus.status === 'AVAILABLE' ? 'text-success' : 'text-danger'}`}>
+                                        {panCheckStatus.status === 'AVAILABLE' ? <i className="bi bi-check-circle me-1"></i> : <i className="bi bi-exclamation-circle me-1"></i>}
+                                        {panCheckStatus.message}
+                                    </div>
                                 )}
-                            </button>
-                            <input
-                                type="file"
-                                ref={investorPanRef}
-                                className="d-none"
-                                accept="image/*,.pdf"
-                                onChange={(e) => handleFileUpload(e, 'pan')}
-                            />
-                        </div>
-                    )}
-                </div>
-                <div className="row g-3">
-                    {/* PAN */}
-                    {!isNmcTenant && (
-                        <div className="col-md-4">
-                            <label className="form-label">{t("PAN")}</label>
+                            </div>
+                        )}
+
+                        {/* Full Name */}
+                        <div className={isNmcTenant ? 'col-md-6' : 'col-md-4'}>
+                            <label className="form-label">{t("Full Name")}</label>
                             <input
                                 type="text"
                                 className="form-control"
-                                name="pan"
-                                value={formData.pan}
+                                name="fullName"
+                                value={formData.fullName}
                                 onChange={handleChange}
-                                placeholder="Enter your PAN"
+                                placeholder="Enter your full name"
+                                maxLength={FULL_NAME_MAX_LENGTH}
+                                title={`Full name must be ${FULL_NAME_MAX_LENGTH} characters or fewer`}
+                                required
                             />
-                            {isCheckingPan && <div className="text-muted small mt-1">Checking availability...</div>}
-                            {!isCheckingPan && panCheckStatus && (
-                                <div className={`small mt-1 ${panCheckStatus.status === 'AVAILABLE' ? 'text-success' : 'text-danger'}`}>
-                                    {panCheckStatus.status === 'AVAILABLE' ? <i className="bi bi-check-circle me-1"></i> : <i className="bi bi-exclamation-circle me-1"></i>}
-                                    {panCheckStatus.message}
-                                </div>
-                            )}
                         </div>
-                    )}
-
-                    {/* Full Name */}
-                    <div className={isNmcTenant ? 'col-md-4' : 'col-md-4'}>
-                        <label className="form-label">{t("Full Name")}</label>
-                        <input
-                            type="text"
-                            className="form-control"
-                            name="fullName"
-                            value={formData.fullName}
-                            onChange={handleChange}
-                            placeholder="Enter your full name"
-                            maxLength={FULL_NAME_MAX_LENGTH}
-                            title={`Full name must be ${FULL_NAME_MAX_LENGTH} characters or fewer`}
-                            required
-                        />
-                    </div>
 
                     {/* Legal Entity Name */}
                     {!isNmcTenant && (
@@ -940,7 +950,7 @@ export default function RegisterForm() {
 
                     {/* Mobile */}
                     {isNmcTenant && (
-                        <div className="col-md-4">
+                        <div className="col-md-6">
                             <label className="form-label">{t("Username")}</label>
                             <input
                                 type="text"
@@ -956,8 +966,18 @@ export default function RegisterForm() {
                         </div>
                     )}
 
-                    <div className={isNmcTenant ? 'col-md-4' : 'col-md-4'}>
-                        <label className="form-label">{t("Mobile")}</label>
+                    <div className={isNmcTenant ? 'col-md-6' : 'col-md-4'}>
+                        <label className="form-label d-inline-flex align-items-center gap-1">
+                            {t("Mobile")}
+                            {isNmcTenant && (
+                                <i
+                                    className="bi bi-info-circle text-muted"
+                                    title="An OTP will be sent to this mobile number after you click Register."
+                                    aria-label="An OTP will be sent to this mobile number after you click Register."
+                                    style={{ cursor: 'help' }}
+                                />
+                            )}
+                        </label>
                         <input
                             type="tel"
                             className="form-control"
@@ -972,11 +992,6 @@ export default function RegisterForm() {
                             title="Mobile number must be exactly 10 digits"
                             required
                         />
-                        {isNmcTenant && (
-                            <div className="text-muted small mt-1">
-                                An OTP will be sent to this mobile number after you click Register.
-                            </div>
-                        )}
                         {isCurrentMobileVerified && (
                             <div className="text-success small mt-1">
                                 <i className="bi bi-check-circle me-1"></i>
@@ -994,7 +1009,7 @@ export default function RegisterForm() {
 
                     {/* Date of Birth */}
                     {isNmcTenant && (
-                        <div className="col-md-4">
+                        <div className="col-md-6">
                             <label className="form-label">{t("Gender")}</label>
                             <select
                                 className="form-select"
@@ -1028,7 +1043,7 @@ export default function RegisterForm() {
                     )}
 
                     {/* Address */}
-                    <div className={isNmcTenant ? 'col-md-12' : 'col-md-8'}>
+                    <div className={isNmcTenant ? 'col-md-6' : 'col-md-8'}>
                         <label className="form-label">{t("Address")}</label>
                         <input
                             type="text"
@@ -1042,131 +1057,132 @@ export default function RegisterForm() {
                         />
                     </div>
 
-                    {/* Email */}
-                    <div className="col-md-4 position-relative">
-                        <label className="form-label">{t("Email")}</label>
-                        <input
-                            type="email"
-                            className="form-control"
-                            name="email"
-                            value={formData.email}
-                            onChange={handleChange}
-                            placeholder="Enter your email"
-                            maxLength={EMAIL_MAX_LENGTH}
-                            title="Enter a valid email address"
-                            required
-                            autoComplete="off"
-                        />
-                        {showEmailSuggestions && (
-                            <ul className="list-group position-absolute w-100 shadow-sm" style={{ zIndex: 1000, maxHeight: '200px', overflowY: 'auto' }}>
-                                {emailSuggestions.map(domain => (
-                                    <li
-                                        key={domain}
-                                        className="list-group-item list-group-item-action cursor-pointer"
-                                        onClick={() => handleEmailSuggestionClick(domain)}
-                                        style={{ cursor: 'pointer' }}
-                                    >
-                                        {formData.email.split('@')[0]}@{domain}
-                                    </li>
-                                ))}
-                            </ul>
-                        )}
-                        {error === 'EMAIL_EXISTS_UNVERIFIED' && (
-                            <div className="text-danger small mt-1">
-                                You already have an account which is not active.{' '}
-                                <span
-                                    className="text-primary text-decoration-underline"
-                                    style={{ cursor: 'pointer' }}
-                                    onClick={handleResendVerification}
-                                >
-                                    Click here to verify
-                                </span>
-                            </div>
-                        )}
-                        {isCheckingEmail && <div className="text-muted small mt-1">Checking availability...</div>}
-                        {!isCheckingEmail && emailCheckStatus && (
-                            <div className={`small mt-1 ${emailCheckStatus.status === 'AVAILABLE' ? 'text-success' : 'text-danger'}`}>
-                                {emailCheckStatus.status === 'AVAILABLE' ? <i className="bi bi-check-circle me-1"></i> : <i className="bi bi-exclamation-circle me-1"></i>}
-                                {emailCheckStatus.message}
-                            </div>
-                        )}
-                    </div>
-
-                    {/* Password */}
-                    <div className="col-md-4 position-relative">
-                        <label className="form-label">{t("Password")}</label>
-                        <div className="input-group">
+                        {/* Email */}
+                        <div className="col-md-6 position-relative">
+                            <label className="form-label">{t("Email")}</label>
                             <input
-                                type={showPassword ? "text" : "password"}
+                                type="email"
                                 className="form-control"
-                                name="password"
-                                value={formData.password}
+                                name="email"
+                                value={formData.email}
                                 onChange={handleChange}
-                                onFocus={() => setShowPasswordCriteria(true)}
-                                onBlur={() => setShowPasswordCriteria(false)}
-                                placeholder="Enter your password"
-                                minLength={8}
+                                placeholder="Enter your email"
+                                maxLength={EMAIL_MAX_LENGTH}
+                                title="Enter a valid email address"
                                 required
+                                autoComplete="off"
                             />
-                            <button
-                                type="button"
-                                className="btn btn-outline-secondary"
-                                onClick={() => setShowPassword(!showPassword)}
-                            >
-                                <i className={`bi bi-eye${showPassword ? '-slash' : ''}`}></i>
-                            </button>
+                            {showEmailSuggestions && (
+                                <ul className="list-group position-absolute w-100 shadow-sm" style={{ zIndex: 1000, maxHeight: '200px', overflowY: 'auto' }}>
+                                    {emailSuggestions.map(domain => (
+                                        <li
+                                            key={domain}
+                                            className="list-group-item list-group-item-action cursor-pointer"
+                                            onClick={() => handleEmailSuggestionClick(domain)}
+                                            style={{ cursor: 'pointer' }}
+                                        >
+                                            {formData.email.split('@')[0]}@{domain}
+                                        </li>
+                                    ))}
+                                </ul>
+                            )}
+                            {error === 'EMAIL_EXISTS_UNVERIFIED' && (
+                                <div className="text-danger small mt-1">
+                                    You already have an account which is not active.{' '}
+                                    <span
+                                        className="text-primary text-decoration-underline"
+                                        style={{ cursor: 'pointer' }}
+                                        onClick={handleResendVerification}
+                                    >
+                                        Click here to verify
+                                    </span>
+                                </div>
+                            )}
+                            {isCheckingEmail && <div className="text-muted small mt-1">Checking availability...</div>}
+                            {!isCheckingEmail && emailCheckStatus && (
+                                <div className={`small mt-1 ${emailCheckStatus.status === 'AVAILABLE' ? 'text-success' : 'text-danger'}`}>
+                                    {emailCheckStatus.status === 'AVAILABLE' ? <i className="bi bi-check-circle me-1"></i> : <i className="bi bi-exclamation-circle me-1"></i>}
+                                    {emailCheckStatus.message}
+                                </div>
+                            )}
                         </div>
-                        {showPasswordCriteria && !isPasswordValid && (
-                            <div className="card position-absolute start-0 w-100 mt-1 shadow-sm" style={{ zIndex: 1000 }}>
-                                <div className="card-body p-2 small">
-                                    <div className={passwordCriteria.length ? 'text-success' : 'text-danger'}>
-                                        <i className={`bi bi-${passwordCriteria.length ? 'check' : 'x'}`}></i> Min 8 chars
-                                    </div>
-                                    <div className={passwordCriteria.upper ? 'text-success' : 'text-danger'}>
-                                        <i className={`bi bi-${passwordCriteria.upper ? 'check' : 'x'}`}></i> Uppercase
-                                    </div>
-                                    <div className={passwordCriteria.lower ? 'text-success' : 'text-danger'}>
-                                        <i className={`bi bi-${passwordCriteria.lower ? 'check' : 'x'}`}></i> Lowercase
-                                    </div>
-                                    <div className={passwordCriteria.number ? 'text-success' : 'text-danger'}>
-                                        <i className={`bi bi-${passwordCriteria.number ? 'check' : 'x'}`}></i> Number
-                                    </div>
-                                    <div className={passwordCriteria.special ? 'text-success' : 'text-danger'}>
-                                        <i className={`bi bi-${passwordCriteria.special ? 'check' : 'x'}`}></i> Special char
+
+                        {/* Password */}
+                        <div className="col-md-6 position-relative">
+                            <label className="form-label">{t("Password")}</label>
+                            <div className="input-group">
+                                <input
+                                    type={showPassword ? "text" : "password"}
+                                    className="form-control rounded-2"
+                                    name="password"
+                                    value={formData.password}
+                                    onChange={handleChange}
+                                    onFocus={() => setShowPasswordCriteria(true)}
+                                    onBlur={() => setShowPasswordCriteria(false)}
+                                    placeholder="Enter your password"
+                                    minLength={8}
+                                    required
+                                />
+                                <button
+                                    type="button"
+                                    className="btn btn-outline-secondary position-absolute end-0 top-0 h-100 p-3"
+                                    onClick={() => setShowPassword(!showPassword)}
+                                >
+                                    <i className={`bi bi-eye${showPassword ? '-slash' : ''}`}></i>
+                                </button>
+                            </div>
+                            {showPasswordCriteria && !isPasswordValid && (
+                                <div className="card position-absolute start-0 w-100 mt-1 shadow-sm" style={{ zIndex: 1000 }}>
+                                    <div className="card-body p-2 small">
+                                        <div className={passwordCriteria.length ? 'text-success' : 'text-danger'}>
+                                            <i className={`bi bi-${passwordCriteria.length ? 'check' : 'x'}`}></i> Min 8 chars
+                                        </div>
+                                        <div className={passwordCriteria.upper ? 'text-success' : 'text-danger'}>
+                                            <i className={`bi bi-${passwordCriteria.upper ? 'check' : 'x'}`}></i> Uppercase
+                                        </div>
+                                        <div className={passwordCriteria.lower ? 'text-success' : 'text-danger'}>
+                                            <i className={`bi bi-${passwordCriteria.lower ? 'check' : 'x'}`}></i> Lowercase
+                                        </div>
+                                        <div className={passwordCriteria.number ? 'text-success' : 'text-danger'}>
+                                            <i className={`bi bi-${passwordCriteria.number ? 'check' : 'x'}`}></i> Number
+                                        </div>
+                                        <div className={passwordCriteria.special ? 'text-success' : 'text-danger'}>
+                                            <i className={`bi bi-${passwordCriteria.special ? 'check' : 'x'}`}></i> Special char
+                                        </div>
                                     </div>
                                 </div>
-                            </div>
-                        )}
-                    </div>
+                            )}
+                        </div>
 
-                    {/* Confirm Password */}
-                    <div className="col-md-4">
-                        <label className="form-label">{t("Confirm Password")}</label>
-                        <div className="input-group">
-                            <input
-                                type={showPassword ? "text" : "password"}
-                                className="form-control"
-                                name="confirmPassword"
-                                value={formData.confirmPassword}
-                                onChange={handleChange}
-                                placeholder="Enter your password again"
-                                minLength={8}
-                                required
-                            />
-                            <button
-                                type="button"
-                                className="btn btn-outline-secondary"
-                                onClick={() => setShowPassword(!showPassword)}
-                            >
-                                <i className={`bi bi-eye${showPassword ? '-slash' : ''}`}></i>
+                        {/* Confirm Password */}
+                        <div className="col-md-6">
+                            <label className="form-label">{t("Confirm Password")}</label>
+                            <div className="input-group">
+                                <input
+                                    type={showPassword ? "text" : "password"}
+                                    className="form-control rounded-2"
+                                    name="confirmPassword"
+                                    value={formData.confirmPassword}
+                                    onChange={handleChange}
+                                    placeholder="Enter your password again"
+                                    minLength={8}
+                                    required
+                                />
+                                <button
+                                    type="button"
+                                    className="btn btn-outline-secondary position-absolute end-0 top-0 h-100 p-3"
+                                    onClick={() => setShowPassword(!showPassword)}
+                                >
+                                    <i className={`bi bi-eye${showPassword ? '-slash' : ''}`}></i>
+                                </button>
+                            </div>
+                        </div>
+
+                        <div className={`col-12 mt-5 ${styles.actionsRow}`}>
+                            <button type="submit" className="btn btn-primary justify-content-center" disabled={submitting}>
+                                {submitting ? t('Registering') : t('Register')}
                             </button>
                         </div>
-                    </div>
-
-                    <div className={`col-12 mt-4 ${styles.actionsRow}`}>
-                        <button type="submit" className={`btn ${styles.primaryAction}`} disabled={submitting}>
-                            {submitting ? t('Registering') : t('Register')}
-                        </button>
 
                         <div className="text-center mt-3">
                             <p>
@@ -1174,7 +1190,6 @@ export default function RegisterForm() {
                             </p>
                         </div>
                     </div>
-                </div>
             </form>
 
             {otpModalOpen && (
@@ -1237,6 +1252,7 @@ export default function RegisterForm() {
                     </div>
                 </div>
             )}
+            </div>
         </div>
     );
 }

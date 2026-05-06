@@ -1,10 +1,11 @@
 /* Montserrat */
 @import url('https://fonts.googleapis.com/css2?family=Montserrat:wght@300;500;600;700&display=swap');
+@import url('../src/app/[locale]/investor/applicant-theme.css');
 
 :root {
 	/* ---------- BRAND COLORS ---------- */
     
-	--primary-color:#7A1E1C;
+	/*
     --primary-color-rgb:255,61, 131;
 	
 	--secondary-color:#0069d9;
@@ -13,7 +14,7 @@
 	--success-color:#198754;
 	--danger-color:#dc3545;
 	--warning-color:#ffc107;
-	--info-color:#0dcaf0;
+	--info-color:#0dcaf0;*/
 	
 	
 	/* ---------- TYPOGRAPHY ---------- */

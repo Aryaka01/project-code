@@ -1,7 +1,6 @@
 .footer {
-  background: linear-gradient(to bottom, #0a1624, #020617);
+  background: #F2E9E8;
   color: #cbd5e1;
-  padding: 30px 50px 15px;
   position: relative;
   font-family: "Segoe UI", sans-serif;
 }
@@ -19,13 +18,23 @@
 }
 
 /* MAIN ROW */
-.footer-bottom {
-  display: grid;
-  grid-template-columns: 1fr auto 1fr;
-  align-items: center;
+.footer-top {
+  display: flex;
+  justify-content: space-between;
   z-index: 2;
   position: relative;
+  padding:50px;
 }
+.social-links h2,
+.contact-us h2 {
+  color:#A03B54;font-size:20px;margin-bottom: 12px;font-weight:700;
+}
+.contact-us p { max-width:350px;color:#3E353B;font-size:14px;line-height:1.5;}
+.contact-us p svg { width:14px;}
+
+.footer-bottom { background-color:#7A1E1C;padding:12px 50px;}
+.footer-bottom p { font-size:14px;color:#FFFFFF;}
+.footer-bottom p a { color:#FFFFFF;}
 
 /* CONTACT LEFT */
 .contact p {
@@ -89,7 +98,7 @@
 
 /* RESPONSIVE */
 @media (max-width: 768px) {
-  .footer-bottom {
+  .footer-top {
     grid-template-columns: 1fr;
     gap: 15px;
     text-align: center;
@@ -107,14 +116,14 @@
 }
 
 .footer:not(.tenant-default) .contact {
-  display: none;
+  
 }
 
 .footer:not(.tenant-default) .ey-badge {
-  display: none;
+  
 }
 
-.footer:not(.tenant-default) .footer-bottom {
+.footer:not(.tenant-default) .footer-top {
   grid-template-columns: 1fr;
 }
 
