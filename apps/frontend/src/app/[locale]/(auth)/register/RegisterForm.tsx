@@ -13,7 +13,9 @@ const INVESTOR_ROLE_ID = 2;
 const FULL_NAME_MAX_LENGTH = 60;
 const ADDRESS_MAX_LENGTH = 255;
 const EMAIL_MAX_LENGTH = 128;
+const USERNAME_MAX_LENGTH = 255;
 const MOBILE_LENGTH = 10;
+const MIN_NMC_AGE = 18;
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 type TenantRegisterTheme = (typeof TENANT_REGISTER_THEMES)[number] | 'default';
@@ -69,6 +71,8 @@ const THEME_COPY: Record<TenantRegisterTheme, { badge: string; summary: string }
 export default function RegisterForm() {
     const router = useRouter();
     const searchParams = useSearchParams();
+    const formRef = useRef<HTMLFormElement>(null);
+    const feedbackRef = useRef<HTMLDivElement>(null);
     const tenantParam = String(searchParams.get('tenant') || '').toLowerCase().trim();
     const tenantTheme: TenantRegisterTheme = TENANT_REGISTER_THEMES.includes(tenantParam as (typeof TENANT_REGISTER_THEMES)[number])
         ? (tenantParam as TenantRegisterTheme)
@@ -90,6 +94,9 @@ export default function RegisterForm() {
         firstName: '',
         lastName: '',
         fullName: '',
+        username: '',
+        gender: '',
+        dateOfBirth: '',
         legalEntityName: '',
         mobile: '',
         address: '',
@@ -111,6 +118,15 @@ export default function RegisterForm() {
     const [submitting, setSubmitting] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [success, setSuccess] = useState<string | null>(null);
+    const [otpModalOpen, setOtpModalOpen] = useState(false);
+    const [otpCode, setOtpCode] = useState('');
+    const [otpError, setOtpError] = useState<string | null>(null);
+    const [otpInfo, setOtpInfo] = useState<string | null>(null);
+    const [otpSending, setOtpSending] = useState(false);
+    const [otpVerifying, setOtpVerifying] = useState(false);
+    const [otpVerificationToken, setOtpVerificationToken] = useState<string | null>(null);
+    const [otpVerifiedMobile, setOtpVerifiedMobile] = useState<string | null>(null);
+    const [pendingRegistrationPayload, setPendingRegistrationPayload] = useState<Record<string, any> | null>(null);
 
     // PAN Upload State
     const [isUploadingInvestorPan, setIsUploadingInvestorPan] = useState(false);
@@ -132,6 +148,17 @@ export default function RegisterForm() {
             setRegisterAs(firstAllowedOption);
         }
     }, [registerAs, stakeholderOptions]);
+
+    useEffect(() => {
+        if (!error && !success) {
+            return;
+        }
+
+        feedbackRef.current?.scrollIntoView({
+            behavior: 'smooth',
+            block: 'start',
+        });
+    }, [error, success]);
 
     // Check Email Status
     useEffect(() => {
@@ -218,6 +245,16 @@ export default function RegisterForm() {
         }
 
         setFormData(prev => ({ ...prev, [name]: value }));
+
+        if (name === 'mobile') {
+            setOtpModalOpen(false);
+            setOtpCode('');
+            setOtpError(null);
+            setOtpInfo(null);
+            setOtpVerificationToken(null);
+            setOtpVerifiedMobile(null);
+            setPendingRegistrationPayload(null);
+        }
 
         // Email suggestion logic
         if (name === 'email') {
@@ -322,6 +359,16 @@ export default function RegisterForm() {
 
     const passwordCriteria = validatePassword(formData.password);
     const isPasswordValid = Object.values(passwordCriteria).every(Boolean);
+    const isCurrentMobileVerified =
+        isNmcTenant &&
+        !!otpVerificationToken &&
+        otpVerifiedMobile === formData.mobile.trim();
+    const nmcMaxDateOfBirth = useMemo(() => {
+        const today = new Date();
+        const minimumDob = new Date(today);
+        minimumDob.setFullYear(today.getFullYear() - MIN_NMC_AGE);
+        return minimumDob.toISOString().split('T')[0];
+    }, []);
     const activeStakeholder = stakeholderOptions.find((option) => option.key === registerAs) || stakeholderOptions[0];
     const themeCopy = THEME_COPY[tenantTheme];
     const loginHref = tenantTheme === 'default' ? '/login' : `/login?tenant=${tenantTheme}`;
@@ -329,7 +376,7 @@ export default function RegisterForm() {
         ? '/verify-email?registered=true'
         : `/verify-email?registered=true&tenant=${tenantTheme}`;
 
-    const getErrorMessage = (err: any) => {
+    const getErrorMessage = (err: any, fallback = "Registration failed. Please try again.") => {
         const responseData = err?.response?.data;
         const message = responseData?.message;
 
@@ -345,7 +392,7 @@ export default function RegisterForm() {
             return responseData.error;
         }
 
-        return "Registration failed. Please try again.";
+        return fallback;
     };
 
     const buildLoginSuccessHref = () => {
@@ -373,15 +420,134 @@ export default function RegisterForm() {
         }
     };
 
+    const buildRegistrationPayload = (
+        trimmedFullName: string,
+        trimmedEmail: string,
+        trimmedMobile: string,
+        trimmedAddress: string,
+        trimmedDateOfBirth: string,
+    ) => {
+        const nameParts = trimmedFullName.split(' ');
+        const firstName = nameParts[0];
+        const lastName = nameParts.slice(1).join(' ') || '.';
+
+        const payload: any = {
+            email: trimmedEmail,
+            password: formData.password,
+            firstName,
+            lastName,
+            mobile: trimmedMobile,
+            address: trimmedAddress,
+            stakeholderType: registerAs,
+            roleId: activeStakeholder?.roleId ?? INVESTOR_ROLE_ID,
+            tenant: tenantTheme !== 'default' ? tenantTheme : undefined,
+        };
+
+        if (!isNmcTenant) {
+            payload.pan = formData.pan;
+            payload.legalEntityName = formData.legalEntityName;
+        } else {
+            payload.username = formData.username.trim();
+            payload.gender = formData.gender.trim().toUpperCase();
+            payload.dateOfBirth = trimmedDateOfBirth;
+        }
+
+        if (registerAs === 'onBehalf') {
+            payload.cons_pan = formData.cons_pan;
+            payload.cons_mobile = formData.cons_mobile;
+            payload.cons_fullName = formData.cons_fullName;
+            payload.cons_email = formData.cons_email;
+        }
+
+        return payload;
+    };
+
+    const submitRegistrationPayload = async (payload: Record<string, any>) => {
+        const response = await apiClient.post('/auth/register', payload);
+        const redirectUrl =
+            response?.data?.redirectUrl ||
+            response?.data?.data?.redirectUrl;
+        const verificationUrl =
+            response?.data?.verificationUrl ||
+            response?.data?.data?.verificationUrl;
+        const isEmailVerified =
+            response?.data?.user?.isEmailVerified === 1 ||
+            response?.data?.data?.user?.isEmailVerified === 1;
+
+        if (redirectUrl) {
+            setSuccess("Registration successful! Redirecting to citizen login...");
+            window.setTimeout(() => {
+                window.location.assign(redirectUrl);
+            }, 700);
+            return;
+        }
+
+        if (isEmailVerified) {
+            setSuccess("Registration successful! Your account is active now. Redirecting to login...");
+            window.setTimeout(() => {
+                router.push(buildLoginSuccessHref());
+            }, 700);
+            return;
+        }
+
+        setSuccess(activationSuccessMessage);
+        window.setTimeout(() => {
+            router.push(resolveVerificationHref(verificationUrl));
+        }, 700);
+    };
+
+    const requestRegistrationOtp = async (mobile: string) => {
+        setOtpError(null);
+        setOtpInfo(null);
+        setOtpSending(true);
+
+        try {
+            const response = await apiClient.post('/auth/register-otp/send', {
+                mobile,
+                tenant: tenantTheme,
+            });
+            setOtpInfo(
+                response?.data?.message ||
+                response?.data?.data?.message ||
+                'OTP sent successfully.',
+            );
+        } catch (err: any) {
+            throw new Error(
+                getErrorMessage(err, 'Unable to send OTP right now. Please try again.'),
+            );
+        } finally {
+            setOtpSending(false);
+        }
+    };
+
+    const applyRegistrationError = (err: any) => {
+        const message = err?.response?.data?.message;
+
+        if (message === 'EMAIL_EXISTS_UNVERIFIED') {
+            setError("EMAIL_EXISTS_UNVERIFIED");
+            return;
+        }
+
+        const readableError = getErrorMessage(err);
+        setError(readableError);
+
+    };
+
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
         setError(null);
         setSuccess(null);
 
+        if (!formRef.current?.reportValidity()) {
+            return;
+        }
+
         const trimmedFullName = formData.fullName.trim();
         const trimmedMobile = formData.mobile.trim();
         const trimmedEmail = formData.email.trim();
+        const trimmedUsername = formData.username.trim();
         const trimmedAddress = formData.address.trim();
+        const trimmedDateOfBirth = formData.dateOfBirth.trim();
 
         if (!trimmedFullName) {
             setError("Full name is required");
@@ -395,6 +561,31 @@ export default function RegisterForm() {
 
         if (!/^\d{10}$/.test(trimmedMobile)) {
             setError("Mobile number must be exactly 10 digits");
+            return;
+        }
+
+        if (isNmcTenant && !trimmedUsername) {
+            setError("Username is required");
+            return;
+        }
+
+        if (isNmcTenant && trimmedUsername.length > USERNAME_MAX_LENGTH) {
+            setError(`Username must be ${USERNAME_MAX_LENGTH} characters or fewer`);
+            return;
+        }
+
+        if (isNmcTenant && !formData.gender) {
+            setError("Gender is required");
+            return;
+        }
+
+        if (isNmcTenant && !trimmedDateOfBirth) {
+            setError("Date of birth is required");
+            return;
+        }
+
+        if (isNmcTenant && trimmedDateOfBirth > nmcMaxDateOfBirth) {
+            setError("Applicant must be at least 18 years old");
             return;
         }
 
@@ -418,67 +609,140 @@ export default function RegisterForm() {
             return;
         }
 
-        setSubmitting(true);
+        const payload = buildRegistrationPayload(
+            trimmedFullName,
+            trimmedEmail,
+            trimmedMobile,
+            trimmedAddress,
+            trimmedDateOfBirth,
+        );
 
-        try {
-            const nameParts = trimmedFullName.split(' ');
-            const firstName = nameParts[0];
-            const lastName = nameParts.slice(1).join(' ') || '.';
-
-            const payload: any = {
-                email: trimmedEmail,
-                password: formData.password,
-                firstName,
-                lastName,
-                mobile: trimmedMobile,
-                address: trimmedAddress,
-                stakeholderType: registerAs,
-                roleId: activeStakeholder?.roleId ?? INVESTOR_ROLE_ID,
-                tenant: tenantTheme !== 'default' ? tenantTheme : undefined,
-            };
-
-            if (!isNmcTenant) {
-                payload.pan = formData.pan;
-                payload.legalEntityName = formData.legalEntityName;
-            }
-
-            // Add Applicant Info if "On Behalf of Investor"
-            if (registerAs === 'onBehalf') {
-                payload.cons_pan = formData.cons_pan;
-                payload.cons_mobile = formData.cons_mobile;
-                payload.cons_fullName = formData.cons_fullName;
-                payload.cons_email = formData.cons_email;
-            }
-
-            const response = await apiClient.post('/auth/register', payload);
-            const verificationUrl =
-                response?.data?.verificationUrl ||
-                response?.data?.data?.verificationUrl;
-            const isEmailVerified =
-                response?.data?.user?.isEmailVerified === 1 ||
-                response?.data?.data?.user?.isEmailVerified === 1;
-
-            if (isEmailVerified) {
-                setSuccess("Registration successful! Your account is active now. Redirecting to login...");
-                window.setTimeout(() => {
-                    router.push(buildLoginSuccessHref());
-                }, 700);
+        if (isNmcTenant) {
+            if (mobileCheckStatus?.status === 'MOBILE_EXISTS') {
+                setError(mobileCheckStatus.message);
                 return;
             }
 
-            setSuccess(activationSuccessMessage);
-            window.setTimeout(() => {
-                router.push(resolveVerificationHref(verificationUrl));
-            }, 700);
-        } catch (err: any) {
-            const message = err?.response?.data?.message;
-            if (message === 'EMAIL_EXISTS_UNVERIFIED') {
+            if (emailCheckStatus?.status === 'EMAIL_EXISTS_UNVERIFIED') {
                 setError("EMAIL_EXISTS_UNVERIFIED");
-            } else {
-                setError(getErrorMessage(err));
+                return;
             }
+
+            if (emailCheckStatus?.status === 'EMAIL_EXISTS') {
+                setError(emailCheckStatus.message);
+                return;
+            }
+
+            const hasVerifiedOtpForMobile =
+                otpVerificationToken && otpVerifiedMobile === trimmedMobile;
+
+            if (!hasVerifiedOtpForMobile) {
+                setSubmitting(true);
+                try {
+                    await requestRegistrationOtp(trimmedMobile);
+                    setPendingRegistrationPayload(payload);
+                    setOtpModalOpen(true);
+                    setSuccess('OTP sent to your mobile number. Please enter it to complete registration.');
+                } catch (err: any) {
+                    setError(err.message || 'Unable to send OTP right now. Please try again.');
+                } finally {
+                    setSubmitting(false);
+                }
+                return;
+            }
+
+            payload.otpVerificationToken = otpVerificationToken;
+        }
+
+        setSubmitting(true);
+
+        try {
+            await submitRegistrationPayload(payload);
+        } catch (err: any) {
+            applyRegistrationError(err);
         } finally {
             setSubmitting(false);
+        }
+    };
+
+    const handleVerifyOtp = async () => {
+        const trimmedMobile = formData.mobile.trim();
+        const normalizedOtp = otpCode.replace(/\D/g, '');
+
+        if (!pendingRegistrationPayload) {
+            setOtpError('Please click Register again to request a fresh OTP.');
+            return;
+        }
+
+        if (!/^\d{4,8}$/.test(normalizedOtp)) {
+            setOtpError('Please enter a valid OTP.');
+            return;
+        }
+
+        setOtpError(null);
+        setOtpInfo(null);
+        setError(null);
+        setSuccess(null);
+        setOtpVerifying(true);
+
+        let token = '';
+
+        try {
+            const response = await apiClient.post('/auth/register-otp/verify', {
+                mobile: trimmedMobile,
+                otp: normalizedOtp,
+                tenant: tenantTheme,
+            });
+            token =
+                response?.data?.data?.otpVerificationToken ||
+                response?.data?.otpVerificationToken;
+
+            if (!token) {
+                throw new Error('OTP verification token missing');
+            }
+        } catch (err: any) {
+            if (err?.message === 'OTP verification token missing') {
+                setOtpError('OTP verification failed. Please try again.');
+            } else {
+                setOtpError(getErrorMessage(err, 'OTP verification failed. Please try again.'));
+            }
+            setOtpVerifying(false);
+            return;
+        }
+
+        setOtpVerificationToken(token);
+        setOtpVerifiedMobile(trimmedMobile);
+        setOtpModalOpen(false);
+        setOtpCode('');
+        setPendingRegistrationPayload(null);
+
+        setSubmitting(true);
+
+        try {
+            await submitRegistrationPayload({
+                ...pendingRegistrationPayload,
+                otpVerificationToken: token,
+            });
+        } catch (err: any) {
+            applyRegistrationError(err);
+        } finally {
+            setOtpVerifying(false);
+            setSubmitting(false);
+        }
+    };
+
+    const handleResendOtp = async () => {
+        const trimmedMobile = formData.mobile.trim();
+
+        if (!/^\d{10}$/.test(trimmedMobile)) {
+            setOtpError('Please enter a valid mobile number first.');
+            return;
+        }
+
+        try {
+            await requestRegistrationOtp(trimmedMobile);
+        } catch (err: any) {
+            setOtpError(err.message || 'Unable to resend OTP right now. Please try again.');
         }
     };
 
@@ -538,10 +802,12 @@ export default function RegisterForm() {
                 )}
             </div>
 
-            {success && <div className="alert alert-success">{success}</div>}
-            {error && error !== 'EMAIL_EXISTS_UNVERIFIED' && <div className="alert alert-danger">{error}</div>}
+            <div ref={feedbackRef}>
+                {success && <div className="alert alert-success">{success}</div>}
+                {error && error !== 'EMAIL_EXISTS_UNVERIFIED' && <div className="alert alert-danger">{error}</div>}
+            </div>
 
-            <form onSubmit={handleSubmit} className={styles.formBody}>
+            <form ref={formRef} onSubmit={handleSubmit} className={styles.formBody}>
                 {/* Applicant Information Section (Conditional) */}
                 {registerAs === 'onBehalf' && (
                     <div className={`mb-4 p-3 border rounded ${styles.consultantCard}`}>
@@ -642,7 +908,7 @@ export default function RegisterForm() {
                     )}
 
                     {/* Full Name */}
-                    <div className={isNmcTenant ? 'col-md-6' : 'col-md-4'}>
+                    <div className={isNmcTenant ? 'col-md-4' : 'col-md-4'}>
                         <label className="form-label">{t("Full Name")}</label>
                         <input
                             type="text"
@@ -673,7 +939,24 @@ export default function RegisterForm() {
                     )}
 
                     {/* Mobile */}
-                    <div className={isNmcTenant ? 'col-md-6' : 'col-md-4'}>
+                    {isNmcTenant && (
+                        <div className="col-md-4">
+                            <label className="form-label">{t("Username")}</label>
+                            <input
+                                type="text"
+                                className="form-control"
+                                name="username"
+                                value={formData.username}
+                                onChange={handleChange}
+                                placeholder="Enter your username"
+                                maxLength={USERNAME_MAX_LENGTH}
+                                title={`Username must be ${USERNAME_MAX_LENGTH} characters or fewer`}
+                                required
+                            />
+                        </div>
+                    )}
+
+                    <div className={isNmcTenant ? 'col-md-4' : 'col-md-4'}>
                         <label className="form-label">{t("Mobile")}</label>
                         <input
                             type="tel"
@@ -689,6 +972,17 @@ export default function RegisterForm() {
                             title="Mobile number must be exactly 10 digits"
                             required
                         />
+                        {isNmcTenant && (
+                            <div className="text-muted small mt-1">
+                                An OTP will be sent to this mobile number after you click Register.
+                            </div>
+                        )}
+                        {isCurrentMobileVerified && (
+                            <div className="text-success small mt-1">
+                                <i className="bi bi-check-circle me-1"></i>
+                                Mobile number verified successfully
+                            </div>
+                        )}
                         {isCheckingMobile && <div className="text-muted small mt-1">Checking availability...</div>}
                         {!isCheckingMobile && mobileCheckStatus && (
                             <div className={`small mt-1 ${mobileCheckStatus.status === 'AVAILABLE' ? 'text-success' : 'text-danger'}`}>
@@ -697,6 +991,41 @@ export default function RegisterForm() {
                             </div>
                         )}
                     </div>
+
+                    {/* Date of Birth */}
+                    {isNmcTenant && (
+                        <div className="col-md-4">
+                            <label className="form-label">{t("Gender")}</label>
+                            <select
+                                className="form-select"
+                                name="gender"
+                                value={formData.gender}
+                                onChange={handleChange}
+                                required
+                            >
+                                <option value="">Select gender</option>
+                                <option value="MALE">{t("Male")}</option>
+                                <option value="FEMALE">{t("Female")}</option>
+                                <option value="TRANSGENDER">{t("Transgender")}</option>
+                            </select>
+                        </div>
+                    )}
+
+                    {isNmcTenant && (
+                        <div className="col-md-6">
+                            <label className="form-label">{t("Date of Birth")}</label>
+                            <input
+                                type="date"
+                                className="form-control"
+                                name="dateOfBirth"
+                                value={formData.dateOfBirth}
+                                onChange={handleChange}
+                                max={nmcMaxDateOfBirth}
+                                title="Applicant must be at least 18 years old"
+                                required
+                            />
+                        </div>
+                    )}
 
                     {/* Address */}
                     <div className={isNmcTenant ? 'col-md-12' : 'col-md-8'}>
@@ -847,6 +1176,67 @@ export default function RegisterForm() {
                     </div>
                 </div>
             </form>
+
+            {otpModalOpen && (
+                <div className={styles.otpOverlay} role="dialog" aria-modal="true" aria-labelledby="nmc-otp-title">
+                    <div className={styles.otpDialog}>
+                        <div className={styles.otpHeader}>
+                            <div>
+                                <h5 id="nmc-otp-title" className="mb-1">Verify Mobile Number</h5>
+                                <p className="mb-0 text-muted small">
+                                    OTP sent to {formData.mobile}. Enter it below to complete your registration.
+                                </p>
+                            </div>
+                            <button
+                                type="button"
+                                className="btn-close"
+                                aria-label="Close"
+                                onClick={() => setOtpModalOpen(false)}
+                                disabled={otpVerifying}
+                            />
+                        </div>
+
+                        <div className={styles.otpBody}>
+                            {otpInfo && <div className="alert alert-info py-2 mb-3">{otpInfo}</div>}
+                            {otpError && <div className="alert alert-danger py-2 mb-3">{otpError}</div>}
+
+                            <label className="form-label">OTP</label>
+                            <input
+                                type="text"
+                                className="form-control"
+                                value={otpCode}
+                                onChange={(e) => {
+                                    setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 8));
+                                    setOtpError(null);
+                                }}
+                                inputMode="numeric"
+                                maxLength={8}
+                                placeholder="Enter OTP"
+                                autoFocus
+                            />
+
+                            <div className={styles.otpActions}>
+                                <button
+                                    type="button"
+                                    className="btn btn-link px-0"
+                                    onClick={handleResendOtp}
+                                    disabled={otpSending || otpVerifying}
+                                >
+                                    {otpSending ? 'Resending OTP...' : 'Resend OTP'}
+                                </button>
+                                <button
+                                    type="button"
+                                    className={`btn ${styles.primaryAction}`}
+                                    onClick={handleVerifyOtp}
+                                    disabled={otpVerifying || submitting}
+                                >
+                                    {otpVerifying || submitting ? 'Verifying...' : 'Verify OTP'}
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            )}
         </div>
     );
 }

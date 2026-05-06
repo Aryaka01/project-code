@@ -8,7 +8,7 @@ CREATE TYPE "user_token_type" AS ENUM ('EMAIL_VERIFICATION', 'PASSWORD_RESET', '
 CREATE TYPE "user_log_type" AS ENUM ('LOGIN_SUCCESS', 'LOGIN_FAILED', 'LOGOUT', 'REGISTER', 'ACCOUNT_DEACTIVATED', 'ACCOUNT_REACTIVATED', 'EMAIL_VERIFICATION_SENT', 'EMAIL_VERIFIED', 'PASSWORD_RESET_REQUESTED', 'PASSWORD_RESET_COMPLETED');
 
 -- CreateEnum
-CREATE TYPE "payment_status_code" AS ENUM ('F', 'S');
+CREATE TYPE "payment_status_code" AS ENUM ('F', 'S', 'P');
 
 -- CreateEnum
 CREATE TYPE "yn_flag" AS ENUM ('Y', 'N');
@@ -1003,6 +1003,8 @@ CREATE TABLE "m_service" (
     "service_go_live_date" TIMESTAMP(3),
     "service_end_date" TIMESTAMP(3),
     "act_id" INTEGER,
+    "popup_data" TEXT,
+    "enable_preview" BOOLEAN NOT NULL DEFAULT false,
 
     CONSTRAINT "m_service_pkey" PRIMARY KEY ("id")
 );
@@ -1027,7 +1029,7 @@ CREATE TABLE "InvestorDocument" (
     "documentMasterId" INTEGER NOT NULL,
     "documentTypeId" INTEGER NOT NULL,
     "issuerId" INTEGER NOT NULL,
-    "departmentId" INTEGER NOT NULL,
+    "departmentId" INTEGER,
     "investorProfileUid" TEXT NOT NULL,
     "userId" BIGINT NOT NULL,
     "documentReferenceNumber" TEXT NOT NULL,
@@ -1911,7 +1913,7 @@ CREATE TABLE "t_application_dms_documents_mapping" (
     "document_file_name" VARCHAR(255) NOT NULL,
     "status" VARCHAR(10) NOT NULL,
     "ip_address" VARCHAR(100),
-    "user_agent" VARCHAR(255),
+    "user_agent" TEXT,
     "created_on" TIMESTAMP(3) NOT NULL,
     "last_updated" TIMESTAMP(3),
     "comments" TEXT,
@@ -1929,11 +1931,11 @@ CREATE TABLE "bo_application_dms_documents_mapping_logs" (
     "dept_user_id" INTEGER NOT NULL,
     "verifier_name" VARCHAR(100),
     "verifier_designation" VARCHAR(100),
-    "verifier_comments" VARCHAR(255),
+    "verifier_comments" TEXT,
     "created_time" TIMESTAMP(3) NOT NULL,
     "is_draft" VARCHAR(1) NOT NULL DEFAULT '0',
-    "remote_ip" VARCHAR(20),
-    "user_agent" VARCHAR(255),
+    "remote_ip" VARCHAR(100),
+    "user_agent" TEXT,
 
     CONSTRAINT "bo_application_dms_documents_mapping_logs_pkey" PRIMARY KEY ("d")
 );
@@ -1966,6 +1968,7 @@ CREATE TABLE "t_payment_detail" (
     "Token" TEXT NOT NULL,
     "worldline_Merchant_Transaction_Time" TIMESTAMP(3) NOT NULL,
     "paymentMode" VARCHAR(255),
+    "bifurcation_details" JSONB,
     "created" TIMESTAMP(3) NOT NULL,
     "updated" TIMESTAMP(3),
 

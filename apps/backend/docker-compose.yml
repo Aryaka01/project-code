@@ -6,9 +6,9 @@ services:
     ports:
       - "5433:5432"
     environment:
-      POSTGRES_DB: postgres
+      POSTGRES_DB: formbuilder
       POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: Hema##4428
+      POSTGRES_PASSWORD: Aryan2003
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -16,8 +16,6 @@ services:
       interval: 5s
       timeout: 5s
       retries: 10
- 
+
 volumes:
   postgres_data:
- 
- 

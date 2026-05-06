@@ -43,6 +43,10 @@ export class UpdateProfileDto {
 
   @IsOptional()
   @IsString()
+  dateOfBirth?: string;
+
+  @IsOptional()
+  @IsString()
   legalEntityName?: string;
 
   @IsOptional()
