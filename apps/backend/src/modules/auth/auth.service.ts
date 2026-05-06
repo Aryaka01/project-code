@@ -15,6 +15,7 @@ import { UpdateProfileDto } from './dto/update-profile.dto';
 import { ResponseHelper } from '../../common/response.helper';
 import { MailService } from '../mail/mail.service';
 import { v4 as uuidv4 } from 'uuid';
+const MIN_NMC_REGISTRATION_AGE = 18;
 
 type UserLogType =
   | 'LOGIN_SUCCESS'
@@ -34,6 +35,7 @@ type RegistrationContext = {
 };
 
 type VerificationDispatchReason = 'register' | 'resend';
+type RegistrationOtpPurpose = 'NMC_REGISTER_OTP';
 
 function generateIuid(): string {
   const n = Math.floor(10_000_000 + Math.random() * 89_999_999);
@@ -77,8 +79,11 @@ const assignmentSelect = {
 const investorProfileSelect = {
   id: true,
   uid: true,
+  username: true,
   first_name: true,
   last_name: true,
+  gender: true,
+  date_of_birth: true,
   pan_card: true,
   adhaar_number: true,
   mobile_number: true,
@@ -130,6 +135,20 @@ const authUserSelect = {
   },
 };
 
+const registrationExistingUserSelect = {
+  ...userBaseSelect,
+  investor_profile: {
+    select: {
+      id: true,
+    },
+  },
+  department_user: {
+    select: {
+      id: true,
+    },
+  },
+};
+
 @Injectable()
 export class AuthService {
   constructor(
@@ -139,52 +158,95 @@ export class AuthService {
   ) {}
 
   async register(dto: RegisterDto) {
+    const registrationUserType = this.resolveRegistrationUserType(dto);
+    const registrationContext = this.resolveRegistrationContext(dto);
+    const isNmcRegistration = dto.tenant?.toLowerCase() === 'nmc';
+
+    this.validateCommonRegistrationData(dto);
+    this.assertRegistrationOtpVerified(dto);
+    if (registrationUserType === 'DEPARTMENT') {
+      this.validateDepartmentRegistrationData(dto);
+    }
+
     const existing = await this.prisma.users.findFirst({
       where: { email: dto.email, deleted_at: null },
-      select: userBaseSelect,
+      select: registrationExistingUserSelect,
     });
 
+    const canResumeExistingRegistration =
+      !!existing &&
+      ((registrationUserType === 'INVESTOR' && !existing.investor_profile) ||
+        (registrationUserType === 'DEPARTMENT' && !existing.department_user));
+
     if (existing) {
-      if (existing.is_email_verified === 0) {
+      if (!canResumeExistingRegistration && existing.is_email_verified === 0) {
         throw new ConflictException('EMAIL_EXISTS_UNVERIFIED');
       }
-      throw new ConflictException('Email already exists');
+
+      if (!canResumeExistingRegistration) {
+        throw new ConflictException('Email already exists');
+      }
     }
 
     const existingMobileUser = await this.findExistingUserByMobile(dto.mobile);
-    if (existingMobileUser) {
+    if (
+      existingMobileUser &&
+      (!existing || existingMobileUser.id !== existing.id)
+    ) {
       throw new ConflictException('Mobile already registered');
     }
 
     const passwordHash = await bcrypt.hash(dto.password, 10);
     const roleId = await this.resolveRegistrationRoleId(dto);
-    const registrationUserType = this.resolveRegistrationUserType(dto);
-    const registrationContext = this.resolveRegistrationContext(dto);
-    this.validateCommonRegistrationData(dto);
 
-    if (registrationUserType === 'DEPARTMENT') {
-      this.validateDepartmentRegistrationData(dto);
+    if (isNmcRegistration) {
+      await this.syncNmcCitizenAccount(dto);
     }
 
-    const user = await this.prisma.users.create({
-      data: {
-        email: dto.email,
-        password_hash: passwordHash,
-        password_algo: 'argon2',
-        user_type: registrationUserType,
-        is_email_verified: this.getInitialEmailVerificationStatus(),
-        role_id: roleId,
-        tenant_id: registrationContext.tenantId,
-        project_id: registrationContext.projectId,
-      },
-      select: userBaseSelect,
+    const user = await this.prisma.$transaction(async (tx) => {
+      const persistedUser =
+        existing && canResumeExistingRegistration
+          ? await tx.users.update({
+              where: { id: existing.id },
+              data: {
+                email: dto.email,
+                password_hash: passwordHash,
+                password_algo: 'argon2',
+                user_type: registrationUserType,
+                is_email_verified: this.getInitialEmailVerificationStatus(),
+                role_id: roleId,
+                tenant_id: registrationContext.tenantId,
+                project_id: registrationContext.projectId,
+              },
+              select: userBaseSelect,
+            })
+          : await tx.users.create({
+              data: {
+                email: dto.email,
+                password_hash: passwordHash,
+                password_algo: 'argon2',
+                user_type: registrationUserType,
+                is_email_verified: this.getInitialEmailVerificationStatus(),
+                role_id: roleId,
+                tenant_id: registrationContext.tenantId,
+                project_id: registrationContext.projectId,
+              },
+              select: userBaseSelect,
+            });
+
+      if (registrationUserType === 'DEPARTMENT') {
+        await this.createDepartmentUserIfMissing(persistedUser.id, dto, tx);
+      } else {
+        await this.createInvestorProfileIfMissing(
+          persistedUser.id,
+          dto,
+          registrationContext,
+          tx,
+        );
+      }
+
+      return persistedUser;
     });
-
-    if (registrationUserType === 'DEPARTMENT') {
-      await this.createDepartmentUserIfMissing(user.id, dto);
-    } else {
-      await this.createInvestorProfileIfMissing(user.id, dto, registrationContext);
-    }
     await this.logUserEvent(
       user.id,
       user.email,
@@ -197,8 +259,41 @@ export class AuthService {
     return {
       accessToken: this.generateToken(user),
       user: this.mapUserResponse(user),
+      ...(isNmcRegistration
+        ? { redirectUrl: this.getNmcCitizenLoginUrl() }
+        : {}),
       ...activationDispatch,
     };
+  }
+
+  async sendRegistrationOtp(mobile?: string, tenant?: string) {
+    this.assertNmcOtpTenant(tenant);
+    const mobileDigits = this.requireOtpMobile(mobile);
+
+    await this.sendNmcRegistrationOtp(mobileDigits);
+
+    return ResponseHelper.success('OTP sent successfully');
+  }
+
+  async verifyRegistrationOtp(mobile?: string, otp?: string, tenant?: string) {
+    this.assertNmcOtpTenant(tenant);
+    const mobileDigits = this.requireOtpMobile(mobile);
+    const normalizedOtp = this.requireOtpCode(otp);
+
+    const isVerified = await this.verifyNmcRegistrationOtp(
+      mobileDigits,
+      normalizedOtp,
+    );
+
+    if (!isVerified) {
+      throw new BadRequestException('Invalid OTP. Please try again.');
+    }
+
+    return ResponseHelper.success('OTP verified successfully', {
+      otpVerificationToken: this.buildRegistrationOtpVerificationToken(
+        mobileDigits,
+      ),
+    });
   }
 
   async login(dto: LoginDto) {
@@ -339,6 +434,11 @@ export class AuthService {
         ...(dto.districtName !== undefined && { district_name: dto.districtName.trim() }),
         ...(dto.pinCode !== undefined && { pin_code: dto.pinCode.trim() }),
         ...(dto.address !== undefined && { address: dto.address.trim() }),
+        ...(dto.dateOfBirth !== undefined && {
+          date_of_birth: dto.dateOfBirth.trim()
+            ? this.parseDateOnly(dto.dateOfBirth)
+            : null,
+        }),
         ...(dto.panCard !== undefined && { pan_card: dto.panCard.trim() || null }),
         ...(dto.adhaarNumber !== undefined && { adhaar_number: dto.adhaarNumber.trim() || null }),
         ...(dto.legalEntityName !== undefined && {
@@ -449,8 +549,10 @@ export class AuthService {
     if (user.user_type === 'INVESTOR' && user.investor_profile) {
       return {
         id: user.investor_profile.id.toString(),
+        username: user.investor_profile.username,
         firstName: user.investor_profile.first_name,
         lastName: user.investor_profile.last_name,
+        gender: user.investor_profile.gender,
         panCard: user.investor_profile.pan_card,
         adhaarNumber: user.investor_profile.adhaar_number,
         mobileNumber: user.investor_profile.mobile_number?.toString(),
@@ -460,6 +562,7 @@ export class AuthService {
         districtName: user.investor_profile.district_name,
         pinCode: user.investor_profile.pin_code,
         address: user.investor_profile.address,
+        dateOfBirth: user.investor_profile.date_of_birth,
         legalEntityName: user.investor_profile.legal_entity_name,
         consPanCard: user.investor_profile.cons_pan_card,
         consFirstName: user.investor_profile.cons_first_name,
@@ -488,17 +591,20 @@ export class AuthService {
     userId: bigint,
     dto: RegisterDto,
     registrationContext: RegistrationContext,
+    db: any = this.prisma,
   ) {
-    const existing = await this.prisma.investor_profiles.findUnique({
+    const existing = await db.investor_profiles.findUnique({
       where: { user_id: userId },
     });
     if (existing) return;
-    await this.prisma.investor_profiles.create({
+    await db.investor_profiles.create({
       data: {
         user_id: userId,
         uid: generateIuid(),
+        username: dto.username?.trim() || null,
         first_name: dto.firstName,
         last_name: dto.lastName,
+        gender: dto.gender?.trim() || null,
         country_name: dto.country || '',
         state_name: dto.state || '',
         city_name: '',
@@ -506,6 +612,10 @@ export class AuthService {
         pin_code: dto.pinCode || '',
         address: dto.address || '',
         mobile_number: dto.mobile ? BigInt(dto.mobile) : BigInt(0),
+        date_of_birth:
+          registrationContext.tenantId === 5 && dto.dateOfBirth
+            ? this.parseDateOnly(dto.dateOfBirth)
+            : null,
         pan_card: dto.pan || null,
         legal_entity_name: dto.legalEntityName || null,
         cons_pan_card: dto.cons_pan || null,
@@ -529,13 +639,14 @@ export class AuthService {
   private async createDepartmentUserIfMissing(
     userId: bigint,
     dto: RegisterDto,
+    db: any = this.prisma,
   ) {
-    const existing = await this.prisma.department_users.findUnique({
+    const existing = await db.department_users.findUnique({
       where: { user_id: userId },
     });
     if (existing) return;
 
-    await this.prisma.department_users.create({
+    await db.department_users.create({
       data: {
         user_id: userId,
         full_name: `${dto.firstName} ${dto.lastName}`.trim(),
@@ -600,11 +711,135 @@ export class AuthService {
       );
     }
 
+    if (dto.tenant?.toLowerCase() === 'nmc' && !dto.dateOfBirth) {
+      throw new BadRequestException(
+        'Date of birth is required for NMC registration.',
+      );
+    }
+
+    if (
+      dto.tenant?.toLowerCase() === 'nmc' &&
+      dto.dateOfBirth &&
+      !this.isAtLeastMinimumAge(
+        this.parseDateOnly(dto.dateOfBirth),
+        MIN_NMC_REGISTRATION_AGE,
+      )
+    ) {
+      throw new BadRequestException(
+        'Applicant must be at least 18 years old.',
+      );
+    }
+
+    if (dto.tenant?.toLowerCase() === 'nmc' && !dto.username?.trim()) {
+      throw new BadRequestException(
+        'Username is required for NMC registration.',
+      );
+    }
+
+    if (
+      dto.tenant?.toLowerCase() === 'nmc' &&
+      !['MALE', 'FEMALE', 'TRANSGENDER'].includes(
+        (dto.gender || '').trim().toUpperCase(),
+      )
+    ) {
+      throw new BadRequestException(
+        'Please select a valid gender for NMC registration.',
+      );
+    }
+
     if ((dto.address?.trim().length ?? 0) > 255) {
       throw new BadRequestException(
         'Address must be 255 characters or fewer.',
       );
     }
+  }
+
+  private parseDateOnly(value: string): Date {
+    return new Date(`${value}T00:00:00.000Z`);
+  }
+
+  private isAtLeastMinimumAge(dateOfBirth: Date, minimumAge: number): boolean {
+    const today = new Date();
+    const minimumDob = new Date(today);
+    minimumDob.setHours(0, 0, 0, 0);
+    minimumDob.setFullYear(today.getFullYear() - minimumAge);
+
+    return dateOfBirth.getTime() <= minimumDob.getTime();
+  }
+
+  private assertRegistrationOtpVerified(dto: RegisterDto) {
+    if (dto.tenant?.toLowerCase() !== 'nmc') {
+      return;
+    }
+
+    const token = dto.otpVerificationToken?.trim();
+    const mobileDigits = this.toMobileDigits(dto.mobile);
+
+    if (!mobileDigits) {
+      throw new BadRequestException('Mobile number is required.');
+    }
+
+    if (!token) {
+      throw new BadRequestException(
+        'Please verify your mobile number with OTP before registering.',
+      );
+    }
+
+    try {
+      const payload = this.jwtService.verify<{
+        purpose?: RegistrationOtpPurpose;
+        tenant?: string;
+        mobile?: string;
+      }>(token);
+
+      if (
+        payload?.purpose !== 'NMC_REGISTER_OTP' ||
+        payload?.tenant !== 'nmc' ||
+        payload?.mobile !== mobileDigits
+      ) {
+        throw new BadRequestException(
+          'Mobile OTP verification is invalid. Please verify again.',
+        );
+      }
+    } catch (error) {
+      if (error instanceof BadRequestException) {
+        throw error;
+      }
+
+      throw new BadRequestException(
+        'Mobile OTP verification expired. Please verify again.',
+      );
+    }
+  }
+
+  private assertNmcOtpTenant(tenant?: string) {
+    if ((tenant || '').trim().toLowerCase() !== 'nmc') {
+      throw new BadRequestException(
+        'OTP verification is only available for NMC registration.',
+      );
+    }
+  }
+
+  private requireOtpMobile(mobile?: string | null): string {
+    const mobileDigits = this.toMobileDigits(mobile);
+
+    if (!/^\d{10}$/.test(mobileDigits)) {
+      throw new BadRequestException(
+        'Mobile number must be exactly 10 digits.',
+      );
+    }
+
+    return mobileDigits;
+  }
+
+  private requireOtpCode(otp?: string | null): string {
+    const normalizedOtp = (otp || '').trim().replace(/\D/g, '');
+
+    if (!/^\d{4,8}$/.test(normalizedOtp)) {
+      throw new BadRequestException('Please enter a valid OTP.');
+    }
+
+    return normalizedOtp;
   }
 
   private async logUserEvent(
@@ -696,6 +931,358 @@ export class AuthService {
       tenantId: null,
       projectId: null,
     };
+  }
+
+  private buildRegistrationOtpVerificationToken(mobile: string) {
+    return this.jwtService.sign(
+      {
+        purpose: 'NMC_REGISTER_OTP',
+        tenant: 'nmc',
+        mobile,
+      },
+      { expiresIn: '10m' },
+    );
+  }
+
+  private getNmcOtpTenantId(): string {
+    return process.env.NMC_OTP_TENANT_ID?.trim() || 'pg';
+  }
+
+  private buildNmcOtpRequestInfo() {
+    const timestamp = Date.now();
+
+    return {
+      apiId: 'Rainmaker',
+      msgId: `${timestamp}|en_IN`,
+      plainAccessRequest: {},
+    };
+  }
+
+  private getNmcCitizenLoginUrl(): string {
+    return (
+      process.env.NMC_UPYOG_LOGIN_URL?.trim() ||
+      'https://dev-upyog.nmc.gov.in/upyog-ui/citizen/login'
+    );
+  }
+
+  private buildNmcCitizenCreateUrl(): string {
+    const configuredUrl =
+      process.env.NMC_UPYOG_CREATE_USER_URL?.trim() ||
+      'https://staging-upyog.nmc.gov.in/user/users/_createnovalidate';
+
+    return configuredUrl;
+  }
+
+  private buildNmcOtpServiceUrl(
+    baseUrl: string,
+    options?: {
+      includeTenantQuery?: boolean;
+      includeTimestampQuery?: boolean;
+    },
+  ) {
+    const trimmedUrl = baseUrl.trim();
+
+    if (!trimmedUrl) {
+      throw new BadRequestException('NMC OTP service URL is not configured.');
+    }
+
+    const url = new URL(trimmedUrl);
+
+    if (options?.includeTenantQuery ?? true) {
+      url.searchParams.set('tenantId', this.getNmcOtpTenantId());
+    }
+
+    if (options?.includeTimestampQuery ?? true) {
+      url.searchParams.set('_', String(Date.now()));
+    }
+
+    return url.toString();
+  }
+
+  private buildNmcOtpHeaders() {
+    const headers: Record<string, string> = {
+      Accept: 'application/json, text/plain, */*',
+      'Content-Type': 'application/json;charset=UTF-8',
+      'Accept-Language':
+        process.env.NMC_OTP_ACCEPT_LANGUAGE?.trim() ||
+        'en-GB,en-US;q=0.9,en;q=0.8',
+      'User-Agent':
+        process.env.NMC_OTP_USER_AGENT?.trim() ||
+        'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36',
+    };
+
+    const origin = process.env.NMC_OTP_ORIGIN?.trim();
+    const referer = process.env.NMC_OTP_REFERER?.trim();
+
+    if (origin) {
+      headers.Origin = origin;
+    }
+
+    if (referer) {
+      headers.Referer = referer;
+    }
+
+    return headers;
+  }
+
+  private extractOtpServiceMessage(payload: any): string | null {
+    if (typeof payload?.message === 'string' && payload.message.trim()) {
+      return payload.message.trim();
+    }
+
+    if (
+      typeof payload?.error?.message === 'string' &&
+      payload.error.message.trim()
+    ) {
+      return payload.error.message.trim();
+    }
+
+    if (Array.isArray(payload?.Errors) && payload.Errors.length > 0) {
+      const firstError = payload.Errors[0];
+      if (
+        typeof firstError?.message === 'string' &&
+        firstError.message.trim()
+      ) {
+        return firstError.message.trim();
+      }
+    }
+
+    if (
+      typeof payload?.raw === 'string' &&
+      payload.raw.trim() &&
+      payload.raw.trim().length <= 200
+    ) {
+      return payload.raw.trim();
+    }
+
+    return null;
+  }
+
+  private buildNmcCitizenName(dto: RegisterDto): string {
+    return `${dto.firstName} ${dto.lastName === '.' ? '' : dto.lastName}`.trim();
+  }
+
+  private getNmcCitizenCreateErrorMessage(payload: any): string | null {
+    const firstError = Array.isArray(payload?.Errors) ? payload.Errors[0] : null;
+    const errorCode =
+      typeof firstError?.code === 'string' ? firstError.code.trim() : '';
+
+    if (errorCode === 'DuplicateUserNameException') {
+      return 'This username is already registered on the NMC citizen portal.';
+    }
+
+    if (errorCode === 'DuplicateEmailIdException') {
+      return 'This email address is already registered on the NMC citizen portal.';
+    }
+
+    return this.extractOtpServiceMessage(payload);
+  }
+
+  private isNmcCitizenCreateSuccessful(payload: any): boolean {
+    if (typeof payload?.success === 'boolean') {
+      return payload.success;
+    }
+
+    if (typeof payload?.success === 'string') {
+      return ['true', '1', 'yes', 'success', 'successful'].includes(
+        payload.success.trim().toLowerCase(),
+      );
+    }
+
+    const responseInfo = payload?.responseInfo || payload?.ResponseInfo;
+    const status = responseInfo?.status;
+
+    if (typeof status === 'number' && status >= 200 && status < 300) {
+      return true;
+    }
+
+    if (typeof status === 'string' && status.trim() === '200') {
+      return true;
+    }
+
+    if (Array.isArray(payload?.user) && payload.user.length > 0) {
+      return true;
+    }
+
+    if (Array.isArray(payload?.User) && payload.User.length > 0) {
+      return true;
+    }
+
+    return false;
+  }
+
+  private async syncNmcCitizenAccount(dto: RegisterDto) {
+    const mobile = this.requireOtpMobile(dto.mobile);
+    const url = this.buildNmcCitizenCreateUrl();
+    const payload = {
+      User: {
+        userName: dto.username?.trim() || mobile,
+        name: this.buildNmcCitizenName(dto),
+        gender:
+          dto.gender?.trim().toUpperCase() ||
+          process.env.NMC_UPYOG_DEFAULT_GENDER?.trim() ||
+          'MALE',
+        mobileNumber: mobile,
+        emailId: dto.email.trim(),
+        active: true,
+        type: process.env.NMC_UPYOG_USER_TYPE?.trim() || 'CITIZEN',
+        password: dto.password,
+        roles: [
+          {
+            name: process.env.NMC_UPYOG_ROLE_NAME?.trim() || 'citizen',
+            code: process.env.NMC_UPYOG_ROLE_CODE?.trim() || 'CITIZEN',
+            tenantId: this.getNmcOtpTenantId(),
+          },
+        ],
+        tenantId: this.getNmcOtpTenantId(),
+      },
+      RequestInfo: this.buildNmcOtpRequestInfo(),
+    };
+
+    let response: Response;
+
+    try {
+      response = await fetch(url, {
+        method: 'POST',
+        headers: {
+          Accept: 'application/json, text/plain, */*',
+          'Content-Type': 'application/json;charset=UTF-8',
+        },
+        body: JSON.stringify(payload),
+      });
+    } catch {
+      throw new BadRequestException(
+        'Unable to connect to NMC citizen account service right now. Please try again.',
+      );
+    }
+
+    const rawText = await response.text();
+    let parsedPayload: any = {};
+
+    if (rawText) {
+      try {
+        parsedPayload = JSON.parse(rawText);
+      } catch {
+        parsedPayload = { raw: rawText };
+      }
+    }
+
+    if (!response.ok && !this.isNmcCitizenCreateSuccessful(parsedPayload)) {
+      throw new BadRequestException(
+        this.getNmcCitizenCreateErrorMessage(parsedPayload) ||
+          'Unable to create NMC citizen account right now. Please try again.',
+      );
+    }
+
+    if (!this.isNmcCitizenCreateSuccessful(parsedPayload)) {
+      throw new BadRequestException(
+        this.getNmcCitizenCreateErrorMessage(parsedPayload) ||
+          'Unable to create NMC citizen account right now. Please try again.',
+      );
+    }
+  }
+
+  private isOtpValidationSuccessful(payload: any): boolean {
+    if (typeof payload?.success === 'boolean') {
+      return payload.success;
+    }
+
+    if (typeof payload?.success === 'string') {
+      return ['true', '1', 'yes', 'success', 'successful'].includes(
+        payload.success.trim().toLowerCase(),
+      );
+    }
+
+    const otpResult = Array.isArray(payload?.otp)
+      ? payload.otp[0]
+      : payload?.otp;
+    const validationFlag = otpResult?.isValidationSuccessful;
+
+    if (typeof validationFlag === 'boolean') {
+      return validationFlag;
+    }
+
+    if (typeof validationFlag === 'string') {
+      return ['true', '1', 'yes', 'success', 'successful'].includes(
+        validationFlag.trim().toLowerCase(),
+      );
+    }
+
+    return false;
+  }
+
+  private async postToNmcOtpService(url: string, body: Record<string, any>) {
+    let response: Response;
+
+    try {
+      response = await fetch(url, {
+        method: 'POST',
+        headers: this.buildNmcOtpHeaders(),
+        body: JSON.stringify(body),
+      });
+    } catch {
+      throw new BadRequestException(
+        'Unable to reach OTP service right now. Please try again.',
+      );
+    }
+
+    const rawText = await response.text();
+    let parsedPayload: any = {};
+
+    if (rawText) {
+      try {
+        parsedPayload = JSON.parse(rawText);
+      } catch {
+        parsedPayload = { raw: rawText };
+      }
+    }
+
+    if (!response.ok) {
+      throw new BadRequestException(
+        this.extractOtpServiceMessage(parsedPayload) ||
+          'OTP service request failed. Please try again.',
+      );
+    }
+
+    return parsedPayload;
+  }
+
+  private async sendNmcRegistrationOtp(mobile: string) {
+    const url = this.buildNmcOtpServiceUrl(
+      process.env.NMC_OTP_SEND_URL?.trim() ||
+        'https://dev-upyog.nmc.gov.in/user-otp/v1/_send',
+    );
+
+    await this.postToNmcOtpService(url, {
+      otp: {
+        mobileNumber: mobile,
+        userType: process.env.NMC_OTP_USER_TYPE?.trim() || 'citizen',
+        type: process.env.NMC_OTP_TYPE?.trim() || 'register',
+        tenantId: this.getNmcOtpTenantId(),
+      },
+      RequestInfo: this.buildNmcOtpRequestInfo(),
+    });
+  }
+
+  private async verifyNmcRegistrationOtp(mobile: string, otp: string) {
+    const url = this.buildNmcOtpServiceUrl(
+      process.env.NMC_OTP_VALIDATE_URL?.trim() ||
+        'https://dev-upyog.nmc.gov.in/user/otp/validate',
+      {
+        includeTenantQuery: false,
+        includeTimestampQuery: false,
+      },
+    );
+
+    const payload = await this.postToNmcOtpService(url, {
+      mobileNumber: mobile,
+      otpReference: otp,
+      tenantId: this.getNmcOtpTenantId(),
+      type: process.env.NMC_OTP_TYPE?.trim() || 'register',
+      RequestInfo: this.buildNmcOtpRequestInfo(),
+    });
+
+    return this.isOtpValidationSuccessful(payload);
   }
 
   private isEmailVerificationRequired(): boolean {

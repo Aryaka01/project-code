@@ -7,7 +7,8 @@
 }
 
 /* Default Theme */
-[data-theme="default"] {
+[data-theme="default"],
+body[data-tenant-theme="default"] {
   --primary-color:#FFDB00;
   --primary-light-color:#333333;
   --font-family:'Montserrat', sans-serif;
@@ -15,23 +16,26 @@
 }
 
 /* NMC Theme */
-[data-theme="nmc"] {
-    --primary-color:#7a1e1c;
-    --primary-light-color:#F6EDE9;
-    --font-family:'Montserrat', sans-serif;
-    --bg-pattern: url("/img/bg-pattern/nmc.png");
+[data-theme="nmc"],
+body[data-tenant-theme="nmc"] {
+  --primary-color:#7a1e1c;
+  --primary-light-color:#F6EDE9;
+  --font-family:'Montserrat', sans-serif;
+  --bg-pattern: url("/img/bg-pattern/nmc.png");
 }
 
-/* RERA Theme */
-[data-theme="rera"] {
+/* TRERA Theme */
+[data-theme="trera"],
+body[data-tenant-theme="trera"] {
   --primary-color:#8F1F74;
   --primary-light-color:#FAF0F6;
   --font-family:'Montserrat', sans-serif;
-  --bg-pattern: url("/img/bg-pattern/rera.png");
+  --bg-pattern: url("/img/bg-pattern/trera.png");
 }
 
 /* CPCB Theme */
-[data-theme="cpcb"] {
+[data-theme="cpcb"],
+body[data-tenant-theme="cpcb"] {
   --primary-color:#047857;
   --primary-light-color:#EFF6E7;
   --font-family:'Montserrat', sans-serif;

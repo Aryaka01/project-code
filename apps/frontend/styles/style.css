@@ -11,7 +11,7 @@ body {
   }
 
   &.sticky-header-inner {
-    padding-top: 10px;
+    padding-top: 0;
   }
 
   &.dashboard-page {
@@ -1235,13 +1235,9 @@ body {
 
 /* Authentication */
 .auth-wrap {
-  padding: 100px 0;
-  background-color: #F4F4F4;
+  background-color: #FFFFFF;
 
   .auth-box {
-    border-radius: 30px;
-    box-shadow: 0 4px 50px 0 rgba(0, 0, 0, 0.06);
-    padding: 30px;
 
     .ab-lft {
       padding: 70px 100px 70px 70px;
@@ -1550,5 +1546,33 @@ body {
   a, button { 
     font-size:0.875rem;color:#111827;
     &:hover { color:var(--primary-color);}
+  }
+}
+
+.register-wrap {
+  .reg-lft-image {
+    width:100%;
+  }
+  .reg-rgt-form {
+    width:500px;flex-shrink:0;
+    .top-patch {
+      padding:3.5rem 3rem 0.5rem 3rem;
+      h4 { color:var(--primary-color);font-size:1.5rem;font-weight:400;margin:0;}
+    }
+    .reg-form { 
+      padding:0 3rem 3rem;
+      .form-title { color:var(--primary-color);}
+      .btn-primary {
+        min-width:240px;
+      }
+
+      .primaryAction:hover,
+      .primaryAction:focus,
+      .primaryAction:active {
+        background: color-mix(in srgb, var(--register-primary) 88%, #000000 12%);
+        border-color: color-mix(in srgb, var(--register-primary) 88%, #000000 12%);
+        color: #ffffff;
+      }
+    }
   }
 }

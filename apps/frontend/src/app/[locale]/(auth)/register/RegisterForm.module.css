@@ -13,15 +13,13 @@
   overflow: hidden;
 }
 
+
+
 .heroBand {
   background:
     linear-gradient(135deg, color-mix(in srgb, var(--register-accent) 88%, #ffffff 12%), #ffffff);
   border-bottom: 1px solid color-mix(in srgb, var(--register-border) 70%, #ffffff 30%);
   padding: 1.5rem;
-}
-
-.formBody {
-  padding: 0 1.5rem 1.5rem;
 }
 
 .kicker {
@@ -116,23 +114,7 @@
   background: var(--register-primary);
 }
 
-.primaryAction {
-  background: var(--register-primary);
-  border: 1px solid var(--register-primary);
-  color: #ffffff;
-  min-height: 48px;
-  font-weight: 700;
-  min-width: 240px;
-  padding-inline: 2.5rem;
-}
 
-.primaryAction:hover,
-.primaryAction:focus,
-.primaryAction:active {
-  background: color-mix(in srgb, var(--register-primary) 88%, #000000 12%);
-  border-color: color-mix(in srgb, var(--register-primary) 88%, #000000 12%);
-  color: #ffffff;
-}
 
 .loginLink {
   color: var(--register-primary);
@@ -149,6 +131,47 @@
   display: flex;
   flex-direction: column;
   align-items: center;
+}
+
+.otpOverlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1050;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  background: rgba(15, 23, 42, 0.48);
+}
+
+.otpDialog {
+  width: min(100%, 420px);
+  background: #ffffff;
+  border-radius: 20px;
+  box-shadow: 0 26px 60px rgba(15, 23, 42, 0.24);
+  overflow: hidden;
+}
+
+.otpHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1.25rem 1.25rem 1rem;
+  background: color-mix(in srgb, var(--register-accent) 48%, #ffffff 52%);
+  border-bottom: 1px solid color-mix(in srgb, var(--register-border) 60%, #ffffff 40%);
+}
+
+.otpBody {
+  padding: 1.25rem;
+}
+
+.otpActions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-top: 1rem;
 }
 
 .registerShell :global(.form-control:focus),
@@ -205,5 +228,10 @@
 
   .optionGrid {
     grid-template-columns: 1fr;
+  }
+
+  .otpActions {
+    flex-direction: column;
+    align-items: stretch;
   }
 }

@@ -44,6 +44,20 @@ export default function LayoutClient({
     }
   }, [isDashboard]);
 
+  useEffect(() => {
+    const safeTenantTheme = String(tenantTheme || "default").toLowerCase();
+    document.body.classList.add(`tenant-${safeTenantTheme}`);
+    document.body.setAttribute("data-tenant-theme", safeTenantTheme);
+    
+    return () => {
+      TENANT_PUBLIC_THEMES.forEach((theme) => {
+        document.body.classList.remove(`tenant-${theme}`);
+      });
+      document.body.classList.remove("tenant-default");
+      document.body.removeAttribute("data-tenant-theme");
+    };
+  }, [tenantTheme]);
+
   return (
     <>
       {!isDashboard && <Header tenantTheme={tenantTheme} />}
