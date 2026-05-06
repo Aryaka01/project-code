@@ -379,7 +379,7 @@ export default function FbOfficerForm({
           <AlertTriangle size={18} /> {error}
         </div>
       )}
- 
+
       {/* Payment Successful Banner */}
       {isPaid && data.paymentDetails && (
         <div className="bg-white border rounded-3 p-4 mb-4 shadow-sm" style={{ borderLeft: '4px solid #16a34a' }}>
@@ -395,8 +395,8 @@ export default function FbOfficerForm({
                 </p>
               </div>
             </div>
-            <button 
-              type="button" 
+            <button
+              type="button"
               onClick={() => setShowPaymentModal(true)}
               className="d-flex align-items-center gap-2 border bg-white rounded-2 px-3 py-2 fw-semibold"
               style={{ borderColor: '#e2e8f0', color: '#2563eb', fontSize: '0.8rem', cursor: 'pointer' }}
@@ -406,7 +406,7 @@ export default function FbOfficerForm({
           </div>
         </div>
       )}
- 
+
       {/* Payment Demand */}
       {paymentDemandAllowed && !isPaid && !doneAction && (
         <div className="bg-white border rounded-3 p-4 mb-4 shadow-sm">
@@ -501,15 +501,15 @@ export default function FbOfficerForm({
       )}
 
       {/* Payment Details Modal */}
-      <Dialog 
+      <Dialog
         header={
           <div className="d-flex align-items-center gap-2">
             <CreditCard size={20} className="text-primary" />
             <span className="fw-bold">Payment Receipt Details</span>
           </div>
         }
-        visible={showPaymentModal} 
-        style={{ width: '450px' }} 
+        visible={showPaymentModal}
+        style={{ width: '450px' }}
         onHide={() => setShowPaymentModal(false)}
         draggable={false}
         resizable={false}
@@ -517,59 +517,59 @@ export default function FbOfficerForm({
       >
         {data.paymentDetails && (
           <div className="py-2">
-             <div className="p-3 rounded-3 mb-4 text-center" style={{ background: '#f0fdf4', border: '1px dashed #16a34a' }}>
-                <div className="text-success fw-bold mb-1" style={{ fontSize: '1.25rem' }}>₹ {data.paymentDetails.amount.toLocaleString()}</div>
-                <div className="text-success small fw-semibold">Payment Confirmed</div>
-             </div>
+            <div className="p-3 rounded-3 mb-4 text-center" style={{ background: '#f0fdf4', border: '1px dashed #16a34a' }}>
+              <div className="text-success fw-bold mb-1" style={{ fontSize: '1.25rem' }}>₹ {data.paymentDetails.amount.toLocaleString()}</div>
+              <div className="text-success small fw-semibold">Payment Confirmed</div>
+            </div>
 
-             <div className="d-flex flex-column gap-3 mb-4">
-                <div className="d-flex justify-content-between border-bottom pb-2">
-                   <span className="text-muted small">Payment ID</span>
-                   <span className="fw-semibold small">#{data.paymentDetails.paymentId}</span>
-                </div>
-                <div className="d-flex justify-content-between border-bottom pb-2">
-                   <span className="text-muted small">Date & Time</span>
-                   <span className="fw-semibold small">
-                      {new Date(data.paymentDetails.created).toLocaleString('en-IN', {
-                        day: '2-digit', month: 'short', year: 'numeric',
-                        hour: '2-digit', minute: '2-digit'
-                      })}
-                   </span>
-                </div>
-                <div className="d-flex justify-content-between border-bottom pb-2">
-                   <span className="text-muted small">Status</span>
-                   <span className="badge bg-success">Success</span>
-                </div>
-             </div>
+            <div className="d-flex flex-column gap-3 mb-4">
+              <div className="d-flex justify-content-between border-bottom pb-2">
+                <span className="text-muted small">Payment ID</span>
+                <span className="fw-semibold small">#{data.paymentDetails.paymentId}</span>
+              </div>
+              <div className="d-flex justify-content-between border-bottom pb-2">
+                <span className="text-muted small">Date & Time</span>
+                <span className="fw-semibold small">
+                  {new Date(data.paymentDetails.created).toLocaleString('en-IN', {
+                    day: '2-digit', month: 'short', year: 'numeric',
+                    hour: '2-digit', minute: '2-digit'
+                  })}
+                </span>
+              </div>
+              <div className="d-flex justify-content-between border-bottom pb-2">
+                <span className="text-muted small">Status</span>
+                <span className="badge bg-success">Success</span>
+              </div>
+            </div>
 
-             {data.paymentDetails.bifurcationDetails && data.paymentDetails.bifurcationDetails.length > 0 && (
-               <div>
-                  <div className="fw-bold mb-2" style={{ fontSize: '0.8rem', color: '#64748b', textTransform: 'uppercase' }}>Breakdown</div>
-                  <div className="bg-light p-3 rounded-3">
-                    {data.paymentDetails.bifurcationDetails.map((b, i) => (
-                      <div key={i} className="d-flex justify-content-between mb-2">
-                        <span className="small">{b.name}</span>
-                        <span className="small fw-bold">₹ {Number(b.amount).toLocaleString()}</span>
-                      </div>
-                    ))}
-                    <div className="d-flex justify-content-between mt-2 pt-2 border-top">
-                      <span className="small fw-bold">Total</span>
-                      <span className="small fw-bold">₹ {data.paymentDetails.amount.toLocaleString()}</span>
+            {data.paymentDetails.bifurcationDetails && data.paymentDetails.bifurcationDetails.length > 0 && (
+              <div>
+                <div className="fw-bold mb-2" style={{ fontSize: '0.8rem', color: '#64748b', textTransform: 'uppercase' }}>Breakdown</div>
+                <div className="bg-light p-3 rounded-3">
+                  {data.paymentDetails.bifurcationDetails.map((b, i) => (
+                    <div key={i} className="d-flex justify-content-between mb-2">
+                      <span className="small">{b.name}</span>
+                      <span className="small fw-bold">₹ {Number(b.amount).toLocaleString()}</span>
                     </div>
+                  ))}
+                  <div className="d-flex justify-content-between mt-2 pt-2 border-top">
+                    <span className="small fw-bold">Total</span>
+                    <span className="small fw-bold">₹ {data.paymentDetails.amount.toLocaleString()}</span>
                   </div>
-               </div>
-             )}
+                </div>
+              </div>
+            )}
 
-             <div className="mt-4 pt-2">
-                <button 
-                   type="button"
-                   onClick={() => setShowPaymentModal(false)}
-                   className="w-100 btn btn-primary py-2 fw-bold"
-                   style={{ borderRadius: 8 }}
-                >
-                   Close Details
-                </button>
-             </div>
+            <div className="mt-4 pt-2">
+              <button
+                type="button"
+                onClick={() => setShowPaymentModal(false)}
+                className="w-100 btn btn-primary py-2 fw-bold"
+                style={{ borderRadius: 8 }}
+              >
+                Close Details
+              </button>
+            </div>
           </div>
         )}
       </Dialog>
