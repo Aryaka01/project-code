@@ -218,19 +218,148 @@ export default function ApplicationFormPage() {
     const [initialData, setInitialData] = useState<InitialFormData>({ fields: {}, addMore: {} });
     const [initialPageIndex, setInitialPageIndex] = useState(0);
     const [draftLoaded, setDraftLoaded] = useState(false);
-    const [enablePreview, setEnablePreview] = useState(false);
     const [approvedProjects, setApprovedProjects] = useState<ApprovedProjectOption[]>([]);
     const [selectedProject, setSelectedProject] = useState<ApprovedProjectOption | null>(null);
     const [projectLoading, setProjectLoading] = useState(false);
     const [showPopup, setShowPopup] = useState(false);
     const [popupDismissed, setPopupDismissed] = useState(false);
     const [popupAcknowledged, setPopupAcknowledged] = useState(false);
-    const loadingDraft = useMemo(() => !draftLoaded, [draftLoaded]);
     const isProjectFlow = PROJECT_SELECTION_SERVICE_IDS.some((prefix) => String(serviceId).startsWith(prefix));
     const isAgentRenewalFlow = AGENT_SELECTION_SERVICE_IDS.some((prefix) => String(serviceId).startsWith(prefix));
     const isAgentRegistrationFlow = String(serviceId || '').startsWith(AGENT_REGISTRATION_SERVICE_PREFIX);
 
-    const popupConfig = useMemo(() => normalizePopupConfig(config?.popupData), [config?.popupData]);
+    const MARRIAGE_SERVICE_IDS = new Set(['968.0', '968']);
+    const marriageFallbackPopupConfig = useMemo<PopupConfig | null>(() => {
+        if (!serviceId || !MARRIAGE_SERVICE_IDS.has(serviceId)) return null;
+
+        return {
+            title: 'Marriage Registration Information',
+            sections: [
+                {
+                    type: 'paragraph',
+                    heading: 'h3',
+                    content: 'Document Checklist',
+                    bold: true,
+                    spacing: 'mb-4',
+                },
+                {
+                    type: 'paragraph',
+                    content: '1. Memorandum of Marriage',
+                    bold: true,
+                },
+                {
+                    type: 'bullets',
+                    items: ['Form D details are correctly entered'],
+                    spacing: 'mb-3',
+                },
+                {
+                    type: 'paragraph',
+                    content: '2. Proof of Age (Attested photocopy of any one)',
+                    bold: true,
+                },
+                {
+                    type: 'bullets',
+                    items: [
+                        'School / College Leaving Certificate',
+                        'Birth Certificate',
+                        'Passport',
+                        'Domicile Certificate',
+                        'SSC / HSC Certificate',
+                    ],
+                    spacing: 'mb-3',
+                },
+                {
+                    type: 'paragraph',
+                    content: '3. Proof of Residence (Attested photocopy of any one)',
+                    bold: true,
+                },
+                {
+                    type: 'bullets',
+                    items: [
+                        'Ration Card',
+                        'Election Card',
+                        'Electricity Bill (in the name of person)',
+                        'Telephone Bill (in the name of person)',
+                        'Passport',
+                        'Aadhaar Card',
+                        'Others',
+                    ],
+                    spacing: 'mb-3',
+                },
+                {
+                    type: 'paragraph',
+                    content: '4. Registered Address Proof of Witnesses',
+                    bold: true,
+                },
+                {
+                    type: 'bullets',
+                    items: [
+                        'Ration Card',
+                        'Election Card',
+                        'Electricity Bill',
+                        'Telephone Bill',
+                        'Passport',
+                        'Aadhaar Card',
+                        'Others',
+                    ],
+                    spacing: 'mb-3',
+                },
+                {
+                    type: 'paragraph',
+                    content: '5. Wedding Card Proof',
+                    bold: true,
+                },
+                {
+                    type: 'bullets',
+                    items: [
+                        'Marriage Invitation Card',
+                        '₹100/- General Stamp Paper (if invitation card is not available)',
+                    ],
+                    spacing: 'mb-3',
+                },
+                {
+                    type: 'paragraph',
+                    content: '6. Photographs & Declarations',
+                    bold: true,
+                },
+                {
+                    type: 'bullets',
+                    items: [
+                        'Passport-size photographs of Bride & Groom',
+                        'Passport-size photographs of Witness 1 / 2 / 3',
+                        'Self Declaration Letter of Bride & Groom (Attested copy)',
+                        'Colored Photo of Marriage Ceremony',
+                    ],
+                    spacing: 'mb-4',
+                },
+                {
+                    type: 'paragraph',
+                    heading: 'h3',
+                    content: 'Process Flow',
+                    bold: true,
+                    spacing: 'mb-4',
+                },
+                {
+                    type: 'bullets',
+                    items: [
+                        '1. Fill Application Form - Fill the Marriage Application Form and complete document checklist',
+                        '2. Submit & Get Registration Number - Registration number generated after submission',
+                        '3. Make Online Payment - Pay scrutiny fees and get appointment date & time',
+                        '4. Visit Office for Verification - Visit registrar office with original documents',
+                        '5. Approval & Certificate Issued - Certificate issued after approval',
+                    ],
+                    spacing: 'mb-0',
+                },
+            ],
+            acknowledgementText: 'I have read and understood the marriage registration information.',
+            requiresAcknowledgement: true,
+        };
+    }, [serviceId]);
+
+    const popupConfig = useMemo(
+        () => normalizePopupConfig(config?.popupData) || marriageFallbackPopupConfig,
+        [config?.popupData, marriageFallbackPopupConfig]
+    );
 
     const effectiveConfig = useMemo(() => {
         if (!config) return config;
@@ -312,13 +441,6 @@ export default function ApplicationFormPage() {
         'Application Form';
     const popupTitle = (popupConfig?.title && popupConfig.title.trim()) || `${pageTitle} Checklist`;
 
-
-    useEffect(() => {
-        if (!loading && !loadingDraft && popupConfig && !popupDismissed && !showPopup) {
-            setShowPopup(true);
-        }
-    }, [loading, loadingDraft, popupConfig, popupDismissed, showPopup]);
-
     useEffect(() => {
         if (popupConfig && !popupDismissed) {
             setShowPopup(true);
@@ -335,16 +457,6 @@ export default function ApplicationFormPage() {
             .then((res) => setConfig(res.data))
             .catch(() => setError(true))
             .finally(() => setLoading(false));
-
-        // Fetch service details to get enable_preview flag
-        apiClient
-            .get(`/master/service/service-id/${serviceId}`)
-            .then((res) => {
-                setEnablePreview(res.data?.enable_preview || false);
-            })
-            .catch(() => {
-                setEnablePreview(false);
-            });
     }, [serviceId, formTypeId, locale]);
 
     useEffect(() => {
@@ -449,6 +561,7 @@ export default function ApplicationFormPage() {
         window.scrollTo({ top: 0, behavior: 'smooth' });
     };
 
+    const loadingDraft = useMemo(() => !draftLoaded, [draftLoaded]);
 
     const saveProgress = async (values: any, addMoreValues: any, currentStep: number) => {
         const formData = { fields: values, addMore: addMoreValues };
@@ -710,7 +823,6 @@ export default function ApplicationFormPage() {
                         <FormRenderer
                             config={effectiveConfig}
                             serviceId={serviceId}
-                            enablePreview={enablePreview}
                             submissionId={submissionId || undefined}
                             initialData={initialData}
                             initialPageIndex={initialPageIndex}

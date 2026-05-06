@@ -1275,6 +1275,19 @@ export class InvestorServicesService {
       });
     }
 
+    await this.createBuilderHistory({
+      sno: spApp?.sno ?? null,
+      serviceId: dto.serviceId,
+      spTag,
+      submissionId: dto.submissionId,
+      status: 'P',
+      comments: 'Application submitted by investor',
+      roleId: Number(user?.role_id || 0) || null,
+      nextRoleId,
+      ipAddress,
+      userAgent,
+    });
+
     // ── V2 Workflow Engine Trigger ─────────────────────────────────────────────
     // Replace legacy forwardApplication insert with V2 engine startInstance.
     // If no V2 workflow is published for this service, fall back to legacy.
@@ -1333,19 +1346,6 @@ export class InvestorServicesService {
         },
       });
     }
-
-    await this.createBuilderHistory({
-      sno: spApp?.sno ?? null,
-      serviceId: dto.serviceId,
-      spTag,
-      submissionId: dto.submissionId,
-      status: 'P',
-      comments: 'Application submitted by investor',
-      roleId: Number(user?.role_id || 0) || null,
-      nextRoleId,
-      ipAddress,
-      userAgent,
-    });
 
     return {
       success: true,

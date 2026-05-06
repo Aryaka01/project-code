@@ -216,23 +216,24 @@ export default function FbApplicationViewPage() {
               {sections.length === 0 ? (
                 <div style={{ color: '#9ca3af', fontSize: '0.875rem', paddingTop: '1rem' }}>No form data available.</div>
               ) : (
-                (() => {
-                  const allFields = sections.flatMap(s => s.fields)
-                    .sort((a, b) => (a.preference || 0) - (b.preference || 0));
-                  
-                  return (
-                    <div style={{ background: '#fff', border: '1px solid #e5e7eb', borderRadius: '8px', padding: '24px', boxShadow: '0 1px 3px rgba(0,0,0,0.05)', marginTop: '1rem' }}>
-                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(12, 1fr)', gap: '12px 24px' }}>
-                        {allFields.map((f, i) => (
-                          <div key={i} style={{ gridColumn: `span ${f.gridSpan || 4} / span ${f.gridSpan || 4}`, display: 'flex', flexDirection: 'column', gap: 4, padding: '6px 0', borderBottom: '1px solid #f9fafb' }}>
-                            <span style={{ fontSize: '0.875rem', color: '#111827', fontWeight: 700 }}>{f.label}</span>
-                            <span style={{ fontSize: '0.78rem', color: '#6b7280', fontWeight: 400 }}>{renderValue(f.value, apiBaseUrl)}</span>
+                <div style={{ background: '#fff', border: '1px solid #e5e7eb', borderRadius: '8px', padding: '24px', boxShadow: '0 1px 3px rgba(0,0,0,0.05)', marginTop: '1rem' }}>
+                  <div className="row g-3">
+                    {sections.map((section) =>
+                      section.fields.map((f, i) => {
+                        const span = f.gridSpan || 4;
+                        const bsClass = `col-12 col-md-${span}`;
+                        return (
+                          <div key={`${section.key}-${i}`} className={bsClass}>
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: 4, padding: '6px 0', borderBottom: '1px solid #f9fafb' }}>
+                              <span style={{ fontSize: '0.875rem', color: '#111827', fontWeight: 700 }}>{f.label}</span>
+                              <span style={{ fontSize: '0.78rem', color: '#6b7280', fontWeight: 400 }}>{renderValue(f.value, apiBaseUrl)}</span>
+                            </div>
                           </div>
-                        ))}
-                      </div>
-                    </div>
-                  );
-                })()
+                        );
+                      })
+                    )}
+                  </div>
+                </div>
               )}
               {addMoreGroups.length > 0 && (
                 <div style={{ marginTop: '1rem' }}>

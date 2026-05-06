@@ -157,7 +157,7 @@ export default function TrackApplicationsPage() {
           }
         />
       )}
-      {rowData.status === 'A' && (
+      {rowData.status === 'A' && (String(rowData.serviceCode) === '968.0' || String(rowData.serviceCode) === '968') && (
         <Button
           icon="pi pi-download"
           rounded
@@ -165,6 +165,7 @@ export default function TrackApplicationsPage() {
           severity="success"
           tooltip="Download Certificate"
           tooltipOptions={{ position: 'top' }}
+          onClick={() => window.open(`/${params?.locale ?? 'en'}/investor/certificate_1`, '_blank')}
         />
       )}
     </div>

@@ -104,7 +104,8 @@ export class FbDashboardService {
 
     // ── 2b. Forwarded/Completed Tab Logic (Applications acted upon by this user) ──
     let actedByMeIds: number[] = [];
-    if (tab === 'forwarded' || tab === 'completed' || tab === 'history') {
+    const actedV2Ids = new Set<number>();
+    if (tab !== 'pending') {
       const actedRows = await this.prisma.forwardApplication.findMany({
         where: { verifierUserId: actorUserId },
         select: { appSubId: true },
@@ -112,7 +113,7 @@ export class FbDashboardService {
         take: 500, // Limit for performance
       });
       actedByMeIds = actedRows.map(r => Number(r.appSubId)).filter(id => id > 0);
-      
+
       // Also check V2 history if applicable
       const actedV2Rows = await this.prisma.tWorkflowAudit.findMany({
         where: { actorUserId: BigInt(actorUserId) },
@@ -120,7 +121,14 @@ export class FbDashboardService {
         orderBy: { createdAt: 'desc' },
         take: 500,
       });
-      actedByMeIds = [...new Set([...actedByMeIds, ...actedV2Rows.map(r => Number(r.forwardLevel.applicationId))])];
+      actedV2Rows.forEach(r => {
+        const id = Number(r.forwardLevel?.applicationId);
+        if (id > 0) {
+          actedByMeIds.push(id);
+          actedV2Ids.add(id);
+        }
+      });
+      actedByMeIds = [...new Set(actedByMeIds)];
     }
 
     // ── 3. Match rows to this officer (by userId OR dept+district) ────────────
@@ -244,6 +252,30 @@ export class FbDashboardService {
       });
     });
 
+    // ACTED BY ME entries (if not already handled by v1/v2 pending)
+    actedByMeIds.forEach((id) => {
+      if (combinedMap.has(id)) return;
+      const sub = subMap.get(id);
+      if (!sub) return;
+      
+      const isV2 = actedV2Ids.has(id);
+      combinedMap.set(id, {
+        id,
+        submissionId: id,
+        serviceId: sub.serviceId,
+        serviceName: serviceMap.get(sub.serviceId) || sub.serviceId,
+        unitName: this.getDisplayUnitName(sub.unitName, sub.fieldValue, sub.submissionId),
+        investorName: this.extractApplicantName(sub.fieldValue),
+        department: deptMap.get(Number(sub.deptId || 0)) || 'N/A',
+        receivedDate: sub.applicationUpdatedDateTime,
+        status: String(sub.applicationStatus || 'P').trim().toUpperCase(),
+        statusLabel: this.friendlyStatus(sub.applicationStatus),
+        actionUrl: isV2 ? `/department/workflow-v2/${sub.submissionId}` : `/department/workflow/${sub.submissionId}`,
+        dueAt: null,
+        slaBreached: false,
+      });
+    });
+
     let rows = Array.from(combinedMap.values());
 
     // Apply tab filter on the RESOLVED display status (not raw applicationStatus from DB)
@@ -290,21 +322,48 @@ export class FbDashboardService {
         formField: { include: { category: true } },
         optionConfig: true,
       },
-      orderBy: [{ category_id: 'asc' }, { preference: 'asc' }],
+      orderBy: [{ preference: 'asc' }],
     });
 
-    // Build field schema: fieldCode → label + category
+    // Fetch page and category ordering to match investor form layout
+    const pageIds = [...new Set(builderFields.map(f => f.page_id).filter(Boolean))];
+    const [pageMasters, categoryMappings] = await Promise.all([
+      this.prisma.formPageMaster.findMany({
+        where: { id: { in: pageIds as number[] } },
+        select: { id: true, preference: true },
+      }),
+      this.prisma.formPageCategoryMapping.findMany({
+        where: { page_id: { in: pageIds as number[] }, is_active: 'Y' },
+        select: { page_id: true, category_id: true, preference: true },
+      }),
+    ]);
+
+    const pagePreferenceMap = new Map(pageMasters.map(p => [p.id, p.preference]));
+    const catMappingKey = (pageId: number, catId: number) => `${pageId}:${catId}`;
+    const catPreferenceMap = new Map(
+      categoryMappings.map(cm => [catMappingKey(cm.page_id, cm.category_id), cm.preference])
+    );
+
+    // Build field schema with global sort key: pagePreference → categoryPreference → fieldPreference
     const fieldSchema = builderFields
       .filter((f) => f.formField?.formCheckId)
-      .map((f) => ({
-        fieldCode: f.formField!.formCheckId,
-        label: f.custom_label || f.formField!.name || f.formField!.formCheckId,
-        categoryCode: f.formField?.category?.categoryCode ?? null,
-        categoryName: f.formField?.category?.categoryName ?? 'General',
-        inputType: f.input_type,
-        gridSpan: f.gridSpan || 12,
-        preference: f.preference || 0,
-      }));
+      .map((f) => {
+        const pagePref = pagePreferenceMap.get(f.page_id) ?? 999;
+        const catPref = catPreferenceMap.get(catMappingKey(f.page_id, f.category_id)) ?? 999;
+        const fieldPref = f.preference || 0;
+        const globalOrder = pagePref * 100000 + catPref * 1000 + fieldPref;
+        return {
+          fieldCode: f.formField!.formCheckId,
+          label: f.custom_label || f.formField!.name || f.formField!.formCheckId,
+          categoryCode: f.formField?.category?.categoryCode ?? null,
+          categoryName: f.formField?.category?.categoryName ?? 'General',
+          inputType: f.input_type,
+          gridSpan: f.gridSpan || 12,
+          preference: globalOrder,
+        };
+      })
+      .sort((a, b) => a.preference - b.preference)
+      .filter((f, _i, arr) => arr.findIndex(x => x.fieldCode === f.fieldCode) === _i);
 
     // Load service name
     const service = await this.prisma.service.findUnique({
@@ -477,8 +536,7 @@ export class FbDashboardService {
       });
     });
 
-    // Reverse so latest is first, re-number sequence
-    rows.reverse();
+    // re-number sequence in natural ascending order
     rows.forEach((r, i) => { r.sequence = i + 1; });
 
     // Totals row at bottom
@@ -558,14 +616,14 @@ export class FbDashboardService {
       if (officerUserId) {
         builderFields = await this.prisma.formBuilderField.findMany({
           where: { ...commonWhere, user_id: Number(officerUserId) },
-          include: { 
+          include: {
             formField: { include: { category: true } },
-            addMoreGroups: { 
-              include: { 
-                columns: { include: { builderField: { include: { formField: true } } } } 
-              } 
+            addMoreGroups: {
+              include: {
+                columns: { include: { builderField: { include: { formField: true } } } }
+              }
             }
-          }, 
+          },
           orderBy: { preference: 'asc' }
         });
       }
@@ -574,14 +632,14 @@ export class FbDashboardService {
       if (builderFields.length === 0 && roleId) {
         builderFields = await this.prisma.formBuilderField.findMany({
           where: { ...commonWhere, role_id: Number(roleId) },
-          include: { 
+          include: {
             formField: { include: { category: true } },
-            addMoreGroups: { 
-              include: { 
-                columns: { include: { builderField: { include: { formField: true } } } } 
-              } 
+            addMoreGroups: {
+              include: {
+                columns: { include: { builderField: { include: { formField: true } } } }
+              }
             }
-          }, 
+          },
           orderBy: { preference: 'asc' }
         });
       }
@@ -597,14 +655,14 @@ export class FbDashboardService {
               { tenant_id: null }
             ]
           },
-          include: { 
+          include: {
             formField: { include: { category: true } },
-            addMoreGroups: { 
-              include: { 
-                columns: { include: { builderField: { include: { formField: true } } } } 
-              } 
+            addMoreGroups: {
+              include: {
+                columns: { include: { builderField: { include: { formField: true } } } }
+              }
             }
-          }, 
+          },
           orderBy: { preference: 'asc' }
         });
       }
@@ -640,10 +698,10 @@ export class FbDashboardService {
       for (const bf of finalFields) {
         if (!categoryMap.has(bf.category_id)) {
           const categoryName = bf.formField?.category?.categoryName || `Section ${bf.category_id}`;
-          categoryMap.set(bf.category_id, { 
-            categoryCode: String(bf.category_id), 
-            categoryName: categoryName, 
-            fields: [] 
+          categoryMap.set(bf.category_id, {
+            categoryCode: String(bf.category_id),
+            categoryName: categoryName,
+            fields: []
           });
         }
         categoryMap.get(bf.category_id).fields.push({
@@ -677,6 +735,7 @@ export class FbDashboardService {
 
       // Add Actions from JSON
       const actions = processJson?.actions || (v2Task as any).process?.actions || [];
+      console.log(`[FB-DASHBOARD] getOfficerForm for sub ${submissionId}, role ${roleId}: Available actions:`, actions.map((a: any) => a.actionCode));
       if (actions.length > 0) {
         const actionFields = actions.map((a: any) => ({
           fieldCode: a.actionCode,
@@ -759,14 +818,14 @@ export class FbDashboardService {
     if (officerUserId) {
       builderFields = await this.prisma.formBuilderField.findMany({
         where: { ...commonWhere, user_id: Number(officerUserId) },
-        include: { 
+        include: {
           formField: { include: { category: true } },
-          addMoreGroups: { 
-            include: { 
-              columns: { include: { builderField: { include: { formField: true } } } } 
-            } 
+          addMoreGroups: {
+            include: {
+              columns: { include: { builderField: { include: { formField: true } } } }
+            }
           }
-        }, 
+        },
         orderBy: { preference: 'asc' }
       });
     }
@@ -774,14 +833,14 @@ export class FbDashboardService {
     if (builderFields.length === 0 && roleId) {
       builderFields = await this.prisma.formBuilderField.findMany({
         where: { ...commonWhere, role_id: Number(roleId) },
-        include: { 
+        include: {
           formField: { include: { category: true } },
-          addMoreGroups: { 
-            include: { 
-              columns: { include: { builderField: { include: { formField: true } } } } 
-            } 
+          addMoreGroups: {
+            include: {
+              columns: { include: { builderField: { include: { formField: true } } } }
+            }
           }
-        }, 
+        },
         orderBy: { preference: 'asc' }
       });
     }
@@ -796,14 +855,14 @@ export class FbDashboardService {
             { tenant_id: null }
           ]
         },
-        include: { 
+        include: {
           formField: { include: { category: true } },
-          addMoreGroups: { 
-            include: { 
-              columns: { include: { builderField: { include: { formField: true } } } } 
-            } 
+          addMoreGroups: {
+            include: {
+              columns: { include: { builderField: { include: { formField: true } } } }
+            }
           }
-        }, 
+        },
         orderBy: { preference: 'asc' }
       });
     }
@@ -834,10 +893,10 @@ export class FbDashboardService {
     for (const bf of finalFields) {
       if (!categoryMap.has(bf.category_id)) {
         const categoryName = bf.formField?.category?.categoryName || `Section ${bf.category_id}`;
-        categoryMap.set(bf.category_id, { 
-          categoryCode: String(bf.category_id), 
-          categoryName: categoryName, 
-          fields: [] 
+        categoryMap.set(bf.category_id, {
+          categoryCode: String(bf.category_id),
+          categoryName: categoryName,
+          fields: []
         });
       }
       categoryMap.get(bf.category_id).fields.push({
@@ -1241,6 +1300,33 @@ export class FbDashboardService {
     });
     v2Rows.forEach(r => { const id = Number(r.applicationId); if (Number.isFinite(id) && id > 0) idsSet.add(id); });
 
+    // ── ACTED BY ME logic for counts (Forwarded/Approved/etc) ──
+    const actedRows = await this.prisma.forwardApplication.findMany({
+      where: { verifierUserId: actorUserId },
+      select: { appSubId: true },
+      orderBy: { createdOn: 'desc' },
+      take: 500,
+    });
+    actedRows.forEach(r => {
+      const id = Number(r.appSubId);
+      if (id > 0) idsSet.add(id);
+    });
+
+    const actedV2Rows = await this.prisma.tWorkflowAudit.findMany({
+      where: { actorUserId: BigInt(actorUserId) },
+      select: { forwardLevel: { select: { applicationId: true } } },
+      orderBy: { createdAt: 'desc' },
+      take: 500,
+    });
+    const actedV2Ids = new Set<number>();
+    actedV2Rows.forEach(r => {
+      const id = Number(r.forwardLevel?.applicationId);
+      if (id > 0) {
+        idsSet.add(id);
+        actedV2Ids.add(id);
+      }
+    });
+
     const allIds = Array.from(idsSet);
     if (!allIds.length) {
       return { byTab: { pending: 0, forwarded: 0, approved: 0, rejected: 0, reverted: 0 }, total: 0 };
@@ -1261,17 +1347,20 @@ export class FbDashboardService {
       const dbStatus = subMap.get(id) ?? '';
       let resolved: string;
 
-      if (v2IdSet.has(id)) {
-        // V2: status comes directly from applicationStatus (same as getInbox V2 path)
+      if (v2IdSet.has(id) || actedV2Ids.has(id)) {
+        // V2 or V2 Historical: status comes directly from applicationStatus
         resolved = String(dbStatus || 'P').trim().toUpperCase();
-      } else {
-        // V1: status resolved from forward row fields, same as resolveInboxStatusFromForward
+      } else if (v1FwdMeta.has(id)) {
+        // V1 Pending: status resolved from forward row fields
         const fwdMeta = v1FwdMeta.get(id);
         resolved = this.resolveInboxStatusFromForward(
           fwdMeta?.approvStatus,
           fwdMeta?.actionStatus,
           dbStatus,
         );
+      } else {
+        // V1 Historical: no current forward row for this user, rely on applicationStatus
+        resolved = String(dbStatus || 'P').trim().toUpperCase();
       }
 
       if (resolved === 'P') byTab.pending++;

@@ -26,6 +26,7 @@ type MiddleSectionProps = {
   tabs: TabConfig[];
   visibleColumns: string[];
   statusFilter?: string;
+  initialTab?: string;
   enabled: boolean;
 };
 
@@ -59,9 +60,9 @@ function TimelineModal({ submissionId, onClose }: { submissionId: number; onClos
 
 const PAGE_SIZE = 10;
 
-export function MiddleSection({ tabs, statusFilter, enabled }: MiddleSectionProps) {
+export function MiddleSection({ tabs, statusFilter, initialTab, enabled }: MiddleSectionProps) {
   const router = useRouter();
-  const [activeTab, setActiveTab] = useState(tabs[0]?.key ?? 'pending');
+  const [activeTab, setActiveTab] = useState(initialTab || (tabs[0]?.key ?? 'pending'));
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const [timelineId, setTimelineId] = useState<number | null>(null);

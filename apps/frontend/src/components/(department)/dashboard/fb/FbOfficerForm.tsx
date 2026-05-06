@@ -180,9 +180,9 @@ function AddMoreTable({ field }: { field: OfficerFormField }) {
 /* ─── Action code helper ──────────────────────────────────────────────── */
 function getActionCode(label: string) {
   const l = label.toLowerCase();
-  if (l.includes('approve')) return 'APPROVE';
-  if (l.includes('reject'))  return 'REJECT';
   if (l.includes('forward')) return 'FORWARD';
+  if (/\bapprove\b/.test(l)) return 'APPROVE';
+  if (l.includes('reject')) return 'REJECT';
   if (l.includes('revert') || l.includes('query')) return 'REVERT';
   if (l.includes('challan') || l.includes('demand')) return 'CHALLAN';
   if (l.includes('close') || l.includes('complete')) return 'CLOSED';
@@ -193,11 +193,11 @@ function btnStyle(label: string, disabled: boolean): React.CSSProperties {
   const code = getActionCode(label);
   let bg = '#6b7280';
   if (code === 'APPROVE') bg = '#15803d';
-  if (code === 'REJECT')  bg = '#b91c1c';
+  if (code === 'REJECT') bg = '#b91c1c';
   if (code === 'FORWARD') bg = '#2563eb';
-  if (code === 'REVERT')  bg = '#d97706';
+  if (code === 'REVERT') bg = '#d97706';
   if (code === 'CHALLAN') bg = '#7c3aed';
-  if (code === 'CLOSED')  bg = '#0f172a';
+  if (code === 'CLOSED') bg = '#0f172a';
 
   return {
     backgroundColor: bg, color: '#fff', border: 'none',
@@ -293,7 +293,7 @@ export default function FbOfficerForm({
     const type = (f.inputType || '').toLowerCase();
 
     /* Layout-only types (headings, dividers, notes) */
-    if (['h1','h2','h3','h4','h5','h6'].includes(type)) {
+    if (['h1', 'h2', 'h3', 'h4', 'h5', 'h6'].includes(type)) {
       const sizes: Record<string, string> = { h1: '1.6rem', h2: '1.35rem', h3: '1.15rem', h4: '1rem', h5: '0.9rem', h6: '0.85rem' };
       return (
         <div className="col-12" key={f.fieldCode}>

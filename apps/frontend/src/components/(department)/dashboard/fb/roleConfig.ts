@@ -163,6 +163,52 @@ export const ROLE_CONFIG: Record<number, RoleDashboardConfig> = {
     tableColumns: DEFAULT_COLUMNS,
   },
 
+  // ── Marriage Registrar (role 260) ─────────────────────────────────────
+  260: {
+    roleLabel: 'Marriage Registrar',
+    tabs: [
+      { key: 'pending',   label: 'Pending Action'    },
+      { key: 'forwarded', label: 'Forwarded'          },
+      { key: 'reverted',  label: 'Sent Back by DO'    },
+      { key: 'rejected',  label: 'Rejected'           },
+      { key: 'approved',  label: 'Approved'           },
+      { key: 'history',   label: 'Certificates Issued'},
+    ],
+    leftStats: [
+      { key: 'P',   label: 'Pending Action',      color: '#b91c1c' },
+      { key: 'F',   label: 'Forwarded',            color: '#b91c1c' },
+      { key: 'RBI', label: 'Sent Back by DO',      color: '#b91c1c' },
+      { key: 'R',   label: 'Rejected',             color: '#b91c1c' },
+      { key: 'A',   label: 'Approved',             color: '#b91c1c' },
+      { key: 'CI',  label: 'Certificates Issued',  color: '#b91c1c' },
+    ],
+    quickLinks: [],
+    tableColumns: DEFAULT_COLUMNS,
+  },
+
+  // ── Divisional Verifier (role 261) ───────────────────────────────────
+  261: {
+    roleLabel: 'Divisional Verifier',
+    tabs: [
+      { key: 'pending',   label: 'Pending Action'    },
+      { key: 'forwarded', label: 'Forwarded'          },
+      { key: 'reverted',  label: 'Sent Back by DO'    },
+      { key: 'rejected',  label: 'Rejected'           },
+      { key: 'approved',  label: 'Approved'           },
+      { key: 'history',   label: 'Certificates Issued'},
+    ],
+    leftStats: [
+      { key: 'P',   label: 'Pending Action',      color: '#b91c1c' },
+      { key: 'F',   label: 'Forwarded',            color: '#b91c1c' },
+      { key: 'RBI', label: 'Sent Back by DO',      color: '#b91c1c' },
+      { key: 'R',   label: 'Rejected',             color: '#b91c1c' },
+      { key: 'A',   label: 'Approved',             color: '#b91c1c' },
+      { key: 'CI',  label: 'Certificates Issued',  color: '#b91c1c' },
+    ],
+    quickLinks: [],
+    tableColumns: DEFAULT_COLUMNS,
+  },
+
 };
 
 /** Returns config for roleId, falling back to a sensible default. */

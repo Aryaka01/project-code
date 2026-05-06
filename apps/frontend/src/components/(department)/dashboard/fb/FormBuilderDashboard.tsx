@@ -4,6 +4,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { useFbCounts } from '@/hooks/department/fb/useFbInbox';
 import { getRoleConfig } from './roleConfig';
 import { MiddleSection } from './MiddleSection';
+import NmcDashboard from './NmcDashboard';
 
 function StatCard({ label, value, accent, onClick }: {
   label: string; value: number | string; accent: string; onClick?: () => void;
@@ -85,6 +86,11 @@ export default function FormBuilderDashboard() {
         </div>
       </div>
     );
+  }
+
+  // NMC roles: 260 (Marriage Registrar), 261 (Divisional Verifier)
+  if (roleId === 260 || roleId === 261) {
+    return <NmcDashboard />;
   }
 
   return (

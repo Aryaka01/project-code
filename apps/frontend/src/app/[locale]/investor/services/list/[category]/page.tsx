@@ -9,6 +9,7 @@ import { Button } from 'primereact/button';
 import { Tag } from 'primereact/tag';
 import apiClient from '@/lib/api-client';
 import { useAuth } from '@/hooks/useAuth';
+import { PopupTabContent, UnifiedServicePopup } from '@/components/popups/UnifiedServicePopup';
 
 type ServiceRow = {
   id: string | number;
@@ -35,6 +36,11 @@ export default function ServiceListingPage() {
   const [navigatingServiceCode, setNavigatingServiceCode] = useState<string | null>(null);
   const [approvedCafs, setApprovedCafs] = useState<{ label: string; cafId: string }[]>([]);
   const [selectedCafForService, setSelectedCafForService] = useState<Record<string, string>>({});
+  const [popupVisible, setPopupVisible] = useState(false);
+  const [popupTabs, setPopupTabs] = useState<PopupTabContent[]>([]);
+  const [popupTitle, setPopupTitle] = useState('');
+  const [popupServiceName, setPopupServiceName] = useState('');
+  const [activeTab, setActiveTab] = useState('document-checklist');
   const latestFetchIdRef = useRef(0);
 
   useEffect(() => {
@@ -107,6 +113,127 @@ export default function ServiceListingPage() {
     () => departments.find((d) => d.id === selectedDept)?.name ?? '',
     [departments, selectedDept]
   );
+
+  const handleOpenServicePopup = (service: ServiceRow) => {
+    const tabs: PopupTabContent[] = [
+      {
+        id: 'document-checklist',
+        label: 'Document Checklist',
+        icon: 'bi bi-file-earmark-check',
+        content: (
+          <div className="max-h-[500px] overflow-y-auto space-y-6 pr-4 text-gray-800">
+            <div>
+              <p className="text-lg font-bold text-gray-900">1. Memorandum of Marriage</p>
+              <p className="text-base mt-1">• Form D details are correctly entered</p>
+            </div>
+            <div>
+              <p className="text-lg font-bold text-gray-900">2. Proof of Age (Attested photocopy of any one)</p>
+              <ul className="list-disc pl-6 mt-2 space-y-1 text-base">
+                <li>School / College Leaving Certificate</li>
+                <li>Birth Certificate</li>
+                <li>Passport</li>
+                <li>Domicile Certificate</li>
+                <li>SSC / HSC Certificate</li>
+              </ul>
+            </div>
+            <div>
+              <p className="text-lg font-bold text-gray-900">3. Proof of Residence (Attested photocopy of any one)</p>
+              <ul className="list-disc pl-6 mt-2 space-y-1 text-base">
+                <li>Ration Card</li>
+                <li>Election Card</li>
+                <li>Electricity Bill (in the name of person)</li>
+                <li>Telephone Bill (in the name of person)</li>
+                <li>Passport</li>
+                <li>Aadhaar Card</li>
+                <li>Others</li>
+              </ul>
+            </div>
+            <div>
+              <p className="text-lg font-bold text-gray-900">4. Registered Address Proof of Witnesses</p>
+              <p className="text-base mt-1">Witness 1 / 2 / 3</p>
+              <ul className="list-disc pl-6 mt-2 space-y-1 text-base">
+                <li>Ration Card</li>
+                <li>Election Card</li>
+                <li>Electricity Bill</li>
+                <li>Telephone Bill</li>
+                <li>Passport</li>
+                <li>Aadhaar Card</li>
+                <li>Others</li>
+              </ul>
+            </div>
+            <div>
+              <p className="text-lg font-bold text-gray-900">5. Wedding Card Proof</p>
+              <ul className="list-disc pl-6 mt-2 space-y-1 text-base">
+                <li>Marriage Invitation Card</li>
+                <li>₹100/- General Stamp Paper (if invitation card is not available)</li>
+              </ul>
+            </div>
+            <div>
+              <p className="text-lg font-bold text-gray-900">6. Photographs & Declarations</p>
+              <ul className="list-disc pl-6 mt-2 space-y-1 text-base">
+                <li>Passport-size photographs of Bride & Groom</li>
+                <li>Passport-size photographs of Witness 1 / 2 / 3</li>
+                <li>Self Declaration Letter of Bride & Groom (Attested copy)</li>
+                <li>Colored Photo of Marriage Ceremony</li>
+              </ul>
+            </div>
+          </div>
+        ),
+      },
+      {
+        id: 'process-flow',
+        label: 'Process Flow',
+        icon: 'bi bi-diagram-3',
+        content: (
+          <div className="space-y-4 text-sm text-gray-700">
+            <div className="max-h-[500px] overflow-y-auto pr-2 space-y-3">
+              <div className="flex gap-3">
+                <div className="flex h-8 w-8 items-center justify-center rounded-full bg-primary text-white font-semibold">1</div>
+                <div>
+                  <p className="font-semibold text-gray-900">Fill Application Form</p>
+                  <p className="text-gray-600 mt-1">Fill the Marriage Application Form and complete document checklist</p>
+                </div>
+              </div>
+              <div className="flex gap-3">
+                <div className="flex h-8 w-8 items-center justify-center rounded-full bg-primary text-white font-semibold">2</div>
+                <div>
+                  <p className="font-semibold text-gray-900">Submit & Get Registration Number</p>
+                  <p className="text-gray-600 mt-1">Registration number generated after submission</p>
+                </div>
+              </div>
+              <div className="flex gap-3">
+                <div className="flex h-8 w-8 items-center justify-center rounded-full bg-primary text-white font-semibold">3</div>
+                <div>
+                  <p className="font-semibold text-gray-900">Make Online Payment</p>
+                  <p className="text-gray-600 mt-1">Pay scrutiny fees and get appointment date & time</p>
+                </div>
+              </div>
+              <div className="flex gap-3">
+                <div className="flex h-8 w-8 items-center justify-center rounded-full bg-primary text-white font-semibold">4</div>
+                <div>
+                  <p className="font-semibold text-gray-900">Visit Office for Verification</p>
+                  <p className="text-gray-600 mt-1">Visit registrar office with original documents</p>
+                </div>
+              </div>
+              <div className="flex gap-3">
+                <div className="flex h-8 w-8 items-center justify-center rounded-full bg-success text-white font-semibold">✓</div>
+                <div>
+                  <p className="font-semibold text-gray-900">Approval & Certificate Issued</p>
+                  <p className="text-gray-600 mt-1">Certificate issued after approval</p>
+                </div>
+              </div>
+            </div>
+          </div>
+        ),
+      },
+    ];
+
+    setPopupTitle(service.name);
+    setPopupServiceName(service.name);
+    setPopupTabs(tabs);
+    setActiveTab('document-checklist');
+    setPopupVisible(true);
+  };
 
   const handleApply = async (service: ServiceRow) => {
     const query = new URLSearchParams();
@@ -226,9 +353,47 @@ export default function ServiceListingPage() {
     </div>
   );
 
+  const MARRIAGE_SERVICE_CODES = new Set(['968.0', '968']);
+  const isMarriageService = (row: ServiceRow) => {
+    const serviceCode = String(row.serviceCode || '').trim();
+    return (
+      row.name.toLowerCase().includes('marriage') ||
+      MARRIAGE_SERVICE_CODES.has(serviceCode)
+    );
+  };
+
+  const handleServiceRowClick = (event: any) => {
+    if (!event?.data) return;
+
+    const target = event.originalEvent?.target as HTMLElement | null;
+    if (
+      target?.closest('button') ||
+      target?.closest('a') ||
+      target?.closest('input') ||
+      target?.closest('select')
+    ) {
+      return;
+    }
+
+    if (isMarriageService(event.data)) {
+      handleOpenServicePopup(event.data);
+    }
+  };
+
   const serviceNameBody = (row: ServiceRow) => (
     <div>
-      <div className="investor-service-name">{row.name}</div>
+      {isMarriageService(row) ? (
+        <button
+          type="button"
+          className="investor-service-name text-primary underline"
+          style={{ cursor: 'pointer' }}
+          onClick={() => handleOpenServicePopup(row)}
+        >
+          {row.name}
+        </button>
+      ) : (
+        <div className="investor-service-name">{row.name}</div>
+      )}
       <div className="investor-service-meta">Service ID: {row.serviceCode}</div>
     </div>
   );
@@ -296,23 +461,23 @@ export default function ServiceListingPage() {
             Select Department
           </label>
           <div className="investor-service-dropdown-wrap">
-          <Dropdown
-            value={selectedDept}
-            options={departments}
-            optionLabel="name"
-            optionValue="id"
-            onChange={(e) => setSelectedDept(e.value)}
-            placeholder="-- Select Department --"
-            filter
-            filterBy="name"
-            filterPlaceholder="Search department name..."
-            showClear
-            appendTo={typeof window === 'undefined' ? undefined : document.body}
-            className="w-100 investor-service-dropdown"
-            panelClassName="investor-service-dropdown-panel"
-            itemTemplate={departmentItemTemplate}
-            valueTemplate={departmentValueTemplate}
-          />
+            <Dropdown
+              value={selectedDept}
+              options={departments}
+              optionLabel="name"
+              optionValue="id"
+              onChange={(e) => setSelectedDept(e.value)}
+              placeholder="-- Select Department --"
+              filter
+              filterBy="name"
+              filterPlaceholder="Search department name..."
+              showClear
+              appendTo={typeof window === 'undefined' ? undefined : document.body}
+              className="w-100 investor-service-dropdown"
+              panelClassName="investor-service-dropdown-panel"
+              itemTemplate={departmentItemTemplate}
+              valueTemplate={departmentValueTemplate}
+            />
           </div>
           <div className="investor-service-dropdown-help">
             {selectedDept && selectedDepartmentName
@@ -344,6 +509,8 @@ export default function ServiceListingPage() {
           showGridlines={false}
           responsiveLayout="scroll"
           className="investor-service-table"
+          onRowClick={handleServiceRowClick}
+          rowClassName={(data) => (isMarriageService(data) ? 'cursor-pointer' : '')}
         >
           <Column field="serviceCode" header="Service ID" style={{ width: '120px' }} />
           <Column header="Service Name" body={serviceNameBody} />
@@ -351,6 +518,16 @@ export default function ServiceListingPage() {
           <Column header="CAF" body={cafBodyTemplate} style={{ width: '280px' }} />
           <Column header="Action" body={actionBodyTemplate} style={{ width: '170px', textAlign: 'center' }} />
         </DataTable>
+
+        <UnifiedServicePopup
+          visible={popupVisible}
+          onHide={() => setPopupVisible(false)}
+          title={popupTitle}
+          serviceName={popupServiceName}
+          tabs={popupTabs}
+          defaultTab={activeTab}
+          size="large"
+        />
       </section>
 
       <style jsx global>{`
