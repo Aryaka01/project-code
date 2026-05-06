@@ -817,7 +817,7 @@ export default function RegisterForm() {
                 {error && error !== 'EMAIL_EXISTS_UNVERIFIED' && <div className="alert alert-danger">{error}</div>}
             </div>
 
-                <form onSubmit={handleSubmit} className={`${styles.formBody} reg-form`}>
+                <form ref={formRef} onSubmit={handleSubmit} className={`${styles.formBody} reg-form`}>
                     {/* Applicant Information Section (Conditional) */}
                     {registerAs === 'onBehalf' && (
                         <div className={`mb-4 p-5 border rounded ${styles.consultantCard}`}>
