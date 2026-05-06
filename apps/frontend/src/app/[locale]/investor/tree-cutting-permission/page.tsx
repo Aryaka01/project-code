@@ -1,9 +1,11 @@
 'use client';
 
 import React, { useState } from 'react';
+import { useRouter } from 'next/navigation';
 
 export default function TreeCuttingPermissionPage() {
   const [showNewApplication, setShowNewApplication] = useState(false);
+  const router = useRouter();
   
   const icons = {
     profile: (      
@@ -39,35 +41,47 @@ export default function TreeCuttingPermissionPage() {
     { title: "Tree Cutting", key: "treeCutting" },
     { title: "Tree Trimming", key: "treeTrimming" },
     { title: "My Certificates", key: "certificates" },
- ];
+  ];
+
+  const handleCardClick = (key: string) => {
+    if (key === 'treeCutting') {
+      router.push('/en/investor/services/969.0/apply/1');
+    }
+    if (key === 'treeTrimming') {
+      router.push('/en/investor/services/12223.0/apply/1');
+    }
+    if (key === 'profile') {
+      router.push('/en/investor/profile');
+    }
+    if (key === 'applications') {
+      router.push('/en/investor/applications');
+    }
+  };
 
   return (
     <div className="flex-1">
       <div className="min-h-full">
         {/* Header */}
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between mb-6">
-            <div className="mb-2">
-                <p className="page-subtitle">Application for</p>
-                <h2 className="page-title">Tree Cutting/Trimming Permission</h2>
-            </div>
+          <div className="mb-2">
+            <p className="page-subtitle">Application for</p>
+            <h2 className="page-title">Tree Cutting/Trimming Permission</h2>
+          </div>
 
-          <button
-            className="flex items-center gap-2 rounded-full bg-primary px-6 py-2.5 text-sm font-semibold text-white transition hover:bg-primary-dark"
-            onClick={() => setShowNewApplication(true)}
-          >
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-              <path d="M12 24C8.8174 24 5.76516 22.7357 3.51472 20.4853C1.26428 18.2348 0 15.1826 0 12C0 8.8174 1.26428 5.76516 3.51472 3.51472C5.76516 1.26428 8.8174 0 12 0C15.1826 0 18.2348 1.26428 20.4853 3.51472C22.7357 5.76516 24 8.8174 24 12C24 15.1826 22.7357 18.2348 20.4853 20.4853C18.2348 22.7357 15.1826 24 12 24ZM12 21.6C14.5461 21.6 16.9879 20.5886 18.7882 18.7882C20.5886 16.9879 21.6 14.5461 21.6 12C21.6 9.45392 20.5886 7.01212 18.7882 5.21178C16.9879 3.41143 14.5461 2.4 12 2.4C9.45392 2.4 7.01212 3.41143 5.21178 5.21178C3.41143 7.01212 2.4 9.45392 2.4 12C2.4 14.5461 3.41143 16.9879 5.21178 18.7882C7.01212 20.5886 9.45392 21.6 12 21.6ZM13.2 10.8H15.6C15.9183 10.8 16.2235 10.9264 16.4485 11.1515C16.6736 11.3765 16.8 11.6817 16.8 12C16.8 12.3183 16.6736 12.6235 16.4485 12.8485C16.2235 13.0736 15.9183 13.2 15.6 13.2H13.2V15.6C13.2 15.9183 13.0736 16.2235 12.8485 16.4485C12.6235 16.6736 12.3183 16.8 12 16.8C11.6817 16.8 11.3765 16.6736 11.1515 16.4485C10.9264 16.2235 10.8 15.9183 10.8 15.6V13.2H8.4C8.08174 13.2 7.77652 13.0736 7.55147 12.8485C7.32643 12.6235 7.2 12.3183 7.2 12C7.2 11.6817 7.32643 11.3765 7.55147 11.1515C7.77652 10.9264 8.08174 10.8 8.4 10.8H10.8V8.4C10.8 8.08174 10.9264 7.77652 11.1515 7.55147C11.3765 7.32643 11.6817 7.2 12 7.2C12.3183 7.2 12.6235 7.32643 12.8485 7.55147C13.0736 7.77652 13.2 8.08174 13.2 8.4V10.8Z" fill="white" />
-            </svg>
-            New Application
-          </button>
         </div>
 
         {/* Cards Grid */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-2 gap-6 mb-8">
           {cards.map((card, index) => (
-            <div key={index} className="group cursor-pointer custom-card bg-white rounded-lg p-8 hover:shadow-lg transition">
+            <div
+              key={index}
+              onClick={() => handleCardClick(card.key)}
+              className="group cursor-pointer custom-card bg-white rounded-lg p-8 hover:shadow-lg transition"
+            >
               {icons[card.key as keyof typeof icons]}
-              <h3 className="text-lg font-semibold text-gray-900 mb-0 mt-4">{card.title}</h3>
+              <h3 className="text-lg font-semibold text-gray-900 mb-0 mt-4">
+                {card.title}
+              </h3>
             </div>
           ))}
         </div>
