@@ -18,6 +18,7 @@ const USERNAME_MAX_LENGTH = 255;
 const MOBILE_LENGTH = 10;
 const MIN_NMC_AGE = 18;
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const NMC_LOGIN_HREF = 'https://dev-upyog.nmc.gov.in/upyog-ui/citizen/login';
 
 type TenantRegisterTheme = (typeof TENANT_REGISTER_THEMES)[number] | 'default';
 
@@ -372,7 +373,11 @@ export default function RegisterForm() {
     }, []);
     const activeStakeholder = stakeholderOptions.find((option) => option.key === registerAs) || stakeholderOptions[0];
     const themeCopy = THEME_COPY[tenantTheme];
-    const loginHref = tenantTheme === 'default' ? '/login' : `/login?tenant=${tenantTheme}`;
+    const loginHref = tenantTheme === 'nmc'
+        ? NMC_LOGIN_HREF
+        : tenantTheme === 'default'
+            ? '/login'
+            : `/login?tenant=${tenantTheme}`;
     const verifyEmailHref = tenantTheme === 'default'
         ? '/verify-email?registered=true'
         : `/verify-email?registered=true&tenant=${tenantTheme}`;
@@ -913,7 +918,7 @@ export default function RegisterForm() {
                         )}
 
                         {/* Full Name */}
-                        <div className={isNmcTenant ? 'col-md-12' : 'col-md-4'}>
+                        <div className={isNmcTenant ? 'col-md-6' : 'col-md-4'}>
                             <label className="form-label">{t("Full Name")}</label>
                             <input
                                 type="text"
@@ -945,7 +950,7 @@ export default function RegisterForm() {
 
                     {/* Mobile */}
                     {isNmcTenant && (
-                        <div className="col-md-4">
+                        <div className="col-md-6">
                             <label className="form-label">{t("Username")}</label>
                             <input
                                 type="text"
@@ -961,8 +966,18 @@ export default function RegisterForm() {
                         </div>
                     )}
 
-                    <div className={isNmcTenant ? 'col-md-4' : 'col-md-4'}>
-                        <label className="form-label">{t("Mobile")}</label>
+                    <div className={isNmcTenant ? 'col-md-6' : 'col-md-4'}>
+                        <label className="form-label d-inline-flex align-items-center gap-1">
+                            {t("Mobile")}
+                            {isNmcTenant && (
+                                <i
+                                    className="bi bi-info-circle text-muted"
+                                    title="An OTP will be sent to this mobile number after you click Register."
+                                    aria-label="An OTP will be sent to this mobile number after you click Register."
+                                    style={{ cursor: 'help' }}
+                                />
+                            )}
+                        </label>
                         <input
                             type="tel"
                             className="form-control"
@@ -977,11 +992,6 @@ export default function RegisterForm() {
                             title="Mobile number must be exactly 10 digits"
                             required
                         />
-                        {isNmcTenant && (
-                            <div className="text-muted small mt-1">
-                                An OTP will be sent to this mobile number after you click Register.
-                            </div>
-                        )}
                         {isCurrentMobileVerified && (
                             <div className="text-success small mt-1">
                                 <i className="bi bi-check-circle me-1"></i>
@@ -999,7 +1009,7 @@ export default function RegisterForm() {
 
                     {/* Date of Birth */}
                     {isNmcTenant && (
-                        <div className="col-md-4">
+                        <div className="col-md-6">
                             <label className="form-label">{t("Gender")}</label>
                             <select
                                 className="form-select"
@@ -1033,7 +1043,7 @@ export default function RegisterForm() {
                     )}
 
                     {/* Address */}
-                    <div className={isNmcTenant ? 'col-md-12' : 'col-md-8'}>
+                    <div className={isNmcTenant ? 'col-md-6' : 'col-md-8'}>
                         <label className="form-label">{t("Address")}</label>
                         <input
                             type="text"
@@ -1095,47 +1105,6 @@ export default function RegisterForm() {
                                     {emailCheckStatus.message}
                                 </div>
                             )}
-                        </div>
-
-                        {/* Mobile */}
-                        <div className={isNmcTenant ? 'col-md-6' : 'col-md-4'}>
-                            <label className="form-label">{t("Mobile")}</label>
-                            <input
-                                type="tel"
-                                className="form-control"
-                                name="mobile"
-                                value={formData.mobile}
-                                onChange={handleChange}
-                                placeholder="Enter your mobile no."
-                                inputMode="numeric"
-                                pattern="\d{10}"
-                                minLength={MOBILE_LENGTH}
-                                maxLength={MOBILE_LENGTH}
-                                title="Mobile number must be exactly 10 digits"
-                                required
-                            />
-                            {isCheckingMobile && <div className="text-muted small mt-1">Checking availability...</div>}
-                            {!isCheckingMobile && mobileCheckStatus && (
-                                <div className={`small mt-1 ${mobileCheckStatus.status === 'AVAILABLE' ? 'text-success' : 'text-danger'}`}>
-                                    {mobileCheckStatus.status === 'AVAILABLE' ? <i className="bi bi-check-circle me-1"></i> : <i className="bi bi-exclamation-circle me-1"></i>}
-                                    {mobileCheckStatus.message}
-                                </div>
-                            )}
-                        </div>
-
-                        {/* Address */}
-                        <div className={isNmcTenant ? 'col-md-12' : 'col-md-8'}>
-                            <label className="form-label">{t("Address")}</label>
-                            <input
-                                type="text"
-                                className="form-control"
-                                name="address"
-                                value={formData.address}
-                                onChange={handleChange}
-                                placeholder="Enter your address"
-                                maxLength={ADDRESS_MAX_LENGTH}
-                                title={`Address must be ${ADDRESS_MAX_LENGTH} characters or fewer`}
-                            />
                         </div>
 
                         {/* Password */}

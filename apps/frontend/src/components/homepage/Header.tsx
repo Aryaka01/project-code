@@ -10,11 +10,17 @@ type HeaderProps = {
   tenantTheme?: string;
 };
 
+const NMC_LOGIN_HREF = "https://dev-upyog.nmc.gov.in/upyog-ui/citizen/login";
+
 export default function Header({ tenantTheme = "default" }: HeaderProps) {
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const normalizedTheme = String(tenantTheme || "default").toLowerCase();
-  const loginHref = normalizedTheme === "default" ? "/login" : `/login?tenant=${normalizedTheme}`;
+  const loginHref = normalizedTheme === "nmc"
+    ? NMC_LOGIN_HREF
+    : normalizedTheme === "default"
+      ? "/login"
+      : `/login?tenant=${normalizedTheme}`;
 
   const toggleDropdown = () => {
     setIsDropdownOpen(!isDropdownOpen);
@@ -66,7 +72,7 @@ export default function Header({ tenantTheme = "default" }: HeaderProps) {
               aria-expanded="false" onClick={toggleDropdown}>
                 Login                
                 <svg className="ms-2" width="14" height="8" viewBox="0 0 14 8" fill="none" xmlns="http://www.w3.org/2000/svg">
-                  <path d="M0.849976 0.850098L6.84998 6.8501L12.85 0.850098" stroke="#7A1E1C" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+                  <path d="M0.849976 0.850098L6.84998 6.8501L12.85 0.850098" stroke="#7A1E1C" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"/>
                 </svg>
               </button>
 
