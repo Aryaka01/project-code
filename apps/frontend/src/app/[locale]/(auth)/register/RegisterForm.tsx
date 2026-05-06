@@ -1213,6 +1213,7 @@ export default function RegisterForm() {
                             <button type="submit" className="btn btn-primary justify-content-center" disabled={submitting}>
                                 {submitting ? t('Registering') : t('Register')}
                             </button>
+                        </div>
 
                         <div className="text-center mt-3">
                             <p>
@@ -1220,7 +1221,6 @@ export default function RegisterForm() {
                             </p>
                         </div>
                     </div>
-                </div>
             </form>
 
             {otpModalOpen && (
@@ -1283,6 +1283,7 @@ export default function RegisterForm() {
                     </div>
                 </div>
             )}
+            </div>
         </div>
     );
 }
