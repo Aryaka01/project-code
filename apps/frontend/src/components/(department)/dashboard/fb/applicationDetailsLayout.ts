@@ -144,11 +144,10 @@ function flattenFormData(formData: Record<string, unknown>): Record<string, unkn
   const visit = (node: unknown) => {
     if (!node || typeof node !== 'object' || Array.isArray(node)) return;
     for (const [key, value] of Object.entries(node as Record<string, unknown>)) {
+      flat[key] = value;
       if (value && typeof value === 'object' && !Array.isArray(value)) {
         visit(value);
-        continue;
       }
-      flat[key] = value;
     }
   };
 
@@ -187,13 +186,34 @@ function fallbackSections(
     });
   }
 
-  return categoryOrder
+  const initialSections = categoryOrder
     .filter((key) => (grouped[key]?.length || 0) > 0)
     .map((key) => ({
       key,
       title: categoryNames[key] || 'General',
       fields: grouped[key].sort((a, b) => (a.preference || 0) - (b.preference || 0)),
     }));
+
+  // Merge sections with < 3 fields
+  const mergedSections: ApplicationDisplaySection[] = [];
+  let current: ApplicationDisplaySection | null = null;
+
+  for (const section of initialSections) {
+    if (!current) {
+      current = { ...section };
+    } else if (current.fields.length < 3 || section.fields.length < 3) {
+      current.fields = [...current.fields, ...section.fields];
+      if (current.title !== section.title && current.title.length < 30) {
+        current.title = `${current.title} & ${section.title}`;
+      }
+    } else {
+      mergedSections.push(current);
+      current = { ...section };
+    }
+  }
+  if (current) mergedSections.push(current);
+
+  return mergedSections;
 }
 
 function isEmptyValue(value: unknown): boolean {

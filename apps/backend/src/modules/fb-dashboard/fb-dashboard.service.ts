@@ -344,6 +344,14 @@ export class FbDashboardService {
       categoryMappings.map(cm => [catMappingKey(cm.page_id, cm.category_id), cm.preference])
     );
 
+    // Fetch category names for mapping
+    const categoryIds = [...new Set(builderFields.map(f => f.category_id).filter(Boolean))];
+    const categoryMasters = await this.prisma.formCategory.findMany({
+      where: { id: { in: categoryIds as number[] } },
+      select: { id: true, categoryName: true, categoryCode: true },
+    });
+    const categoryMap = new Map(categoryMasters.map(c => [c.id, c]));
+
     // Build field schema with global sort key: pagePreference → categoryPreference → fieldPreference
     const fieldSchema = builderFields
       .filter((f) => f.formField?.formCheckId)
@@ -352,11 +360,14 @@ export class FbDashboardService {
         const catPref = catPreferenceMap.get(catMappingKey(f.page_id, f.category_id)) ?? 999;
         const fieldPref = f.preference || 0;
         const globalOrder = pagePref * 100000 + catPref * 1000 + fieldPref;
+        
+        const cat = categoryMap.get(f.category_id);
+
         return {
           fieldCode: f.formField!.formCheckId,
           label: f.custom_label || f.formField!.name || f.formField!.formCheckId,
-          categoryCode: f.formField?.category?.categoryCode ?? null,
-          categoryName: f.formField?.category?.categoryName ?? 'General',
+          categoryCode: cat?.categoryCode ?? f.formField?.category?.categoryCode ?? null,
+          categoryName: cat?.categoryName ?? f.formField?.category?.categoryName ?? 'General',
           inputType: f.input_type,
           gridSpan: f.gridSpan || 12,
           preference: globalOrder,
@@ -753,12 +764,26 @@ export class FbDashboardService {
         });
       }
 
+      // Fetch Payment Info
+      const payment = await this.prisma.paymentDetail.findFirst({
+        where: { applicationId: submissionId },
+        orderBy: { created: 'desc' }
+      });
+
       return {
         formName: processName,
         formTypeId,
         step: v2Task.forwardLevel,
         allowPaymentDemand: !!processJson?.allowPaymentDemand,
         categories: Array.from(categoryMap.values()),
+        paymentDetails: payment ? {
+          paymentId: Number(payment.paymentId),
+          amount: payment.amount,
+          statusCode: payment.statusCode,
+          txnStatus: payment.txnStatus,
+          created: payment.created.toISOString(),
+          bifurcationDetails: payment.bifurcationDetails as any[],
+        } : null,
       };
     }
 

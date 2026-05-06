@@ -210,20 +210,23 @@ export class WorkflowBuilderEngineService {
     }
 
     // ─── Standard transition ─────────────────────
-    const newForwardLevel = Number(instance.forwardLevel) + 1;
+    const isSelfChallan = actionCode.toUpperCase() === 'CHALLAN' && targetProcess.processCode === currentProcess.processCode;
+    const newForwardLevel = isSelfChallan ? Number(instance.forwardLevel) : Number(instance.forwardLevel) + 1;
 
-    await this.prisma.tWorkflowForwardLevel.update({
-      where: { id: forwardLevelId },
-      data: {
-        currentProcessCode: targetProcess.processCode,
-        currentProcessName: targetProcess.name,
-        forwardLevel: newForwardLevel,
-        currentRoleId: targetProcess.roleId || null,
-        activeProcessIds: [targetProcess.processCode] as any,
-        status: targetProcess.nodeType === 'END' ? 'COMPLETED' : 'ACTIVE',
-        completedAt: targetProcess.nodeType === 'END' ? new Date() : undefined,
-      },
-    });
+    if (!isSelfChallan) {
+      await this.prisma.tWorkflowForwardLevel.update({
+        where: { id: forwardLevelId },
+        data: {
+          currentProcessCode: targetProcess.processCode,
+          currentProcessName: targetProcess.name,
+          forwardLevel: newForwardLevel,
+          currentRoleId: targetProcess.roleId || null,
+          activeProcessIds: [targetProcess.processCode] as any,
+          status: targetProcess.nodeType === 'END' ? 'COMPLETED' : 'ACTIVE',
+          completedAt: targetProcess.nodeType === 'END' ? new Date() : undefined,
+        },
+      });
+    }
 
     // Create audit log
     await this.prisma.tWorkflowAudit.create({
@@ -257,33 +260,48 @@ export class WorkflowBuilderEngineService {
 
     // Sync t_forward_application: mark current row as actioned
     const now = new Date();
-    await this.prisma.forwardApplication.updateMany({
-      where: {
-        appSubId: Number(instance.applicationId),
-        nextRoleId: actorRoleId || null,
-        approvStatus: 'P',
-      },
-      data: {
-        verifierUserId: Number(actorUserId),
-        actionStatus: actionCode.slice(0, 10), // Truncate to match DB schema (VarChar 10)
-        verifierUserComment: remarks || null,
-        approvStatus: 'V',
-        updatedDateTime: now,
-        commentDate: now,
-      },
-    });
-
-    // If not END, create a new forward row for the next step's role
-    if (targetProcess.nodeType !== 'END') {
-      await this.prisma.forwardApplication.create({
-        data: {
+    if (!isSelfChallan) {
+      await this.prisma.forwardApplication.updateMany({
+        where: {
           appSubId: Number(instance.applicationId),
-          nextRoleId: targetProcess.roleId || null,
-          forwardedDeptId: instance.departmentId,
-          actionStatus: actionCode,
+          nextRoleId: actorRoleId || null,
           approvStatus: 'P',
-          createdOn: now,
-          userAgent: userAgent || 'WorkflowEngineV2',
+        },
+        data: {
+          verifierUserId: Number(actorUserId),
+          actionStatus: actionCode.slice(0, 10), // Truncate to match DB schema (VarChar 10)
+          verifierUserComment: remarks || null,
+          approvStatus: 'V',
+          updatedDateTime: now,
+          commentDate: now,
+        },
+      });
+
+      // If not END, create a new forward row for the next step's role
+      if (targetProcess.nodeType !== 'END') {
+        await this.prisma.forwardApplication.create({
+          data: {
+            appSubId: Number(instance.applicationId),
+            nextRoleId: targetProcess.roleId || null,
+            forwardedDeptId: instance.departmentId,
+            actionStatus: actionCode,
+            approvStatus: 'P',
+            createdOn: now,
+            userAgent: userAgent || 'WorkflowEngineV2',
+          },
+        });
+      }
+    } else {
+      // Just update current row for challan generation
+      await this.prisma.forwardApplication.updateMany({
+        where: {
+          appSubId: Number(instance.applicationId),
+          nextRoleId: actorRoleId || null,
+          approvStatus: 'P',
+        },
+        data: {
+          verifierUserComment: remarks || null,
+          updatedDateTime: now,
         },
       });
     }
@@ -315,7 +333,7 @@ export class WorkflowBuilderEngineService {
     }
 
     // ─── Handle Payment Demand Generation ────────────────────────────────
-    const demand = applicationData?.paymentDemand;
+    const demand = applicationData?._paymentDemand || applicationData?.paymentDemand;
     let finalSubStatus = subStatus;
 
     if (demand && (currentProcess.allowPaymentDemand || (processAction.payload as any)?.allowPaymentDemand)) {

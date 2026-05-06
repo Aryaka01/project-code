@@ -45,24 +45,22 @@ export class PaymentService {
       }
     });
 
+    // After payment success, set application status back to 'F' (processing)
+    // so the officer who generated the challan sees it back in their inbox.
+    // Do NOT auto-forward — the officer decides the next action.
     try {
-      // Auto-submit back to the workflow engine to unlock the application
-      const submission = await this.prisma.applicationSubmission.findUnique({
+      await this.prisma.applicationSubmission.update({
         where: { submissionId: applicationId },
+        data: { applicationStatus: 'F', applicationUpdatedDateTime: now },
       });
-      if (submission) {
-        await this.workflowRuntimeService.processAction({
-          submissionId: applicationId,
-          serviceId: submission.serviceId,
-          userId: BigInt(pendingPayment.userId ?? 2),
-          userRoleId: 2,
-          action: 'F',
-          comments: 'Payment completed successfully',
-        });
-      }
+
+      // Also update t_sp_applications
+      await this.prisma.spApplication.updateMany({
+        where: { appId: BigInt(applicationId) },
+        data: { appStatus: 'F', updatedOn: now, lastUpdatedDateTime: now },
+      });
     } catch (e: any) {
-      console.error('Workflow auto-forward failed after payment:', e?.message);
-      // We don't fail the payment if workflow forward fails (e.g., if it needs compliance docs instead)
+      console.error('Failed to update application status after payment:', e?.message);
     }
 
     return {

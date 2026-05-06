@@ -23,6 +23,7 @@ const NIKAHNAMA_TRANSLATION = 'UK-FCL-04020_0';
 
 // Religion conversion
 const CONVERSION_CERTIFICATE = 'UK-FCL-04022_0';
+const ADDITIONAL_DOCUMENTS_CATEGORY = 'UK-CAT-525_0';
 
 /* =========================
    MARRIAGE INVITATION
@@ -97,14 +98,8 @@ function isWidowedStatus(value: unknown): boolean {
 }
 
 function isMuslim(value: unknown): boolean {
-  const token = normalize(value);
-  if (!token) return false;
-
-  // Handles label-style values ("Muslim", "Islam") and mixed text values.
-  if (token.includes('muslim') || token.includes('islam')) return true;
-
-  // Common coded values seen in master/dropdown data.
-  return ['2', '13', '412876'].includes(token);
+  const tokens = getReligionTokens(value);
+  return tokens.includes('religion:muslim') || tokens.includes('religion:index:2');
 }
 
 function shouldShowNikahnama(values: Record<string, any>): boolean {
@@ -115,6 +110,139 @@ function shouldShowNikahnama(values: Record<string, any>): boolean {
   if (isMuslim(solemnizerReligion)) return true;
   if (isMuslim(groomReligion) && isMuslim(brideReligion)) return true;
   return false;
+}
+
+function shouldShowConversionCertificate(values: Record<string, any>): boolean {
+  const groomReligion = values[GROOM_RELIGION];
+  const brideReligion = values[BRIDE_RELIGION];
+  if (!groomReligion || !brideReligion) return false;
+  return !areReligionsEquivalent(groomReligion, brideReligion);
+}
+
+function shouldShowAdditionalDocumentsCategory(values: Record<string, any>): boolean {
+  return shouldShowNikahnama(values) || shouldShowConversionCertificate(values);
+}
+
+function normalizeReligionAlias(token: string): string {
+  const t = String(token || '').trim().toLowerCase().replace(/\s+/g, ' ');
+  if (!t) return '';
+
+  // Canonical religion aliases (label-based + common coded values).
+  if (t.includes('muslim') || t.includes('islam') || ['2', '13', '412876'].includes(t)) return 'religion:muslim';
+  if (t.includes('hindu')) return 'religion:hindu';
+  if (t.includes('christ')) return 'religion:christian';
+  if (t.includes('sikh')) return 'religion:sikh';
+  if (t.includes('jain')) return 'religion:jain';
+  if (t.includes('buddh')) return 'religion:buddhist';
+  if (t.includes('parsi') || t.includes('zoro')) return 'religion:parsi';
+  if (t.includes('jew')) return 'religion:jewish';
+
+  return t;
+}
+
+function getReligionIndexAliases(token: string): string[] {
+  const t = String(token || '').trim().toLowerCase();
+  if (!/^\d+$/.test(t)) return [];
+
+  const n = Number(t);
+  if (!Number.isInteger(n) || n <= 0) return [];
+
+  const aliases = new Set<string>();
+
+  // Common code families observed in this service:
+  // family A: 1..20, family B: 12..31, family C: 412875..412930
+  // Example Muslim mapping: 2 <-> 13 <-> 412876 (all map to index 2).
+  if (n >= 1 && n <= 20) aliases.add(`religion:index:${n}`);
+  if (n >= 12 && n <= 31) aliases.add(`religion:index:${n - 11}`);
+  if (n >= 412875 && n <= 412930) aliases.add(`religion:index:${n - 412874}`);
+
+  return Array.from(aliases);
+}
+
+function getReligionTokens(value: unknown): string[] {
+  const out = new Set<string>();
+
+  const push = (raw: unknown) => {
+    if (raw === null || raw === undefined) return;
+    const token = String(raw).trim().toLowerCase().replace(/\s+/g, ' ');
+    if (!token) return;
+    out.add(token);
+    out.add(normalizeReligionAlias(token));
+    getReligionIndexAliases(token).forEach((alias) => out.add(alias));
+  };
+
+  const visit = (input: unknown) => {
+    if (input === null || input === undefined) return;
+
+    if (Array.isArray(input)) {
+      if (input.length > 0) visit(input[0]);
+      return;
+    }
+
+    if (typeof input === 'object') {
+      const obj = input as Record<string, unknown>;
+      push(obj.value);
+      push(obj.code);
+      push(obj.id);
+      push(obj.label);
+      push(obj.name);
+      return;
+    }
+
+    push(input);
+  };
+
+  visit(value);
+  return Array.from(out).filter(Boolean);
+}
+
+function hasAnyCommonToken(a: string[], b: string[]): boolean {
+  if (a.length === 0 || b.length === 0) return false;
+  const setA = new Set(a);
+  return b.some((token) => setA.has(token));
+}
+
+function areReligionsEquivalent(left: unknown, right: unknown): boolean {
+  const leftTokens = getReligionTokens(left);
+  const rightTokens = getReligionTokens(right);
+  if (leftTokens.length === 0 || rightTokens.length === 0) return false;
+  return hasAnyCommonToken(leftTokens, rightTokens);
+}
+
+function getAllowedSolemnizerReligionTokens(values: Record<string, any>): string[] {
+  const groomReligion = normalize(values?.[GROOM_RELIGION]);
+  const brideReligion = normalize(values?.[BRIDE_RELIGION]);
+
+  if (!groomReligion || !brideReligion) return [];
+  if (groomReligion === brideReligion) return [groomReligion];
+
+  return Array.from(new Set([groomReligion, brideReligion]));
+}
+
+function validateSolemnizerReligionSelection(
+  solemnizerReligion: unknown,
+  values: Record<string, any>,
+): string | undefined {
+  const solemnizerTokens = getReligionTokens(solemnizerReligion);
+  if (solemnizerTokens.length === 0) return undefined;
+
+  const groomTokens = getReligionTokens(values?.[GROOM_RELIGION]);
+  const brideTokens = getReligionTokens(values?.[BRIDE_RELIGION]);
+  if (groomTokens.length === 0 || brideTokens.length === 0) return undefined;
+
+  const isSameReligion = hasAnyCommonToken(groomTokens, brideTokens);
+
+  if (isSameReligion) {
+    const valid = hasAnyCommonToken(solemnizerTokens, groomTokens) || hasAnyCommonToken(solemnizerTokens, brideTokens);
+    if (valid) return undefined;
+    return 'Solemnizer religion must be the same as Bride and Groom religion';
+  }
+
+  if (hasAnyCommonToken(solemnizerTokens, groomTokens) || hasAnyCommonToken(solemnizerTokens, brideTokens)) {
+    return undefined;
+  }
+
+  return "Solemnizer religion must match either bride's or groom's religion";
 }
 
 type InvitationAnswer = 'yes' | 'no' | 'unknown';
@@ -291,10 +419,12 @@ const plugin: ServiceFormPlugin = {
     ========================= */
 
     if (fieldCode === CONVERSION_CERTIFICATE) {
-      const g = normalize(groomReligion);
-      const b = normalize(brideReligion);
-      if (!g || !b) return false;
-      return g !== b;
+      if (!groomReligion || !brideReligion) return false;
+      return !areReligionsEquivalent(groomReligion, brideReligion);
+    }
+
+    if (fieldCode === ADDITIONAL_DOCUMENTS_CATEGORY) {
+      return shouldShowAdditionalDocumentsCategory(values);
     }
 
     /* =========================
@@ -309,13 +439,13 @@ const plugin: ServiceFormPlugin = {
     }
 
     if (
-        MARRIAGE_INVITATION_FIELD &&
-        UPLOAD_GENERAL_STAMP_PAPER_FIELD &&
-        fieldCode === UPLOAD_GENERAL_STAMP_PAPER_FIELD
+      MARRIAGE_INVITATION_FIELD &&
+      UPLOAD_GENERAL_STAMP_PAPER_FIELD &&
+      fieldCode === UPLOAD_GENERAL_STAMP_PAPER_FIELD
     ) {
-  return shouldShowStampPaperUpload(values);
-    }    
-    
+      return shouldShowStampPaperUpload(values);
+    }
+
 
     /* =========================
        Default
@@ -424,9 +554,13 @@ const plugin: ServiceFormPlugin = {
     }
 
     if (
-        fieldCode === UPLOAD_GENERAL_STAMP_PAPER_FIELD && isInvitationNo(invitationStatus) && !value) {
-        return 'Upload General Stamp Paper is required';
-      }
+      fieldCode === UPLOAD_GENERAL_STAMP_PAPER_FIELD && isInvitationNo(invitationStatus) && !value) {
+      return 'Upload General Stamp Paper is required';
+    }
+
+    if (fieldCode === SOLEMNIZER_RELIGION) {
+      return validateSolemnizerReligionSelection(value, allValues || {});
+    }
 
     return undefined;
   },
@@ -435,7 +569,7 @@ const plugin: ServiceFormPlugin = {
     if (fieldCode === UPLOAD_INVITATION_CARD_FIELD) {
       return shouldShowInvitationUpload(values);
     }
-      if (fieldCode === UPLOAD_GENERAL_STAMP_PAPER_FIELD) {
+    if (fieldCode === UPLOAD_GENERAL_STAMP_PAPER_FIELD) {
       return shouldShowStampPaperUpload(values);
     }
 

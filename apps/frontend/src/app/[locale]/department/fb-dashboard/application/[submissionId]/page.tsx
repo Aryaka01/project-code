@@ -74,15 +74,82 @@ function getFileNameFromValue(val: unknown): string {
 }
 
 function renderValue(val: unknown, baseApiUrl: string): ReactNode {
-  if (val === null || val === undefined || val === '') return '—';
-  if (typeof val === 'boolean') return val ? 'Yes' : 'No';
+  if (val === null || val === undefined || val === '') return <span style={{ color: '#cbd5e1' }}>—</span>;
+  if (typeof val === 'boolean') return (
+    <span style={{ 
+      background: val ? '#f0fdf4' : '#fef2f2', 
+      color: val ? '#166534' : '#991b1b', 
+      padding: '2px 8px', 
+      borderRadius: '4px', 
+      fontSize: '0.75rem', 
+      fontWeight: 600,
+      border: `1px solid ${val ? '#bbf7d0' : '#fecaca'}` 
+    }}>
+      {val ? 'Yes' : 'No'}
+    </span>
+  );
 
-  const filePath = getFilePathFromValue(val);
-  if (filePath) {
-    const fileName = getFileNameFromValue(val) || 'View uploaded file';
+  if (Array.isArray(val)) {
+    if (val.length === 0) return <span style={{ color: '#cbd5e1' }}>—</span>;
+    const first = val[0];
+    if (first && typeof first === 'object' && getFilePathFromValue(first)) {
+      return (
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginTop: '4px' }}>
+          {val.map((item, idx) => {
+            const path = getFilePathFromValue(item);
+            if (!path) return <span key={idx}>{String(item)}</span>;
+            const name = getFileNameFromValue(item) || `Document ${idx + 1}`;
+            const isImage = /\.(jpg|jpeg|png|gif|webp)$/i.test(path);
+            
+            return (
+              <a 
+                key={idx} 
+                href={buildDocumentUrl(path, baseApiUrl)} 
+                target="_blank" 
+                rel="noreferrer" 
+                style={{ 
+                  display: 'flex', 
+                  alignItems: 'center', 
+                  gap: '8px',
+                  background: '#f8fafc',
+                  border: '1px solid #e2e8f0',
+                  padding: '6px 12px',
+                  borderRadius: '6px',
+                  color: '#2563eb', 
+                  textDecoration: 'none', 
+                  fontSize: '0.8rem',
+                  fontWeight: 600,
+                  transition: 'all 0.2s'
+                }}
+                onMouseOver={(e) => {
+                  e.currentTarget.style.background = '#eff6ff';
+                  e.currentTarget.style.borderColor = '#3b82f6';
+                }}
+                onMouseOut={(e) => {
+                  e.currentTarget.style.background = '#f8fafc';
+                  e.currentTarget.style.borderColor = '#e2e8f0';
+                }}
+              >
+                <span>{isImage ? '🖼️' : '📄'}</span>
+                <span style={{ maxWidth: '150px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  {name}
+                </span>
+              </a>
+            );
+          })}
+        </div>
+      );
+    }
+    return val.map(v => typeof v === 'object' ? JSON.stringify(v) : String(v)).join(', ');
+  }
+
+  const singlePath = getFilePathFromValue(val);
+  if (singlePath) {
+    const name = getFileNameFromValue(val);
+    const isImage = /\.(jpg|jpeg|png|gif|webp)$/i.test(singlePath);
     return (
-      <a href={buildDocumentUrl(filePath, baseApiUrl)} target="_blank" rel="noreferrer" style={{ color: '#2563eb', textDecoration: 'underline', fontWeight: 600 }}>
-        {fileName}
+      <a href={buildDocumentUrl(singlePath, baseApiUrl)} target="_blank" rel="noreferrer" style={{ display: "inline-flex", alignItems: "center", gap: "8px", background: "#f8fafc", border: "1px solid #e2e8f0", padding: "6px 12px", borderRadius: "6px", color: "#2563eb", textDecoration: "none", fontSize: "0.8rem", fontWeight: 600, marginTop: "4px" }}>
+        <span>{isImage ? "🖼️" : "📄"}</span><span style={{ maxWidth: "200px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{name}</span>
       </a>
     );
   }
@@ -98,9 +165,51 @@ function renderValue(val: unknown, baseApiUrl: string): ReactNode {
     return trimmed;
   }
 
-  if (Array.isArray(val)) return val.join(', ');
   if (typeof val === 'object') return JSON.stringify(val);
   return String(val);
+}
+
+
+function MetaField({ label, value, icon }: { label: string; value: string; icon?: string }) {
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+      <div style={{ fontSize: '0.72rem', color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.05em', fontWeight: 600 }}>{label}</div>
+      <div style={{ fontSize: '0.92rem', fontWeight: 700, color: '#1e293b', display: 'flex', alignItems: 'center', gap: 6 }}>
+        {icon && <span>{icon}</span>}
+        {value}
+      </div>
+    </div>
+  );
+}
+
+function getCategoryTheme(title: string) {
+  const t = title.toLowerCase();
+  if (t.includes('witness') || t.includes('personal') || t.includes('promoter') || t.includes('applicant')) {
+    return { bg: '#f0fdf4', text: '#166534', border: '#bbf7d0', accent: '#22c55e', icon: '👤' };
+  }
+  if (t.includes('address') || t.includes('location')) {
+    return { bg: '#eff6ff', text: '#1e40af', border: '#bfdbfe', accent: '#3b82f6', icon: '📍' };
+  }
+  if (t.includes('document')) {
+    return { bg: '#f5f3ff', text: '#5b21b6', border: '#ddd6fe', accent: '#8b5cf6', icon: '📁' };
+  }
+  if (t.includes('payment') || t.includes('fee') || t.includes('cost')) {
+    return { bg: '#fffbeb', text: '#92400e', border: '#fef3c7', accent: '#f59e0b', icon: '💰' };
+  }
+  if (t.includes('bank')) {
+    return { bg: '#fdf2f8', text: '#9d174d', border: '#fbcfe8', accent: '#ec4899', icon: '🏦' };
+  }
+  if (t.includes('land') || t.includes('plot') || t.includes('project')) {
+    return { bg: '#f0f9ff', text: '#075985', border: '#bae6fd', accent: '#0ea5e9', icon: '🏗️' };
+  }
+  return { bg: '#f8fafc', text: '#334155', border: '#e2e8f0', accent: '#64748b', icon: '📝' };
+}
+
+function toTitleCase(str: string): string {
+  return str.replace(
+    /\w\S*/g,
+    (txt) => txt.charAt(0).toUpperCase() + txt.substr(1).toLowerCase()
+  );
 }
 
 export default function FbApplicationViewPage() {
@@ -195,16 +304,39 @@ export default function FbApplicationViewPage() {
         ) : (
           <>
             {/* Meta card */}
-            <div style={{ background: '#fff', border: '1px solid #e5e7eb', borderRadius: 10, padding: '1.25rem 1.5rem', marginBottom: '1.25rem', boxShadow: '0 1px 3px rgba(0,0,0,0.06)' }}>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: '14px 24px' }}>
-                <MetaField label="Application ID"  value={`#${submissionId}`} />
-                <MetaField label="Service"         value={appView?.serviceName || appView?.serviceId || '—'} />
-                <MetaField label="Unit / Company"  value={appView?.unitName || '—'} />
-                <MetaField label="Submitted On"    value={appView?.createdDate ? new Date(appView.createdDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '—'} />
-                <MetaField label="Last Updated"    value={appView?.updatedDate ? new Date(appView.updatedDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '—'} />
+            <div style={{ 
+              background: 'linear-gradient(135deg, #fff 0%, #f8fafc 100%)', 
+              border: '1px solid #e2e8f0', 
+              borderRadius: 16, 
+              padding: '1.75rem', 
+              marginBottom: '1.5rem', 
+              boxShadow: '0 10px 15px -3px rgba(0,0,0,0.05), 0 4px 6px -2px rgba(0,0,0,0.02)',
+              position: 'relative',
+              overflow: 'hidden'
+            }}>
+              <div style={{ position: 'absolute', top: 0, left: 0, width: '4px', height: '100%', background: '#3b82f6' }}></div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: '24px 32px' }}>
+                <MetaField label="Application ID"  value={`#${submissionId}`} icon="🆔" />
+                <MetaField label="Service"         value={appView?.serviceName || appView?.serviceId || '—'} icon="🛠️" />
+                <MetaField label="Unit / Company"  value={appView?.unitName || '—'} icon="🏢" />
+                <MetaField label="Submitted On"    value={appView?.createdDate ? new Date(appView.createdDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '—'} icon="📅" />
+                <MetaField label="Last Updated"    value={appView?.updatedDate ? new Date(appView.updatedDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '—'} icon="🕒" />
                 <div>
-                  <div style={{ fontSize: '0.72rem', color: '#6b7280', textTransform: 'uppercase', letterSpacing: '0.05em', fontWeight: 600, marginBottom: 4 }}>Status</div>
-                  <span style={{ background: sStyle.bg, color: sStyle.color, borderRadius: 999, padding: '3px 12px', fontSize: '0.8rem', fontWeight: 700, border: `1px solid ${sStyle.color}33` }}>
+                  <div style={{ fontSize: '0.72rem', color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.05em', fontWeight: 600, marginBottom: 6 }}>Status</div>
+                  <span style={{ 
+                    background: sStyle.bg, 
+                    color: sStyle.color, 
+                    borderRadius: 8, 
+                    padding: '6px 14px', 
+                    fontSize: '0.75rem', 
+                    fontWeight: 800, 
+                    border: `1px solid ${sStyle.color}44`,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 8,
+                    boxShadow: `0 2px 4px ${sStyle.color}15`
+                  }}>
+                    <span style={{ width: 8, height: 8, borderRadius: '50%', background: sStyle.color, animation: statusCode === 'P' ? 'pulse 2s infinite' : 'none' }}></span>
                     {appView?.statusLabel || statusCode}
                   </span>
                 </div>
@@ -212,27 +344,92 @@ export default function FbApplicationViewPage() {
             </div>
 
             {/* Form Data by Category */}
-            <Accordion title="📄 Application Details" defaultOpen={false}>
+            <Accordion title="📄 Application Details" defaultOpen={true}>
               {sections.length === 0 ? (
                 <div style={{ color: '#9ca3af', fontSize: '0.875rem', paddingTop: '1rem' }}>No form data available.</div>
               ) : (
-                <div style={{ background: '#fff', border: '1px solid #e5e7eb', borderRadius: '8px', padding: '24px', boxShadow: '0 1px 3px rgba(0,0,0,0.05)', marginTop: '1rem' }}>
-                  <div className="row g-3">
-                    {sections.map((section) =>
-                      section.fields.map((f, i) => {
-                        const span = f.gridSpan || 4;
-                        const bsClass = `col-12 col-md-${span}`;
-                        return (
-                          <div key={`${section.key}-${i}`} className={bsClass}>
-                            <div style={{ display: 'flex', flexDirection: 'column', gap: 4, padding: '6px 0', borderBottom: '1px solid #f9fafb' }}>
-                              <span style={{ fontSize: '0.875rem', color: '#111827', fontWeight: 700 }}>{f.label}</span>
-                              <span style={{ fontSize: '0.78rem', color: '#6b7280', fontWeight: 400 }}>{renderValue(f.value, apiBaseUrl)}</span>
+                <div style={{ marginTop: '1rem' }}>
+                  {sections.map((section) => {
+                    const theme = getCategoryTheme(section.title);
+                    return (
+                      <div key={section.key} style={{ 
+                        background: '#fff', 
+                        border: '1px solid #e2e8f0', 
+                        borderLeft: `5px solid ${theme.accent}`,
+                        borderRadius: '12px', 
+                        padding: '24px', 
+                        boxShadow: '0 4px 6px -1px rgba(0,0,0,0.02), 0 2px 4px -1px rgba(0,0,0,0.01)', 
+                        marginBottom: '1.75rem',
+                        position: 'relative',
+                        transition: 'transform 0.2s, box-shadow 0.2s'
+                      }}>
+                        <div style={{ 
+                          fontSize: '1.05rem', 
+                          fontWeight: 700, 
+                          color: theme.text, 
+                          borderBottom: `1px solid ${theme.border}55`,
+                          paddingBottom: 16,
+                          marginBottom: 24,
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between'
+                        }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                            <div style={{ 
+                              width: 36, 
+                              height: 36, 
+                              borderRadius: 10, 
+                              background: theme.bg, 
+                              display: 'flex', 
+                              alignItems: 'center', 
+                              justifyContent: 'center',
+                              fontSize: '1.2rem',
+                              border: `1px solid ${theme.border}`
+                            }}>
+                              {theme.icon}
                             </div>
+                            {toTitleCase(section.title)}
                           </div>
-                        );
-                      })
-                    )}
-                  </div>
+                          <div style={{ fontSize: '0.7rem', color: theme.text, fontWeight: 700, background: theme.bg, padding: '4px 10px', borderRadius: 6, border: `1px solid ${theme.border}` }}>
+                            {section.fields.length} FIELDS
+                          </div>
+                        </div>
+                        <div style={{ 
+                          display: "grid", 
+                          gridTemplateColumns: "repeat(auto-fill, minmax(400px, 1fr))", 
+                          gap: "24px 48px",
+                        }}>
+                          {section.fields.map((f, i) => {
+                            const span = f.gridSpan || 4;
+                            const gridColumn = span >= 12 ? "1 / -1" : "auto";
+                            return (
+                              <div key={`${section.key}-${i}`} style={{ 
+                                gridColumn,
+                                display: 'flex', 
+                                flexDirection: 'column', 
+                                gap: 8, 
+                                height: '100%' 
+                              }}>
+                                <span style={{ fontSize: '0.75rem', color: '#64748b', fontWeight: 600, letterSpacing: '0.02em', lineHeight: 1.4 }}>
+                                  {f.label}
+                                </span>
+                                <div style={{ 
+                                  fontSize: '0.95rem', 
+                                  color: '#0f172a', 
+                                  fontWeight: 600, 
+                                  minHeight: '1.4rem', 
+                                  lineHeight: 1.6,
+                                  wordBreak: 'break-word'
+                                }}>
+                                  {renderValue(f.value, apiBaseUrl)}
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
               )}
               {addMoreGroups.length > 0 && (
@@ -319,16 +516,6 @@ export default function FbApplicationViewPage() {
     </>
   );
 }
-
-function MetaField({ label, value }: { label: string; value: string }) {
-  return (
-    <div>
-      <div style={{ fontSize: '0.72rem', color: '#6b7280', textTransform: 'uppercase', letterSpacing: '0.05em', fontWeight: 600, marginBottom: 4 }}>{label}</div>
-      <div style={{ fontSize: '0.875rem', color: '#111827', fontWeight: 600 }}>{value}</div>
-    </div>
-  );
-}
-
 // Fallback renderer when no form schema available
 function RawFormData({ formData }: { formData: Record<string, unknown> }) {
   return (

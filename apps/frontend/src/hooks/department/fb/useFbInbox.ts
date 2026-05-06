@@ -157,6 +157,14 @@ export type OfficerFormData = {
   step:       number | null;
   allowPaymentDemand?: boolean;
   categories: OfficerFormCategory[];
+  paymentDetails?: {
+    paymentId: number;
+    amount: number;
+    statusCode: string;
+    txnStatus: string;
+    created: string;
+    bifurcationDetails?: any[];
+  } | null;
 };
 
 export const useOfficerForm = (submissionId?: number) =>
