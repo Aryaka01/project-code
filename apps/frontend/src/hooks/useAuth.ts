@@ -5,13 +5,14 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import apiClient from '@/lib/api-client';
 import { useAuthStore } from '@/store/authStore';
 import { useRouter } from '@/navigation';
-import { usePathname } from 'next/navigation';
+import { usePathname, useSearchParams } from 'next/navigation';
 import { useLocale } from 'next-intl';
 import { ACTIVE_TENANT_SLUG_STORAGE_KEY } from './useTheme';
 
 export function useAuth() {
   const router = useRouter();
   const pathname = usePathname();
+  const searchParams = useSearchParams();
   const locale = useLocale();
   const queryClient = useQueryClient();
   const autoLogoutRef = useRef(false);
@@ -42,6 +43,13 @@ export function useAuth() {
     pathname?.includes('/incentive-calculator') ||
     pathname?.includes('/incentive-report') ||
     pathname?.includes('/kya');
+  const hasIncomingNmcAccessToken = Boolean(
+    String(
+      searchParams?.get('accessToken') ||
+        searchParams?.get('access_token') ||
+        '',
+    ).trim(),
+  );
 
   // Fetch User Profile Query
   const {
@@ -180,6 +188,10 @@ export function useAuth() {
 
   // Handle Auth Errors (401 Redirects)
   useEffect(() => {
+    if (hasIncomingNmcAccessToken) {
+      return;
+    }
+
     if (isProfileError || profileData?.unauthenticated) {
       // Guard: if the store already has a user from a prior successful fetch,
       // do NOT clear state — trigger a refetch instead to re-verify.
@@ -202,7 +214,7 @@ export function useAuth() {
         router.replace(getTenantAwareLoginPath());
       }
     }
-  }, [getTenantAwareLoginPath, isProfileError, isActuallyUnauthorized, profileData, setUser, setResources, setError, isPublicRoute, router, queryClient]);
+  }, [getTenantAwareLoginPath, hasIncomingNmcAccessToken, isProfileError, isActuallyUnauthorized, profileData, setUser, setResources, setError, isPublicRoute, router, queryClient]);
 
   // Logout Function
   const logout = useCallback(async () => {
@@ -234,6 +246,10 @@ export function useAuth() {
   // This prevents false logouts caused by stale React Query cache returning
   // { unauthenticated: true } momentarily during client-side navigation.
   useEffect(() => {
+    if (hasIncomingNmcAccessToken) {
+      return;
+    }
+
     if (autoLogoutRef.current) return;
 
     if (!isProfileLoading && isActuallyUnauthorized && !isPublicRoute) {
@@ -247,7 +263,7 @@ export function useAuth() {
       autoLogoutRef.current = true;
       logout();
     }
-  }, [isProfileLoading, isActuallyUnauthorized, isPublicRoute, logout, queryClient]);
+  }, [hasIncomingNmcAccessToken, isProfileLoading, isActuallyUnauthorized, isPublicRoute, logout, queryClient]);
 
   // loading stays true until React Query finishes AND the useEffect has
   // synced profileData into the Zustand store (hasFetched becomes true).

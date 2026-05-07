@@ -35,6 +35,7 @@ model users {
   thirdPartyInspector      ThirdPartyInspector?
   user_logs                user_logs[]
   assignments              UserRoleAssignment[]
+  external_auth_sessions   external_auth_sessions[]
   user_tokens              user_tokens[]
   department               MasterData?          @relation("UserDepartment", fields: [department_id], references: [id])
   project                  TenantProject?       @relation(fields: [project_id], references: [id])
@@ -625,6 +626,30 @@ model user_tokens {
   user       users           @relation(fields: [user_id], references: [id], onDelete: Cascade)
 
   @@map("user_tokens")
+}
+
+model external_auth_sessions {
+  id                       BigInt    @id @default(autoincrement())
+  user_id                  BigInt
+  provider                 String    @db.VarChar(50)
+  external_username        String?   @db.VarChar(255)
+  access_token             String?   @db.Text
+  refresh_token            String?   @db.Text
+  token_type               String?   @db.VarChar(50)
+  scope                    String?   @db.VarChar(255)
+  access_token_expires_at  DateTime? @db.Timestamptz(6)
+  refresh_token_expires_at DateTime? @db.Timestamptz(6)
+  last_validated_at        DateTime? @db.Timestamptz(6)
+  revoked_at               DateTime? @db.Timestamptz(6)
+  raw_token_payload        Json?
+  created_at               DateTime  @default(now()) @db.Timestamptz(6)
+  updated_at               DateTime  @updatedAt @db.Timestamptz(6)
+  user                     users     @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@unique([user_id, provider], map: "uq_external_auth_sessions_user_provider")
+  @@index([provider], map: "idx_external_auth_sessions_provider")
+  @@index([external_username], map: "idx_external_auth_sessions_external_username")
+  @@map("external_auth_sessions")
 }
 
 model roles {

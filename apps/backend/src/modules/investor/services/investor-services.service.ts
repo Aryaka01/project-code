@@ -326,9 +326,9 @@ export class InvestorServicesService {
 
     const department = service.department_id
       ? await this.prisma.department.findUnique({
-          where: { id: service.department_id },
-          select: { uniqueTag: true },
-        })
+        where: { id: service.department_id },
+        select: { uniqueTag: true },
+      })
       : null;
 
     const sanitizedFormData = this.sanitizeBuilderFormData(dto.formData, dto.currentStep);
@@ -511,9 +511,9 @@ export class InvestorServicesService {
 
     const department = service.department_id
       ? await this.prisma.department.findUnique({
-          where: { id: service.department_id },
-          select: { uniqueTag: true },
-        })
+        where: { id: service.department_id },
+        select: { uniqueTag: true },
+      })
       : null;
 
     const now = new Date();
@@ -524,23 +524,23 @@ export class InvestorServicesService {
       currentStatus === nextStatus
         ? submission
         : await this.prisma.applicationSubmission.update({
-            where: { submissionId: dto.submissionId },
-            data: {
-              applicationStatus: nextStatus,
-              applicationUpdatedDateTime: now,
-              ipAddress,
-              userAgent,
-            },
-            select: {
-              submissionId: true,
-              serviceId: true,
-              formId: true,
-              parentSubId: true,
-              unitName: true,
-              landrigionId: true,
-              applicationStatus: true,
-            },
-          });
+          where: { submissionId: dto.submissionId },
+          data: {
+            applicationStatus: nextStatus,
+            applicationUpdatedDateTime: now,
+            ipAddress,
+            userAgent,
+          },
+          select: {
+            submissionId: true,
+            serviceId: true,
+            formId: true,
+            parentSubId: true,
+            unitName: true,
+            landrigionId: true,
+            applicationStatus: true,
+          },
+        });
 
     let spApp = await this.prisma.spApplication.findFirst({
       where: { appId: BigInt(dto.submissionId) },
@@ -1112,9 +1112,9 @@ export class InvestorServicesService {
     const now = new Date();
     const department = service.department_id
       ? await this.prisma.department.findUnique({
-          where: { id: service.department_id },
-          select: { uniqueTag: true },
-        })
+        where: { id: service.department_id },
+        select: { uniqueTag: true },
+      })
       : null;
     const spTag = department?.uniqueTag || '';
 
@@ -1144,16 +1144,16 @@ export class InvestorServicesService {
       );
       if (submitKey) {
         const transition = transitionMap[submitKey];
-         // Handle both formats: nextRoleId (single) and next_roles (array)
-         let resolved = Number(transition?.nextRoleId ?? transition?.next_role_id ?? NaN);
-         if (!Number.isFinite(resolved) || resolved <= 0) {
-           // If not found, try to get first role from next_roles array
-           const nextRoles = transition?.next_roles ?? transition?.nextRoles;
-           if (Array.isArray(nextRoles) && nextRoles.length > 0) {
-             resolved = Number(nextRoles[0]);
-           }
-         }
-         if (Number.isFinite(resolved) && resolved > 0) nextRoleId = resolved;
+        // Handle both formats: nextRoleId (single) and next_roles (array)
+        let resolved = Number(transition?.nextRoleId ?? transition?.next_role_id ?? NaN);
+        if (!Number.isFinite(resolved) || resolved <= 0) {
+          // If not found, try to get first role from next_roles array
+          const nextRoles = transition?.next_roles ?? transition?.nextRoles;
+          if (Array.isArray(nextRoles) && nextRoles.length > 0) {
+            resolved = Number(nextRoles[0]);
+          }
+        }
+        if (Number.isFinite(resolved) && resolved > 0) nextRoleId = resolved;
       }
     }
 
@@ -1532,14 +1532,16 @@ export class InvestorServicesService {
       select: { service_name: true, nameInHindi: true, service_id: true, dms: true },
     });
 
-    // popup_data fetched via raw SQL so it works before Prisma client regeneration
+    // popup_data and enable_preview fetched via raw SQL so it works before Prisma client regeneration
     let popupData: string | null = null;
+    let enablePreview: boolean = false;
     try {
-      const popupRows = await this.prisma.$queryRawUnsafe<{ popup_data: string | null }[]>(
-        `SELECT popup_data FROM m_service WHERE service_id = ANY($1::text[]) LIMIT 1`,
+      const popupRows = await this.prisma.$queryRawUnsafe<{ popup_data: string | null; enable_preview: boolean }[]>(
+        `SELECT popup_data, enable_preview FROM m_service WHERE service_id = ANY($1::text[]) LIMIT 1`,
         serviceIdCandidates,
       );
       popupData = popupRows[0]?.popup_data ?? null;
+      enablePreview = popupRows[0]?.enable_preview ?? false;
     } catch { /* column may not exist yet */ }
 
     const pages = await this.prisma.formPageMaster.findMany({
@@ -1756,6 +1758,7 @@ export class InvestorServicesService {
       formName: mapping.form_name,
       dms: service?.dms ? (typeof service.dms === 'string' ? JSON.parse(service.dms) : service.dms) : null,
       popupData: popupData || null,
+      enable_preview: enablePreview,
       pages: pagesOut,
       rules,
     };
@@ -1810,12 +1813,12 @@ export class InvestorServicesService {
       const hasPendingPayment = pendingPayments.some(p => p.applicationId === Number(sub.submissionId));
       return {
         submissionId: sub.submissionId.toString(),
-        serviceCode:  sub.serviceId,
-        serviceName:  serviceMap.get(sub.serviceId) || 'Unknown Service',
-        formId:       sub.formId ?? null,
-        status:       statusCode,
-        statusLabel:  actionLabelMap.get(statusCode) || statusCode,
-        submittedOn:  sub.applicationCreatedDate,
+        serviceCode: sub.serviceId,
+        serviceName: serviceMap.get(sub.serviceId) || 'Unknown Service',
+        formId: sub.formId ?? null,
+        status: statusCode,
+        statusLabel: actionLabelMap.get(statusCode) || statusCode,
+        submittedOn: sub.applicationCreatedDate,
         pendingPayment: hasPendingPayment,
       };
     });
