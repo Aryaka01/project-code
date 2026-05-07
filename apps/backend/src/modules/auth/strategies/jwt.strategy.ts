@@ -2,6 +2,7 @@ import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { PassportStrategy } from '@nestjs/passport';
 import { Strategy } from 'passport-jwt';
 import { Request } from 'express';
+import { createHash } from 'crypto';
 import { PrismaService } from '../../database/prisma.service';
 
 const jwtUserSelect = {
@@ -41,6 +42,26 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
   }
 
   async validate(payload: any) {
+    const sessionId = typeof payload?.jti === 'string' ? payload.jti.trim() : '';
+
+    if (sessionId) {
+      const activeSession = await this.prisma.user_tokens.findFirst({
+        where: {
+          token_hash: createHash('sha256').update(sessionId).digest('hex'),
+          token_type: 'SSO_EXTERNAL',
+          used_at: null,
+        },
+        select: {
+          id: true,
+          expires_at: true,
+        },
+      });
+
+      if (!activeSession || activeSession.expires_at < new Date()) {
+        throw new UnauthorizedException('Session expired or revoked');
+      }
+    }
+
     // Your token uses `sub` for user id
     const userId = BigInt(payload.sub);
 

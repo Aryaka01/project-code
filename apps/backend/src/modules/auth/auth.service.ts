@@ -15,7 +15,9 @@ import { UpdateProfileDto } from './dto/update-profile.dto';
 import { ResponseHelper } from '../../common/response.helper';
 import { MailService } from '../mail/mail.service';
 import { v4 as uuidv4 } from 'uuid';
+import { createHash } from 'crypto';
 const MIN_NMC_REGISTRATION_AGE = 18;
+const NMC_EXTERNAL_PROVIDER = 'NMC';
 
 type UserLogType =
   | 'LOGIN_SUCCESS'
@@ -257,7 +259,7 @@ export class AuthService {
     const activationDispatch = await this.dispatchActivationLink(user, 'register');
 
     return {
-      accessToken: this.generateToken(user),
+      accessToken: await this.generateToken(user),
       user: this.mapUserResponse(user),
       ...(isNmcRegistration
         ? { redirectUrl: this.getNmcCitizenLoginUrl() }
@@ -294,6 +296,127 @@ export class AuthService {
         mobileDigits,
       ),
     });
+  }
+
+  async validateNmcToken(accessToken?: string) {
+    const normalizedAccessToken = (accessToken || '').trim();
+
+    if (!normalizedAccessToken) {
+      throw new BadRequestException('accessToken is required.');
+    }
+
+    const payload = await this.requestNmcTokenValidationPayload(
+      normalizedAccessToken,
+    );
+    await this.touchExternalAuthSessionByAccessToken(
+      NMC_EXTERNAL_PROVIDER,
+      normalizedAccessToken,
+    );
+
+    return ResponseHelper.success('NMC token validated successfully', payload);
+  }
+
+  async bootstrapNmcSession(accessToken?: string) {
+    const normalizedAccessToken = (accessToken || '').trim();
+
+    if (!normalizedAccessToken) {
+      throw new BadRequestException('accessToken is required.');
+    }
+
+    const validationPayload = await this.requestNmcTokenValidationPayload(
+      normalizedAccessToken,
+    );
+    const user = await this.findUserForBapLogout(
+      this.extractUserIdentifiersFromNmcPayload(validationPayload),
+    );
+
+    if (!user) {
+      throw new UnauthorizedException(
+        'No linked BAP account found for the provided NMC token.',
+      );
+    }
+
+    await this.syncExternalAuthSessionFromValidatedToken(
+      user.id,
+      normalizedAccessToken,
+      validationPayload,
+    );
+
+    await this.prisma.users.update({
+      where: { id: user.id },
+      data: { last_login_at: new Date() },
+      select: { id: true },
+    });
+
+    await this.logUserEvent(
+      user.id,
+      user.email,
+      'LOGIN_SUCCESS',
+      'User logged in via validated NMC token',
+      user.user_type,
+    );
+
+    const sessionData = await this.buildAuthenticatedSessionData(user.id);
+
+    return ResponseHelper.success('NMC session bootstrapped successfully', {
+      accessToken: await this.generateToken(sessionData.userRecord),
+      user: sessionData.user,
+      profile: sessionData.profile,
+      resources: sessionData.resources,
+    });
+  }
+
+  async getNmcAccessToken(body: {
+    username?: string;
+    password?: string;
+    userName?: string;
+    tenantId?: string;
+    scope?: string;
+    userType?: string;
+  }) {
+    const username = (body.username || '').trim();
+    const password = body.password || '';
+
+    if (!username) {
+      throw new BadRequestException('username is required.');
+    }
+
+    if (!password) {
+      throw new BadRequestException('password is required.');
+    }
+
+    const params = new URLSearchParams();
+    params.set('grant_type', 'password');
+    params.set('userName', body.userName?.trim() || '');
+    params.set('password', password);
+    params.set('username', username);
+    params.set('userType', body.userType?.trim() || this.getNmcTokenUserType());
+    params.set('tenantId', body.tenantId?.trim() || this.getNmcTokenTenantId());
+    params.set('scope', body.scope?.trim() || this.getNmcTokenScope());
+
+    const payload = await this.postFormToNmcTokenService(params);
+    await this.syncExternalAuthSessionFromNmcTokenPayload(payload);
+
+    return ResponseHelper.success('NMC access token fetched successfully', payload);
+  }
+
+  async refreshNmcAccessToken(refreshToken?: string) {
+    const normalizedRefreshToken = (refreshToken || '').trim();
+
+    if (!normalizedRefreshToken) {
+      throw new BadRequestException('refreshToken is required.');
+    }
+
+    const params = new URLSearchParams();
+    params.set('grant_type', 'refresh_token');
+    params.set('refresh_token', normalizedRefreshToken);
+
+    const payload = await this.postFormToNmcTokenService(params);
+    await this.syncExternalAuthSessionFromNmcTokenPayload(payload, {
+      refreshTokenHint: normalizedRefreshToken,
+    });
+
+    return ResponseHelper.success('NMC access token refreshed successfully', payload);
   }
 
   async login(dto: LoginDto) {
@@ -366,7 +489,7 @@ export class AuthService {
         : [];
 
       return ResponseHelper.success('Login successful', {
-        accessToken: this.generateToken(user),
+        accessToken: await this.generateToken(user),
         user: this.mapUserResponse(user),
         profile: this.mapProfile(user),
         resources,
@@ -507,13 +630,257 @@ export class AuthService {
     return ResponseHelper.success('Password updated successfully');
   }
 
-  private generateToken(user: any): string {
+  async logoutCurrentSession(accessToken?: string, currentUser?: any) {
+    const revoked = await this.revokeAccessSessionFromJwt(accessToken);
+
+    if (currentUser?.id) {
+      await this.logUserEvent(
+        BigInt(currentUser.id),
+        currentUser.email ?? null,
+        'LOGOUT',
+        revoked
+          ? 'User logged out and local session revoked'
+          : 'User logged out',
+        currentUser.userType ?? 'INVESTOR',
+      );
+    }
+
+    return ResponseHelper.success('Logged out successfully', {
+      revoked,
+    });
+  }
+
+  async logoutFromBap(body: { accessToken?: string }) {
+    const normalizedAccessToken = (body.accessToken || '').trim();
+
+    if (!normalizedAccessToken) {
+      throw new BadRequestException('accessToken is required.');
+    }
+
+    const payload = await this.requestNmcTokenValidationPayload(
+      normalizedAccessToken,
+    );
+    const user = await this.findUserForBapLogout(
+      this.extractUserIdentifiersFromNmcPayload(payload),
+    );
+
+    if (!user) {
+      return ResponseHelper.success('No matching local session found.', {
+        matched: false,
+        revokedSessions: 0,
+      });
+    }
+
+    const revokedSessions = await this.revokeAllActiveSessionsForUser(user.id);
+    await this.revokeExternalAuthSessionForUser(user.id, NMC_EXTERNAL_PROVIDER);
+
+    await this.logUserEvent(
+      user.id,
+      user.email,
+      'LOGOUT',
+      'Session revoked by BAP logout webhook using validated NMC token',
+      user.user_type,
+    );
+
+    return ResponseHelper.success('Local session revoked successfully.', {
+      matched: true,
+      revokedSessions,
+    });
+  }
+
+  private async generateToken(user: any): Promise<string> {
+    const sessionId = uuidv4();
     const payload = {
       sub: user.id.toString(),
       email: user.email,
       userType: user.user_type,
+      jti: sessionId,
     };
-    return this.jwtService.sign(payload);
+    const token = this.jwtService.sign(payload);
+
+    await this.prisma.user_tokens.create({
+      data: {
+        user_id: user.id,
+        token_hash: this.hashSessionIdentifier(sessionId),
+        token_type: 'SSO_EXTERNAL',
+        expires_at: this.buildAccessTokenExpiryDate(),
+      },
+    });
+
+    return token;
+  }
+
+  private getJwtExpirationSeconds() {
+    const configuredValue = parseInt(process.env.JWT_EXPIRATION || '3600', 10);
+    return Number.isFinite(configuredValue) && configuredValue > 0
+      ? configuredValue
+      : 3600;
+  }
+
+  private buildAccessTokenExpiryDate() {
+    return new Date(Date.now() + this.getJwtExpirationSeconds() * 1000);
+  }
+
+  private async buildAuthenticatedSessionData(userId: bigint) {
+    const user = await this.prisma.users.findUnique({
+      where: { id: userId },
+      select: authUserSelect,
+    });
+
+    if (!user || user.deleted_at) {
+      throw new UnauthorizedException('User not found');
+    }
+
+    const resources = user.role_id
+      ? await this.getResourcesForRole(user.role_id)
+      : [];
+
+    return {
+      userRecord: user,
+      user: this.mapUserResponse(user),
+      profile: this.mapProfile(user),
+      resources,
+    };
+  }
+
+  private hashSessionIdentifier(value: string) {
+    return createHash('sha256').update(value).digest('hex');
+  }
+
+  private async revokeAccessSessionFromJwt(accessToken?: string | null) {
+    const token = (accessToken || '').trim();
+
+    if (!token) {
+      return false;
+    }
+
+    try {
+      const payload = this.jwtService.verify(token, {
+        secret: process.env.JWT_SECRET || 'your-secret-key',
+      }) as { jti?: string };
+      const sessionId = payload?.jti?.trim();
+
+      if (!sessionId) {
+        return false;
+      }
+
+      const result = await this.prisma.user_tokens.updateMany({
+        where: {
+          token_hash: this.hashSessionIdentifier(sessionId),
+          token_type: 'SSO_EXTERNAL',
+          used_at: null,
+        },
+        data: {
+          used_at: new Date(),
+        },
+      });
+
+      return result.count > 0;
+    } catch {
+      return false;
+    }
+  }
+
+  private async revokeAllActiveSessionsForUser(userId: bigint) {
+    const result = await this.prisma.user_tokens.updateMany({
+      where: {
+        user_id: userId,
+        token_type: 'SSO_EXTERNAL',
+        used_at: null,
+      },
+      data: {
+        used_at: new Date(),
+      },
+    });
+
+    return result.count;
+  }
+
+  private async findUserForBapLogout(criteria: {
+    username?: string | null;
+    mobile?: string | null;
+  }) {
+    if (criteria.username) {
+      const profile = await this.prisma.investor_profiles.findFirst({
+        where: {
+          username: {
+            equals: criteria.username,
+            mode: 'insensitive',
+          },
+          user: {
+            deleted_at: null,
+          },
+        },
+        select: {
+          user: {
+            select: userBaseSelect,
+          },
+        },
+      });
+
+      if (profile?.user) {
+        return profile.user;
+      }
+    }
+
+    if (criteria.mobile) {
+      return this.findExistingUserByMobile(criteria.mobile);
+    }
+
+    return null;
+  }
+
+  private extractUserIdentifiersFromNmcPayload(payload: any): {
+    username?: string | null;
+    mobile?: string | null;
+  } {
+    const candidates = [
+      payload,
+      payload?.user,
+      payload?.User,
+      payload?.userInfo,
+      payload?.UserInfo,
+      payload?.data?.user,
+      payload?.data?.User,
+      payload?.data?.userInfo,
+      payload?.data?.UserInfo,
+    ].filter(Boolean);
+
+    for (const candidate of candidates) {
+      const normalized = Array.isArray(candidate) ? candidate[0] : candidate;
+
+      if (!normalized || typeof normalized !== 'object') {
+        continue;
+      }
+
+      const username = this.normalizeString(
+        normalized.userName ??
+          normalized.username ??
+          normalized.user_name ??
+          null,
+      );
+      const mobile = this.toMobileDigits(
+        normalized.mobileNumber ??
+          normalized.mobile ??
+          normalized.mobile_number ??
+          null,
+      );
+
+      if (username || mobile) {
+        return {
+          username: username || null,
+          mobile: mobile || null,
+        };
+      }
+    }
+
+    throw new BadRequestException(
+      'Unable to identify applicant from validated NMC token.',
+    );
+  }
+
+  private normalizeString(value: unknown): string {
+    return typeof value === 'string' ? value.trim() : '';
   }
 
   private mapUserResponse(user: any) {
@@ -965,6 +1332,39 @@ export class AuthService {
     );
   }
 
+  private getNmcTokenUrl(): string {
+    return (
+      process.env.NMC_TOKEN_URL?.trim() ||
+      'https://dev-upyog.nmc.gov.in/user/oauth/token'
+    );
+  }
+
+  private getNmcValidateTokenBaseUrl(): string {
+    return (
+      process.env.NMC_VALIDATE_TOKEN_URL?.trim() ||
+      'https://dev-upyog.nmc.gov.in/user/_validateToken'
+    );
+  }
+
+  private getNmcTokenBasicAuthorization(): string {
+    return (
+      process.env.NMC_TOKEN_BASIC_AUTH?.trim() ||
+      'Basic ZWdvdi11c2VyLWNsaWVudDo='
+    );
+  }
+
+  private getNmcTokenTenantId(): string {
+    return process.env.NMC_TOKEN_TENANT_ID?.trim() || 'pg.cityb';
+  }
+
+  private getNmcTokenScope(): string {
+    return process.env.NMC_TOKEN_SCOPE?.trim() || 'read';
+  }
+
+  private getNmcTokenUserType(): string {
+    return process.env.NMC_TOKEN_USER_TYPE?.trim() || 'CITIZEN';
+  }
+
   private buildNmcCitizenCreateUrl(): string {
     const configuredUrl =
       process.env.NMC_UPYOG_CREATE_USER_URL?.trim() ||
@@ -999,6 +1399,30 @@ export class AuthService {
     return url.toString();
   }
 
+  private buildNmcValidateTokenUrl(accessToken: string) {
+    const url = new URL(this.getNmcValidateTokenBaseUrl());
+    url.searchParams.set('access_token', accessToken);
+    return url.toString();
+  }
+
+  private buildExternalAccessTokenExpiryDate(expiresIn: unknown) {
+    const rawValue =
+      typeof expiresIn === 'string' ? parseInt(expiresIn, 10) : expiresIn;
+
+    if (typeof rawValue !== 'number' || !Number.isFinite(rawValue) || rawValue <= 0) {
+      return null;
+    }
+
+    return new Date(Date.now() + rawValue * 1000);
+  }
+
+  private async requestNmcTokenValidationPayload(accessToken: string) {
+    return this.postJsonToNmcService(this.buildNmcValidateTokenUrl(accessToken), {
+      requestInfo: {},
+      user: {},
+    });
+  }
+
   private buildNmcOtpHeaders() {
     const headers: Record<string, string> = {
       Accept: 'application/json, text/plain, */*',
@@ -1013,6 +1437,32 @@ export class AuthService {
 
     const origin = process.env.NMC_OTP_ORIGIN?.trim();
     const referer = process.env.NMC_OTP_REFERER?.trim();
+
+    if (origin) {
+      headers.Origin = origin;
+    }
+
+    if (referer) {
+      headers.Referer = referer;
+    }
+
+    return headers;
+  }
+
+  private buildNmcTokenHeaders(contentType: string) {
+    const headers: Record<string, string> = {
+      Accept: 'application/json, text/plain, */*',
+      'Content-Type': contentType,
+      Authorization: this.getNmcTokenBasicAuthorization(),
+      'Accept-Language':
+        process.env.NMC_TOKEN_ACCEPT_LANGUAGE?.trim() || 'en-US,en;q=0.9',
+      'User-Agent':
+        process.env.NMC_TOKEN_USER_AGENT?.trim() ||
+        'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36 Edg/147.0.0.0',
+    };
+
+    const origin = process.env.NMC_TOKEN_ORIGIN?.trim();
+    const referer = process.env.NMC_TOKEN_REFERER?.trim();
 
     if (origin) {
       headers.Origin = origin;
@@ -1109,6 +1559,28 @@ export class AuthService {
     }
 
     return false;
+  }
+
+  private isNmcOAuthTokenSuccessful(payload: any): boolean {
+    return (
+      typeof payload?.access_token === 'string' &&
+      payload.access_token.trim().length > 0
+    );
+  }
+
+  private extractNmcTokenServiceMessage(payload: any): string | null {
+    if (
+      typeof payload?.error_description === 'string' &&
+      payload.error_description.trim()
+    ) {
+      return payload.error_description.trim();
+    }
+
+    if (typeof payload?.error === 'string' && payload.error.trim()) {
+      return payload.error.trim();
+    }
+
+    return this.extractOtpServiceMessage(payload);
   }
 
   private async syncNmcCitizenAccount(dto: RegisterDto) {
@@ -1245,6 +1717,296 @@ export class AuthService {
     }
 
     return parsedPayload;
+  }
+
+  private async postJsonToNmcService(url: string, body: Record<string, any>) {
+    let response: Response;
+
+    try {
+      response = await fetch(url, {
+        method: 'POST',
+        headers: {
+          Accept: 'application/json, text/plain, */*',
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(body),
+      });
+    } catch {
+      throw new BadRequestException(
+        'Unable to reach NMC service right now. Please try again.',
+      );
+    }
+
+    const rawText = await response.text();
+    let parsedPayload: any = {};
+
+    if (rawText) {
+      try {
+        parsedPayload = JSON.parse(rawText);
+      } catch {
+        parsedPayload = { raw: rawText };
+      }
+    }
+
+    if (!response.ok) {
+      throw new BadRequestException(
+        this.extractNmcTokenServiceMessage(parsedPayload) ||
+          'NMC service request failed. Please try again.',
+      );
+    }
+
+    return parsedPayload;
+  }
+
+  private async postFormToNmcTokenService(body: URLSearchParams) {
+    const url = new URL(this.getNmcTokenUrl());
+    url.searchParams.set('_', String(Date.now()));
+
+    let response: Response;
+
+    try {
+      response = await fetch(url.toString(), {
+        method: 'POST',
+        headers: this.buildNmcTokenHeaders(
+          'application/x-www-form-urlencoded',
+        ),
+        body: body.toString(),
+      });
+    } catch {
+      throw new BadRequestException(
+        'Unable to reach NMC token service right now. Please try again.',
+      );
+    }
+
+    const rawText = await response.text();
+    let parsedPayload: any = {};
+
+    if (rawText) {
+      try {
+        parsedPayload = JSON.parse(rawText);
+      } catch {
+        parsedPayload = { raw: rawText };
+      }
+    }
+
+    if (!response.ok || !this.isNmcOAuthTokenSuccessful(parsedPayload)) {
+      throw new BadRequestException(
+        this.extractNmcTokenServiceMessage(parsedPayload) ||
+          'Unable to fetch NMC token right now. Please try again.',
+      );
+    }
+
+    return parsedPayload;
+  }
+
+  private async syncExternalAuthSessionFromNmcTokenPayload(
+    payload: any,
+    options?: { refreshTokenHint?: string | null },
+  ) {
+    const accessToken = this.normalizeString(payload?.access_token);
+
+    if (!accessToken) {
+      return;
+    }
+
+    const validationPayload =
+      await this.requestNmcTokenValidationPayload(accessToken);
+    const identifiers =
+      this.extractUserIdentifiersFromNmcPayload(validationPayload);
+
+    let user = await this.findUserForBapLogout(identifiers);
+
+    if (!user && options?.refreshTokenHint) {
+      user = await this.findUserByExternalRefreshToken(
+        NMC_EXTERNAL_PROVIDER,
+        options.refreshTokenHint,
+      );
+    }
+
+    if (!user) {
+      return;
+    }
+
+    const refreshToken =
+      this.normalizeString(payload?.refresh_token) ||
+      this.normalizeString(options?.refreshTokenHint);
+    const tokenType = this.normalizeString(payload?.token_type) || null;
+    const scope = this.normalizeString(payload?.scope) || null;
+
+    const accessTokenExpiresAt = this.buildExternalAccessTokenExpiryDate(
+      payload?.expires_in,
+    );
+    const refreshTokenExpiresAt = this.buildExternalAccessTokenExpiryDate(
+      payload?.refresh_expires_in,
+    );
+    const now = new Date();
+
+    await this.prisma.$executeRaw(
+      Prisma.sql`
+        INSERT INTO "external_auth_sessions" (
+          "user_id",
+          "provider",
+          "external_username",
+          "access_token",
+          "refresh_token",
+          "token_type",
+          "scope",
+          "access_token_expires_at",
+          "refresh_token_expires_at",
+          "last_validated_at",
+          "revoked_at",
+          "raw_token_payload",
+          "created_at",
+          "updated_at"
+        )
+        VALUES (
+          ${user.id},
+          ${NMC_EXTERNAL_PROVIDER},
+          ${identifiers.username || null},
+          ${accessToken},
+          ${refreshToken || null},
+          ${tokenType},
+          ${scope},
+          ${accessTokenExpiresAt},
+          ${refreshTokenExpiresAt},
+          ${now},
+          ${null},
+          CAST(${JSON.stringify(payload)} AS jsonb),
+          ${now},
+          ${now}
+        )
+        ON CONFLICT ("user_id", "provider")
+        DO UPDATE SET
+          "external_username" = EXCLUDED."external_username",
+          "access_token" = EXCLUDED."access_token",
+          "refresh_token" = EXCLUDED."refresh_token",
+          "token_type" = EXCLUDED."token_type",
+          "scope" = EXCLUDED."scope",
+          "access_token_expires_at" = EXCLUDED."access_token_expires_at",
+          "refresh_token_expires_at" = EXCLUDED."refresh_token_expires_at",
+          "last_validated_at" = EXCLUDED."last_validated_at",
+          "revoked_at" = EXCLUDED."revoked_at",
+          "raw_token_payload" = EXCLUDED."raw_token_payload",
+          "updated_at" = EXCLUDED."updated_at"
+      `,
+    );
+  }
+
+  private async syncExternalAuthSessionFromValidatedToken(
+    userId: bigint,
+    accessToken: string,
+    validationPayload: any,
+  ) {
+    const identifiers =
+      this.extractUserIdentifiersFromNmcPayload(validationPayload);
+    const now = new Date();
+
+    await this.prisma.$executeRaw(
+      Prisma.sql`
+        INSERT INTO "external_auth_sessions" (
+          "user_id",
+          "provider",
+          "external_username",
+          "access_token",
+          "last_validated_at",
+          "revoked_at",
+          "raw_token_payload",
+          "created_at",
+          "updated_at"
+        )
+        VALUES (
+          ${userId},
+          ${NMC_EXTERNAL_PROVIDER},
+          ${identifiers.username || null},
+          ${accessToken},
+          ${now},
+          ${null},
+          CAST(${JSON.stringify(validationPayload)} AS jsonb),
+          ${now},
+          ${now}
+        )
+        ON CONFLICT ("user_id", "provider")
+        DO UPDATE SET
+          "external_username" = EXCLUDED."external_username",
+          "access_token" = EXCLUDED."access_token",
+          "last_validated_at" = EXCLUDED."last_validated_at",
+          "revoked_at" = EXCLUDED."revoked_at",
+          "raw_token_payload" = EXCLUDED."raw_token_payload",
+          "updated_at" = EXCLUDED."updated_at"
+      `,
+    );
+  }
+
+  private async touchExternalAuthSessionByAccessToken(
+    provider: string,
+    accessToken: string,
+  ) {
+    const normalizedAccessToken = this.normalizeString(accessToken);
+
+    if (!normalizedAccessToken) {
+      return;
+    }
+
+    await this.prisma.$executeRaw(
+      Prisma.sql`
+        UPDATE "external_auth_sessions"
+        SET "last_validated_at" = ${new Date()},
+            "updated_at" = ${new Date()}
+        WHERE "provider" = ${provider}
+          AND "access_token" = ${normalizedAccessToken}
+          AND "revoked_at" IS NULL
+      `,
+    );
+  }
+
+  private async findUserByExternalRefreshToken(
+    provider: string,
+    refreshToken?: string | null,
+  ) {
+    const normalizedRefreshToken = this.normalizeString(refreshToken);
+
+    if (!normalizedRefreshToken) {
+      return null;
+    }
+
+    const rows = await this.prisma.$queryRaw<
+      Array<{
+        id: bigint;
+        email: string;
+        user_type: user_type;
+        is_email_verified: number;
+      }>
+    >(
+      Prisma.sql`
+        SELECT u."id", u."email", u."user_type", u."is_email_verified"
+        FROM "external_auth_sessions" eas
+        INNER JOIN "users" u ON u."id" = eas."user_id"
+        WHERE eas."provider" = ${provider}
+          AND eas."refresh_token" = ${normalizedRefreshToken}
+          AND eas."revoked_at" IS NULL
+          AND u."deleted_at" IS NULL
+        ORDER BY eas."updated_at" DESC
+        LIMIT 1
+      `,
+    );
+
+    return rows[0] ?? null;
+  }
+
+  private async revokeExternalAuthSessionForUser(
+    userId: bigint,
+    provider: string,
+  ) {
+    await this.prisma.$executeRaw(
+      Prisma.sql`
+        UPDATE "external_auth_sessions"
+        SET "revoked_at" = ${new Date()},
+            "updated_at" = ${new Date()}
+        WHERE "user_id" = ${userId}
+          AND "provider" = ${provider}
+          AND "revoked_at" IS NULL
+      `,
+    );
   }
 
   private async sendNmcRegistrationOtp(mobile: string) {
@@ -1406,7 +2168,7 @@ export class AuthService {
       success: true,
       message: 'Email verified successfully',
       data: {
-        accessToken: this.generateToken(user),
+        accessToken: await this.generateToken(user),
         user: this.mapUserResponse(user),
         profile: this.mapProfile(user),
         resources,
@@ -1627,6 +2389,7 @@ export class AuthService {
               select: {
                 id: true,
                 email: true,
+                user_type: true,
                 is_email_verified: true,
               },
             },
@@ -1653,6 +2416,7 @@ export class AuthService {
           select: {
             id: true,
             email: true,
+            user_type: true,
             is_email_verified: true,
           },
         },

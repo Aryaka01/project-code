@@ -67,7 +67,10 @@ const isInvestorPortalRole = (roleName?: string | null) => {
 
 function InvestorLayoutContent({ children }: { children: React.ReactNode }) {
   const { collapsed } = useSidebar();
-  const { user, loading } = useAuth();
+  const {
+    user,
+    loading,
+  } = useAuth();
   const router = useRouter();
   const pathname = usePathname();
   const { stopLoading } = useLoading();
