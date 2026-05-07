@@ -98,6 +98,8 @@ export class FbDashboardService {
         startedAt: true,
         currentProcessCode: true,
         currentProcessName: true,
+        status: true,
+        auditLogs: { orderBy: { createdAt: 'desc' }, take: 1, select: { actionCode: true, fromProcessName: true } }
       },
       orderBy: { startedAt: 'desc' },
     });
@@ -227,6 +229,9 @@ export class FbDashboardService {
     });
 
     // V2 entries (override V1 if both exist)
+    const v2TaskMap = new Map<number, any>();
+    v2Rows.forEach(r => v2TaskMap.set(Number(r.applicationId), r));
+
     v2Rows.forEach((v2) => {
       const subId = Number(v2.applicationId);
       const sub = subMap.get(subId);
@@ -234,6 +239,7 @@ export class FbDashboardService {
       const workflowStatus = this.resolveInboxStatusFromWorkflowTask(
         v2,
         sub.applicationStatus,
+        true // isCurrentActor
       );
       combinedMap.set(subId, {
         id: subId,
@@ -244,21 +250,43 @@ export class FbDashboardService {
         investorName: this.extractApplicantName(sub.fieldValue),
         department: deptMap.get(Number(sub.deptId || 0)) || 'N/A',
         receivedDate: v2.startedAt || sub.applicationUpdatedDateTime,
-        status: String(sub.applicationStatus || 'P').trim().toUpperCase(),
-        statusLabel: this.friendlyStatus(sub.applicationStatus),
+        status: workflowStatus.status,
+        statusLabel: workflowStatus.label,
         actionUrl: `/department/workflow-v2/${sub.submissionId}`,
         dueAt: null,
         slaBreached: false,
       });
     });
 
+    // Fetch V2 states for historical acted items to resolve their status correctly
+    const actedV2IdsToFetch = Array.from(actedV2Ids).filter(id => !v2TaskMap.has(id));
+    if (actedV2IdsToFetch.length > 0) {
+      const actedV2TaskRows = await this.prisma.tWorkflowForwardLevel.findMany({
+        where: { applicationId: { in: actedV2IdsToFetch.map(id => BigInt(id)) } },
+        select: { applicationId: true, status: true, currentProcessName: true, auditLogs: { orderBy: { createdAt: 'desc' }, take: 1, select: { actionCode: true, fromProcessName: true } } }
+      });
+      actedV2TaskRows.forEach(r => v2TaskMap.set(Number(r.applicationId), r));
+    }
+
     // ACTED BY ME entries (if not already handled by v1/v2 pending)
     actedByMeIds.forEach((id) => {
       if (combinedMap.has(id)) return;
       const sub = subMap.get(id);
       if (!sub) return;
-      
+
       const isV2 = actedV2Ids.has(id);
+      let rowStatus = String(sub.applicationStatus || 'P').trim().toUpperCase();
+      let rowLabel = this.friendlyStatus(sub.applicationStatus);
+
+      if (isV2) {
+        const v2Task = v2TaskMap.get(id);
+        if (v2Task) {
+          const ws = this.resolveInboxStatusFromWorkflowTask(v2Task, sub.applicationStatus, false);
+          rowStatus = ws.status;
+          rowLabel = ws.label;
+        }
+      }
+
       combinedMap.set(id, {
         id,
         submissionId: id,
@@ -268,8 +296,8 @@ export class FbDashboardService {
         investorName: this.extractApplicantName(sub.fieldValue),
         department: deptMap.get(Number(sub.deptId || 0)) || 'N/A',
         receivedDate: sub.applicationUpdatedDateTime,
-        status: String(sub.applicationStatus || 'P').trim().toUpperCase(),
-        statusLabel: this.friendlyStatus(sub.applicationStatus),
+        status: rowStatus,
+        statusLabel: rowLabel,
         actionUrl: isV2 ? `/department/workflow-v2/${sub.submissionId}` : `/department/workflow/${sub.submissionId}`,
         dueAt: null,
         slaBreached: false,
@@ -360,7 +388,7 @@ export class FbDashboardService {
         const catPref = catPreferenceMap.get(catMappingKey(f.page_id, f.category_id)) ?? 999;
         const fieldPref = f.preference || 0;
         const globalOrder = pagePref * 100000 + catPref * 1000 + fieldPref;
-        
+
         const cat = categoryMap.get(f.category_id);
 
         return {
@@ -705,8 +733,22 @@ export class FbDashboardService {
 
       const finalFields = builderFields.sort((a, b) => (a.preference || 0) - (b.preference || 0));
 
+      // Filter out fields that are part of an 'Add More' group columns (they should not be shown as standalone)
+      const childFieldIds = new Set<number>();
+      finalFields.forEach(bf => {
+        bf.addMoreGroups?.forEach((g: any) => {
+          g.columns?.forEach((c: any) => {
+            if (c.builder_field_id) childFieldIds.add(Number(c.builder_field_id));
+          });
+        });
+      });
+      const filteredFields = finalFields.filter(bf => !childFieldIds.has(bf.id));
+
       const categoryMap = new Map<number, any>();
-      for (const bf of finalFields) {
+
+      // Initialize categoryMap entries in the order they first appear in the unfiltered finalFields list
+      // This ensures that category order is preserved even if the first field of a category is filtered out.
+      finalFields.forEach(bf => {
         if (!categoryMap.has(bf.category_id)) {
           const categoryName = bf.formField?.category?.categoryName || `Section ${bf.category_id}`;
           categoryMap.set(bf.category_id, {
@@ -715,6 +757,9 @@ export class FbDashboardService {
             fields: []
           });
         }
+      });
+
+      for (const bf of filteredFields) {
         categoryMap.get(bf.category_id).fields.push({
           fieldCode: bf.formField?.formCheckId || `field_${bf.id}`,
           label: bf.custom_label || bf.formField?.name,
@@ -775,7 +820,7 @@ export class FbDashboardService {
         formTypeId,
         step: v2Task.forwardLevel,
         allowPaymentDemand: !!processJson?.allowPaymentDemand,
-        categories: Array.from(categoryMap.values()),
+        categories: Array.from(categoryMap.values()).filter(c => c.fields.length > 0),
         paymentDetails: payment ? {
           paymentId: Number(payment.paymentId),
           amount: payment.amount,
@@ -914,8 +959,21 @@ export class FbDashboardService {
 
     const finalFields = builderFields.sort((a, b) => (a.preference || 0) - (b.preference || 0));
 
+    // Filter out fields that are part of an 'Add More' group columns (they should not be shown as standalone)
+    const childFieldIds = new Set<number>();
+    finalFields.forEach(bf => {
+      bf.addMoreGroups?.forEach((g: any) => {
+        g.columns?.forEach((c: any) => {
+          if (c.builder_field_id) childFieldIds.add(Number(c.builder_field_id));
+        });
+      });
+    });
+    const filteredFields = finalFields.filter(bf => !childFieldIds.has(bf.id));
+
     const categoryMap = new Map<number, any>();
-    for (const bf of finalFields) {
+
+    // Initialize categoryMap entries in the order they first appear in the unfiltered finalFields list
+    finalFields.forEach(bf => {
       if (!categoryMap.has(bf.category_id)) {
         const categoryName = bf.formField?.category?.categoryName || `Section ${bf.category_id}`;
         categoryMap.set(bf.category_id, {
@@ -924,6 +982,9 @@ export class FbDashboardService {
           fields: []
         });
       }
+    });
+
+    for (const bf of filteredFields) {
       categoryMap.get(bf.category_id).fields.push({
         ...bf.formField,
         label: bf.custom_label || bf.formField?.name,
@@ -955,7 +1016,7 @@ export class FbDashboardService {
     return {
       formName,
       formTypeId: activeFormTypeId,
-      categories: Array.from(categoryMap.values()),
+      categories: Array.from(categoryMap.values()).filter(c => c.fields.length > 0),
     };
   }
 
@@ -1363,8 +1424,13 @@ export class FbDashboardService {
     });
     const subMap = new Map(subs.map(s => [Number(s.submissionId), String(s.applicationStatus || '')]));
 
-    // V2 submission IDs (override V1 if both exist)
     const v2IdSet = new Set(v2Rows.map(r => Number(r.applicationId)).filter(id => id > 0));
+    const allV2IdsToFetch = Array.from(new Set([...Array.from(v2IdSet), ...Array.from(actedV2Ids)]));
+    const allV2Tasks = allV2IdsToFetch.length > 0 ? await this.prisma.tWorkflowForwardLevel.findMany({
+      where: { applicationId: { in: allV2IdsToFetch.map(id => BigInt(id)) } },
+      select: { applicationId: true, status: true, currentProcessName: true, auditLogs: { orderBy: { createdAt: 'desc' }, take: 1, select: { actionCode: true, fromProcessName: true } } }
+    }) : [];
+    const v2TaskMap = new Map(allV2Tasks.map(t => [Number(t.applicationId), t]));
 
     const byTab: Record<string, number> = { pending: 0, forwarded: 0, approved: 0, rejected: 0, reverted: 0 };
 
@@ -1373,8 +1439,15 @@ export class FbDashboardService {
       let resolved: string;
 
       if (v2IdSet.has(id) || actedV2Ids.has(id)) {
-        // V2 or V2 Historical: status comes directly from applicationStatus
-        resolved = String(dbStatus || 'P').trim().toUpperCase();
+        // V2 or V2 Historical: resolve status from V2 task state
+        const v2Task = v2TaskMap.get(id);
+        if (v2Task) {
+          const isCurrentActor = v2IdSet.has(id);
+          const ws = this.resolveInboxStatusFromWorkflowTask(v2Task, dbStatus, isCurrentActor);
+          resolved = ws.status;
+        } else {
+          resolved = String(dbStatus || 'P').trim().toUpperCase();
+        }
       } else if (v1FwdMeta.has(id)) {
         // V1 Pending: status resolved from forward row fields
         const fwdMeta = v1FwdMeta.get(id);
@@ -1416,19 +1489,34 @@ export class FbDashboardService {
   private resolveInboxStatusFromWorkflowTask(
     task: any,
     fallbackStatus?: string | null,
+    isCurrentActor: boolean = true
   ): { status: string; label: string } {
     const taskState = String(task?.status || '').trim().toUpperCase();
-    const lastAction = String(task?.auditLogs?.[0]?.actionCode || '').trim().toUpperCase();
+    const lastAudit = task?.auditLogs?.[0];
+    const lastAction = String(lastAudit?.actionCode || '').trim().toUpperCase();
+    const fromProcessName = String(lastAudit?.fromProcessName || '').trim();
+
+    let status = 'P';
+    let label = '';
 
     if (taskState === 'COMPLETED' && lastAction) {
-      const status = this.mapWorkflowActionCodeToStatus(lastAction) || lastAction;
-      return { status, label: this.friendlyStatus(status) };
+      status = this.mapWorkflowActionCodeToStatus(lastAction) || lastAction;
+      const actionVerb = status === 'A' ? 'Approved' : status === 'R' ? 'Rejected' : 'Processed';
+      label = fromProcessName ? `${actionVerb} by ${fromProcessName}` : `${actionVerb}`;
+    } else if (taskState === 'ACTIVE' || taskState === 'WAITING_JOIN') {
+      const processName = String(task?.currentProcessName || '').trim();
+      if (fallbackStatus === 'PD') {
+        status = 'PD';
+        label = processName ? `Payment Pending at ${processName}` : 'Payment Pending';
+      } else {
+        status = isCurrentActor ? 'P' : 'F';
+        label = processName ? (isCurrentActor ? `Pending at ${processName}` : `Forwarded to ${processName}`) : (isCurrentActor ? 'Pending' : 'Forwarded');
+      }
+    } else {
+      status = String(fallbackStatus || 'P').trim().toUpperCase();
+      label = this.friendlyStatus(status);
     }
 
-    const status = String(task?.currentProcessCode || fallbackStatus || 'P')
-      .trim()
-      .toUpperCase() || 'P';
-    const label = String(task?.currentProcessName || '').trim() || this.friendlyStatus(status);
     return { status, label };
   }
 

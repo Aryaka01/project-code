@@ -210,7 +210,12 @@ export class WorkflowBuilderEngineService {
     }
 
     // ─── Standard transition ─────────────────────
-    const isSelfChallan = actionCode.toUpperCase() === 'CHALLAN' && targetProcess.processCode === currentProcess.processCode;
+    const demand = applicationData?._paymentDemand || applicationData?.paymentDemand;
+    const isChallanAction = actionCode.toUpperCase() === 'CHALLAN';
+    
+    // Force self-transition if payment demand exists, so it stays with the current role during PD status
+    const isSelfChallan = (isChallanAction && targetProcess.processCode === currentProcess.processCode) || !!demand;
+    
     const newForwardLevel = isSelfChallan ? Number(instance.forwardLevel) : Number(instance.forwardLevel) + 1;
 
     if (!isSelfChallan) {
@@ -333,7 +338,6 @@ export class WorkflowBuilderEngineService {
     }
 
     // ─── Handle Payment Demand Generation ────────────────────────────────
-    const demand = applicationData?._paymentDemand || applicationData?.paymentDemand;
     let finalSubStatus = subStatus;
 
     if (demand && (currentProcess.allowPaymentDemand || (processAction.payload as any)?.allowPaymentDemand)) {
@@ -367,7 +371,7 @@ export class WorkflowBuilderEngineService {
         await tx.forwardApplication.create({
           data: {
             appSubId: Number(instance.applicationId),
-            nextRoleId: targetProcess.roleId || null,
+            nextRoleId: actorRoleId || currentProcess.roleId || null,
             forwardedDeptId: instance.departmentId,
             actionStatus: 'CHALLAN',
             approvStatus: 'PD',

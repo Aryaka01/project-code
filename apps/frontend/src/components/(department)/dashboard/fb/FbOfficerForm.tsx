@@ -258,6 +258,8 @@ export default function FbOfficerForm({
     return { orderedFields: fields, actionButtons: buttons };
   }, [data.categories, isPaid]);
 
+  const isPaymentPending = applicationStatus === 'PD';
+
   /* ── Actions ─────────────────────────────────────────────────────── */
   const handleAction = useCallback(async (label: string) => {
     if (!formRef.current) return;
@@ -478,16 +480,30 @@ export default function FbOfficerForm({
       </div>
 
       {/* ── Action Buttons ────────────────────────────────────────────── */}
+      {/* Payment Pending Warning */}
+      {isPaymentPending && (
+        <div className="alert alert-warning d-flex align-items-center gap-2 mb-4 py-3" style={{ borderRadius: 12, border: '1px solid #fde68a', backgroundColor: '#fffbeb' }}>
+          <AlertTriangle size={20} className="text-warning" />
+          <div>
+            <div className="fw-bold text-warning-emphasis" style={{ fontSize: '0.9rem' }}>Payment Demand Pending</div>
+            <div className="text-muted" style={{ fontSize: '0.8rem' }}>This application is waiting for payment from the applicant. Action buttons are disabled until payment is successful.</div>
+          </div>
+        </div>
+      )}
+
       {actionButtons.length > 0 && (
         <div className="d-flex flex-wrap gap-2 align-items-center p-4" style={{
           background: '#f8fafc', border: '1px solid #e5e7eb', borderTop: 'none',
           borderRadius: '0 0 10px 10px', marginBottom: '1.5rem',
         }}>
-          {actionButtons.map(f => (
-            <button key={f.fieldCode} type="button"
-              disabled={!!submitting || !!doneAction}
+          {actionButtons.map((f, i) => (
+            <button
+              key={f.fieldCode || i}
+              type="button"
               onClick={() => handleAction(f.label)}
-              style={btnStyle(f.label, !!submitting || !!doneAction)}>
+              disabled={!!submitting || !!doneAction || isPaymentPending}
+              style={btnStyle(f.label, !!submitting || !!doneAction || isPaymentPending)}
+            >
               {submitting === getActionCode(f.label) ? '…' : f.label}
             </button>
           ))}
