@@ -7,7 +7,7 @@ const nextConfig: NextConfig = {
   reactStrictMode: true,
   transpilePackages: ['primereact'],
   devIndicators: false,
-  outputFileTracingRoot: path.resolve(__dirname),
+outputFileTracingRoot: path.resolve(__dirname),
 
   // We keep Apache as the reverse proxy for /api → Nest (no Next rewrites needed)
 

@@ -84,6 +84,66 @@ export class AuthController {
   }
 
   @Public()
+  @Post('nmc/validate-token')
+  async validateNmcToken(@Body() body: { accessToken?: string }) {
+    return this.authService.validateNmcToken(body.accessToken);
+  }
+
+  @Public()
+  @Post('nmc/session/bootstrap')
+  async bootstrapNmcSession(
+    @Body() body: { accessToken?: string; redirectUrl?: string },
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const result = await this.authService.bootstrapNmcSession(body.accessToken);
+
+    if (!result.success) {
+      return ResponseHelper.error(result.message, result.error);
+    }
+
+    if (result.data?.accessToken) {
+      res.cookie('accessToken', result.data.accessToken, {
+        httpOnly: true,
+        secure: false,
+        sameSite: 'lax',
+        maxAge: 3600000,
+        path: '/',
+      });
+    }
+
+    const redirectUrl = String(body.redirectUrl || '').trim();
+    if (redirectUrl) {
+      res.redirect(302, redirectUrl);
+      return;
+    }
+
+    const { accessToken, ...responseData } = result.data || {};
+    return ResponseHelper.success(result.message, responseData);
+  }
+
+  @Public()
+  @Post('nmc/access-token')
+  async getNmcAccessToken(
+    @Body()
+    body: {
+      username?: string;
+      password?: string;
+      userName?: string;
+      tenantId?: string;
+      scope?: string;
+      userType?: string;
+    },
+  ) {
+    return this.authService.getNmcAccessToken(body);
+  }
+
+  @Public()
+  @Post('nmc/refresh-token')
+  async refreshNmcAccessToken(@Body() body: { refreshToken?: string }) {
+    return this.authService.refreshNmcAccessToken(body.refreshToken);
+  }
+
+  @Public()
   @Post('forgot-password')
   async forgotPassword(@Body('email') email: string) {
     return this.authService.forgotPassword(email);
@@ -161,7 +221,13 @@ export class AuthController {
   @SkipResourceCheck()
   @Post('logout')
   @UseGuards(JwtGuard)
-  async logout(@Res({ passthrough: true }) res: Response) {
+  async logout(
+    @Req() req: Request,
+    @CurrentUser() user: any,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    await this.authService.logoutCurrentSession(req.cookies?.accessToken, user);
+
     res.cookie('accessToken', '', {
       httpOnly: true,
       secure: false,
@@ -171,6 +237,12 @@ export class AuthController {
     });
 
     return ResponseHelper.success('Logged out successfully');
+  }
+
+  @Public()
+  @Post('bap/logout')
+  async bapLogout(@Body() body: { accessToken?: string }) {
+    return this.authService.logoutFromBap(body);
   }
 
   @Public()

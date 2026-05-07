@@ -35,10 +35,10 @@ beautifulsoup4~=4.13.4
 markdown~=3.8.2
 
 langchain==0.3.27
-langchain-core
-langchain-community
+langchain-core==0.3.85
+langchain-community==0.3.27
 langchain-chroma
-langchain-google-genai>=4.2.2
+langchain-google-genai==2.1.12
 langchain-openai>=1.2.1
 
 openai>=1.50.0
