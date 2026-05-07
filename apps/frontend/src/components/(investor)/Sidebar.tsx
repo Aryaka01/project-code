@@ -7,6 +7,7 @@ import { useTranslations } from "next-intl";
 import { useTenant } from "@/hooks/common/useTenants";
 import { useTenantProjects } from "@/hooks/common/useTenantProjects";
 import { useInvestorApplyServices } from "@/hooks/investor/useInvestorApplyServices";
+import apiClient from "@/lib/api-client";
 
 /* -------------------------
    Your existing Icons object
@@ -322,6 +323,9 @@ export default function Sidebar() {
   const tenantLogoAlt = tenant?.name?.trim() || user?.tenantName?.trim() || "Invest Uttarakhand";
   const tenantSlug = String(tenant?.slug || "").trim().toLowerCase();
   const tenantName = String(tenant?.name || user?.tenantName || "").trim().toLowerCase();
+  const isNmcTenant =
+    tenantSlug === "nmc" ||
+    String(user?.tenantSlug || "").trim().toLowerCase() === "nmc";
   const isCpcbTenant =
     tenantSlug === "cpcb" ||
     tenantSlug === "cp" ||
@@ -591,6 +595,59 @@ export default function Sidebar() {
     }
   };
 
+  const submitNmcDashboardForm = (targetUrl: string, payload: any) => {
+    if (typeof document === "undefined") {
+      return;
+    }
+
+    const requestInfo = payload?.RequestInfo || {};
+    const form = document.createElement("form");
+    form.method = "POST";
+    form.action = targetUrl;
+    form.style.display = "none";
+
+    const appendField = (name: string, value: unknown) => {
+      const input = document.createElement("input");
+      input.type = "hidden";
+      input.name = name;
+      input.value = typeof value === "string" ? value : JSON.stringify(value ?? {});
+      form.appendChild(input);
+    };
+
+    appendField("RequestInfo[apiId]", requestInfo.apiId || "Rainmaker");
+    appendField("RequestInfo[authToken]", requestInfo.authToken || "");
+    appendField("RequestInfo[msgId]", requestInfo.msgId || "");
+    appendField(
+      "RequestInfo[plainAccessRequest]",
+      requestInfo.plainAccessRequest || {},
+    );
+
+    document.body.appendChild(form);
+    form.submit();
+    form.remove();
+  };
+
+  const handleNmcDashboardLaunch = async (e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+
+    try {
+      const response = await apiClient.get("/auth/nmc/dashboard-launch");
+      const targetUrl =
+        response?.data?.data?.targetUrl ||
+        "https://dev-upyog.nmc.gov.in/upyog-ui/citizen/pgr-home";
+      const payload = response?.data?.data?.payload;
+
+      if (!payload?.RequestInfo?.authToken) {
+        throw new Error("Missing NMC auth token for dashboard launch.");
+      }
+
+      submitNmcDashboardForm(targetUrl, payload);
+    } catch (error) {
+      console.error("NMC dashboard launch failed:", error);
+    }
+  };
+
   return (
     <aside
       className={`tailwind-scope investor-sidebar investor-bg fixed top-0 left-0 z-40
@@ -643,11 +700,15 @@ export default function Sidebar() {
           const isOpen = openSubmenu === item.name;
 
           if (!hasChildren) {
+            const shouldLaunchNmcDashboard =
+              isNmcTenant && item.name === "Dashboard" && item.href === "/investor/dashboard";
+
             return (
               <Link
                 key={item.name}
                 href={withLocale(item.href || "#")}
                 prefetch
+                onClick={shouldLaunchNmcDashboard ? handleNmcDashboardLaunch : undefined}
                 className={`menu-link group flex items-center gap-3 py-2 rounded-md no-underline px-2 ${pathname === item.href ? "active" : ""}`}
               >
                 {/* ICON MUST ALWAYS BE VISIBLE */}
