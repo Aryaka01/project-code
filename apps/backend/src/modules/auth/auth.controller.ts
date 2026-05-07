@@ -92,10 +92,18 @@ export class AuthController {
   @Public()
   @Post('nmc/session/bootstrap')
   async bootstrapNmcSession(
-    @Body() body: { accessToken?: string; redirectUrl?: string },
+    @Body()
+    body: {
+      accessToken?: string;
+      refreshToken?: string;
+      redirectUrl?: string;
+    },
     @Res({ passthrough: true }) res: Response,
   ) {
-    const result = await this.authService.bootstrapNmcSession(body.accessToken);
+    const result = await this.authService.bootstrapNmcSession(
+      body.accessToken,
+      body.refreshToken,
+    );
 
     if (!result.success) {
       return ResponseHelper.error(result.message, result.error);
@@ -141,6 +149,19 @@ export class AuthController {
   @Post('nmc/refresh-token')
   async refreshNmcAccessToken(@Body() body: { refreshToken?: string }) {
     return this.authService.refreshNmcAccessToken(body.refreshToken);
+  }
+
+  @Public()
+  @Post('nmc/logout')
+  async logoutNmcSession(@Body() body: { accessToken?: string }) {
+    return this.authService.logoutNmcSession(body.accessToken);
+  }
+
+  @SkipResourceCheck()
+  @Get('nmc/dashboard-launch')
+  @UseGuards(JwtGuard)
+  async getNmcDashboardLaunch(@CurrentUser() user: any) {
+    return this.authService.getNmcDashboardLaunch(BigInt(user.id));
   }
 
   @Public()
@@ -226,7 +247,10 @@ export class AuthController {
     @CurrentUser() user: any,
     @Res({ passthrough: true }) res: Response,
   ) {
-    await this.authService.logoutCurrentSession(req.cookies?.accessToken, user);
+    const result = await this.authService.logoutCurrentSession(
+      req.cookies?.accessToken,
+      user,
+    );
 
     res.cookie('accessToken', '', {
       httpOnly: true,
@@ -236,7 +260,7 @@ export class AuthController {
       path: '/',
     });
 
-    return ResponseHelper.success('Logged out successfully');
+    return result;
   }
 
   @Public()

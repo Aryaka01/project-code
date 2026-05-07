@@ -9,6 +9,9 @@ import { usePathname, useSearchParams } from 'next/navigation';
 import { useLocale } from 'next-intl';
 import { ACTIVE_TENANT_SLUG_STORAGE_KEY } from './useTheme';
 
+const NMC_CITIZEN_LOGIN_URL =
+  'https://dev-upyog.nmc.gov.in/upyog-ui/citizen/login';
+
 export function useAuth() {
   const router = useRouter();
   const pathname = usePathname();
@@ -110,6 +113,16 @@ export function useAuth() {
       ? `/${locale}/login?tenant=${encodeURIComponent(normalizedTenantSlug)}`
       : `/${locale}/login`;
   }, [getLoginTenantParam, locale]);
+
+  const getPostLogoutPath = useCallback((tenantSlug?: string | null) => {
+    const normalizedTenantSlug = getLoginTenantParam(tenantSlug);
+
+    if (normalizedTenantSlug === 'nmc') {
+      return NMC_CITIZEN_LOGIN_URL;
+    }
+
+    return getTenantAwareLoginPath(tenantSlug);
+  }, [getLoginTenantParam, getTenantAwareLoginPath]);
 
   // Fetch Roles Query
   const { data: rolesData, refetch: fetchRolesQuery } = useQuery({
@@ -219,7 +232,7 @@ export function useAuth() {
   // Logout Function
   const logout = useCallback(async () => {
     const currentUser = useAuthStore.getState().user;
-    const loginPath = getTenantAwareLoginPath(currentUser?.tenantSlug);
+    const loginPath = getPostLogoutPath(currentUser?.tenantSlug);
     try {
       await apiClient.post('/auth/logout');
     } catch (error) {
@@ -239,7 +252,7 @@ export function useAuth() {
       }
       router.replace(loginPath);
     }
-  }, [getTenantAwareLoginPath, queryClient, setUser, setRoles, setResources, setError, setLoading, setHasFetched, router]);
+  }, [getPostLogoutPath, queryClient, setUser, setRoles, setResources, setError, setLoading, setHasFetched, router]);
 
   // Handle Auto-Logout
   // Guard: skip auto-logout if the Zustand store already holds a valid user.
