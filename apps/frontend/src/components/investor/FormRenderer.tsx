@@ -196,8 +196,8 @@ function getProjectRegistrationDateBounds(fieldCode: string, values: Record<stri
     const startValue = values?.['UK-FCL-03894_0'];
     if (!startValue) return { maxDate: today };
 
-    const startDate = new Date(startValue);
-    if (Number.isNaN(startDate.getTime())) return { maxDate: today };
+    const startDate = parseDateValue(startValue);
+    if (!startDate || Number.isNaN(startDate.getTime())) return { maxDate: today };
 
     return { minDate: startDate, maxDate: today };
 }
@@ -205,8 +205,8 @@ function getProjectRegistrationDateBounds(fieldCode: string, values: Record<stri
 function isFutureDateValue(value: unknown, inputType: string) {
     if (isEmptyValue(value)) return false;
     if (!(value instanceof Date) && typeof value !== 'string' && typeof value !== 'number') return false;
-    const date = value instanceof Date ? value : new Date(value);
-    if (Number.isNaN(date.getTime())) return false;
+    const date = value instanceof Date ? value : parseDateValue(value);
+    if (!date || Number.isNaN(date.getTime())) return false;
 
     if (inputType === 'date') {
         const today = new Date();
@@ -220,8 +220,8 @@ function isFutureDateValue(value: unknown, inputType: string) {
 function isPreviousDateValue(value: unknown, inputType: string) {
     if (isEmptyValue(value)) return false;
     if (!(value instanceof Date) && typeof value !== 'string' && typeof value !== 'number') return false;
-    const date = value instanceof Date ? value : new Date(value);
-    if (Number.isNaN(date.getTime())) return false;
+    const date = value instanceof Date ? value : parseDateValue(value);
+    if (!date || Number.isNaN(date.getTime())) return false;
 
     if (inputType === 'date') {
         const today = new Date();

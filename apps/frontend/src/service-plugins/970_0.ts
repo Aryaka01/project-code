@@ -14,18 +14,12 @@ import { parse } from 'date-fns';
 
 /**
  * Calculate the number of complete years between two date values.
- * Accepts Date objects, ISO strings, or any value parseable by `new Date()`.
+ * Accepts Date objects, ISO strings, or any value parseable by parseDate().
  * Returns null if either date is missing or unparseable.
  */
 function yearsBetween(a: any, b: any): number | null {
-  const toDate = (d: any): Date | null => {
-    if (!d) return null;
-    if (d instanceof Date) return isNaN(d.getTime()) ? null : d;
-    const dt = new Date(String(d));
-    return isNaN(dt.getTime()) ? null : dt;
-  };
-  const d1 = toDate(a);
-  const d2 = toDate(b);
+  const d1 = parseDate(a);
+  const d2 = parseDate(b);
   if (!d1 || !d2) return null;
   const [start, end] = d1 <= d2 ? [d1, d2] : [d2, d1];
   let years = end.getFullYear() - start.getFullYear();
@@ -40,18 +34,12 @@ function yearsBetween(a: any, b: any): number | null {
 
 /**
  * Extract the day of the week from a date value (Monday, Tuesday, etc.).
- * Accepts Date objects, ISO strings, or any value parseable by `new Date()`.
+ * Accepts Date objects, ISO strings, or any value parseable by parseDate().
  * Returns null if the date is missing or unparseable.
  */
 function getDayFromDate(d: any): string | null {
-  if (!d) return null;
-  let date: Date;
-  if (d instanceof Date) {
-    date = d;
-  } else {
-    date = new Date(String(d));
-  }
-  if (isNaN(date.getTime())) return null;
+  const date = parseDate(d);
+  if (!date) return null;
   const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
   return days[date.getDay()];
 }

@@ -104,14 +104,32 @@ export function getFieldDefaultValue(field: RuntimeFieldLike): Date | null {
   return getCurrentDateDefaultValue(String(field?.input_type || field?.type || ''));
 }
 
-export function buildDefaultValuesForFields(fields: RuntimeFieldLike[]): Record<string, Date> {
-  const defaults: Record<string, Date> = {};
+export function buildDefaultValuesForFields(fields: RuntimeFieldLike[]): Record<string, string | Date> {
+  const defaults: Record<string, string | Date> = {};
   for (const field of fields || []) {
     const fieldCode = String(field?.field_code || '').trim();
     if (!fieldCode) continue;
     const value = getFieldDefaultValue(field);
     if (value) {
-      defaults[fieldCode] = value;
+      // Format date as dd/MM/yyyy string for consistent form value handling
+      const inputType = String(field?.input_type || field?.type || '').toLowerCase().trim();
+      if (inputType === 'date') {
+        // Format as dd/MM/yyyy for date input
+        const day = String(value.getDate()).padStart(2, '0');
+        const month = String(value.getMonth() + 1).padStart(2, '0');
+        const year = value.getFullYear();
+        defaults[fieldCode] = `${day}/${month}/${year}`;
+      } else if (inputType === 'datetime-local') {
+        // Format as dd/MM/yyyy HH:mm for datetime input
+        const day = String(value.getDate()).padStart(2, '0');
+        const month = String(value.getMonth() + 1).padStart(2, '0');
+        const year = value.getFullYear();
+        const hours = String(value.getHours()).padStart(2, '0');
+        const minutes = String(value.getMinutes()).padStart(2, '0');
+        defaults[fieldCode] = `${day}/${month}/${year} ${hours}:${minutes}`;
+      } else {
+        defaults[fieldCode] = value;
+      }
     }
   }
   return defaults;
