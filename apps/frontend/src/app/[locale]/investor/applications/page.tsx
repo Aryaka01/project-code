@@ -165,7 +165,7 @@ export default function TrackApplicationsPage() {
           severity="success"
           tooltip="Download Certificate"
           tooltipOptions={{ position: 'top' }}
-          onClick={() => window.open(`/${params?.locale ?? 'en'}/investor/certificate_1`, '_blank')}
+          onClick={() => window.open(`/${params?.locale ?? 'en'}/investor/certificate_1?submissionId=${rowData.submissionId}`, '_blank')}
         />
       )}
     </div>

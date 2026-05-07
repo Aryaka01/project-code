@@ -337,6 +337,7 @@ export class FbDashboardService {
         applicationCreatedDate: true,
       },
     });
+    console.log('[DEBUG] getApplicationView sub:', submissionId, 'serviceId:', submission?.serviceId, 'formId:', submission?.formId);
     if (!submission) throw new Error('Submission not found');
 
     // Fetch form builder fields with labels + categories
@@ -391,9 +392,22 @@ export class FbDashboardService {
 
         const cat = categoryMap.get(f.category_id);
 
+        let label = f.custom_label || f.formField!.name || f.formField!.formCheckId;
+
+        // If it's a checkbox (declaration), try to get the full statement from static options
+        if (f.input_type === 'checkbox' && f.optionConfig?.static_options) {
+          const options = f.optionConfig.static_options as any[];
+          if (Array.isArray(options) && options.length > 0 && options[0].label) {
+            // Use the longer text (the statement) as the label
+            if (options[0].label.length > label.length || label.toLowerCase() === 'declaration') {
+              label = options[0].label;
+            }
+          }
+        }
+
         return {
           fieldCode: f.formField!.formCheckId,
-          label: f.custom_label || f.formField!.name || f.formField!.formCheckId,
+          label,
           categoryCode: cat?.categoryCode ?? f.formField?.category?.categoryCode ?? null,
           categoryName: cat?.categoryName ?? f.formField?.category?.categoryName ?? 'General',
           inputType: f.input_type,
@@ -657,6 +671,7 @@ export class FbDashboardService {
           where: { ...commonWhere, user_id: Number(officerUserId) },
           include: {
             formField: { include: { category: true } },
+            optionConfig: true,
             addMoreGroups: {
               include: {
                 columns: { include: { builderField: { include: { formField: true } } } }
@@ -673,6 +688,7 @@ export class FbDashboardService {
           where: { ...commonWhere, role_id: Number(roleId) },
           include: {
             formField: { include: { category: true } },
+            optionConfig: true,
             addMoreGroups: {
               include: {
                 columns: { include: { builderField: { include: { formField: true } } } }
@@ -696,6 +712,7 @@ export class FbDashboardService {
           },
           include: {
             formField: { include: { category: true } },
+            optionConfig: true,
             addMoreGroups: {
               include: {
                 columns: { include: { builderField: { include: { formField: true } } } }
@@ -760,9 +777,19 @@ export class FbDashboardService {
       });
 
       for (const bf of filteredFields) {
+        let label = bf.custom_label || bf.formField?.name || `field_${bf.id}`;
+        if (bf.input_type === 'checkbox' && bf.optionConfig?.static_options) {
+          const options = bf.optionConfig.static_options as any[];
+          if (Array.isArray(options) && options.length > 0 && options[0].label) {
+            if (options[0].label.length > label.length || label.toLowerCase() === 'declaration') {
+              label = options[0].label;
+            }
+          }
+        }
+
         categoryMap.get(bf.category_id).fields.push({
           fieldCode: bf.formField?.formCheckId || `field_${bf.id}`,
-          label: bf.custom_label || bf.formField?.name,
+          label,
           inputType: bf.input_type,
           placeholder: bf.placeholder,
           isRequired: bf.is_required === YnFlag.Y,
@@ -890,6 +917,7 @@ export class FbDashboardService {
         where: { ...commonWhere, user_id: Number(officerUserId) },
         include: {
           formField: { include: { category: true } },
+          optionConfig: true,
           addMoreGroups: {
             include: {
               columns: { include: { builderField: { include: { formField: true } } } }
@@ -905,6 +933,7 @@ export class FbDashboardService {
         where: { ...commonWhere, role_id: Number(roleId) },
         include: {
           formField: { include: { category: true } },
+          optionConfig: true,
           addMoreGroups: {
             include: {
               columns: { include: { builderField: { include: { formField: true } } } }
@@ -927,6 +956,7 @@ export class FbDashboardService {
         },
         include: {
           formField: { include: { category: true } },
+          optionConfig: true,
           addMoreGroups: {
             include: {
               columns: { include: { builderField: { include: { formField: true } } } }
@@ -985,9 +1015,19 @@ export class FbDashboardService {
     });
 
     for (const bf of filteredFields) {
+      let label = bf.custom_label || bf.formField?.name || `field_${bf.id}`;
+      if (bf.input_type === 'checkbox' && bf.optionConfig?.static_options) {
+        const options = bf.optionConfig.static_options as any[];
+        if (Array.isArray(options) && options.length > 0 && options[0].label) {
+          if (options[0].label.length > label.length || label.toLowerCase() === 'declaration') {
+            label = options[0].label;
+          }
+        }
+      }
+
       categoryMap.get(bf.category_id).fields.push({
         ...bf.formField,
-        label: bf.custom_label || bf.formField?.name,
+        label,
         placeholder: bf.placeholder,
         is_required: bf.is_required === YnFlag.Y,
         is_readonly: bf.is_readonly === YnFlag.Y,
@@ -1026,7 +1066,7 @@ export class FbDashboardService {
     // 1. Get serviceId for this submission
     const submission = await this.prisma.applicationSubmission.findUnique({
       where: { submissionId },
-      select: { serviceId: true },
+      select: { serviceId: true, fieldValue: true },
     });
     if (!submission) throw new Error('Submission not found');
 
@@ -1141,29 +1181,74 @@ export class FbDashboardService {
     });
     const masterMap = new Map(masters.map((m) => [Number(m.id), m.checklistDocumentName]));
 
+    const dmsDocs = latestDocs.map((d) => ({
+      mappingId: d.mappingId,
+      documentName: (() => {
+        const investorDoc = investorDocMap.get(Number(d.documentsId));
+        const masterId = Number(investorDoc?.documentMasterId || 0);
+        return (
+          checklistNameByMasterId.get(masterId) ||
+          masterMap.get(masterId) ||
+          `Document #${d.documentsId}`
+        );
+      })(),
+      fileName: d.documentFileName,
+      status: d.status || 'U',
+      statusLabel: d.status === 'V' ? 'Verified' : d.status === 'M' ? 'Mismatch' : 'Un-Verified',
+      comments: d.comments || '',
+      fileUrl: (() => {
+        const investorDoc = investorDocMap.get(Number(d.documentsId));
+        if (investorDoc?.documentPath) return `/${String(investorDoc.documentPath).replace(/^\/+/, '')}`;
+        return d.documentFileName ? `/uploads/investorDocuments/${d.iuid}/${d.documentFileName}` : null;
+      })(),
+    }));
+
+    // 8. Automatically surface documents from form-builder fieldValue
+    // First, get field labels for this service to provide human-readable document names
+    const builderFields = await this.prisma.formBuilderField.findMany({
+      where: { service_id: submission.serviceId, is_active: 'Y' },
+      select: { formField: { select: { formCheckId: true, name: true } }, custom_label: true },
+    });
+    const labelLookup = new Map<string, string>();
+    builderFields.forEach(f => {
+      const code = f.formField?.formCheckId;
+      if (code) {
+        labelLookup.set(code, f.custom_label || f.formField?.name || code);
+      }
+    });
+
+    const formDocs: any[] = [];
+    const visit = (node: any) => {
+      if (!node || typeof node !== 'object') return;
+      if (Array.isArray(node)) {
+        node.forEach(visit);
+        return;
+      }
+      // If node has filePath, it's a file object from form-builder
+      if (node.filePath && (node.fileName || node.originalName)) {
+        const code = node.fieldCode || '';
+        formDocs.push({
+          mappingId: 0,
+          documentName: labelLookup.get(code) || node.label || code || 'Form Attachment',
+          fileName: node.fileName || node.originalName,
+          status: 'U',
+          statusLabel: 'Form Attachment',
+          comments: '',
+          fileUrl: `/${String(node.filePath).replace(/^\/+/, '')}`,
+        });
+        return; 
+      }
+      Object.values(node).forEach(visit);
+    };
+    visit(submission.fieldValue || {});
+
+    // Filter out formDocs that are already in dmsDocs to avoid duplication
+    const existingUrls = new Set(dmsDocs.map(d => d.fileUrl).filter(Boolean));
+    const filteredFormDocs = formDocs.filter(fd => !existingUrls.has(fd.fileUrl));
+
     return {
       enabled,
-      documents: latestDocs.map((d) => ({
-        mappingId: d.mappingId,
-        documentName: (() => {
-          const investorDoc = investorDocMap.get(Number(d.documentsId));
-          const masterId = Number(investorDoc?.documentMasterId || 0);
-          return (
-            checklistNameByMasterId.get(masterId) ||
-            masterMap.get(masterId) ||
-            `Document #${d.documentsId}`
-          );
-        })(),
-        fileName: d.documentFileName,
-        status: d.status || 'U',
-        statusLabel: d.status === 'V' ? 'Verified' : d.status === 'M' ? 'Mismatch' : 'Un-Verified',
-        comments: d.comments || '',
-        fileUrl: (() => {
-          const investorDoc = investorDocMap.get(Number(d.documentsId));
-          if (investorDoc?.documentPath) return `/${String(investorDoc.documentPath).replace(/^\/+/, '')}`;
-          return d.documentFileName ? `/uploads/investorDocuments/${d.iuid}/${d.documentFileName}` : null;
-        })(),
-      })),
+      documents: [...dmsDocs, ...filteredFormDocs],
     };
   }
 

@@ -141,12 +141,18 @@ function normalize(text: string): string {
 function flattenFormData(formData: Record<string, unknown>): Record<string, unknown> {
   const flat: Record<string, unknown> = {};
 
-  const visit = (node: unknown) => {
+  const visit = (node: unknown, depth = 0) => {
+    if (depth > 5) return; // Prevent infinite recursion
     if (!node || typeof node !== 'object' || Array.isArray(node)) return;
+
     for (const [key, value] of Object.entries(node as Record<string, unknown>)) {
-      flat[key] = value;
+      // Prioritize deeper values if they match field codes
+      if (value !== undefined && value !== null) {
+        flat[key] = value;
+      }
+      
       if (value && typeof value === 'object' && !Array.isArray(value)) {
-        visit(value);
+        visit(value, depth + 1);
       }
     }
   };
@@ -162,7 +168,9 @@ function fallbackSections(
   const flatData = flattenFormData(formData);
   const categoryOrder: string[] = [];
   const categoryNames: Record<string, string> = {};
+  const grouped: Record<string, SectionField[]> = {};
 
+  // 1. Identify categories and their order
   for (const f of fieldSchema) {
     const key = String(f.categoryCode || f.categoryName || 'General');
     if (!categoryOrder.includes(key)) {
@@ -171,11 +179,23 @@ function fallbackSections(
     }
   }
 
-  const grouped: Record<string, SectionField[]> = {};
+  // 2. Group fields by category
   for (const f of fieldSchema) {
     const categoryKey = String(f.categoryCode || f.categoryName || 'General');
-    const value = flatData[f.fieldCode] ?? flatData[f.fieldCode.toLowerCase()];
+    
+    // Check in flatData (case-insensitive for robustness)
+    let value = flatData[f.fieldCode];
+    if (value === undefined || value === null || value === '') {
+      value = flatData[f.fieldCode.toLowerCase()];
+    }
+    
+    // If still not found, check if it's inside a 'fields' object directly (backend fallback)
+    if ((value === undefined || value === null || value === '') && formData.fields) {
+      value = (formData.fields as any)[f.fieldCode] || (formData.fields as any)[f.fieldCode.toLowerCase()];
+    }
+
     if (value === undefined || value === null || value === '') continue;
+
     if (!grouped[categoryKey]) grouped[categoryKey] = [];
     grouped[categoryKey].push({
       label: f.label,
@@ -186,6 +206,7 @@ function fallbackSections(
     });
   }
 
+  // 3. Build initial sections
   const initialSections = categoryOrder
     .filter((key) => (grouped[key]?.length || 0) > 0)
     .map((key) => ({
@@ -194,7 +215,7 @@ function fallbackSections(
       fields: grouped[key].sort((a, b) => (a.preference || 0) - (b.preference || 0)),
     }));
 
-  // Merge sections with < 3 fields
+  // 4. Merge small sections for better layout
   const mergedSections: ApplicationDisplaySection[] = [];
   let current: ApplicationDisplaySection | null = null;
 
@@ -203,7 +224,7 @@ function fallbackSections(
       current = { ...section };
     } else if (current.fields.length < 3 || section.fields.length < 3) {
       current.fields = [...current.fields, ...section.fields];
-      if (current.title !== section.title && current.title.length < 30) {
+      if (current.title !== section.title && current.title.length < 40) {
         current.title = `${current.title} & ${section.title}`;
       }
     } else {

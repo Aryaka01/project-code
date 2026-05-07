@@ -469,7 +469,8 @@ export default function FbApplicationViewPage() {
                   ))}
                 </div>
               )}
-              {!hasSchema && Object.keys(formData).length > 0 && (
+              {/* Fallback if no sections were built but data exists */}
+              {((!hasSchema) || (hasSchema && sections.length === 0)) && Object.keys(formData).length > 0 && (
                 <RawFormData formData={formData} />
               )}
             </Accordion>
@@ -518,37 +519,37 @@ export default function FbApplicationViewPage() {
 }
 // Fallback renderer when no form schema available
 function RawFormData({ formData }: { formData: Record<string, unknown> }) {
+  const displayData = formData.fields && typeof formData.fields === 'object' && !Array.isArray(formData.fields)
+    ? { ...formData, ...(formData.fields as object) }
+    : formData;
+
+  const entries = Object.entries(displayData).filter(([k]) => k !== 'fields' && k !== '__currentStep');
+
+  if (entries.length === 0) return null;
+
   return (
-    <>
-      {Object.entries(formData).map(([key, val]) => {
-        const title = key.replace(/([A-Z])/g, ' $1').replace(/_/g, ' ').trim();
-        if (val && typeof val === 'object' && !Array.isArray(val)) {
-          const entries = Object.entries(val as Record<string, unknown>).filter(([, v]) => v !== null && v !== undefined && v !== '');
-          if (!entries.length) return null;
+    <div style={{ padding: '1rem 0' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: '1rem' }}>
+        {entries.map(([key, val]) => {
+          const isObject = val && typeof val === 'object' && !Array.isArray(val);
+          
           return (
-            <div key={key} style={{ marginBottom: '1.25rem' }}>
-              <div style={{ fontWeight: 700, fontSize: '0.85rem', color: '#1e40af', background: '#eff6ff', padding: '7px 14px', borderRadius: '6px 6px 0 0', borderBottom: '2px solid #bfdbfe' }}>
-                {title}
+            <div key={key} style={{ padding: '12px', border: '1px solid #f3f4f6', borderRadius: 8, background: '#fff' }}>
+              <div style={{ fontSize: '0.75rem', fontWeight: 700, color: '#6b7280', textTransform: 'uppercase', marginBottom: 6 }}>
+                {key.replace(/_/g, ' ')}
               </div>
-              <div style={{ background: '#fff', border: '1px solid #e5e7eb', borderTop: 'none', borderRadius: '0 0 6px 6px', padding: '12px 14px' }}>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: '10px 24px' }}>
-                  {entries.map(([k, v]) => (
-                    <div key={k} style={{ display: 'flex', flexDirection: 'column', gap: 4, padding: '6px 0', borderBottom: '1px solid #f9fafb' }}>
-                      <span style={{ fontSize: '0.875rem', color: '#111827', fontWeight: 700 }}>
-                        {k.replace(/([A-Z])/g, ' $1').replace(/_/g, ' ').trim()}
-                      </span>
-                      <span style={{ fontSize: '0.78rem', color: '#6b7280', fontWeight: 400 }}>
-                        {typeof v === 'boolean' ? (v ? 'Yes' : 'No') : String(v ?? '—')}
-                      </span>
-                    </div>
-                  ))}
-                </div>
+              <div style={{ fontSize: '0.875rem', color: '#111827' }}>
+                {isObject ? (
+                  /* Simple representation for objects/files */
+                  (val as any).originalName || (val as any).fileName || 'File/Object'
+                ) : (
+                  typeof val === 'boolean' ? (val ? 'Yes' : 'No') : String(val ?? '—')
+                )}
               </div>
             </div>
           );
-        }
-        return null;
-      })}
-    </>
+        })}
+      </div>
+    </div>
   );
 }
