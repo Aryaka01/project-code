@@ -316,8 +316,9 @@ export class AuthService {
     return ResponseHelper.success('NMC token validated successfully', payload);
   }
 
-  async bootstrapNmcSession(accessToken?: string) {
+  async bootstrapNmcSession(accessToken?: string, refreshToken?: string) {
     const normalizedAccessToken = (accessToken || '').trim();
+    const normalizedRefreshToken = (refreshToken || '').trim();
 
     if (!normalizedAccessToken) {
       throw new BadRequestException('accessToken is required.');
@@ -340,6 +341,9 @@ export class AuthService {
       user.id,
       normalizedAccessToken,
       validationPayload,
+      {
+        refreshToken: normalizedRefreshToken || null,
+      },
     );
 
     await this.prisma.users.update({
@@ -407,11 +411,9 @@ export class AuthService {
       throw new BadRequestException('refreshToken is required.');
     }
 
-    const params = new URLSearchParams();
-    params.set('grant_type', 'refresh_token');
-    params.set('refresh_token', normalizedRefreshToken);
-
-    const payload = await this.postFormToNmcTokenService(params);
+    const payload = await this.requestNmcRefreshTokenPayload(
+      normalizedRefreshToken,
+    );
     await this.syncExternalAuthSessionFromNmcTokenPayload(payload, {
       refreshTokenHint: normalizedRefreshToken,
     });
@@ -631,6 +633,9 @@ export class AuthService {
   }
 
   async logoutCurrentSession(accessToken?: string, currentUser?: any) {
+    const nmcLogoutResult = currentUser?.id
+      ? await this.logoutNmcSessionForUser(BigInt(currentUser.id))
+      : { attempted: false, completed: false, message: null as string | null };
     const revoked = await this.revokeAccessSessionFromJwt(accessToken);
 
     if (currentUser?.id) {
@@ -638,15 +643,15 @@ export class AuthService {
         BigInt(currentUser.id),
         currentUser.email ?? null,
         'LOGOUT',
-        revoked
-          ? 'User logged out and local session revoked'
-          : 'User logged out',
+        this.buildLogoutEventDescription(revoked, nmcLogoutResult),
         currentUser.userType ?? 'INVESTOR',
       );
     }
 
     return ResponseHelper.success('Logged out successfully', {
       revoked,
+      nmcLogoutAttempted: nmcLogoutResult.attempted,
+      nmcLogoutCompleted: nmcLogoutResult.completed,
     });
   }
 
@@ -686,6 +691,38 @@ export class AuthService {
       matched: true,
       revokedSessions,
     });
+  }
+
+  async logoutNmcSession(accessToken?: string) {
+    const normalizedAccessToken = this.normalizeString(accessToken);
+
+    if (!normalizedAccessToken) {
+      throw new BadRequestException('accessToken is required.');
+    }
+
+    const payload = await this.postToNmcLogoutService(normalizedAccessToken);
+    await this.revokeExternalAuthSessionByAccessToken(
+      normalizedAccessToken,
+      NMC_EXTERNAL_PROVIDER,
+    );
+
+    return ResponseHelper.success('NMC session logged out successfully.', payload);
+  }
+
+  async getNmcDashboardLaunch(userId: bigint) {
+    const accessToken = await this.resolveNmcAccessTokenForUser(userId, {
+      allowUnvalidatedFallback: true,
+    });
+
+    return ResponseHelper.success(
+      'NMC dashboard launch payload generated successfully.',
+      {
+        targetUrl: this.getNmcCitizenDashboardUrl(),
+        payload: {
+          RequestInfo: this.buildNmcAuthenticatedRequestInfo(accessToken),
+        },
+      },
+    );
   }
 
   private async generateToken(user: any): Promise<string> {
@@ -1332,6 +1369,13 @@ export class AuthService {
     );
   }
 
+  private getNmcCitizenDashboardUrl(): string {
+    return (
+      process.env.NMC_PGR_HOME_URL?.trim() ||
+      'https://dev-upyog.nmc.gov.in/upyog-ui/citizen/pgr-home'
+    );
+  }
+
   private getNmcTokenUrl(): string {
     return (
       process.env.NMC_TOKEN_URL?.trim() ||
@@ -1363,6 +1407,13 @@ export class AuthService {
 
   private getNmcTokenUserType(): string {
     return process.env.NMC_TOKEN_USER_TYPE?.trim() || 'CITIZEN';
+  }
+
+  private getNmcLogoutBaseUrl(): string {
+    return (
+      process.env.NMC_LOGOUT_URL?.trim() ||
+      'https://dev-upyog.nmc.gov.in/user/_logout'
+    );
   }
 
   private buildNmcCitizenCreateUrl(): string {
@@ -1402,6 +1453,13 @@ export class AuthService {
   private buildNmcValidateTokenUrl(accessToken: string) {
     const url = new URL(this.getNmcValidateTokenBaseUrl());
     url.searchParams.set('access_token', accessToken);
+    return url.toString();
+  }
+
+  private buildNmcLogoutUrl() {
+    const url = new URL(this.getNmcLogoutBaseUrl());
+    url.searchParams.set('tenantId', this.getNmcOtpTenantId());
+    url.searchParams.set('_', String(Date.now()));
     return url.toString();
   }
 
@@ -1449,6 +1507,43 @@ export class AuthService {
     return headers;
   }
 
+  private buildNmcLogoutHeaders() {
+    const headers: Record<string, string> = {
+      Accept: 'application/json, text/plain, */*',
+      'Content-Type': 'application/json;charset=UTF-8',
+      'Accept-Language':
+        process.env.NMC_LOGOUT_ACCEPT_LANGUAGE?.trim() || 'en-US,en;q=0.9',
+      'User-Agent':
+        process.env.NMC_LOGOUT_USER_AGENT?.trim() ||
+        'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36 Edg/147.0.0.0',
+    };
+
+    const origin =
+      process.env.NMC_LOGOUT_ORIGIN?.trim() ||
+      process.env.NMC_TOKEN_ORIGIN?.trim();
+    const referer =
+      process.env.NMC_LOGOUT_REFERER?.trim() ||
+      process.env.NMC_TOKEN_REFERER?.trim() ||
+      'https://dev-upyog.nmc.gov.in/upyog-ui/citizen/pgr-home';
+
+    if (origin) {
+      headers.Origin = origin;
+    }
+
+    if (referer) {
+      headers.Referer = referer;
+    }
+
+    return headers;
+  }
+
+  private buildNmcAuthenticatedRequestInfo(accessToken: string) {
+    return {
+      ...this.buildNmcOtpRequestInfo(),
+      authToken: accessToken,
+    };
+  }
+
   private buildNmcTokenHeaders(contentType: string) {
     const headers: Record<string, string> = {
       Accept: 'application/json, text/plain, */*',
@@ -1478,6 +1573,16 @@ export class AuthService {
   private extractOtpServiceMessage(payload: any): string | null {
     if (typeof payload?.message === 'string' && payload.message.trim()) {
       return payload.message.trim();
+    }
+
+    const firstFieldError = Array.isArray(payload?.error?.fields)
+      ? payload.error.fields[0]
+      : null;
+    if (
+      typeof firstFieldError?.message === 'string' &&
+      firstFieldError.message.trim()
+    ) {
+      return firstFieldError.message.trim();
     }
 
     if (
@@ -1581,6 +1686,27 @@ export class AuthService {
     }
 
     return this.extractOtpServiceMessage(payload);
+  }
+
+  private buildLogoutEventDescription(
+    revoked: boolean,
+    nmcLogoutResult: {
+      attempted: boolean;
+      completed: boolean;
+      message?: string | null;
+    },
+  ) {
+    const parts = [
+      revoked ? 'User logged out and local session revoked' : 'User logged out',
+    ];
+
+    if (nmcLogoutResult.attempted && nmcLogoutResult.completed) {
+      parts.push('NMC session logged out successfully');
+    } else if (nmcLogoutResult.attempted && nmcLogoutResult.message) {
+      parts.push(`NMC logout failed: ${nmcLogoutResult.message}`);
+    }
+
+    return parts.join('; ');
   }
 
   private async syncNmcCitizenAccount(dto: RegisterDto) {
@@ -1758,6 +1884,45 @@ export class AuthService {
     return parsedPayload;
   }
 
+  private async postToNmcLogoutService(accessToken: string) {
+    let response: Response;
+
+    try {
+      response = await fetch(this.buildNmcLogoutUrl(), {
+        method: 'POST',
+        headers: this.buildNmcLogoutHeaders(),
+        body: JSON.stringify({
+          access_token: accessToken,
+          RequestInfo: this.buildNmcAuthenticatedRequestInfo(accessToken),
+        }),
+      });
+    } catch {
+      throw new BadRequestException(
+        'Unable to reach NMC logout service right now. Please try again.',
+      );
+    }
+
+    const rawText = await response.text();
+    let parsedPayload: any = {};
+
+    if (rawText) {
+      try {
+        parsedPayload = JSON.parse(rawText);
+      } catch {
+        parsedPayload = { raw: rawText };
+      }
+    }
+
+    if (!response.ok) {
+      throw new BadRequestException(
+        this.extractNmcTokenServiceMessage(parsedPayload) ||
+          'Unable to log out from the NMC portal right now. Please try again.',
+      );
+    }
+
+    return parsedPayload;
+  }
+
   private async postFormToNmcTokenService(body: URLSearchParams) {
     const url = new URL(this.getNmcTokenUrl());
     url.searchParams.set('_', String(Date.now()));
@@ -1797,6 +1962,68 @@ export class AuthService {
     }
 
     return parsedPayload;
+  }
+
+  private async requestNmcRefreshTokenPayload(refreshToken: string) {
+    const params = new URLSearchParams();
+    params.set('grant_type', 'refresh_token');
+    params.set('refresh_token', refreshToken);
+    return this.postFormToNmcTokenService(params);
+  }
+
+  private async resolveNmcAccessTokenForUser(
+    userId: bigint,
+    options?: { allowUnvalidatedFallback?: boolean },
+  ) {
+    const session = await this.findLatestExternalAuthSessionForUser(
+      userId,
+      NMC_EXTERNAL_PROVIDER,
+    );
+    const accessToken = this.normalizeString(session?.access_token);
+
+    if (!accessToken) {
+      throw new BadRequestException(
+        'No active NMC session found for this user.',
+      );
+    }
+
+    try {
+      await this.requestNmcTokenValidationPayload(accessToken);
+      await this.touchExternalAuthSessionByAccessToken(
+        NMC_EXTERNAL_PROVIDER,
+        accessToken,
+      );
+      return accessToken;
+    } catch {
+      const refreshToken = this.normalizeString(session?.refresh_token);
+
+      if (refreshToken) {
+        const refreshedPayload =
+          await this.requestNmcRefreshTokenPayload(refreshToken);
+        await this.syncExternalAuthSessionFromNmcTokenPayload(
+          refreshedPayload,
+          {
+            refreshTokenHint: refreshToken,
+          },
+        );
+
+        const refreshedAccessToken = this.normalizeString(
+          refreshedPayload?.access_token,
+        );
+
+        if (refreshedAccessToken) {
+          return refreshedAccessToken;
+        }
+      }
+
+      if (options?.allowUnvalidatedFallback) {
+        return accessToken;
+      }
+
+      throw new BadRequestException(
+        'Unable to resolve a valid NMC session for this user.',
+      );
+    }
   }
 
   private async syncExternalAuthSessionFromNmcTokenPayload(
@@ -1896,9 +2123,11 @@ export class AuthService {
     userId: bigint,
     accessToken: string,
     validationPayload: any,
+    options?: { refreshToken?: string | null },
   ) {
     const identifiers =
       this.extractUserIdentifiersFromNmcPayload(validationPayload);
+    const refreshToken = this.normalizeString(options?.refreshToken) || null;
     const now = new Date();
 
     await this.prisma.$executeRaw(
@@ -1908,6 +2137,7 @@ export class AuthService {
           "provider",
           "external_username",
           "access_token",
+          "refresh_token",
           "last_validated_at",
           "revoked_at",
           "raw_token_payload",
@@ -1919,6 +2149,7 @@ export class AuthService {
           ${NMC_EXTERNAL_PROVIDER},
           ${identifiers.username || null},
           ${accessToken},
+          ${refreshToken},
           ${now},
           ${null},
           CAST(${JSON.stringify(validationPayload)} AS jsonb),
@@ -1929,6 +2160,10 @@ export class AuthService {
         DO UPDATE SET
           "external_username" = EXCLUDED."external_username",
           "access_token" = EXCLUDED."access_token",
+          "refresh_token" = COALESCE(
+            EXCLUDED."refresh_token",
+            "external_auth_sessions"."refresh_token"
+          ),
           "last_validated_at" = EXCLUDED."last_validated_at",
           "revoked_at" = EXCLUDED."revoked_at",
           "raw_token_payload" = EXCLUDED."raw_token_payload",
@@ -1993,6 +2228,34 @@ export class AuthService {
     return rows[0] ?? null;
   }
 
+  private async findLatestExternalAuthSessionForUser(
+    userId: bigint,
+    provider: string,
+  ) {
+    const rows = await this.prisma.$queryRaw<
+      Array<{
+        access_token: string | null;
+        refresh_token: string | null;
+        external_username: string | null;
+      }>
+    >(
+      Prisma.sql`
+        SELECT
+          eas."access_token",
+          eas."refresh_token",
+          eas."external_username"
+        FROM "external_auth_sessions" eas
+        WHERE eas."user_id" = ${userId}
+          AND eas."provider" = ${provider}
+          AND eas."revoked_at" IS NULL
+        ORDER BY eas."updated_at" DESC
+        LIMIT 1
+      `,
+    );
+
+    return rows[0] ?? null;
+  }
+
   private async revokeExternalAuthSessionForUser(
     userId: bigint,
     provider: string,
@@ -2007,6 +2270,97 @@ export class AuthService {
           AND "revoked_at" IS NULL
       `,
     );
+  }
+
+  private async revokeExternalAuthSessionByAccessToken(
+    accessToken: string,
+    provider: string,
+  ) {
+    const normalizedAccessToken = this.normalizeString(accessToken);
+
+    if (!normalizedAccessToken) {
+      return;
+    }
+
+    await this.prisma.$executeRaw(
+      Prisma.sql`
+        UPDATE "external_auth_sessions"
+        SET "revoked_at" = ${new Date()},
+            "updated_at" = ${new Date()}
+        WHERE "provider" = ${provider}
+          AND "access_token" = ${normalizedAccessToken}
+          AND "revoked_at" IS NULL
+      `,
+    );
+  }
+
+  private async logoutNmcSessionForUser(userId: bigint) {
+    const session = await this.findLatestExternalAuthSessionForUser(
+      userId,
+      NMC_EXTERNAL_PROVIDER,
+    );
+    const accessToken = this.normalizeString(session?.access_token);
+
+    if (!accessToken) {
+      return {
+        attempted: false,
+        completed: false,
+        message: null as string | null,
+      };
+    }
+
+    try {
+      await this.postToNmcLogoutService(accessToken);
+      await this.revokeExternalAuthSessionForUser(userId, NMC_EXTERNAL_PROVIDER);
+
+      return {
+        attempted: true,
+        completed: true,
+        message: null as string | null,
+      };
+    } catch (error) {
+      const refreshToken = this.normalizeString(session?.refresh_token);
+
+      if (refreshToken) {
+        try {
+          const refreshedPayload =
+            await this.requestNmcRefreshTokenPayload(refreshToken);
+          await this.syncExternalAuthSessionFromNmcTokenPayload(
+            refreshedPayload,
+            {
+              refreshTokenHint: refreshToken,
+            },
+          );
+
+          const refreshedAccessToken = this.normalizeString(
+            refreshedPayload?.access_token,
+          );
+
+          if (refreshedAccessToken) {
+            await this.postToNmcLogoutService(refreshedAccessToken);
+            await this.revokeExternalAuthSessionForUser(
+              userId,
+              NMC_EXTERNAL_PROVIDER,
+            );
+
+            return {
+              attempted: true,
+              completed: true,
+              message: null as string | null,
+            };
+          }
+        } catch {
+          // Fall through to the original logout failure response below.
+        }
+      }
+
+      return {
+        attempted: true,
+        completed: false,
+        message:
+          error instanceof Error ? error.message : 'NMC logout request failed.',
+      };
+    }
   }
 
   private async sendNmcRegistrationOtp(mobile: string) {

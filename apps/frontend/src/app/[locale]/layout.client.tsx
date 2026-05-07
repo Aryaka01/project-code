@@ -33,6 +33,11 @@ export default function LayoutClient({
       searchParams.get("access_token") ||
       "",
   ).trim();
+  const incomingNmcRefreshToken = String(
+    searchParams.get("refreshToken") ||
+      searchParams.get("refresh_token") ||
+      "",
+  ).trim();
 
   const isDashboard = segments.includes("admin")
     || segments.includes("user")
@@ -56,6 +61,8 @@ export default function LayoutClient({
       const params = new URLSearchParams(window.location.search);
       params.delete("accessToken");
       params.delete("access_token");
+      params.delete("refreshToken");
+      params.delete("refresh_token");
       const nextUrl = `${window.location.pathname}${params.toString() ? `?${params.toString()}` : ""}${window.location.hash}`;
       window.history.replaceState({}, "", nextUrl);
     };
@@ -64,6 +71,7 @@ export default function LayoutClient({
       try {
         const response = await apiClient.post("/auth/nmc/session/bootstrap", {
           accessToken: incomingNmcAccessToken,
+          refreshToken: incomingNmcRefreshToken || undefined,
         });
         const payload = response?.data?.data;
         const nextUser = payload?.user;
@@ -126,7 +134,15 @@ export default function LayoutClient({
     };
 
     bootstrap();
-  }, [fetchRoles, incomingNmcAccessToken, queryClient, setResources, setUser, user?.tenantSlug]);
+  }, [
+    fetchRoles,
+    incomingNmcAccessToken,
+    incomingNmcRefreshToken,
+    queryClient,
+    setResources,
+    setUser,
+    user?.tenantSlug,
+  ]);
 
 
   useEffect(() => {
