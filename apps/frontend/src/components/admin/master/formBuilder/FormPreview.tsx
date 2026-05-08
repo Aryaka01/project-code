@@ -485,7 +485,15 @@ export function FormPreview({ serviceId, formTypeId }: Props) {
     }
     return list;
   }, [pages]);
-
+const allCategories = useMemo(() => {
+  const list: any[] = [];
+  for (const p of pages) {
+    for (const c of p.categories ?? []) {
+      list.push(c);
+    }
+  }
+  return list;
+}, [pages]);
   const fieldIdToCode = useMemo(() => {
     const map = new Map<number, string>();
     for (const p of pages) {
@@ -548,7 +556,18 @@ export function FormPreview({ serviceId, formTypeId }: Props) {
         }
       }
     }
-
+// Apply plugin-level category visibility overrides
+if (plugin?.isCategoryVisible) {
+  for (const category of allCategories) {
+    const categoryCode = category.category_code;
+    if (!categoryCode) continue;
+    const pluginVis = plugin.isCategoryVisible(categoryCode, values);
+    if (pluginVis !== undefined) {
+      if (!out[categoryCode]) out[categoryCode] = {};
+      out[categoryCode].visible = pluginVis;
+    }
+  }
+}
     if (plugin?.isFieldRequired) {
       for (const field of allTopLevelFields) {
         const fieldCode = field.field_code;
@@ -561,7 +580,7 @@ export function FormPreview({ serviceId, formTypeId }: Props) {
     }
 
     return out;
-  }, [rules, values, resolveFieldCode, plugin, allTopLevelFields]);
+  }, [rules, values, resolveFieldCode, plugin, allTopLevelFields,allCategories]);
 
   const addMoreRowRules = useMemo(
     () => buildAddMoreRowRules(rules ?? [], resolveFieldCode),
@@ -1606,42 +1625,88 @@ export function FormPreview({ serviceId, formTypeId }: Props) {
               </div>
             </div>
 
-            <div className="p-4 p-md-4">
-              {pages.length === 0 ? <Message severity="warn" text="No pages found." /> : (
-                <form onSubmit={(e) => e.preventDefault()}>
-                  <div className="d-flex flex-column gap-4">
-                    {(activePage?.categories ?? []).slice().sort((a, b) => (a.preference ?? 0) - (b.preference ?? 0)).map((cat) => (
-                      <div key={`cat:${cat.page_category_mapping_id}`} className="preview-section-card p-4" style={{ background: 'linear-gradient(180deg, #ffffff 0%, #fbfdff 100%)' }}>
-                        <div className="d-flex align-items-start justify-content-between flex-wrap gap-2 mb-3">
-                          <div className="d-flex flex-column">
-                            <div className="fw-semibold fs-5" style={{ color: '#0f172a' }}>{cat.category_name}</div>
-                            {cat.help_text ? <small className="text-muted">{cat.help_text}</small> : <small className="text-muted">Configure and validate the fields for this category.</small>}
-                          </div>
-                          <span className="badge text-bg-secondary" style={{ borderRadius: 999 }}>Order: {cat.preference}</span>
-                        </div>
+           <div className="p-4 p-md-4">
+  {pages.length === 0 ? (
+    <Message severity="warn" text="No pages found." />
+  ) : (
+    <form onSubmit={(e) => e.preventDefault()}>
+      <div className="d-flex flex-column gap-4">
+        {(activePage?.categories ?? [])
+          .slice()
+          .sort((a, b) => (a.preference ?? 0) - (b.preference ?? 0))
+          .map((cat) => {
+            const catOv = computedOverrides[cat.category_id];
+            if (catOv?.visible === false) return null;
 
-                        <div className="row g-3 preview-field-grid">
-                          {(cat.fields ?? []).slice().sort((a, b) => ((a.preference ?? 0) - (b.preference ?? 0)) || (a.id - b.id)).map((field) => {
-                            if (hiddenFieldIds.has(field.id)) return null;
-                            const node = renderField(field);
-                            if (!node) return null;
-                            const span = (field as any).grid_span || 12;
-                            const spanClass = BOOTSTRAP_SPANS[span] || 'col-md-12';
-                            const className = field.input_type === 'addmore' ? 'col-12' : `col-12 ${spanClass}`;
-                            return <div key={`field:${field.id}`} className={className}>{node}</div>;
-                          })}
-                        </div>
-                      </div>
-                    ))}
+            return (
+              <div key={`category:${cat.category_id}`}>
+                {/* Category Header */}
+                <div className="d-flex align-items-start justify-content-between flex-wrap gap-2 mb-3">
+                  <div className="d-flex flex-column">
+                    <div
+                      className="fw-semibold fs-5"
+                      style={{ color: "#0f172a" }}
+                    >
+                      {cat.category_name}
+                    </div>
+                    <small className="text-muted">
+                      {cat.help_text ||
+                        "Configure and validate the fields for this category."}
+                    </small>
                   </div>
-                </form>
-              )}
-            </div>
+
+                  <span
+                    className="badge text-bg-secondary"
+                    style={{ borderRadius: 999 }}
+                  >
+                    Order: {cat.preference}
+                  </span>
+                </div>
+
+                {/* Fields */}
+                <div className="row g-3 preview-field-grid">
+                  {(cat.fields ?? [])
+                    .slice()
+                    .sort(
+                      (a, b) =>
+                        (a.preference ?? 0) -
+                          (b.preference ?? 0) ||
+                        a.id - b.id
+                    )
+                    .map((field) => {
+                      if (hiddenFieldIds.has(field.id)) return null;
+
+                      const node = renderField(field);
+                      if (!node) return null;
+
+                      const span = (field as any).grid_span || 12;
+                      const spanClass =
+                        BOOTSTRAP_SPANS[span] || "col-md-12";
+                      const className =
+                        field.input_type === "addmore"
+                          ? "col-12"
+                          : `col-12 ${spanClass}`;
+
+                      return (
+                        <div
+                          key={`field:${field.id}`}
+                          className={className}
+                        >
+                          {node}
+                        </div>
+                      );
+                    })}
+                </div>
+              </div>
+            );
+          })}
+      </div>
+    </form>
+  )}
+</div>
           </div>
         </div>
       </div>
     </div>
   );
 }
-
-
