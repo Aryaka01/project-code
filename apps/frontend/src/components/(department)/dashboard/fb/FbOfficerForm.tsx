@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState, useMemo, useCallback } from 'react';
+import { useRef, useState, useMemo, useCallback, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { Plus, Trash2, CreditCard, AlertTriangle, HelpCircle, ChevronDown, ChevronUp } from 'lucide-react';
 import apiClient from '@/lib/api-client';
@@ -229,9 +229,24 @@ export default function FbOfficerForm({
   /* Payment */
   const [bifurcations, setBifurcations] = useState([{ name: '', amount: 0 }]);
   const [showPaymentModal, setShowPaymentModal] = useState(false);
+  const [isFetchingEstimate, setIsFetchingEstimate] = useState(false);
   const totalAmount = bifurcations.reduce((s, b) => s + (Number(b.amount) || 0), 0);
   const paymentDemandAllowed = data.allowPaymentDemand;
   const isPaid = data.paymentDetails?.statusCode === 'S' || data.paymentDetails?.txnStatus === 'SUCCESS';
+
+  useEffect(() => {
+    if (paymentDemandAllowed && !isPaid) {
+      setIsFetchingEstimate(true);
+      apiClient.post('/fb-dashboard/challan-estimate', { submissionId })
+        .then(res => {
+          if (res.data?.bifurcations && res.data.bifurcations.length > 0 && res.data.bifurcations[0].name) {
+            setBifurcations(res.data.bifurcations);
+          }
+        })
+        .catch(err => console.error('Failed to fetch challan estimate', err))
+        .finally(() => setIsFetchingEstimate(false));
+    }
+  }, [paymentDemandAllowed, isPaid, submissionId]);
 
   /* ── Build ordered field list ────────────────────────────────────────
      Mimic FormPreview: categories in order → fields sorted by
@@ -412,18 +427,46 @@ export default function FbOfficerForm({
       {/* Payment Demand */}
       {paymentDemandAllowed && !isPaid && !doneAction && (
         <div className="bg-white border rounded-3 p-4 mb-4 shadow-sm">
-          <div className="d-flex align-items-center gap-2 mb-3">
-            <div style={{ background: '#eff6ff', padding: 10, borderRadius: 8, color: '#2563eb', display: 'flex' }}>
-              <CreditCard size={20} />
+          <div className="d-flex align-items-center justify-content-between mb-3">
+            <div className="d-flex align-items-center gap-2">
+              <div style={{ background: '#eff6ff', padding: 10, borderRadius: 8, color: '#2563eb', display: 'flex' }}>
+                <CreditCard size={20} />
+              </div>
+              <h3 className="m-0 fw-bold" style={{ fontSize: '1rem', color: '#111827' }}>Challan / Demand Generation</h3>
             </div>
-            <h3 className="m-0 fw-bold" style={{ fontSize: '1rem', color: '#111827' }}>Challan / Demand Generation</h3>
+            {isFetchingEstimate && (
+              <span className="spinner-border spinner-border-sm text-primary" role="status" aria-hidden="true"></span>
+            )}
+            <button
+              type="button"
+              className="btn btn-sm bg-white"
+              onClick={() => {
+                if (!formRef.current) return;
+                const fd = new FormData(formRef.current);
+                const values: Record<string, any> = {};
+                fd.forEach((v, k) => { values[k] = v; });
+                setIsFetchingEstimate(true);
+                apiClient.post('/fb-dashboard/challan-estimate', { submissionId, applicationData: values })
+                  .then(res => {
+                    if (res.data?.bifurcations && res.data.bifurcations.length > 0) {
+                      setBifurcations(res.data.bifurcations);
+                    }
+                  })
+                  .catch(err => console.error('Failed to recalculate', err))
+                  .finally(() => setIsFetchingEstimate(false));
+              }}
+              disabled={isFetchingEstimate}
+              style={{ border: '1px solid #7f1d1d', color: '#7f1d1d', fontWeight: 600, padding: '6px 16px', borderRadius: 6 }}
+            >
+              Recalculate Fees
+            </button>
           </div>
           <div className="p-3 rounded-3" style={{ background: '#f8fafc', border: '1px dashed #cbd5e1' }}>
             <table style={{ width: '100%', borderCollapse: 'collapse' }}>
               <thead>
                 <tr>
-                  <th style={{ textAlign: 'left', fontSize: '0.75rem', color: '#64748b', paddingBottom: 10, textTransform: 'uppercase', letterSpacing: '0.03em' }}>Fee Component</th>
-                  <th style={{ textAlign: 'right', fontSize: '0.75rem', color: '#64748b', paddingBottom: 10, width: 160, textTransform: 'uppercase', letterSpacing: '0.03em' }}>Amount (₹)</th>
+                  <th style={{ textAlign: 'left', fontSize: '0.75rem', color: '#64748b', paddingBottom: 10, textTransform: 'uppercase', letterSpacing: '0.03em', fontWeight: 700 }}>Fee Component</th>
+                  <th style={{ textAlign: 'center', fontSize: '0.75rem', color: '#64748b', paddingBottom: 10, width: 160, textTransform: 'uppercase', letterSpacing: '0.03em', fontWeight: 700 }}>Amount (₹)</th>
                   <th style={{ width: 40 }}></th>
                 </tr>
               </thead>
@@ -433,12 +476,12 @@ export default function FbOfficerForm({
                     <td style={{ padding: '5px 0' }}>
                       <input type="text" placeholder="e.g. Processing Fee" value={b.name}
                         onChange={e => { const n = [...bifurcations]; n[idx].name = e.target.value; setBifurcations(n); }}
-                        style={INPUT_STYLE} />
+                        style={{ ...INPUT_STYLE, padding: '10px 14px' }} />
                     </td>
-                    <td style={{ padding: '5px 0 5px 10px' }}>
+                    <td style={{ padding: '5px 0 5px 12px' }}>
                       <input type="number" placeholder="0.00" value={b.amount || ''}
                         onChange={e => { const n = [...bifurcations]; n[idx].amount = Number(e.target.value); setBifurcations(n); }}
-                        style={{ ...INPUT_STYLE, textAlign: 'right', fontWeight: 600 }} />
+                        style={{ ...INPUT_STYLE, padding: '10px 14px', textAlign: 'center', fontWeight: 500 }} />
                     </td>
                     <td style={{ textAlign: 'right', paddingLeft: 8 }}>
                       {bifurcations.length > 1 && (
@@ -452,7 +495,7 @@ export default function FbOfficerForm({
                 ))}
               </tbody>
             </table>
-            <div className="d-flex justify-content-between align-items-center mt-3 pt-3" style={{ borderTop: '1px solid #e2e8f0' }}>
+            <div className="d-flex justify-content-between align-items-center mt-3 pt-3" style={{ borderTop: '1px dashed #e2e8f0' }}>
               <button type="button" onClick={() => setBifurcations([...bifurcations, { name: '', amount: 0 }])}
                 className="border bg-white rounded-2 px-3 py-2 fw-semibold"
                 style={{ borderColor: '#e2e8f0', color: '#2563eb', fontSize: '0.8rem', cursor: 'pointer' }}>
@@ -460,7 +503,7 @@ export default function FbOfficerForm({
               </button>
               <div className="d-flex align-items-center gap-2">
                 <span style={{ fontSize: '0.8rem', fontWeight: 600, color: '#64748b' }}>TOTAL:</span>
-                <span style={{ fontSize: '1.15rem', fontWeight: 800, color: '#111827' }}>₹ {totalAmount.toLocaleString()}</span>
+                <span style={{ fontSize: '1.25rem', fontWeight: 800, color: '#111827' }}>₹ {totalAmount.toLocaleString()}</span>
               </div>
             </div>
           </div>

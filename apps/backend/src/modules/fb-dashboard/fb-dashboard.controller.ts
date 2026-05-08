@@ -186,6 +186,19 @@ export class FbDashboardController {
     return { success: true, filename: uploadedFile.filename };
   }
 
+  @Post('challan-estimate')
+  async getChallanEstimate(
+    @Req() req: AuthReq,
+    @Body() body: { submissionId: number; applicationData?: any },
+  ) {
+    const userId = Number(req.user?.id || 0);
+    const roleId = Number(req.user?.roleId || req.user?.role?.id || 0);
+    if (!userId || !roleId) throw new BadRequestException('User not authenticated');
+    if (!body.submissionId) throw new BadRequestException('submissionId is required');
+
+    return this.service.getChallanEstimate(Number(body.submissionId), body.applicationData);
+  }
+
   @Post('submit-action')
   async submitOfficerAction(
     @Req() req: AuthReq,

@@ -42,6 +42,7 @@ export interface WorkflowProcessJSON {
   canVerifyDocument: boolean;
   canRevertToApplicant: boolean;
   allowPaymentDemand: boolean;
+  challanRules?: any[];
   positionX: number;
   positionY: number;
   actions: WorkflowActionJSON[];

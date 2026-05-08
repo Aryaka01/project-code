@@ -1,7 +1,8 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../database/prisma.service';
 import { WorkflowBuilderEngineService } from '../workflow-builder/workflow-builder-engine.service';
 import { OptionSourceType, YnFlag } from '@prisma/client';
+import jexl from 'jexl';
 
 // Tab → applicationStatus codes from t_application_submission
 // P=Pending, F=Forwarded, A=Approved, R=Rejected, H/RBI=Reverted
@@ -1932,6 +1933,113 @@ export class FbDashboardService {
     if (['RBI', 'REVERTED'].includes(code)) return 'Reverted';
     if (['H', 'REVERTED'].includes(code)) return 'Reverted';
     return code || 'Unknown';
+  }
+
+  async getChallanEstimate(submissionId: number, applicationDataOverride?: any) {
+    const submission = await this.prisma.applicationSubmission.findUnique({
+      where: { submissionId },
+      select: { serviceId: true, fieldValue: true },
+    });
+
+    if (!submission) {
+      throw new BadRequestException('Submission not found');
+    }
+
+    const wfConfigRow = await this.prisma.workflowConfiguration.findFirst({
+      where: { serviceId: submission.serviceId, status: 'PUBLISHED' },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    if (!wfConfigRow || !wfConfigRow.configuration) {
+      return { totalAmount: 0, bifurcations: [{ name: '', amount: 0 }] };
+    }
+
+    const configData = wfConfigRow.configuration as any;
+    
+    // Find the current active process for this submission
+    const v2Task = await this.prisma.tWorkflowForwardLevel.findFirst({
+      where: { applicationId: BigInt(submissionId), status: 'ACTIVE' },
+    });
+
+    let challanRules: any[] = [];
+    if (v2Task && configData?.processes) {
+      const process = configData.processes.find((p: any) => p.processCode === v2Task.currentProcessCode);
+      if (process && process.challanRules) {
+        challanRules = process.challanRules;
+      }
+    } else {
+      // Fallback to top-level if any (legacy or incorrectly saved data)
+      challanRules = configData.challanRules || [];
+    }
+
+    if (!Array.isArray(challanRules) || challanRules.length === 0) {
+      return { totalAmount: 0, bifurcations: [{ name: '', amount: 0 }] };
+    }
+
+    // Merge override data with original field data
+    const rawData = {
+      ...(typeof submission.fieldValue === 'object' ? submission.fieldValue : {}),
+      ...(typeof applicationDataOverride === 'object' ? applicationDataOverride : {}),
+    };
+    
+    // Flatten 'fields' if present so that IDs are accessible directly under formData
+    const formData = {
+      ...rawData,
+      ...(rawData.fields || {}),
+    };
+
+    const context = { formData };
+    const calculatedBifurcations: any[] = [];
+    let totalAmount = 0;
+
+    console.log(`[CHALLAN-ESTIMATE] Found ${challanRules.length} rules for sub ${submissionId}`);
+    for (const rule of challanRules) {
+      if (!rule.formula) continue;
+
+      // Transform dot notation for formData to bracket notation to support hyphenated IDs (e.g. formData.UK-FCL... -> formData['UK-FCL...'])
+      const transformFormula = (f: string) => f.replace(/formData\.([a-zA-Z0-9_\-]+)/g, "formData['$1']");
+      const formula = transformFormula(rule.formula);
+      const condition = rule.condition ? transformFormula(rule.condition) : null;
+      
+      console.log(`[CHALLAN-ESTIMATE] Rule: ${rule.name}, Original: ${rule.formula}, Transformed: ${formula}`);
+      console.log(`[CHALLAN-ESTIMATE] Context Keys:`, Object.keys(context.formData));
+
+      let conditionMet = true;
+      if (condition && condition.trim() !== '' && condition !== 'default') {
+        try {
+          const result = await jexl.eval(condition, context);
+          conditionMet = Boolean(result);
+        } catch (e) {
+          console.error('Condition evaluation failed for rule:', rule.name, e);
+          conditionMet = false; // Fail safe
+        }
+      }
+
+      if (conditionMet) {
+        try {
+          const rawAmount = await jexl.eval(formula, context);
+          const numericAmount = Number(rawAmount);
+
+          if (!Number.isNaN(numericAmount) && numericAmount > 0) {
+            // Round to 2 decimals
+            const roundedAmount = Math.round(numericAmount * 100) / 100;
+            calculatedBifurcations.push({
+              name: rule.name || 'Fee Component',
+              amount: roundedAmount,
+            });
+            totalAmount += roundedAmount;
+          }
+        } catch (e) {
+          console.error('Formula evaluation failed for rule:', rule.name, e);
+        }
+      }
+    }
+
+    if (calculatedBifurcations.length === 0) {
+      return { totalAmount: 0, bifurcations: [{ name: '', amount: 0 }] };
+    }
+
+    return { totalAmount, bifurcations: calculatedBifurcations };
   }
 
   private extractApplicantName(fieldValue: unknown): string {

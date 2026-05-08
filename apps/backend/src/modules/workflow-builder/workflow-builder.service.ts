@@ -306,8 +306,31 @@ export class WorkflowBuilderService {
         
         // Find matching transitions for THIS node from edges
         const nodeActions: WorkflowActionJSON[] = (node.data?.actions || []).map((action: any, index: number) => {
-          const actionEdges = edges.filter(e => e.source === node.id && (e.sourceHandle === action.actionCode || !e.sourceHandle));
+          // Strictly match handle if it exists, otherwise fallback to all edges for legacy/manual connections
+          const hasSpecificEdges = edges.some(e => e.source === node.id && e.sourceHandle === action.actionCode);
+          const actionEdges = edges.filter(e => 
+            e.source === node.id && 
+            (hasSpecificEdges ? e.sourceHandle === action.actionCode : !e.sourceHandle)
+          );
           
+          const transitions = actionEdges.map(e => ({
+            targetProcessCode: e.target,
+            label: e.label,
+            priority: e.data?.priority || 0,
+            conditionJson: e.data?.conditionJson,
+            conditionLabel: e.data?.conditionLabel,
+          }));
+
+          // Deduplicate transitions by creating a unique key for each
+          const uniqueTransitions = transitions.filter((t, i, self) => 
+            i === self.findIndex((x) => (
+              x.targetProcessCode === t.targetProcessCode && 
+              x.label === t.label && 
+              JSON.stringify(x.conditionJson) === JSON.stringify(t.conditionJson) &&
+              x.priority === t.priority
+            ))
+          );
+
           return {
             actionCode: action.actionCode,
             actionLabel: action.actionLabel || action.actionCode,
@@ -315,13 +338,7 @@ export class WorkflowBuilderService {
             requiresDocument: action.requiresDocument || false,
             requiresReason: action.requiresReason || false,
             displayOrder: index,
-            transitions: actionEdges.map(e => ({
-              targetProcessCode: e.target,
-              label: e.label,
-              priority: e.data?.priority || 0,
-              conditionJson: e.data?.conditionJson,
-              conditionLabel: e.data?.conditionLabel,
-            }))
+            transitions: uniqueTransitions
           };
         });
 
@@ -341,6 +358,7 @@ export class WorkflowBuilderService {
           canVerifyDocument: !!node.data?.canVerifyDocument,
           canRevertToApplicant: !!node.data?.canRevertToApplicant,
           allowPaymentDemand: !!node.data?.allowPaymentDemand,
+          challanRules: node.data?.challanRules || [],
           positionX: Number(node.position?.x || 0),
           positionY: Number(node.position?.y || 0),
           actions: nodeActions,

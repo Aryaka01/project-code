@@ -4,7 +4,6 @@ import { useRef, useState, useCallback, useEffect } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { QRCodeCanvas } from 'qrcode.react';
 import apiClient from '@/lib/api-client';
-import '../certificate.css';
 
 const IMG_PATH = '/img/nmc_certificate_imgs';
 
@@ -26,15 +25,29 @@ export default function Certificate1Page() {
     apiClient
       .get(`/investor/services/submissions/${submissionId}`)
       .then((res) => {
-        const rawData = res.data?.formData || {};
+        const submission = res.data || {};
+        const rawData = submission.formData || submission.fieldValue || submission.field_value || {};
         const data = rawData.fields ? { ...rawData, ...rawData.fields } : rawData;
+        
+        console.log('Submission ID:', submissionId);
+        console.log('Data keys:', Object.keys(data));
+        console.log('Husband Photo Field:', data['UK-FCL-03052_0']);
+        console.log('Wife Photo Field:', data['UK-FCL-03143_0']);
 
+        // Extracting day, month, year from date if possible
+        const rawDate = data['UK-FCL-03015_0'] || new Date().toLocaleDateString('en-IN');
+        const dateParts = rawDate.split('/');
+        
         setCertData({
           certificateNo: submissionId,
           serialNo: `${submissionId}-NMC`,
           volumeNo: `VOL-${submissionId}`,
           place: data['UK-FCL-03020_0'] || 'Nashik Municipal Corporation',
-          date: data['UK-FCL-03015_0'] || new Date().toLocaleDateString('en-IN'),
+          date: rawDate,
+          day: dateParts[0] || '',
+          month: dateParts[1] || '',
+          year: dateParts[2] ? dateParts[2].slice(-2) : '',
+          fullYear: dateParts[2] || '',
           husband: {
             name: data['UK-FCL-03285_0'] || '—',
             aadhaar: data['UK-FCL-03227_0'] || '—',
@@ -57,7 +70,6 @@ export default function Certificate1Page() {
         setLoading(false);
       });
   }, [submissionId]);
-
   const getImageUrl = (path: any) => {
     if (!path) return '';
     const filePath = typeof path === 'object' ? path.filePath : path;
@@ -104,117 +116,215 @@ export default function Certificate1Page() {
 
   return (
     <>
-      <div className="cert-download-bar">
-        <button className="cert-download-btn" onClick={handleDownload} disabled={downloading}>
-          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4" />
-            <polyline points="7 10 12 15 17 10" />
-            <line x1="12" y1="15" x2="12" y2="3" />
-          </svg>
-          {downloading ? 'Generating PDF…' : 'Download Certificate PDF'}
-        </button>
-      </div>
+      <style dangerouslySetInnerHTML={{ __html: `
+        *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+        :root { --primary-color: #7A1E1C; --primary-color-rbg: 122, 30, 28; }
+        
+        .certificate-container { font-family: Arial, sans-serif; background: #FFFFFF; display: flex; flex-direction: column; align-items: center; min-height: 100vh; padding: 30px 10px; }
+        .cert-download-bar { width: 100%; max-width: 700px; display: flex; justify-content: flex-end; margin-bottom: 20px; }
+        .cert-download-btn { background: #7A1E1C; color: white; border: none; padding: 10px 20px; border-radius: 4px; cursor: pointer; display: flex; align-items: center; gap: 8px; font-weight: bold; }
+        .cert-download-btn:disabled { opacity: 0.5; cursor: not-allowed; }
 
-      <div className="cert-page" ref={certRef}>
-        <div className="cert-watermark">
-          <img src={`${IMG_PATH}/watermark-logo.png`} alt="" />
+        .certificate { background: #fff; width: 700px; min-height: 900px; border: 3px solid rgba(122, 30, 28, 0.5); padding: 28px 36px 36px; position: relative; overflow: hidden; }
+        .watermark { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 320px; height: 320px; pointer-events: none; z-index: 0; opacity: 0.1; }
+        .certificate > *:not(.watermark) { position: relative; z-index: 1; }
+        
+        .header-logos { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+        .header-logos img { height: 60px; width: auto; }
+        
+        .header-text { text-align: center; margin-bottom: 6px; }
+        .header-text p { font-size: 12px; line-height: 1.7; color: #111; margin: 0; }
+        .header-text .bold { font-weight: bold; }
+        
+        .divider { border: none; border-top: 1px solid #000000; margin: 8px 0; }
+        .certified-title { text-align: center; font-size: 12px; font-weight: bold; color: var(--primary-color); margin: 10px 0 14px; line-height: 1.5; }
+
+        .parties-row { display: flex; gap: 16px; margin-bottom: 18px; }
+        .party-box { flex: 1; display: flex; gap: 0; min-height: 110px; border: none; }
+        .party-label { border: 1px solid #7A1E1C; color: #7A1E1C; font-size: 12px; font-weight: bold; padding: 8px 6px; display: flex; align-items: center; justify-content: center; white-space: nowrap; width: 75px; height: 100px; }
+        .party-info { flex: 1; padding: 10px 12px; }
+        .party-field-label { font-size: 10px; color: var(--primary-color); font-weight: 400; margin-bottom: 1px; }
+        .party-field-value { font-size: 11px; font-weight: 400; color: #000000; border-bottom: 1px solid #ccc; padding-bottom: 5px; margin-bottom: 15px; margin-top: 5px; min-height: 1.2em; }
+
+        .address-section { margin-bottom: 14px; }
+        .section-label { font-size: 12px; font-weight: bold; color: #7A1E1C; margin-bottom: 10px; }
+        .address-value { font-size: 12px; color: #111; text-decoration: underline; line-height: 1.5; margin-bottom: 30px; }
+
+        .body-text { margin: 16px 0; padding: 14px 0; }
+        .body-text p { font-size: 12px; color: #222; line-height: 1.8; margin-bottom: 10px; margin: 0; }
+        .body-text .fill-line { display: inline-block; min-width: 80px; border-bottom: 1px solid #555; text-align: center; padding: 0 5px; }
+        .body-text .fill-line-sm { min-width: 40px; }
+
+        .footer { margin-top: 20px; }
+        .footer-row { display: flex; justify-content: space-between; align-items: flex-end; }
+        .footer-left p { font-size: 12.5px; line-height: 1.9; color: #111; margin: 0; }
+        .footer-left .label { font-weight: normal; color: #555; }
+        .footer-left .value { font-weight: bold; }
+        .footer-left .value.red { color: #7A1E1C; text-decoration: underline; }
+        .registrar-title { text-align: center; font-size: 12px; font-weight: bold; color: #111; margin-top: 12px; padding-top: 8px; }
+        
+        .mt-5 { margin-top: 5px; }
+        .mt-10 { margin-top: 10px; }
+        .mt-15 { margin-top: 15px; }
+        .mt-20 { margin-top: 20px; }
+
+        @media print {
+          body { background: #fff; padding: 0; margin: 0; }
+          .certificate-container { padding: 0; }
+          .cert-download-bar { display: none; }
+          .certificate { width: 100%; border: 3px solid #7A1E1C; page-break-inside: avoid; }
+        }
+      ` }} />
+
+      <div className="certificate-container">
+        <div className="cert-download-bar">
+          <button className="cert-download-btn" onClick={handleDownload} disabled={downloading}>
+            <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4" />
+              <polyline points="7 10 12 15 17 10" />
+              <line x1="12" y1="15" x2="12" y2="3" />
+            </svg>
+            {downloading ? 'Generating PDF…' : 'Download Certificate PDF'}
+          </button>
         </div>
 
-        <div className="cert-border-double">
-          <div className="cert-header" style={{ alignItems: 'flex-start' }}>
-            <img src={`${IMG_PATH}/nmc-logo.png`} alt="NMC Logo" className="cert-header-logo" style={{ width: '80px', height: '80px' }} />
-            <div className="cert-header-text" style={{ textAlign: 'center' }}>
-              <img src={`${IMG_PATH}/ashok-stamb.png`} alt="Ashok Stambh" style={{ display: 'block', margin: '0 auto 8px auto', width: '40px', height: 'auto' }} />
-              <h2 style={{ fontSize: '13px', margin: '2px 0', fontWeight: 'normal', color: '#333' }}>महाराष्ट्र शासन / Government of Maharashtra</h2>
-              <h2 style={{ fontSize: '13px', margin: '2px 0', fontWeight: 'normal', color: '#333' }}>नाशिक महानगरपालिका / Nashik Municipal Corporation</h2>
-              <h3 style={{ fontSize: '14px', margin: '4px 0', color: '#333' }}>विवाह नोंदणी प्रमाणपत्र / Certificate of Registration of Marriage</h3>
-              <p style={{ fontSize: '12px', margin: '2px 0' }}>कलम ६ (१) आणि नियम ५ / see section 6(1) and Rule 5</p>
-            </div>
-            <img src={`${IMG_PATH}/maharashtra-logo.png`} alt="Maharashtra Seal" className="cert-header-logo" style={{ width: '80px', height: '80px' }} />
+        <div className="certificate" ref={certRef}>
+          {/* Watermark blob */}
+          <div className="watermark">
+            <img src={`${IMG_PATH}/watermark-NMC.png`} alt="" style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
           </div>
 
-          <div className="cert-section-title">प्रमाणित करण्यात येते की / Certified that Marriage Between</div>
+          {/* ── Header logos ── */}
+          <div className="header-logos">
+            <img src={`${IMG_PATH}/nasik-mahanagarpalika.svg`} alt="Nashik Municipal Corporation" />
+            <img src={`${IMG_PATH}/government-of-india.svg`} alt="Government of India" />
+            <img src={`${IMG_PATH}/seal_of_maharashtra.svg`} alt="Seal of Maharashtra" />
+          </div>
 
-          <div className="cert-party-grid" style={{ display: 'flex', justifyContent: 'space-between', gap: '20px', margin: '15px 0' }}>
-            <div style={{ flex: 1, display: 'flex', alignItems: 'center', borderTop: '1px solid #ccc', borderBottom: '1px solid #ccc', padding: '10px 0' }}>
-              <div style={{ width: '70px', height: '90px', border: '1px solid #333', display: 'flex', alignItems: 'center', justifyContent: 'center', marginRight: '15px', fontSize: '12px', color: '#b91c1c', overflow: 'hidden', background: '#f3f4f6' }}>
+          {/* ── Header text ── */}
+          <div className="header-text">
+            <p>महाराष्ट्र शासन / <span className="bold">Government of Maharashtra</span></p>
+            <p>नाशिक महानगरपालिका / <span className="bold">Nashik Municipal Corporation</span></p>
+            <p className="bold">विवाह नोंदणी प्रमाणपत्र / Certificate of Registration of Marriage</p>
+            <p>कलम 6 (1) आणि नियम 5 / see section 6(1) and Rule 5</p>
+          </div>
+
+          {/* ── Certified title ── */}
+          <div className="certified-title">
+            प्रमाणित करण्यात येते की / Certified that Marriage Between
+          </div>
+
+          {/* ── Parties ── */}
+          <div className="parties-row">
+            {/* Husband */}
+            <div className="party-box">
+              <div className="party-label" style={{ padding: 0, overflow: 'hidden' }}>
                 {certData.husband.photo ? (
-                  <img src={getImageUrl(certData.husband.photo)} alt="Husband" crossOrigin="anonymous" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                ) : 'पतीचा'}
+                  <img src={getImageUrl(certData.husband.photo)} alt="Husband" style={{ width: '100%', height: '100%', objectFit: 'cover' }} crossOrigin="anonymous" />
+                ) : (
+                  'पतीचा'
+                )}
               </div>
-              <div>
-                <div style={{ fontSize: '11px', color: '#b91c1c', marginBottom: '2px' }}>पतीचे नाव / Husband Name</div>
-                <div style={{ fontSize: '13px', color: '#333', marginBottom: '8px' }}>{certData.husband.name}</div>
-                <div style={{ fontSize: '11px', color: '#b91c1c', marginBottom: '2px' }}>आधार क्रमांक / Aadhaar Number</div>
-                <div style={{ fontSize: '12px', color: '#333' }}>{certData.husband.aadhaar}</div>
+              <div className="party-info">
+                <div className="party-field-label">पतीचे नाव / Husband Name</div>
+                <div className="party-field-value">{certData.husband.name}</div>
+                <div className="party-field-label">आधार क्रमांक / Aadhaar Number</div>
+                <div className="party-field-value">{certData.husband.aadhaar}</div>
               </div>
             </div>
-            
-            <div style={{ width: '1px', background: '#ccc' }}></div>
-            
-            <div style={{ flex: 1, display: 'flex', alignItems: 'center', borderTop: '1px solid #ccc', borderBottom: '1px solid #ccc', padding: '10px 0' }}>
-              <div style={{ width: '70px', height: '90px', border: '1px solid #333', display: 'flex', alignItems: 'center', justifyContent: 'center', marginRight: '15px', fontSize: '12px', color: '#b91c1c', overflow: 'hidden', background: '#f3f4f6' }}>
+
+            {/* Wife */}
+            <div className="party-box">
+              <div className="party-label" style={{ padding: 0, overflow: 'hidden' }}>
                 {certData.wife.photo ? (
-                  <img 
-                    src={getImageUrl(certData.wife.photo)} 
-                    alt="Wife" 
-                    crossOrigin="anonymous"
-                    style={{ width: '100%', height: '100%', objectFit: 'cover' }} 
-                  />
-                ) : 'पत्नीचा'}
+                  <img src={getImageUrl(certData.wife.photo)} alt="Wife" style={{ width: '100%', height: '100%', objectFit: 'cover' }} crossOrigin="anonymous" />
+                ) : (
+                  'पत्नीचा'
+                )}
               </div>
+              <div className="party-info">
+                <div className="party-field-label">पत्नीचे नाव / Wife Name</div>
+                <div className="party-field-value">{certData.wife.name}</div>
+                <div className="party-field-label">आधार क्रमांक / Aadhaar Number</div>
+                <div className="party-field-value">{certData.wife.aadhaar}</div>
+              </div>
+            </div>
+          </div>
+
+          {/* ── Husband address ── */}
+          <div className="address-section">
+            <div className="section-label">पतीचा रिहवासी पत्ता / Husband's resident address</div>
+            <div className="address-value">{certData.husband.address}</div>
+          </div>
+
+          {/* ── Wife address ── */}
+          <div className="address-section">
+            <div className="section-label">पत्नीचा रिहवासी पत्ता / Wife's resident address</div>
+            <div className="address-value">{certData.wife.address}</div>
+          </div>
+
+          {/* ── Body text (bilingual) ── */}
+          <div className="body-text">
+            {/* Marathi paragraph */}
+            <p>
+              लग्नाची तारीख &nbsp;
+              <span className="fill-line fill-line-sm">{certData.day}</span> /
+              <span className="fill-line fill-line-sm">{certData.month}</span> /२०
+              <span className="fill-line fill-line-sm">{certData.year}</span>
+              &nbsp; at (स्थान) &nbsp;
+              <span className="fill-line" style={{ minWidth: '180px' }}>{certData.place}</span>
+              &nbsp; मेरे द्वारा पंजीकृत &nbsp;
+              <span className="fill-line fill-line-sm">{certData.day}</span> /
+              <span className="fill-line fill-line-sm">{certData.month}</span> /२०
+              <span className="fill-line fill-line-sm">{certData.year}</span>
+              &nbsp; क्रम संख्या पर {certData.serialNo} खंड संख्या का {certData.volumeNo} महाराष्ट्र विवाह ब्यूरो विनियमन और विवाह पंजीकरण अधिनियम, 1998 के अंतर्गत संधारित विवाह रजिस्टर का
+            </p>
+
+            {/* English paragraph */}
+            <p className="mt-20">
+              Solemnized on dated &nbsp;
+              <span className="fill-line fill-line-sm">{certData.day}</span> /
+              <span className="fill-line fill-line-sm">{certData.month}</span> /20
+              <span className="fill-line fill-line-sm">{certData.year}</span>
+              &nbsp; at (Place) <span style={{ textDecoration: 'underline' }}>{certData.place}</span> is registered by me on &nbsp;
+              <span className="fill-line fill-line-sm">{certData.day}</span> /
+              <span className="fill-line fill-line-sm">{certData.month}</span> /20
+              <span className="fill-line fill-line-sm">{certData.year}</span>
+              &nbsp; at serial No: {certData.serialNo} of Volume No {certData.volumeNo} of Register of Marriage maintained under the Maharashtra Regulation at Marriage Bureaus and Registration of Marriages Act 1998.
+            </p>
+          </div>
+
+          <hr className="divider" />
+
+          {/* ── Footer ── */}
+          <div className="footer">
+            <div className="footer-row">
+              <div className="footer-left">
+                <p>
+                  <span className="label">प्रमाणपत्र क्रमांक / Certificate Number : </span>
+                  <span className="value red">{certData.certificateNo}</span>
+                </p>
+                <p className="mt-5">
+                  <span className="label">ठिकाण / Place : </span>
+                  <span className="value red">नाशिक महानगरपालिका</span>
+                </p>
+                <p className="mt-5">
+                  <span className="label">दिनांक / Date : </span>
+                  <span className="value red">{certData.date}</span>
+                </p>
+                <div className="registrar-title">
+                  विवाह नोंदणी अधिकारी / Registrar of Marriage Nashik Municipal Corporation
+                </div>
+              </div>
+
+              {/* QR Code */}
               <div>
-                <div style={{ fontSize: '11px', color: '#b91c1c', marginBottom: '2px' }}>पत्नीचे नाव / Wife Name</div>
-                <div style={{ fontSize: '13px', color: '#333', marginBottom: '8px' }}>{certData.wife.name}</div>
-                <div style={{ fontSize: '11px', color: '#b91c1c', marginBottom: '2px' }}>आधार क्रमांक / Aadhaar Number</div>
-                <div style={{ fontSize: '12px', color: '#333' }}>{certData.wife.aadhaar}</div>
+                <QRCodeCanvas 
+                  value={`CERT:${certData.certificateNo}|SN:${certData.serialNo}|VOL:${certData.volumeNo}`} 
+                  size={80} 
+                  level="M" 
+                />
               </div>
-            </div>
-          </div>
-
-          <div className="cert-address-block" style={{ padding: '4px 0' }}>
-            <div className="cert-address-label">पतीचा रहिवासी पत्ता / Husband&apos;s resident address</div>
-            <div className="cert-address-value" style={{ textDecoration: 'underline' }}>{certData.husband.address}</div>
-          </div>
-          <div className="cert-address-block" style={{ padding: '4px 0', marginBottom: '20px' }}>
-            <div className="cert-address-label">पत्नीचा रहिवासी पत्ता / Wife&apos;s resident address</div>
-            <div className="cert-address-value" style={{ textDecoration: 'underline' }}>{certData.wife.address}</div>
-          </div>
-
-          <div className="cert-body-text" style={{ fontSize: '11px', marginBottom: '4px' }}>
-            लग्नाची तारीख {certData.date} (स्थान) {certData.place} येथे झाले
-          </div>
-          <div className="cert-body-text" style={{ fontSize: '11px', marginTop: '0', marginBottom: '15px' }}>
-            {certData.date} रोजी नोंदणी क्रमांक {certData.serialNo} खंड संख्या {certData.volumeNo} महाराष्ट्र विवाह ब्युरो विनियमन आणि विवाह नोंदणीकरण अधिनियम, 1998 च्या अंतर्गत संबंधित विवाह रजिस्टरवर
-          </div>
-          <div className="cert-body-text">
-            Solemnized on dated {certData.date} at (Place) {certData.place}.
-            This marriage is registered on {certData.date} at serial
-            No {certData.serialNo} of Volume No {certData.volumeNo} of Register of
-            Marriage maintained under the Maharashtra Regulation at Marriage
-            Bureaus and Registration of Marriages Act 1998.
-          </div>
-
-          <div className="cert-info-row" style={{ border: 'none', borderTop: '1px solid #ccc', paddingTop: '15px', marginTop: '20px' }}>
-            <div className="cert-info-item">
-              <span style={{ color: '#333' }}>प्रमाणपत्र क्रमांक / Certificate Number: </span><strong style={{ color: '#b91c1c' }}>{certData.certificateNo}</strong>
-            </div>
-            <div className="cert-info-item" style={{ textAlign: 'center' }}>
-              <span style={{ color: '#333' }}>ठिकाण / Place: </span><strong style={{ color: '#b91c1c' }}>नाशिक महानगरपालिका</strong>
-            </div>
-            <div className="cert-info-item" style={{ textAlign: 'right' }}>
-              <span style={{ color: '#333' }}>दिनांक / Date: </span><strong style={{ color: '#b91c1c' }}>{certData.date}</strong>
-            </div>
-          </div>
-
-          <div className="cert-footer" style={{ borderTop: 'none', marginTop: '30px', alignItems: 'flex-start' }}>
-            <div className="cert-footer-left">
-              <div style={{ marginBottom: '20px', textAlign: 'left', width: '100%' }}>
-                <strong style={{ fontSize: '11px', color: '#333' }}>विवाह नोंदणी अधिकारी / Registrar of Marriage Nashik Municipal Corporation</strong>
-              </div>
-            </div>
-            <div className="cert-footer-right" style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end' }}>
-              <QRCodeCanvas value={`CERT:${certData.certificateNo}|SN:${certData.serialNo}|VOL:${certData.volumeNo}`} size={70} level="M" className="cert-qr" style={{ marginBottom: '0' }} />
             </div>
           </div>
         </div>
