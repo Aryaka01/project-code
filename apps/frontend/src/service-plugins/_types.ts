@@ -49,7 +49,10 @@ export interface ServiceFormPlugin {
     fieldCode: string,
     values: Record<string, any>,
   ) => boolean | undefined;
-
+isCategoryVisible?: (
+  categoryCode: string,
+  values: Record<string, any>,
+) => boolean | undefined;
   /**
    * Override whether a field should behave as mandatory at runtime.
    * Return true/false to force required state, undefined to use default behaviour.

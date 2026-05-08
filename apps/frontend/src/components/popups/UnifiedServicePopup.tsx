@@ -82,27 +82,29 @@ export const UnifiedServicePopup: React.FC<UnifiedServicePopupProps> = ({
       className="unified-service-popup"
     >
       {/* Radio Buttons for Tab Selection */}
-      <div className="popup-tabs-selector mb-4 pb-3 border-bottom">
-        <div className="d-flex flex-wrap gap-3">
-          {tabs.map((tab) => (
-            <div key={tab.id} className="form-check">
-              <input
-                className="form-check-input"
-                type="radio"
-                name="popupTab"
-                id={`tab-${tab.id}`}
-                value={tab.id}
-                checked={activeTab === tab.id}
-                onChange={(e) => setActiveTab(e.target.value)}
-              />
-              <label className="form-check-label" htmlFor={`tab-${tab.id}`}>
-                {tab.icon && <i className={`${tab.icon} me-2`}></i>}
-                <span className="fw-semibold">{tab.label}</span>
-              </label>
-            </div>
-          ))}
+      {tabs.length > 1 && (
+        <div className="popup-tabs-selector mb-4 pb-3 border-bottom">
+          <div className="d-flex flex-wrap gap-3">
+            {tabs.map((tab) => (
+              <div key={tab.id} className="form-check">
+                <input
+                  className="form-check-input"
+                  type="radio"
+                  name="popupTab"
+                  id={`tab-${tab.id}`}
+                  value={tab.id}
+                  checked={activeTab === tab.id}
+                  onChange={(e) => setActiveTab(e.target.value)}
+                />
+                <label className="form-check-label" htmlFor={`tab-${tab.id}`}>
+                  {tab.icon && <i className={`${tab.icon} me-2`}></i>}
+                  <span className="fw-semibold">{tab.label}</span>
+                </label>
+              </div>
+            ))}
+          </div>
         </div>
-      </div>
+      )}
 
       {/* Tab Content */}
       <div className="popup-content">

@@ -171,9 +171,13 @@ const normalizePopupConfig = (raw: unknown): PopupConfig | null => {
 const renderPopupParagraph = (section: PopupSection, index: number) => {
     const textClassName = section.muted ? 'text-muted' : '';
     const content = section.content || '';
+    const textColor = section.bold || ['h1', 'h2', 'h3', 'h4', 'h5', 'h6'].includes(section.heading || '')
+        ? 'rgb(122, 30, 28)'
+        : undefined;
     const style = {
         fontWeight: section.bold ? 600 : 400,
         fontStyle: section.italic ? 'italic' : 'normal',
+        color: textColor,
     } as const;
 
     switch (section.heading) {
@@ -224,6 +228,7 @@ export default function ApplicationFormPage() {
     const [showPopup, setShowPopup] = useState(false);
     const [popupDismissed, setPopupDismissed] = useState(false);
     const [popupAcknowledged, setPopupAcknowledged] = useState(false);
+    const [popupStage, setPopupStage] = useState<1 | 2>(1);
     const isProjectFlow = PROJECT_SELECTION_SERVICE_IDS.some((prefix) => String(serviceId).startsWith(prefix));
     const isAgentRenewalFlow = AGENT_SELECTION_SERVICE_IDS.some((prefix) => String(serviceId).startsWith(prefix));
     const isAgentRegistrationFlow = String(serviceId || '').startsWith(AGENT_REGISTRATION_SERVICE_PREFIX);
@@ -441,9 +446,50 @@ export default function ApplicationFormPage() {
         'Application Form';
     const popupTitle = (popupConfig?.title && popupConfig.title.trim()) || `${pageTitle} Checklist`;
 
+    const popupStages = useMemo(() => {
+        if (!popupConfig) return [];
+        const splitIndex = Array.isArray(popupConfig.sections)
+            ? popupConfig.sections.findIndex((section: any) => {
+                  if (section?.type !== 'paragraph') return false;
+                  const headingText = typeof section?.heading === 'string' ? section.heading.toLowerCase() : '';
+                  const contentText = typeof section?.content === 'string' ? section.content.toLowerCase() : '';
+                  return headingText.includes('process flow') || contentText.includes('process flow');
+              })
+            : -1;
+
+        if (splitIndex < 0 || !Array.isArray(popupConfig.sections)) {
+            return [popupConfig];
+        }
+
+        const checklistSections = popupConfig.sections.slice(0, splitIndex);
+        const processSections = popupConfig.sections.slice(splitIndex);
+
+        return [
+            {
+                ...popupConfig,
+                title: popupTitle,
+                sections: checklistSections,
+                requiresAcknowledgement: popupConfig.requiresAcknowledgement,
+                acknowledgementText: popupConfig.acknowledgementText,
+            },
+            {
+                ...popupConfig,
+                title: `${popupTitle} - Process Flow`,
+                sections: processSections,
+                requiresAcknowledgement: false,
+                acknowledgementText: '',
+            },
+        ];
+    }, [popupConfig, popupTitle]);
+
+    const currentPopupStageConfig = popupStages.length > 0 ? popupStages[popupStage - 1] : popupConfig;
+    const hasPopupStages = popupStages.length > 1;
+
     useEffect(() => {
         if (popupConfig && !popupDismissed) {
             setShowPopup(true);
+            setPopupStage(1);
+            setPopupAcknowledged(false);
         }
     }, [popupConfig, popupDismissed]);
 
@@ -639,23 +685,29 @@ export default function ApplicationFormPage() {
         <div className="max-w mx-auto">
             <Toast ref={toast} />
 
-            {showPopup && popupConfig && (
+            {showPopup && currentPopupStageConfig && (
                 <div className="modal show d-block" style={{ backgroundColor: 'rgba(15, 23, 42, 0.55)', zIndex: 1055 }}>
-                    <div className="modal-dialog modal-dialog-centered modal-lg">
-                        <div className="modal-content border-0 shadow-lg">
+                    <div className="modal-dialog modal-dialog-centered" style={{ maxWidth: '660px', width: '100%' }}>
+                        <div className="modal-content border-0 shadow-lg" style={{ width: '100%' }}>
                             <div className="modal-header">
-                                <h5 className="modal-title fw-bold">{popupTitle}</h5>
+                                <h5 className="modal-title fw-bold" style={{ color: 'rgb(122, 30, 28)' }}>{currentPopupStageConfig.title || popupTitle}</h5>
                             </div>
-                            <div className="modal-body">
-                                <div className="max-h-[420px] overflow-y-auto text-sm text-gray-700 pe-2 popup-scroll-content">
-                                    {popupConfig.sections?.map((section, index) => (
+                            <div className="modal-body p-4">
+                                <div
+                                    className="text-sm text-gray-700 popup-scroll-content"
+                                    style={{
+                                        maxHeight: popupStage === 1 ? 'none' : 'calc(75vh - 100px)',
+                                        overflowY: popupStage === 1 ? 'visible' : 'auto',
+                                    }}
+                                >
+                                    {currentPopupStageConfig.sections?.map((section, index) => (
                                         <div key={`${section.type || 'section'}-${index}`} className={section.spacing || 'mb-3'}>
                                             {section.type === 'paragraph' && renderPopupParagraph(section, index)}
 
                                             {section.type === 'bullets' && (
-                                                <ul className="ps-3 mb-0">
+                                                <ul className="mb-0" style={{ marginLeft: 0, paddingLeft: '1.1rem', listStylePosition: 'outside' }}>
                                                     {(section.items || []).filter(hasPopupContent).map((item, itemIndex) => (
-                                                        <li key={`${index}-bullet-${itemIndex}`}>{item}</li>
+                                                        <li key={`${index}-bullet-${itemIndex}`} style={{ paddingLeft: 0 }}>{item}</li>
                                                     ))}
                                                 </ul>
                                             )}
@@ -696,12 +748,12 @@ export default function ApplicationFormPage() {
                                         </div>
                                     ))}
 
-                                    {popupConfig.html && (
-                                        <div dangerouslySetInnerHTML={{ __html: popupConfig.html }} />
+                                    {currentPopupStageConfig.html && (
+                                        <div dangerouslySetInnerHTML={{ __html: currentPopupStageConfig.html }} />
                                     )}
 
-                                    {!popupConfig.sections?.length && popupConfig.message && (
-                                        <div className="whitespace-pre-wrap">{popupConfig.message}</div>
+                                    {!currentPopupStageConfig.sections?.length && currentPopupStageConfig.message && (
+                                        <div className="whitespace-pre-wrap">{currentPopupStageConfig.message}</div>
                                     )}
                                 </div>
                                 <style jsx>{`
@@ -720,7 +772,7 @@ export default function ApplicationFormPage() {
                                     }
                                 `}</style>
 
-                                {popupConfig.requiresAcknowledgement && (
+                                {popupStage === 1 && currentPopupStageConfig.requiresAcknowledgement && !MARRIAGE_SERVICE_IDS.has(serviceId) && (
                                     <div className="form-check mt-4">
                                         <input
                                             id="service-popup-ack"
@@ -730,15 +782,26 @@ export default function ApplicationFormPage() {
                                             onChange={(event) => setPopupAcknowledged(event.target.checked)}
                                         />
                                         <label className="form-check-label" htmlFor="service-popup-ack">
-                                            {popupConfig.acknowledgementText || 'I have read and understood the above information'}
+                                            {currentPopupStageConfig.acknowledgementText || 'I have read and understood the above information'}
                                         </label>
                                     </div>
                                 )}
                             </div>
-                            <div className="modal-footer">
+                            <div className="modal-footer d-flex justify-content-between flex-row flex-nowrap">
+                                {hasPopupStages && popupStage > 1 && (
+                                    <button
+                                        type="button"
+                                        className="btn btn-outline-secondary flex-shrink-0"
+                                        onClick={() => setPopupStage(1)}
+                                    >
+                                        Back
+                                    </button>
+                                )}
+                                
+                                <div className='d-flex w-100 justify-content-end'>
                                 <button
                                     type="button"
-                                    className="btn btn-outline-secondary"
+                                    className="btn btn-outline-secondary me-3"
                                     onClick={() => {
                                         setShowPopup(false);
                                         setPopupDismissed(true);
@@ -748,15 +811,27 @@ export default function ApplicationFormPage() {
                                 </button>
                                 <button
                                     type="button"
-                                    className="btn btn-success"
-                                    disabled={popupConfig.requiresAcknowledgement && !popupAcknowledged}
+                                    className="btn btn-primary"
+                                    style={{
+                                        backgroundColor: 'rgb(122, 30, 28)',
+                                        borderColor: 'rgb(122, 30, 28)',
+                                        color: '#ffffff',
+                                    }}
+                                    disabled={popupStage === 1 && !MARRIAGE_SERVICE_IDS.has(serviceId) && currentPopupStageConfig.requiresAcknowledgement && !popupAcknowledged}
                                     onClick={() => {
+                                        if (hasPopupStages && popupStage === 1) {
+                                            setPopupStage(2);
+                                            return;
+                                        }
+
                                         setShowPopup(false);
                                         setPopupDismissed(true);
                                     }}
                                 >
-                                    Proceed
+                                    {hasPopupStages && popupStage === 1 ? 'Proceed' : 'Proceed'}
                                 </button>
+                                
+                                </div>
                             </div>
                         </div>
                     </div>

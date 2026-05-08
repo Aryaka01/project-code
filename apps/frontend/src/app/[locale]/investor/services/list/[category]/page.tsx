@@ -40,6 +40,8 @@ export default function ServiceListingPage() {
   const [popupTabs, setPopupTabs] = useState<PopupTabContent[]>([]);
   const [popupTitle, setPopupTitle] = useState('');
   const [popupServiceName, setPopupServiceName] = useState('');
+  const [popupStage, setPopupStage] = useState<'checklist' | 'process'>('checklist');
+  const [popupService, setPopupService] = useState<ServiceRow | null>(null);
   const [activeTab, setActiveTab] = useState('document-checklist');
   const latestFetchIdRef = useRef(0);
 
@@ -114,8 +116,57 @@ export default function ServiceListingPage() {
     [departments, selectedDept]
   );
 
-  const handleOpenServicePopup = (service: ServiceRow) => {
-    const tabs: PopupTabContent[] = [
+  const buildPopupTabs = (service: ServiceRow, stage: 'checklist' | 'process'): PopupTabContent[] => {
+    if (stage === 'process') {
+      return [
+        {
+          id: 'process-flow',
+          label: 'Process Flow',
+          icon: 'bi bi-diagram-3',
+          content: (
+            <div className="max-h-[500px] overflow-y-auto space-y-6 pr-4 text-gray-800">
+              <div className="flex gap-3">
+                <div className="flex h-8 w-8 items-center justify-center rounded-full bg-primary text-white font-semibold">1</div>
+                <div>
+                  <p className="font-semibold text-gray-900">Fill Application Form</p>
+                  <p className="text-gray-600 mt-1">Fill the Marriage Application Form and complete the document checklist.</p>
+                </div>
+              </div>
+              <div className="flex gap-3">
+                <div className="flex h-8 w-8 items-center justify-center rounded-full bg-primary text-white font-semibold">2</div>
+                <div>
+                  <p className="font-semibold text-gray-900">Submit & Get Registration Number</p>
+                  <p className="text-gray-600 mt-1">Registration number generated after submission.</p>
+                </div>
+              </div>
+              <div className="flex gap-3">
+                <div className="flex h-8 w-8 items-center justify-center rounded-full bg-primary text-white font-semibold">3</div>
+                <div>
+                  <p className="font-semibold text-gray-900">Make Online Payment</p>
+                  <p className="text-gray-600 mt-1">Pay scrutiny fees and get appointment date & time.</p>
+                </div>
+              </div>
+              <div className="flex gap-3">
+                <div className="flex h-8 w-8 items-center justify-center rounded-full bg-primary text-white font-semibold">4</div>
+                <div>
+                  <p className="font-semibold text-gray-900">Visit Office for Verification</p>
+                  <p className="text-gray-600 mt-1">Visit registrar office with original documents.</p>
+                </div>
+              </div>
+              <div className="flex gap-3">
+                <div className="flex h-8 w-8 items-center justify-center rounded-full bg-success text-white font-semibold">✓</div>
+                <div>
+                  <p className="font-semibold text-gray-900">Approval & Certificate Issued</p>
+                  <p className="text-gray-600 mt-1">Certificate issued after approval.</p>
+                </div>
+              </div>
+            </div>
+          ),
+        },
+      ];
+    }
+
+    return [
       {
         id: 'document-checklist',
         label: 'Document Checklist',
@@ -144,58 +195,130 @@ export default function ServiceListingPage() {
                 <li>Electricity Bill (in the name of person)</li>
                 <li>Telephone Bill (in the name of person)</li>
                 <li>Passport</li>
-                <li>Aadhaar Card</li>
-                <li>Others</li>
-              </ul>
-            </div>
-            <div>
-              <p className="text-lg font-bold text-gray-900">4. Registered Address Proof of Witnesses</p>
-              <p className="text-base mt-1">Witness 1 / 2 / 3</p>
-              <ul className="list-disc pl-6 mt-2 space-y-1 text-base">
-                <li>Ration Card</li>
-                <li>Election Card</li>
-                <li>Electricity Bill</li>
-                <li>Telephone Bill</li>
-                <li>Passport</li>
-                <li>Aadhaar Card</li>
-                <li>Others</li>
-              </ul>
-            </div>
-            <div>
-              <p className="text-lg font-bold text-gray-900">5. Wedding Card Proof</p>
-              <ul className="list-disc pl-6 mt-2 space-y-1 text-base">
-                <li>Marriage Invitation Card</li>
-                <li>₹100/- General Stamp Paper (if invitation card is not available)</li>
-              </ul>
-            </div>
-            <div>
-              <p className="text-lg font-bold text-gray-900">6. Photographs & Declarations</p>
-              <ul className="list-disc pl-6 mt-2 space-y-1 text-base">
-                <li>Passport-size photographs of Bride & Groom</li>
-                <li>Passport-size photographs of Witness 1 / 2 / 3</li>
-                <li>Self Declaration Letter of Bride & Groom (Attested copy)</li>
-                <li>Colored Photo of Marriage Ceremony</li>
               </ul>
             </div>
           </div>
         ),
       },
-      {
-        id: 'process-flow',
-        label: 'Process Flow',
-        icon: 'bi bi-diagram-3',
-        content: (
-          <div className="space-y-4 text-sm text-gray-700">
-            <div className="max-h-[500px] overflow-y-auto pr-2 space-y-3">
-              <div className="flex gap-3">
-                <div className="flex h-8 w-8 items-center justify-center rounded-full bg-primary text-white font-semibold">1</div>
-                <div>
-                  <p className="font-semibold text-gray-900">Fill Application Form</p>
-                  <p className="text-gray-600 mt-1">Fill the Marriage Application Form and complete document checklist</p>
-                </div>
-              </div>
-              <div className="flex gap-3">
-                <div className="flex h-8 w-8 items-center justify-center rounded-full bg-primary text-white font-semibold">2</div>
+    ];
+  };
+
+  const popupFooterContent = () => {
+    if (!popupService) return null;
+
+    return (
+      <div className="d-flex justify-content-between align-items-center w-100">
+        {popupStage === 'process' ? (
+          <button
+            type="button"
+            className="btn btn-outline-secondary"
+            onClick={() => {
+              if (popupService) {
+                const tabs = buildPopupTabs(popupService, 'checklist');
+                setPopupTabs(tabs);
+                setPopupStage('checklist');
+                setActiveTab(tabs[0].id);
+              }
+            }}
+          >
+            Back
+          </button>
+        ) : (
+          <button type="button" className="btn btn-secondary" onClick={() => setPopupVisible(false)}>
+            Cancel
+          </button>
+        )}
+
+        <button
+          type="button"
+          className="btn btn-primary"
+          onClick={() => {
+            if (popupStage === 'checklist' && popupService) {
+              const tabs = buildPopupTabs(popupService, 'process');
+              setPopupTabs(tabs);
+              setPopupStage('process');
+              setActiveTab(tabs[0].id);
+            } else {
+              setPopupVisible(false);
+              setPopupStage('checklist');
+            }
+          }}
+        >
+          Proceed
+        </button>
+      </div>
+    );
+  };
+
+  const handleOpenServicePopup = (service: ServiceRow) => {
+    const tabs = buildPopupTabs(service, 'checklist');
+    setPopupService(service);
+    setPopupStage('checklist');
+    setPopupTabs(tabs);
+    setPopupTitle(service.name);
+    setPopupServiceName(service.name);
+    setActiveTab(tabs[0].id);
+    setPopupVisible(true);
+  };
+
+  const handleApply = async (service: ServiceRow) => {
+    const query = new URLSearchParams();
+    let selectedCaf = '';
+
+    if (service.isCafRequired) {
+      selectedCaf = selectedCafForService[service.serviceCode];
+      if (!selectedCaf) {
+        alert('Please select an approved Application (CAF) from the dropdown first.');
+        return;
+      }
+    }
+
+    if (service.firstPageId) {
+      query.set('pageId', String(service.firstPageId));
+    }
+
+    if (service.formTypeId) {
+      setNavigatingServiceCode(service.serviceCode);
+      try {
+        const params: Record<string, string | number> = {
+          serviceId: service.serviceCode,
+          formTypeId: service.formTypeId,
+        };
+        if (selectedCaf) {
+          params.cafId = selectedCaf;
+        }
+
+        const editableRes = await apiClient.get('/investor/services/editable', { params });
+        const editable = editableRes?.data;
+        const editableStatus = String(editable?.status || '').toUpperCase();
+
+        if (editable?.submissionId && ['I', 'DP', 'PD', 'RBI'].includes(editableStatus)) {
+          const editQuery = new URLSearchParams();
+          editQuery.set('submissionId', String(editable.submissionId));
+          editQuery.set('mode', 'edit');
+          router.push(`/${locale}/investor/services/${service.serviceCode}/apply/${service.formTypeId}?${editQuery.toString()}`);
+          return;
+        }
+
+        if (selectedCaf) {
+          query.set('cafId', selectedCaf);
+        }
+        const queryString = query.toString();
+        router.push(`/${locale}/investor/services/${service.serviceCode}/apply/${service.formTypeId}${queryString ? `?${queryString}` : ''}`);
+      } catch (error) {
+        console.error('Unable to resolve editable application', error);
+        if (selectedCaf) {
+          query.set('cafId', selectedCaf);
+        }
+        const queryString = query.toString();
+        router.push(`/${locale}/investor/services/${service.serviceCode}/apply/${service.formTypeId}${queryString ? `?${queryString}` : ''}`);
+      } finally {
+        setNavigatingServiceCode(null);
+      }
+    } else {
+      alert('Form not configured for this service.');
+    }
+  };
                 <div>
                   <p className="font-semibold text-gray-900">Submit & Get Registration Number</p>
                   <p className="text-gray-600 mt-1">Registration number generated after submission</p>
@@ -521,11 +644,16 @@ export default function ServiceListingPage() {
 
         <UnifiedServicePopup
           visible={popupVisible}
-          onHide={() => setPopupVisible(false)}
+          onHide={() => {
+            setPopupVisible(false);
+            setPopupStage('checklist');
+            setPopupService(null);
+          }}
           title={popupTitle}
           serviceName={popupServiceName}
           tabs={popupTabs}
           defaultTab={activeTab}
+          footerContent={popupFooterContent()}
           size="large"
         />
       </section>

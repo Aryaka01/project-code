@@ -17,7 +17,7 @@ export const InvestorDashboard = () => {
   const [popupTabs, setPopupTabs] = useState<PopupTabContent[]>([]);
   const [popupTitle, setPopupTitle] = useState('');
   const [popupServiceName, setPopupServiceName] = useState('');
-  const [activeTab, setActiveTab] = useState('document-checklist');
+  const [popupStage, setPopupStage] = useState<'checklist' | 'process'>('checklist');
 
   useEffect(() => {
     // One-time defensive cleanup. Continuous cleanup is handled at layout level.
@@ -38,28 +38,71 @@ export const InvestorDashboard = () => {
     return () => window.clearTimeout(id);
   }, [isRouting]);
 
-const handleOpenMarriageChecklist = () => {
-  const tabs: PopupTabContent[] = [
+const buildMarriagePopupTabs = (stage: 'checklist' | 'process'): PopupTabContent[] => {
+  if (stage === 'process') {
+    return [
+      {
+        id: 'process-flow',
+        label: 'Process Flow',
+        icon: 'bi bi-diagram-3',
+        content: (
+          <div className="space-y-4 text-sm text-gray-700">
+            <div className="max-h-[500px] overflow-y-auto pr-2 space-y-3">
+              <div className="flex gap-3">
+                <div className="flex h-8 w-8 items-center justify-center rounded-full bg-primary text-white font-semibold">1</div>
+                <div>
+                  <p className="font-semibold text-gray-900">Fill Application Form</p>
+                  <p className="text-gray-600 mt-1">Fill the Marriage Application Form and complete document checklist</p>
+                </div>
+              </div>
+              <div className="flex gap-3">
+                <div className="flex h-8 w-8 items-center justify-center rounded-full bg-primary text-white font-semibold">2</div>
+                <div>
+                  <p className="font-semibold text-gray-900">Submit & Get Registration Number</p>
+                  <p className="text-gray-600 mt-1">Registration number generated after submission</p>
+                </div>
+              </div>
+              <div className="flex gap-3">
+                <div className="flex h-8 w-8 items-center justify-center rounded-full bg-primary text-white font-semibold">3</div>
+                <div>
+                  <p className="font-semibold text-gray-900">Make Online Payment</p>
+                  <p className="text-gray-600 mt-1">Pay scrutiny fees and get appointment date & time</p>
+                </div>
+              </div>
+              <div className="flex gap-3">
+                <div className="flex h-8 w-8 items-center justify-center rounded-full bg-primary text-white font-semibold">4</div>
+                <div>
+                  <p className="font-semibold text-gray-900">Visit Office for Verification</p>
+                  <p className="text-gray-600 mt-1">Visit registrar office with original documents</p>
+                </div>
+              </div>
+              <div className="flex gap-3">
+                <div className="flex h-8 w-8 items-center justify-center rounded-full bg-success text-white font-semibold">✓</div>
+                <div>
+                  <p className="font-semibold text-gray-900">Approval & Certificate Issued</p>
+                  <p className="text-gray-600 mt-1">Certificate issued after approval</p>
+                </div>
+              </div>
+            </div>
+          </div>
+        ),
+      },
+    ];
+  }
+
+  return [
     {
       id: 'document-checklist',
       label: 'Document Checklist',
       icon: 'bi bi-file-earmark-check',
       content: (
         <div className="max-h-[500px] overflow-y-auto space-y-6 pr-4 text-gray-800">
-
           <div>
-            <p className="text-lg font-bold text-gray-900">
-              1. Memorandum of Marriage
-            </p>
-            <p className="text-base mt-1">
-              • Form D details are correctly entered
-            </p>
+            <p className="text-lg font-bold text-gray-900">1. Memorandum of Marriage</p>
+            <p className="text-base mt-1">• Form D details are correctly entered</p>
           </div>
-
           <div>
-            <p className="text-lg font-bold text-gray-900">
-              2. Proof of Age (Attested photocopy of any one)
-            </p>
+            <p className="text-lg font-bold text-gray-900">2. Proof of Age (Attested photocopy of any one)</p>
             <ul className="list-disc pl-6 mt-2 space-y-1 text-base">
               <li>School / College Leaving Certificate</li>
               <li>Birth Certificate</li>
@@ -68,11 +111,8 @@ const handleOpenMarriageChecklist = () => {
               <li>SSC / HSC Certificate</li>
             </ul>
           </div>
-
           <div>
-            <p className="text-lg font-bold text-gray-900">
-              3. Proof of Residence (Attested photocopy of any one)
-            </p>
+            <p className="text-lg font-bold text-gray-900">3. Proof of Residence (Attested photocopy of any one)</p>
             <ul className="list-disc pl-6 mt-2 space-y-1 text-base">
               <li>Ration Card</li>
               <li>Election Card</li>
@@ -83,11 +123,8 @@ const handleOpenMarriageChecklist = () => {
               <li>Others</li>
             </ul>
           </div>
-
           <div>
-            <p className="text-lg font-bold text-gray-900">
-              4. Registered Address Proof of Witnesses
-            </p>
+            <p className="text-lg font-bold text-gray-900">4. Registered Address Proof of Witnesses</p>
             <p className="text-base mt-1">Witness 1 / 2 / 3</p>
             <ul className="list-disc pl-6 mt-2 space-y-1 text-base">
               <li>Ration Card</li>
@@ -99,21 +136,15 @@ const handleOpenMarriageChecklist = () => {
               <li>Others</li>
             </ul>
           </div>
-
           <div>
-            <p className="text-lg font-bold text-gray-900">
-              5. Wedding Card Proof
-            </p>
+            <p className="text-lg font-bold text-gray-900">5. Wedding Card Proof</p>
             <ul className="list-disc pl-6 mt-2 space-y-1 text-base">
               <li>Marriage Invitation Card</li>
               <li>₹100/- General Stamp Paper (if invitation card is not available)</li>
             </ul>
           </div>
-
           <div>
-            <p className="text-lg font-bold text-gray-900">
-              6. Photographs & Declarations
-            </p>
+            <p className="text-lg font-bold text-gray-900">6. Photographs & Declarations</p>
             <ul className="list-disc pl-6 mt-2 space-y-1 text-base">
               <li>Passport-size photographs of Bride & Groom</li>
               <li>Passport-size photographs of Witness 1 / 2 / 3</li>
@@ -121,95 +152,18 @@ const handleOpenMarriageChecklist = () => {
               <li>Colored Photo of Marriage Ceremony</li>
             </ul>
           </div>
-
-        </div>
-      ),
-    },
-
-    {
-      id: 'process-flow',
-      label: 'Process Flow',
-      icon: 'bi bi-diagram-3',
-      content: (
-        <div className="space-y-4 text-sm text-gray-700">
-          <div className="max-h-[500px] overflow-y-auto pr-2 space-y-3">
-
-            <div className="flex gap-3">
-              <div className="flex h-8 w-8 items-center justify-center rounded-full bg-primary text-white font-semibold">
-                1
-              </div>
-              <div>
-                <p className="font-semibold text-gray-900">Fill Application Form</p>
-                <p className="text-gray-600 mt-1">
-                  Fill the Marriage Application Form and complete document checklist
-                </p>
-              </div>
-            </div>
-
-            <div className="flex gap-3">
-              <div className="flex h-8 w-8 items-center justify-center rounded-full bg-primary text-white font-semibold">
-                2
-              </div>
-              <div>
-                <p className="font-semibold text-gray-900">
-                  Submit & Get Registration Number
-                </p>
-                <p className="text-gray-600 mt-1">
-                  Registration number generated after submission
-                </p>
-              </div>
-            </div>
-
-            <div className="flex gap-3">
-              <div className="flex h-8 w-8 items-center justify-center rounded-full bg-primary text-white font-semibold">
-                3
-              </div>
-              <div>
-                <p className="font-semibold text-gray-900">Make Online Payment</p>
-                <p className="text-gray-600 mt-1">
-                  Pay scrutiny fees and get appointment date & time
-                </p>
-              </div>
-            </div>
-
-            <div className="flex gap-3">
-              <div className="flex h-8 w-8 items-center justify-center rounded-full bg-primary text-white font-semibold">
-                4
-              </div>
-              <div>
-                <p className="font-semibold text-gray-900">
-                  Visit Office for Verification
-                </p>
-                <p className="text-gray-600 mt-1">
-                  Visit registrar office with original documents
-                </p>
-              </div>
-            </div>
-
-            <div className="flex gap-3">
-              <div className="flex h-8 w-8 items-center justify-center rounded-full bg-success text-white font-semibold">
-                ✓
-              </div>
-              <div>
-                <p className="font-semibold text-gray-900">
-                  Approval & Certificate Issued
-                </p>
-                <p className="text-gray-600 mt-1">
-                  Certificate issued after approval
-                </p>
-              </div>
-            </div>
-
-          </div>
         </div>
       ),
     },
   ];
+};
 
+const handleOpenMarriageChecklist = () => {
+  const tabs = buildMarriagePopupTabs('checklist');
+  setPopupStage('checklist');
   setPopupTitle('Marriage Registration Information');
   setPopupServiceName('Marriage Registration');
   setPopupTabs(tabs);
-  setActiveTab('document-checklist');
   setPopupVisible(true);
 };
 
@@ -273,43 +227,73 @@ const handleOpenMarriageChecklist = () => {
             <div className="w-full max-w-5xl overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-2xl">
               <div className="flex flex-col gap-2 border-b px-6 py-4 sm:flex-row sm:items-start sm:justify-between">
                 <div>
-                  <h2 className="text-xl font-semibold text-slate-900">{popupTitle}</h2>
-                  <p className="text-sm text-slate-600">{popupServiceName}</p>
+                  <h2 className="text-xl font-semibold" style={{ color: 'rgb(122, 30, 28)' }}>{popupTitle}</h2>
+                  <p className="text-sm" style={{ color: 'rgb(122, 30, 28)' }}>{popupServiceName}</p>
                 </div>
                 <button
                   type="button"
                   className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-50 hover:text-slate-900"
-                  onClick={() => setPopupVisible(false)}
+                  onClick={() => {
+                    setPopupVisible(false);
+                    setPopupStage('checklist');
+                  }}
                   aria-label="Close popup"
                 >
                   <span className="text-2xl leading-none">×</span>
                 </button>
               </div>
 
-              <div className="border-b px-6 py-4">
-                <div className="flex flex-wrap gap-3">
-                  {popupTabs.map((tab) => (
-                    <div key={tab.id} className="form-check">
-                      <input
-                        className="form-check-input"
-                        type="radio"
-                        name="investorPopupTab"
-                        id={`tab-${tab.id}`}
-                        value={tab.id}
-                        checked={activeTab === tab.id}
-                        onChange={(e) => setActiveTab(e.target.value)}
-                      />
-                      <label className="form-check-label" htmlFor={`tab-${tab.id}`}>
-                        {tab.icon && <i className={`${tab.icon} me-2`}></i>}
-                        <span className="fw-semibold">{tab.label}</span>
-                      </label>
-                    </div>
-                  ))}
-                </div>
+              <div className="max-h-[70vh] overflow-y-auto px-6 py-5">
+                {popupTabs[0]?.content}
               </div>
 
-              <div className="max-h-[70vh] overflow-y-auto px-6 py-5">
-                {popupTabs.find((tab) => tab.id === activeTab)?.content}
+              <div className="border-t px-6 py-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                {popupStage === 'process' ? (
+                  <button
+                    type="button"
+                    className="btn btn-outline-secondary"
+                    onClick={() => {
+                      const tabs = buildMarriagePopupTabs('checklist');
+                      setPopupStage('checklist');
+                      setPopupTabs(tabs);
+                    }}
+                  >
+                    Back
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    onClick={() => {
+                      setPopupVisible(false);
+                      setPopupStage('checklist');
+                    }}
+                  >
+                    Cancel
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  style={{
+                    backgroundColor: 'rgb(122, 30, 28)',
+                    borderColor: 'rgb(122, 30, 28)',
+                    color: '#ffffff',
+                  }}
+                  onClick={() => {
+                    if (popupStage === 'checklist') {
+                      const tabs = buildMarriagePopupTabs('process');
+                      setPopupStage('process');
+                      setPopupTabs(tabs);
+                    } else {
+                      setPopupVisible(false);
+                      setPopupStage('checklist');
+                    }
+                  }}
+                >
+                  Proceed
+                </button>
               </div>
             </div>
           </div>

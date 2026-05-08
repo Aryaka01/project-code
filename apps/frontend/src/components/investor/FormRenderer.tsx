@@ -729,6 +729,16 @@ export function FormRenderer({
         return out;
     }, [pages]);
 
+    const maxAccessiblePageIndex = useMemo(() => {
+        const completed = Array.from(completedPages).sort((a, b) => a - b);
+        const highestCompleted = completed.length ? completed[completed.length - 1] : -1;
+        return Math.max(activePageIndex, Math.min(highestCompleted + 1, pages.length - 1));
+    }, [completedPages, activePageIndex, pages.length]);
+
+    const canNavigateToPage = useCallback((idx: number) => {
+        return idx <= maxAccessiblePageIndex;
+    }, [maxAccessiblePageIndex]);
+
     useEffect(() => {
         const defaults = buildDefaultValuesForFields(allFields);
         if (Object.keys(defaults).length === 0) return;
@@ -2449,11 +2459,14 @@ export function FormRenderer({
                                 {pages.map((p: any, idx: number) => {
                                     const isCurrent = idx === activePageIndex;
                                     const isCompleted = completedPages.has(idx);
+                                    const isAccessible = canNavigateToPage(idx);
                                     // Colors
                                     const circleBg = isCompleted ? '#2E7D32' : isCurrent ? '#E5E7EB' : '#FFFFFF';
                                     const circleColor = isCompleted ? '#fff' : isCurrent ? '#374151' : '#BBC3C8';
                                     const circleBorder = isCompleted ? '#2E7D32' : isCurrent ? '#9CA3AF' : '#BBC3C8';
                                     const labelColor = isCompleted ? '#2E7D32' : isCurrent ? '#374151' : '#BBC3C8';
+                                    const textColor = isAccessible ? (isCurrent ? '#2E7D32' : '#BBC3C8') : '#9CA3AF';
+                                    const titleCursor = isAccessible ? 'pointer' : 'not-allowed';
                                     return (
                                         <React.Fragment key={`page-nav-wrap:${p.id ?? idx}`}>
                                             <div className="flex-shrink-0">
@@ -2461,14 +2474,15 @@ export function FormRenderer({
                                                     <button
                                                         key={`page-nav:${p.id ?? idx}`}
                                                         type="button"
-                                                        onClick={() => setActivePageIndex(idx)}
+                                                        onClick={() => isAccessible && setActivePageIndex(idx)}
+                                                        disabled={!isAccessible}
                                                         className="rounded-pill fw-semibold text-sm shrink-0"
                                                         style={{
                                                             width: 36,
                                                             height: 36,
                                                             background: circleBg,
                                                             color: circleColor,
-                                                            cursor: 'pointer',
+                                                            cursor: isAccessible ? 'pointer' : 'not-allowed',
                                                             borderColor: circleBorder,
                                                             borderWidth: 2,
                                                             borderStyle: 'solid',
@@ -2485,14 +2499,15 @@ export function FormRenderer({
                                                 </div>
                                                 <button
                                                     type="button"
-                                                    onClick={() => setActivePageIndex(idx)}
+                                                    onClick={() => isAccessible && setActivePageIndex(idx)}
+                                                    disabled={!isAccessible}
                                                     className="text-center border-0 bg-transparent p-0"
-                                                    style={{ cursor: 'pointer' }}
+                                                    style={{ cursor: titleCursor }}
                                                 >
                                                     <div
                                                         className="mt-2"
                                                     >
-                                                        <div className="fw-semibold" style={{ color: isCurrent ? '#2E7D32' : '#BBC3C8', lineHeight: 1.25 }}>
+                                                        <div className="fw-semibold" style={{ color: textColor, lineHeight: 1.25 }}>
                                                             {p.name || `Page ${idx + 1}`}
                                                         </div>
                                                         <small style={{ color: labelColor, transition: 'color 0.2s ease' }}>Step {idx + 1}</small>
