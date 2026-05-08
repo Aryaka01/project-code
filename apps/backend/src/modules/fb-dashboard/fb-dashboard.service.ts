@@ -1237,7 +1237,7 @@ export class FbDashboardService {
           comments: '',
           fileUrl: `/${String(node.filePath).replace(/^\/+/, '')}`,
         });
-        return; 
+        return;
       }
       Object.values(node).forEach(visit);
     };
@@ -1955,7 +1955,7 @@ export class FbDashboardService {
     }
 
     const configData = wfConfigRow.configuration as any;
-    
+
     // Find the current active process for this submission
     const v2Task = await this.prisma.tWorkflowForwardLevel.findFirst({
       where: { applicationId: BigInt(submissionId), status: 'ACTIVE' },
@@ -1977,18 +1977,12 @@ export class FbDashboardService {
     }
 
     // Merge override data with original field data
-    const rawData = {
+    const mergedData = {
       ...(typeof submission.fieldValue === 'object' ? submission.fieldValue : {}),
       ...(typeof applicationDataOverride === 'object' ? applicationDataOverride : {}),
     };
-    
-    // Flatten 'fields' if present so that IDs are accessible directly under formData
-    const formData = {
-      ...rawData,
-      ...(rawData.fields || {}),
-    };
 
-    const context = { formData };
+    const context = { formData: mergedData };
     const calculatedBifurcations: any[] = [];
     let totalAmount = 0;
 
@@ -2000,7 +1994,7 @@ export class FbDashboardService {
       const transformFormula = (f: string) => f.replace(/formData\.([a-zA-Z0-9_\-]+)/g, "formData['$1']");
       const formula = transformFormula(rule.formula);
       const condition = rule.condition ? transformFormula(rule.condition) : null;
-      
+
       console.log(`[CHALLAN-ESTIMATE] Rule: ${rule.name}, Original: ${rule.formula}, Transformed: ${formula}`);
       console.log(`[CHALLAN-ESTIMATE] Context Keys:`, Object.keys(context.formData));
 
