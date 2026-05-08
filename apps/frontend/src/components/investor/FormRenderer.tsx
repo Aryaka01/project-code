@@ -1536,6 +1536,183 @@ export function FormRenderer({
         return '';
     }, [plugin, values]);
 
+    const validatePageAtIndex = useCallback((pageIndex: number) => {
+        const targetPage = pages[pageIndex];
+        const currentFields = targetPage?.categories.flatMap((c: any) => c.fields) || [];
+        let valid = true;
+        const newErrors: Record<string, string> = {};
+        const newTouched = new Set<string>(['ALL_PAGE']);
+        const nextAddMoreGroupErrors: Record<number, string> = {};
+
+        currentFields.forEach((field: any) => {
+            const isHiddenAddMoreChild =
+                (field?.id && hiddenAddMoreChildFieldIds.ids.has(Number(field.id))) ||
+                (field?.field_code && hiddenAddMoreChildFieldIds.codes.has(String(field.field_code)));
+            if (isHiddenAddMoreChild) return;
+
+            if (field.input_type !== 'addmore' && field.input_type !== 'button') {
+                const val = values[field.field_code];
+                const ov = computedOverrides[field.field_code];
+                if (ov?.visible === false) return;
+
+                const required = ov?.required ?? field.is_required === 'Y';
+                if (required && isEmptyValue(val)) {
+                    newErrors[field.field_code] = `${field.label} is required`;
+                    valid = false;
+                    newTouched.add(field.field_code);
+                }
+
+                const err = validateField(field, val, ov);
+                if (err) {
+                    newErrors[field.field_code] = err;
+                    valid = false;
+                    newTouched.add(field.field_code);
+                }
+            } else {
+                field.add_more_groups?.forEach((g: any) => {
+                    const rows = addMoreValues[g.id] || [];
+                    const groupIssues: string[] = [];
+                    if (rows.length < (g.min_rows || 0)) valid = false;
+                    if (typeof g.max_rows === 'number' && rows.length > Number(g.max_rows)) valid = false;
+
+                    const stage: 'page_save' | 'submit' = pageIndex === pages.length - 1 ? 'submit' : 'page_save';
+                    const dynamic = getEffectiveAddMoreConstraint(g.id, stage);
+                    if (dynamic) {
+                        const expected = Number(dynamic.expectedRows);
+                        if (Number.isFinite(expected)) {
+                            if (dynamic.mode === 'exact' && rows.length !== expected) {
+                                valid = false;
+                                nextAddMoreGroupErrors[g.id] = dynamic.message || `Rows must be exactly ${expected}. Current: ${rows.length}.`;
+                            }
+                            if (dynamic.mode === 'min' && rows.length < expected) {
+                                valid = false;
+                                nextAddMoreGroupErrors[g.id] = dynamic.message || `At least ${expected} row(s) required.`;
+                            }
+                            if (dynamic.mode === 'max' && rows.length > expected) {
+                                valid = false;
+                                nextAddMoreGroupErrors[g.id] = dynamic.message || `Maximum ${expected} row(s) allowed.`;
+                            }
+                        }
+                    }
+
+                    rows.forEach((row: any, rIdx: number) => {
+                        const isRowEmpty = g.columns.every((col: any) => isEmptyValue(row[col.field_code]));
+                        const isOptionalEmptyRow = !g.min_rows && isRowEmpty;
+                        if (isOptionalEmptyRow) return;
+
+                        g.columns.forEach((col: any) => {
+                            const val = row[col.field_code];
+                            const fieldKey = `${g.id}_${rIdx}_${col.field_code}`;
+                            if (col.is_required === 'Y' && isEmptyValue(val)) {
+                                valid = false;
+                                newErrors[fieldKey] = `${col.label || 'This field'} is required`;
+                                newTouched.add(fieldKey);
+                                groupIssues.push(`Row ${rIdx + 1}: ${col.label || 'This field'}`);
+                                return;
+                            }
+
+                            const err = validateField(col, val);
+                            if (err) {
+                                valid = false;
+                                newErrors[fieldKey] = err;
+                                newTouched.add(fieldKey);
+                                groupIssues.push(`Row ${rIdx + 1}: ${col.label || 'This field'}`);
+                            }
+                        });
+                    });
+
+                    if (!nextAddMoreGroupErrors[g.id] && groupIssues.length > 0) {
+                        const uniqueIssues = Array.from(new Set(groupIssues));
+                        nextAddMoreGroupErrors[g.id] = `Please complete required Add More fields: ${uniqueIssues.join(', ')}`;
+                    }
+                });
+            }
+        });
+
+        conditionalAnyOfRules.forEach((rule) => {
+            const isWhenMatched = rule.when ? evalConditionTree(rule.when, values, resolveFieldCode) : true;
+            if (!isWhenMatched) return;
+
+            const hasAnyValue = rule.fields.some((fieldCode) => !isEmptyValue(values?.[fieldCode]));
+            if (hasAnyValue) return;
+
+            valid = false;
+            const defaultMessage = `At least one of these fields is required: ${rule.fields.join(', ')}`;
+            const message = rule.message || defaultMessage;
+            rule.fields.forEach((fieldCode) => {
+                newErrors[fieldCode] = message;
+                newTouched.add(fieldCode);
+            });
+        });
+
+        return {
+            valid,
+            newErrors,
+            newTouched,
+            nextAddMoreGroupErrors,
+        };
+    }, [
+        addMoreValues,
+        computedOverrides,
+        conditionalAnyOfRules,
+        getEffectiveAddMoreConstraint,
+        hiddenAddMoreChildFieldIds.codes,
+        hiddenAddMoreChildFieldIds.ids,
+        pages,
+        resolveFieldCode,
+        validateField,
+        values,
+    ]);
+
+    const focusInvalidPage = useCallback((pageIndex: number) => {
+        if (pageIndex !== activePageIndex) {
+            setActivePageIndex(pageIndex);
+            if (typeof window !== 'undefined') {
+                window.requestAnimationFrame(() => {
+                    window.requestAnimationFrame(() => {
+                        scrollToFirstInvalidField();
+                    });
+                });
+            }
+            return;
+        }
+
+        scrollToFirstInvalidField();
+    }, [activePageIndex, scrollToFirstInvalidField]);
+
+    const ensurePagesValidThrough = useCallback((targetPageIndex: number) => {
+        const safeTargetIndex = Math.min(targetPageIndex, pages.length - 1);
+
+        for (let pageIndex = 0; pageIndex <= safeTargetIndex; pageIndex += 1) {
+            const result = validatePageAtIndex(pageIndex);
+            if (result.valid) continue;
+
+            setTouched(result.newTouched);
+            setErrors(result.newErrors);
+            setAddMoreGroupErrors(result.nextAddMoreGroupErrors);
+            focusInvalidPage(pageIndex);
+            return false;
+        }
+
+        return true;
+    }, [focusInvalidPage, pages.length, validatePageAtIndex]);
+
+    const handlePageNavigation = useCallback((pageIndex: number) => {
+        if (pageIndex === activePageIndex || pageIndex < 0 || pageIndex >= pages.length) {
+            return;
+        }
+
+        if (pageIndex > activePageIndex) {
+            const canMoveForward = ensurePagesValidThrough(pageIndex - 1);
+            if (!canMoveForward) return;
+        }
+
+        setActivePageIndex(pageIndex);
+        setTouched(new Set());
+        setErrors({});
+        setAddMoreGroupErrors({});
+    }, [activePageIndex, ensurePagesValidThrough, pages.length]);
+
     const handleChange = (code: string, val: any) => {
         if (readOnly) return;
         // Block direct editing of formula-computed fields
@@ -1569,13 +1746,13 @@ export function FormRenderer({
             // Clear cascading children when parent changes (Country -> State -> District)
             // But NOT if this is just a label-to-value conversion for the same selection
             const oldVal = p[code];
-            const isLabelConversion = 
-              typeof oldVal === 'string' && 
-              oldVal.length > 0 && 
-              typeof val === 'string' && 
+            const isLabelConversion =
+              typeof oldVal === 'string' &&
+              oldVal.length > 0 &&
+              typeof val === 'string' &&
               val.length > 0 &&
               oldVal !== val;
-            
+
             // If this might be a label-to-value conversion, check if the field is a dropdown
             let shouldSkipClearingChildren = false;
             if (isLabelConversion) {
@@ -1619,117 +1796,11 @@ export function FormRenderer({
             else setActivePageIndex(p => p + 1);
             return;
         }
-        setAddMoreGroupErrors({});
-        const currentFields = activePage?.categories.flatMap((c: any) => c.fields) || [];
-        let valid = true;
-        const newErrors: Record<string, string> = {};
-        const newTouched = new Set(touched);
-        const nextAddMoreGroupErrors: Record<number, string> = {};
-        newTouched.add('ALL_PAGE');
-
-        currentFields.forEach((field: any) => {
-            const isHiddenAddMoreChild =
-                (field?.id && hiddenAddMoreChildFieldIds.ids.has(Number(field.id))) ||
-                (field?.field_code && hiddenAddMoreChildFieldIds.codes.has(String(field.field_code)));
-            if (isHiddenAddMoreChild) return;
-
-            if (field.input_type !== 'addmore' && field.input_type !== 'button') {
-                const val = values[field.field_code];
-                const ov = computedOverrides[field.field_code];
-                if (ov?.visible === false) return;
-                const required = ov?.required ?? field.is_required === 'Y';
-                if (required && isEmptyValue(val)) {
-                    newErrors[field.field_code] = `${field.label} is required`;
-                    valid = false;
-                    newTouched.add(field.field_code);
-                }
-                const err = validateField(field, val, ov);
-                if (err) {
-                    newErrors[field.field_code] = err;
-                    valid = false;
-                    newTouched.add(field.field_code);
-                }
-            } else {
-                field.add_more_groups?.forEach((g: any) => {
-                    const rows = addMoreValues[g.id] || [];
-                    const groupIssues: string[] = [];
-                    if (rows.length < (g.min_rows || 0)) valid = false;
-                    if (typeof g.max_rows === 'number' && rows.length > Number(g.max_rows)) valid = false;
-
-                    const stage: 'page_save' | 'submit' = isLastPage ? 'submit' : 'page_save';
-                    const dynamic = getEffectiveAddMoreConstraint(g.id, stage);
-                    if (dynamic) {
-                        const expected = Number(dynamic.expectedRows);
-                        if (Number.isFinite(expected)) {
-                            if (dynamic.mode === 'exact' && rows.length !== expected) {
-                                valid = false;
-                                nextAddMoreGroupErrors[g.id] = dynamic.message || `Rows must be exactly ${expected}. Current: ${rows.length}.`;
-                            }
-                            if (dynamic.mode === 'min' && rows.length < expected) {
-                                valid = false;
-                                nextAddMoreGroupErrors[g.id] = dynamic.message || `At least ${expected} row(s) required.`;
-                            }
-                            if (dynamic.mode === 'max' && rows.length > expected) {
-                                valid = false;
-                                nextAddMoreGroupErrors[g.id] = dynamic.message || `Maximum ${expected} row(s) allowed.`;
-                            }
-                        }
-                    }
-                    rows.forEach((row: any, rIdx: number) => {
-                        const isRowEmpty = g.columns.every((col: any) => isEmptyValue(row[col.field_code]));
-                        const isOptionalEmptyRow = !g.min_rows && isRowEmpty;
-                        if (isOptionalEmptyRow) return;
-                        g.columns.forEach((col: any) => {
-                            const val = row[col.field_code];
-                            const fieldKey = `${g.id}_${rIdx}_${col.field_code}`;
-                            if (col.is_required === 'Y' && isEmptyValue(val)) {
-                                valid = false;
-                                newErrors[fieldKey] = `${col.label || 'This field'} is required`;
-                                newTouched.add(fieldKey);
-                                groupIssues.push(`Row ${rIdx + 1}: ${col.label || 'This field'}`);
-                                return;
-                            }
-                            const err = validateField(col, val);
-                            if (err) {
-                                valid = false;
-                                newErrors[fieldKey] = err;
-                                newTouched.add(fieldKey);
-                                groupIssues.push(`Row ${rIdx + 1}: ${col.label || 'This field'}`);
-                            }
-                        });
-                    });
-                    if (!nextAddMoreGroupErrors[g.id] && groupIssues.length > 0) {
-                        const uniqueIssues = Array.from(new Set(groupIssues));
-                        nextAddMoreGroupErrors[g.id] = `Please complete required Add More fields: ${uniqueIssues.join(', ')}`;
-                    }
-                });
-            }
-        });
-
-        // Dynamic cross-field validation: at least one field from configured group must be filled.
-        conditionalAnyOfRules.forEach((rule) => {
-            const isWhenMatched = rule.when ? evalConditionTree(rule.when, values, resolveFieldCode) : true;
-            if (!isWhenMatched) return;
-            const hasAnyValue = rule.fields.some((fieldCode) => !isEmptyValue(values?.[fieldCode]));
-            if (hasAnyValue) return;
-
-            valid = false;
-            const defaultMessage = `At least one of these fields is required: ${rule.fields.join(', ')}`;
-            const message = rule.message || defaultMessage;
-            rule.fields.forEach((fieldCode) => {
-                newErrors[fieldCode] = message;
-                newTouched.add(fieldCode);
-            });
-        });
-
-        setTouched(newTouched);
-        setErrors(newErrors);
-        setAddMoreGroupErrors(nextAddMoreGroupErrors);
-
-        if (!valid) {
-            scrollToFirstInvalidField();
+        const isValid = ensurePagesValidThrough(activePageIndex);
+        if (!isValid) {
             return;
         }
+
         if (isLastPage) {
             if (onSubmit) await onSubmit(values, addMoreValues);
             return;
@@ -2629,7 +2700,7 @@ export function FormRenderer({
                                                     <button
                                                         key={`page-nav:${p.id ?? idx}`}
                                                         type="button"
-                                                        onClick={() => setActivePageIndex(idx)}
+                                                        onClick={() => handlePageNavigation(idx)}
                                                         className="rounded-pill fw-semibold text-sm shrink-0"
                                                         style={{
                                                             width: 36,
@@ -2653,7 +2724,7 @@ export function FormRenderer({
                                                 </div>
                                                 <button
                                                     type="button"
-                                                    onClick={() => setActivePageIndex(idx)}
+                                                    onClick={() => handlePageNavigation(idx)}
                                                     className="text-center border-0 bg-transparent p-0"
                                                     style={{ cursor: 'pointer' }}
                                                 >
