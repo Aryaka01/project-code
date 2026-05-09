@@ -18,7 +18,6 @@ export default function LayoutClient({
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
-  const searchParams = useSearchParams();
   const segments = useSelectedLayoutSegments();
   const queryClient = useQueryClient();
   const { user, setUser, setResources, fetchRoles } = useAuth();

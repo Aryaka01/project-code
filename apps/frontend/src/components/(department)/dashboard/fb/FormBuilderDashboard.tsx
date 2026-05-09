@@ -1,45 +1,14 @@
 "use client";
 
 import { useAuth } from '@/hooks/useAuth';
-import { useFbCounts } from '@/hooks/department/fb/useFbInbox';
 import { getRoleConfig } from './roleConfig';
 import { MiddleSection } from './MiddleSection';
 import NmcDashboard from './NmcDashboard';
-
-function StatCard({ label, value, accent, onClick }: {
-  label: string; value: number | string; accent: string; onClick?: () => void;
-}) {
-  return (
-    <div
-      className={`stat-card ${accent}`}
-      onClick={onClick}
-      style={{
-        background: accent,
-        cursor: onClick ? 'pointer' : 'default',
-      }}
-      onMouseEnter={(e) => onClick && (e.currentTarget.style.boxShadow = '0 4px 20px rgba(0,0,0,0.01)')}
-      onMouseLeave={(e) => onClick && (e.currentTarget.style.boxShadow = '0 1px 3px rgba(0,0,0,0.06)')}
-    >
-      <div className="stat-card-label">{label}</div>
-      <div className="stat-card-value">{value}</div>
-    </div>
-  );
-}
 
 export default function FormBuilderDashboard() {
   const { user, loading: authLoading } = useAuth();
   const roleId = Number(user?.roleId || 0);
   const config = getRoleConfig(roleId);
-
-  const { data: countsData, isLoading: countsLoading } = useFbCounts(!authLoading && roleId > 0);
-  const byTab: Record<string, number> = countsData?.byTab ?? {};
-  const total = countsData?.total ?? 0;
-
-  const pending   = byTab['pending']   ?? 0;
-  const forwarded = byTab['forwarded'] ?? 0;
-  const approved  = byTab['approved']  ?? 0;
-  const rejected  = byTab['rejected']  ?? 0;
-  const reverted  = byTab['reverted']  ?? 0;
 
   if (authLoading && !roleId) {
     return (
@@ -104,15 +73,6 @@ export default function FormBuilderDashboard() {
         <p style={{ margin: 0, color: '#6b7280', fontSize: '0.875rem' }}>
           {user?.roleName || config.roleLabel} — manage your pending service applications.
         </p>
-      </div>
-
-      {/* Stat cards */}
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 14, marginBottom: '1.5rem' }}>
-        <StatCard label="Pending"   value={countsLoading ? '…' : pending}   accent="pending" />
-        <StatCard label="Forwarded" value={countsLoading ? '…' : forwarded} accent="forwarded" />
-        <StatCard label="Approved"  value={countsLoading ? '…' : approved}  accent="approved" />
-        <StatCard label="Rejected"  value={countsLoading ? '…' : rejected}  accent="rejected" />
-        <StatCard label="Reverted"  value={countsLoading ? '…' : reverted}  accent="reverted" />
       </div>
 
       {/* Table */}

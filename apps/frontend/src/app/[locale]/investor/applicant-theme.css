@@ -37,7 +37,7 @@ body[data-tenant-theme="trera"] {
 
 /* CPCB Theme */
 html[data-theme="cpcb"],
-html[data-theme="cpcb"] body,
+html[data-theme="cpcb"] body
 body[data-tenant-theme="cpcb"] {
   --primary-color: #047857;
   --primary-light-color: #EFF6E7;
