@@ -48,6 +48,7 @@ body { font-family:var(--font-family);background-color:#FFFFFF;padding-top:0;}
 }
 .investor-bg { border-bottom:1px solid #DDDDDD;}
 .investor-header {
+  box-shadow:rgba(0, 0, 0, 0.06) 0px 2px 8px;
   .header-icon-btn {
     width:48px;height: 48px;display: inline-flex;align-items: center;justify-content: center;border-radius: 9999px;background: #ffffff;border: 1px solid #d9dee5;color: #2f2f2f;
     &:hover { background: #f3f4f6;}
@@ -82,7 +83,7 @@ body { font-family:var(--font-family);background-color:#FFFFFF;padding-top:0;}
 }
 
 .investor-main-content { 
-  margin-left: 272px !important;
+  margin-left: 272px !important;padding-top:83px;
   &.sidebar-collapsed { margin-left: 80px !important;}
 }
 
