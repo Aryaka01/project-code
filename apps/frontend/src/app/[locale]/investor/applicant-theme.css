@@ -7,7 +7,7 @@
 }
 
 /* Default Theme */
-[data-theme="default"],
+html[data-theme="default"],
 body[data-tenant-theme="default"] {
   --primary-color:#FFDB00;
   --primary-light-color:#333333;
@@ -16,8 +16,8 @@ body[data-tenant-theme="default"] {
 }
 
 /* NMC Theme */
-[data-theme="nmc"],
-body[data-tenant-theme="nmc"] {
+html[data-theme="nmc"],
+html[data-theme="nmc"] body {
   --primary-color:#7a1e1c;
   --primary-light-color:#F6EDE9;
   --font-family:'Montserrat', sans-serif;
@@ -25,7 +25,7 @@ body[data-tenant-theme="nmc"] {
 }
 
 /* TRERA Theme */
-[data-theme="trera"],
+html[data-theme="trera"],
 body[data-tenant-theme="trera"] {
   --primary-color:#8F1F74;
   --primary-light-color:#FAF0F6;
@@ -34,7 +34,8 @@ body[data-tenant-theme="trera"] {
 }
 
 /* CPCB Theme */
-[data-theme="cpcb"],
+html[data-theme="cpcb"],
+html[data-theme="cpcb"] body
 body[data-tenant-theme="cpcb"] {
   --primary-color:#047857;
   --primary-light-color:#EFF6E7;

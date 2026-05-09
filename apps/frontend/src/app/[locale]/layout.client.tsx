@@ -14,9 +14,8 @@ export default function LayoutClient({
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
-  const searchParams = useSearchParams();
   const segments = useSelectedLayoutSegments();
-  const tenantParam = String(searchParams.get("tenant") || "").toLowerCase().trim();
+  const tenantParam = (segments[0] || "").toLowerCase().trim();
   const tenantTheme = TENANT_PUBLIC_THEMES.includes(tenantParam as typeof TENANT_PUBLIC_THEMES[number])
     ? tenantParam
     : "default";
