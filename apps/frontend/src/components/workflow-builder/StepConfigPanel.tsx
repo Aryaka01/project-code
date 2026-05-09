@@ -42,6 +42,7 @@ export default function StepConfigPanel({ open, onClose, nodeData, roles, formTy
     canVerifyDocument: false,
     canRevertToApplicant: false,
     allowPaymentDemand: false,
+    showPreviousRoleForms: false,
     challanRules: [],
     actions: [],
   });
@@ -69,6 +70,7 @@ export default function StepConfigPanel({ open, onClose, nodeData, roles, formTy
         canVerifyDocument: nodeData.canVerifyDocument || false,
         canRevertToApplicant: nodeData.canRevertToApplicant || false,
         allowPaymentDemand: nodeData.allowPaymentDemand || false,
+        showPreviousRoleForms: nodeData.showPreviousRoleForms || false,
         challanRules: nodeData.challanRules || [],
         actions: nodeData.actions || [{ actionCode: 'FORWARD', actionLabel: 'Forward' }],
       });
@@ -372,6 +374,17 @@ export default function StepConfigPanel({ open, onClose, nodeData, roles, formTy
                     type="checkbox"
                     checked={formData.allowPaymentDemand}
                     onChange={(e) => handleChange('allowPaymentDemand', e.target.checked)}
+                  />
+                </div>
+              </div>
+              <div className="d-flex justify-content-between align-items-center mb-3">
+                <label style={{ fontSize: 13, color: '#333' }}>Show Previous Role's Form Submissions</label>
+                <div className="form-check form-switch">
+                  <input
+                    className="form-check-input"
+                    type="checkbox"
+                    checked={formData.showPreviousRoleForms}
+                    onChange={(e) => handleChange('showPreviousRoleForms', e.target.checked)}
                   />
                 </div>
               </div>

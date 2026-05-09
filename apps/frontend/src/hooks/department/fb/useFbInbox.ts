@@ -156,6 +156,7 @@ export type OfficerFormData = {
   formTypeId: number | null;
   step:       number | null;
   allowPaymentDemand?: boolean;
+  applicationData?: any;
   categories: OfficerFormCategory[];
   paymentDetails?: {
     paymentId: number;
@@ -165,6 +166,13 @@ export type OfficerFormData = {
     created: string;
     bifurcationDetails?: any[];
   } | null;
+  previousSnapshots?: {
+    fromProcessName: string;
+    createdAt: string;
+    payload: any;
+    schemaCategories: OfficerFormCategory[];
+    formTypeId: number;
+  }[];
 };
 
 export const useOfficerForm = (submissionId?: number) =>

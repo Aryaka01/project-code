@@ -195,8 +195,8 @@ export class WorkflowBuilderService {
       processes: config.processes.map(p => ({
         ...p,
         id: p.processCode, // Use code as ID for frontend compat
-        actions: p.actions,
-        outgoingTransitions: p.actions.flatMap(a => a.transitions.map(t => ({
+        actions: p.actions || [],
+        outgoingTransitions: (p.actions || []).flatMap(a => (a.transitions || []).map(t => ({
           ...t,
           sourceProcessId: p.processCode,
           targetProcessId: t.targetProcessCode,
@@ -358,6 +358,7 @@ export class WorkflowBuilderService {
           canVerifyDocument: !!node.data?.canVerifyDocument,
           canRevertToApplicant: !!node.data?.canRevertToApplicant,
           allowPaymentDemand: !!node.data?.allowPaymentDemand,
+          showPreviousRoleForms: !!node.data?.showPreviousRoleForms,
           challanRules: node.data?.challanRules || [],
           positionX: Number(node.position?.x || 0),
           positionY: Number(node.position?.y || 0),

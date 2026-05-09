@@ -96,6 +96,16 @@ export class PaymentService {
         serviceName = service?.service_name || 'N/A';
       }
 
+      // Fetch the latest officer data for the CHALLAN action
+      const challanAudit = await this.prisma.tWorkflowAudit.findFirst({
+        where: {
+          forwardLevel: { applicationId: BigInt(applicationId) },
+          actionCode: 'CHALLAN',
+        },
+        orderBy: { createdAt: 'desc' },
+        select: { payload: true },
+      });
+
       return {
         ...payment,
         id: Number(payment.paymentId),
@@ -105,6 +115,7 @@ export class PaymentService {
         bifurcationDetails: (payment.bifurcationDetails as any) || [],
         serviceName: serviceName,
         applicationNumber: submission?.submissionId ? String(submission.submissionId) : String(applicationId),
+        officerData: challanAudit?.payload || {},
       };
     }
     return null;

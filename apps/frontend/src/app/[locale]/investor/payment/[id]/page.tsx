@@ -17,6 +17,7 @@ type PaymentDetails = {
   serviceName: string;
   applicationNumber: string;
   bifurcationDetails: Array<{ name: string; amount: number }>;
+  officerData?: Record<string, any>;
 };
 
 export default function SimulatePaymentPage() {
@@ -100,6 +101,10 @@ export default function SimulatePaymentPage() {
     );
   }
 
+  const officerEntries = Object.entries(paymentDetails.officerData || {}).filter(([k, v]) => 
+    v && typeof v === 'string' && !k.startsWith('_') && k !== 'officer_comment'
+  );
+
   return (
     <div style={{ padding: '4rem 1rem', display: 'flex', justifyContent: 'center', minHeight: '80vh' }}>
       <Toast ref={toast} />
@@ -125,6 +130,27 @@ export default function SimulatePaymentPage() {
           </div>
 
           <div style={{ padding: '2rem' }}>
+            {/* Officer / Appointment Details */}
+            {officerEntries.length > 0 && (
+              <div style={{ background: '#f0f9ff', padding: '1.25rem', borderRadius: '12px', border: '1px solid #bae6fd', marginBottom: '1.5rem' }}>
+                <h3 style={{ fontSize: '0.85rem', fontWeight: 700, color: '#0369a1', textTransform: 'uppercase', marginBottom: '0.75rem', marginTop: 0 }}>Appointment Details</h3>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
+                  {officerEntries.map(([key, value]) => {
+                    // Try to guess a nice label
+                    const label = key.toLowerCase().includes('date') ? 'Date' : 
+                                  key.toLowerCase().includes('venue') ? 'Venue' : 
+                                  key.toLowerCase().includes('slot') ? 'Slot' : key;
+                    return (
+                      <div key={key}>
+                        <span style={{ display: 'block', fontSize: '0.75rem', color: '#0ea5e9', fontWeight: 600 }}>{label}</span>
+                        <strong style={{ fontSize: '0.9rem', color: '#0f172a' }}>{value}</strong>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
             {/* Amount Summary */}
             <div style={{ background: '#f9fafb', padding: '1.5rem', borderRadius: '12px', border: '1px solid #f3f4f6', display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '2rem' }}>
               <div>
