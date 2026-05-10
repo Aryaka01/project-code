@@ -7,6 +7,7 @@ services:
     build:
       context: ./apps/backend
       dockerfile: Dockerfile
+      network: host
 
     image: nmc-backend:v1.0
 
@@ -49,6 +50,11 @@ services:
     build:
       context: ./apps/frontend
       dockerfile: Dockerfile
+      network: host
+      args:
+        NEXT_PUBLIC_API_URL: http://187.127.164.184:3001
+        NEXT_PUBLIC_APP_NAME: NMC Portal
+        NEXT_PUBLIC_PY_API_URL: http://187.127.164.184:8001
 
     image: nmc-frontend:v1.0
 

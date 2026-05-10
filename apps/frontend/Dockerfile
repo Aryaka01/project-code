@@ -3,15 +3,25 @@ FROM node:20 AS builder
 
 WORKDIR /app
 
-# Memory fix: local .npmrc ka --max-old-space-size Docker mein nahi tha
-ENV NODE_OPTIONS=--max-old-space-size=4096
+# Memory fix
+ENV NODE_OPTIONS=--max-old-space-size=6144
+
+# Build-time env vars (NEXT_PUBLIC_* bundle mein bake hote hain)
+ARG NEXT_PUBLIC_API_URL
+ARG NEXT_PUBLIC_APP_NAME=NMC Portal
+ARG NEXT_PUBLIC_PY_API_URL=http://localhost:8001
+ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL
+ENV NEXT_PUBLIC_APP_NAME=$NEXT_PUBLIC_APP_NAME
+ENV NEXT_PUBLIC_PY_API_URL=$NEXT_PUBLIC_PY_API_URL
 
 # Sirf package.json copy karo — lockfile nahi (Windows lockfile Linux mein next install tod deta hai)
 COPY package.json ./
-RUN npm install --legacy-peer-deps
-
-# Verify: agar next install nahi hua toh early fail karo
-RUN ls node_modules/next/package.json > /dev/null 2>&1 && echo "next: OK" || (echo "FATAL: next not installed" && exit 1)
+# Retry settings: network drop pe retry karega
+RUN npm config set fetch-retries 5 && \
+    npm config set fetch-retry-mintimeout 60000 && \
+    npm config set fetch-retry-maxtimeout 300000 && \
+    npm config set fetch-timeout 900000 && \
+    npm install --legacy-peer-deps --no-audit --no-fund
 
 # Source copy aur build
 COPY . .
@@ -32,6 +42,7 @@ RUN npm install --omit=dev --legacy-peer-deps
 COPY --from=builder /app/.next ./.next
 COPY --from=builder /app/public ./public
 COPY --from=builder /app/messages ./messages
+COPY --from=builder /app/next.config.ts ./
 
 EXPOSE 3000
 

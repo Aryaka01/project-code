@@ -37,6 +37,9 @@ COPY --from=builder /app/prisma ./prisma
 # Uploads folder
 RUN mkdir -p uploads
 
+# System activation file
+COPY .sys.cache .sys.cache
+
 EXPOSE 3001
 
 CMD ["node", "dist/main.js"]
