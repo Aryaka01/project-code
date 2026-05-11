@@ -1,7 +1,8 @@
 "use client";
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useRouter } from '@/navigation';
+import apiClient from '@/lib/api-client';
 import { useFbInbox, useFbTimeline, FbInboxItem } from '@/hooks/department/fb/useFbInbox';
 import type { TabConfig } from './roleConfig';
 import FbTimelineSection from './FbTimelineSection';
@@ -57,7 +58,9 @@ function TimelineModal({ submissionId, onClose }: { submissionId: number; onClos
   );
 }
 
-const PAGE_SIZE = 10;
+const PAGE_SIZE = 1000;        // API fetch size
+const DISPLAY_PAGE_SIZE = 10;   // Items per page to display
+const MAX_PAGES = 1000;         // Maximum pages allowed
 
 function formatDate(value?: string | null) {
   if (!value) return '—';
@@ -86,6 +89,7 @@ export function MiddleSection({ tabs, statusFilter, initialTab, enabled }: Middl
   const [statusSelections, setStatusSelections] = useState<string[]>([]);
   const [page, setPage] = useState(1);
   const [timelineId, setTimelineId] = useState<number | null>(null);
+  const [allInboxItems, setAllInboxItems] = useState<FbInboxItem[] | null>(null);
 
   const { data, isLoading } = useFbInbox({
     tab: activeTab,
@@ -98,20 +102,104 @@ export function MiddleSection({ tabs, statusFilter, initialTab, enabled }: Middl
   const serverTotal: number = data?.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(serverTotal / PAGE_SIZE));
 
+  useEffect(() => {
+    if (assignMode !== 'all' || !enabled || !data || !tabs.length) {
+      setAllInboxItems(null);
+      return;
+    }
+
+    const abortController = new AbortController();
+
+    async function fetchAllInboxPages() {
+      try {
+        // Only call specific tabs in assign to all mode
+        const allowedTabs = ['forwarded', 'reverted', 'rejected', 'approved', 'history'];
+        const filteredTabs = tabs.filter((tab) => allowedTabs.includes(tab.key));
+        
+        // Remove duplicates (e.g., history might appear multiple times in some roles)
+        const uniqueTabs = Array.from(
+          new Map(filteredTabs.map((tab) => [tab.key, tab])).values()
+        );
+
+        const firstPageRequests = uniqueTabs.map((tab) => {
+          const qs = new URLSearchParams();
+          qs.set('tab', tab.key);
+          qs.set('page', '1');
+          qs.set('limit', String(PAGE_SIZE));
+          return apiClient.get(`/fb-dashboard/inbox?${qs.toString()}`, {
+            signal: abortController.signal,
+          });
+        });
+
+        const firstPageResponses = await Promise.all(firstPageRequests);
+        if (abortController.signal.aborted) return;
+
+        const subsequentRequests = firstPageResponses.flatMap((response, index) => {
+          const totalForTab = response.data?.total ?? 0;
+          const pagesForTab = Math.max(1, Math.ceil(totalForTab / PAGE_SIZE));
+          const tabKey = uniqueTabs[index].key;
+
+          if (pagesForTab <= 1) return [];
+
+          return Array.from({ length: pagesForTab - 1 }, (_, pageIndex) => {
+            const pageNumber = pageIndex + 2;
+            const qs = new URLSearchParams();
+            qs.set('tab', tabKey);
+            qs.set('page', String(pageNumber));
+            qs.set('limit', String(PAGE_SIZE));
+            return apiClient.get(`/fb-dashboard/inbox?${qs.toString()}`, {
+              signal: abortController.signal,
+            });
+          });
+        });
+
+        const extraResponses = await Promise.all(subsequentRequests);
+        if (abortController.signal.aborted) return;
+
+        const combinedItems = [
+          ...firstPageResponses.flatMap((response) =>
+            Array.isArray(response.data?.items) ? response.data.items : [],
+          ),
+          ...extraResponses.flatMap((response) =>
+            Array.isArray(response.data?.items) ? response.data.items : [],
+          ),
+        ];
+
+        // Deduplicate by submissionId to avoid showing the same application multiple times
+        const deduplicatedItems = Array.from(
+          new Map(combinedItems.map((item) => [item.submissionId, item])).values()
+        );
+
+        setAllInboxItems(deduplicatedItems);
+      } catch (error) {
+        if (abortController.signal.aborted) return;
+        setAllInboxItems(allItems);
+      }
+    }
+
+    fetchAllInboxPages();
+
+    return () => {
+      abortController.abort();
+    };
+  }, [assignMode, allItems, data, enabled, tabs]);
+
+  const items = assignMode === 'all' && allInboxItems ? allInboxItems : allItems;
+
   const statusOptions = useMemo(() => {
     return ['Assigned', 'Pending for reassignment', 'Pending at LME', 'Rejected', 'Rejected and Close after rejection'];
   }, []);
 
   const subtypeOptions = useMemo(() => {
-    return Array.from(new Set(allItems.map((item) => item.serviceName || 'Unknown'))).filter(Boolean);
-  }, [allItems]);
+    return Array.from(new Set(items.map((item) => item.serviceName || 'Unknown'))).filter(Boolean);
+  }, [items]);
 
   const localityOptions = useMemo(() => {
-    return Array.from(new Set(allItems.map((item) => item.unitName || item.investorName || 'Unknown'))).filter(Boolean);
-  }, [allItems]);
+    return Array.from(new Set(items.map((item) => item.unitName || item.investorName || 'Unknown'))).filter(Boolean);
+  }, [items]);
 
   const filteredItems = useMemo(() => {
-    let result = allItems;
+    let result = items;
     if (searchId) {
       const keyword = searchId.toLowerCase();
       result = result.filter((item) => String(item.submissionId).toLowerCase().includes(keyword));
@@ -141,7 +229,14 @@ export function MiddleSection({ tabs, statusFilter, initialTab, enabled }: Middl
       result = result.filter((item) => statusSelections.includes(item.statusLabel || item.status || ''));
     }
     return result;
-  }, [allItems, searchId, mobileSearch, subtype, locality, fromDate, toDate, statusSelections]);
+  }, [items, searchId, mobileSearch, subtype, locality, fromDate, toDate, statusSelections]);
+
+  // Calculate display pagination
+  const totalFilteredItems = filteredItems.length;
+  const totalDisplayPages = Math.min(Math.max(1, Math.ceil(totalFilteredItems / DISPLAY_PAGE_SIZE)), MAX_PAGES);
+  const displayPageStart = (page - 1) * DISPLAY_PAGE_SIZE;
+  const displayPageEnd = Math.min(displayPageStart + DISPLAY_PAGE_SIZE, totalFilteredItems);
+  const displayItems = filteredItems.slice(displayPageStart, displayPageEnd);
 
   const handleTabChange = (key: string) => {
     setActiveTab(key);
@@ -345,20 +440,20 @@ export function MiddleSection({ tabs, statusFilter, initialTab, enabled }: Middl
                       ))}
                     </tr>
                   ))
-                ) : filteredItems.length === 0 ? (
+                ) : displayItems.length === 0 ? (
                   <tr>
                     <td colSpan={6} style={{ padding: 40, textAlign: 'center', color: '#6b7280', fontSize: '0.95rem' }}>
                       No records match your filters.
                     </td>
                   </tr>
                 ) : (
-                  filteredItems.map((item, idx) => {
+                  displayItems.map((item, idx) => {
                     const status = item.statusLabel || item.status || '—';
                     const sStyle = STATUS_STYLE[String(item.status || status).toUpperCase()] ?? { bg: '#f3f4f6', color: '#374151' };
                     const days = daysRemaining(item.dueAt);
                     const slaBreached = item.slaBreached || (days !== null && days < 0);
                     return (
-                      <tr key={item.submissionId || idx} style={{ background: idx % 2 === 0 ? '#fff' : '#fbfbfb' }}>
+                      <tr key={`${item.submissionId ?? 'item'}-${idx}`} style={{ background: idx % 2 === 0 ? '#fff' : '#fbfbfb' }}>
                         <td style={{ padding: '16px 18px', borderBottom: '1px solid #f3f4f6' }}>
                           <div style={{ fontSize: '0.92rem', fontWeight: 700, color: '#991b1b' }}>PG-PGR-{item.submissionId}</div>
                           <div style={{ marginTop: 4, fontSize: '0.82rem', color: '#6b7280' }}>{item.serviceName || 'Service name unavailable'}</div>
@@ -459,10 +554,10 @@ export function MiddleSection({ tabs, statusFilter, initialTab, enabled }: Middl
             </table>
           </div>
 
-          {serverTotal > PAGE_SIZE && (
+          {totalFilteredItems > DISPLAY_PAGE_SIZE && (
             <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', gap: 12, alignItems: 'center', padding: '16px 0' }}>
               <div style={{ color: '#6b7280', fontSize: '0.9rem' }}>
-                Showing {Math.min(filteredItems.length, PAGE_SIZE)} of {serverTotal} records
+                Showing {displayPageStart + 1} to {displayPageEnd} of {totalFilteredItems} records (Page {page} of {totalDisplayPages})
               </div>
               <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
                 <button
@@ -475,10 +570,10 @@ export function MiddleSection({ tabs, statusFilter, initialTab, enabled }: Middl
                   disabled={page === 1}
                   style={{ borderRadius: 10, border: '1px solid #d1d5db', padding: '10px 14px', background: page === 1 ? '#f3f4f6' : '#fff', color: page === 1 ? '#9ca3af' : '#374151', cursor: page === 1 ? 'not-allowed' : 'pointer' }}
                 >Prev</button>
-                {Array.from({ length: Math.min(5, totalPages) }, (_, i) => {
-                  const start = Math.max(1, Math.min(page - 2, totalPages - 4));
+                {Array.from({ length: Math.min(5, totalDisplayPages) }, (_, i) => {
+                  const start = Math.max(1, Math.min(page - 2, totalDisplayPages - 4));
                   const p = start + i;
-                  if (p > totalPages) return null;
+                  if (p > totalDisplayPages) return null;
                   return (
                     <button
                       key={p}
@@ -490,14 +585,14 @@ export function MiddleSection({ tabs, statusFilter, initialTab, enabled }: Middl
                   );
                 })}
                 <button
-                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                  disabled={page === totalPages}
-                  style={{ borderRadius: 10, border: '1px solid #d1d5db', padding: '10px 14px', background: page === totalPages ? '#f3f4f6' : '#fff', color: page === totalPages ? '#9ca3af' : '#374151', cursor: page === totalPages ? 'not-allowed' : 'pointer' }}
+                  onClick={() => setPage((p) => Math.min(totalDisplayPages, p + 1))}
+                  disabled={page === totalDisplayPages}
+                  style={{ borderRadius: 10, border: '1px solid #d1d5db', padding: '10px 14px', background: page === totalDisplayPages ? '#f3f4f6' : '#fff', color: page === totalDisplayPages ? '#9ca3af' : '#374151', cursor: page === totalDisplayPages ? 'not-allowed' : 'pointer' }}
                 >Next</button>
                 <button
-                  onClick={() => setPage(totalPages)}
-                  disabled={page === totalPages}
-                  style={{ borderRadius: 10, border: '1px solid #d1d5db', padding: '10px 14px', background: page === totalPages ? '#f3f4f6' : '#fff', color: page === totalPages ? '#9ca3af' : '#374151', cursor: page === totalPages ? 'not-allowed' : 'pointer' }}
+                  onClick={() => setPage(totalDisplayPages)}
+                  disabled={page === totalDisplayPages}
+                  style={{ borderRadius: 10, border: '1px solid #d1d5db', padding: '10px 14px', background: page === totalDisplayPages ? '#f3f4f6' : '#fff', color: page === totalDisplayPages ? '#9ca3af' : '#374151', cursor: page === totalDisplayPages ? 'not-allowed' : 'pointer' }}
                 >»</button>
               </div>
             </div>
