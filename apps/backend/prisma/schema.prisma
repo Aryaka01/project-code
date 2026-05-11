@@ -34,6 +34,7 @@ model users {
   masterDefinitionsCreated MasterDefinition[]   @relation("MasterDefinitionCreatedBy")
   thirdPartyInspector      ThirdPartyInspector?
   user_logs                user_logs[]
+  dashboardPreferences     UserDashboardPreference[]
   assignments              UserRoleAssignment[]
   external_auth_sessions   external_auth_sessions[]
   user_tokens              user_tokens[]
@@ -83,6 +84,22 @@ model user_logs {
   @@index([log_type], map: "idx_user_logs_log_type")
   @@index([created_at], map: "idx_user_logs_created_at")
   @@map("user_logs")
+}
+
+model UserDashboardPreference {
+  id             BigInt   @id @default(autoincrement())
+  userId         BigInt   @map("user_id")
+  dashboardKey   String   @default("fb-dashboard") @map("dashboard_key") @db.VarChar(100)
+  columnOrder    Json     @default("[]") @map("column_order")
+  visibleColumns Json     @default("[]") @map("visible_columns")
+  sortOrder      String?  @map("sort_order") @db.VarChar(20)
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  user           users    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, dashboardKey], map: "userdashboardpreference_user_dashboard_key")
+  @@index([userId], map: "idx_userdashboardpreference_user_id")
+  @@map("userdashboardpreference")
 }
 
 model State {

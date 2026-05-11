@@ -111,6 +111,29 @@ export class FbDashboardController {
     });
   }
 
+  @Get('user-dashboard-preference')
+  async getUserDashboardPreference(
+    @Req() req: AuthReq,
+    @Query('dashboardKey') dashboardKey?: string,
+  ) {
+    const userId = BigInt(req.user?.id || 0);
+    if (!userId) throw new BadRequestException('User not authenticated');
+    return this.service.getUserDashboardPreference(
+      userId,
+      dashboardKey ? String(dashboardKey).trim() : undefined,
+    );
+  }
+
+  @Post('user-dashboard-preference')
+  async saveUserDashboardPreference(
+    @Req() req: AuthReq,
+    @Body() body: { dashboardKey?: string; columnOrder?: unknown; visibleColumns?: unknown; sortOrder?: unknown },
+  ) {
+    const userId = BigInt(req.user?.id || 0);
+    if (!userId) throw new BadRequestException('User not authenticated');
+    return this.service.saveUserDashboardPreference(userId, body || {});
+  }
+
   @Get('print-data')
   async getPrintData(@Query('submissionId') submissionId?: string) {
     const id = Number(submissionId);

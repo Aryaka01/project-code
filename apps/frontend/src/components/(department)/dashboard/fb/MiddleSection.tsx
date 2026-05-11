@@ -1,9 +1,17 @@
 "use client";
 
 import { useEffect, useMemo, useState } from 'react';
+import type { ReactNode } from 'react';
 import { Link, useRouter } from '@/navigation';
 import apiClient from '@/lib/api-client';
-import { useFbInbox, useFbTimeline, FbInboxItem } from '@/hooks/department/fb/useFbInbox';
+import {
+  DashboardColumnKey,
+  FbInboxItem,
+  useFbInbox,
+  useFbTimeline,
+  useSaveUserDashboardPreference,
+  useUserDashboardPreference,
+} from '@/hooks/department/fb/useFbInbox';
 import type { TabConfig } from './roleConfig';
 import FbTimelineSection from './FbTimelineSection';
 
@@ -61,6 +69,32 @@ function TimelineModal({ submissionId, onClose }: { submissionId: number; onClos
 const PAGE_SIZE = 1000;        // API fetch size
 const DISPLAY_PAGE_SIZE = 10;   // Items per page to display
 const MAX_PAGES = 1000;         // Maximum pages allowed
+const DASHBOARD_KEY = 'fb-dashboard';
+const DEFAULT_COLUMN_ORDER: DashboardColumnKey[] = [
+  'grievanceId',
+  'locality',
+  'currentStatus',
+  'ulbOfficial',
+  'serviceLevelGuarantee',
+  'action',
+];
+
+const COLUMN_LABELS: Record<DashboardColumnKey, string> = {
+  grievanceId: 'Grievance ID',
+  locality: 'Locality',
+  currentStatus: 'Current Status',
+  ulbOfficial: 'ULB Official',
+  serviceLevelGuarantee: 'Service level Guarantee',
+  action: 'Action',
+};
+
+type TableColumn = {
+  key: DashboardColumnKey;
+  label: string;
+  render: (item: FbInboxItem) => ReactNode;
+};
+
+type SortOrder = 'fifo' | 'lifo' | null;
 
 function formatDate(value?: string | null) {
   if (!value) return '—';
@@ -74,6 +108,12 @@ function daysRemaining(value?: string | null) {
   const target = new Date(value);
   if (Number.isNaN(target.getTime())) return null;
   return Math.ceil((target.getTime() - new Date().getTime()) / (1000 * 60 * 60 * 24));
+}
+
+function getSortTime(value?: string | null) {
+  if (!value) return 0;
+  const time = new Date(value).getTime();
+  return Number.isNaN(time) ? 0 : time;
 }
 
 export function MiddleSection({ tabs, statusFilter, initialTab, enabled }: MiddleSectionProps) {
@@ -90,6 +130,14 @@ export function MiddleSection({ tabs, statusFilter, initialTab, enabled }: Middl
   const [page, setPage] = useState(1);
   const [timelineId, setTimelineId] = useState<number | null>(null);
   const [allInboxItems, setAllInboxItems] = useState<FbInboxItem[] | null>(null);
+  const [columnMenuOpen, setColumnMenuOpen] = useState(false);
+  const [sortMenuOpen, setSortMenuOpen] = useState(false);
+  const [sortOrder, setSortOrder] = useState<SortOrder>(null);
+  const [columnOrder, setColumnOrder] = useState<DashboardColumnKey[]>(DEFAULT_COLUMN_ORDER);
+  const [visibleColumnKeys, setVisibleColumnKeys] = useState<DashboardColumnKey[]>(DEFAULT_COLUMN_ORDER);
+  const [draggedColumnKey, setDraggedColumnKey] = useState<DashboardColumnKey | null>(null);
+  const { data: dashboardPreference } = useUserDashboardPreference(DASHBOARD_KEY, enabled);
+  const saveDashboardPreference = useSaveUserDashboardPreference();
 
   const { data, isLoading } = useFbInbox({
     tab: activeTab,
@@ -97,6 +145,68 @@ export function MiddleSection({ tabs, statusFilter, initialTab, enabled }: Middl
     limit: PAGE_SIZE,
     enabled,
   });
+
+  useEffect(() => {
+    if (!dashboardPreference) return;
+    const nextOrder = dashboardPreference.columnOrder?.length
+      ? dashboardPreference.columnOrder
+      : DEFAULT_COLUMN_ORDER;
+    const nextVisible = Array.isArray(dashboardPreference.visibleColumns)
+      ? dashboardPreference.visibleColumns
+      : nextOrder;
+
+    setColumnOrder(nextOrder);
+    setVisibleColumnKeys(nextVisible.filter((key) => nextOrder.includes(key)));
+    setSortOrder(dashboardPreference.sortOrder ?? null);
+  }, [dashboardPreference]);
+
+  const persistColumnPreference = (
+    nextOrder: DashboardColumnKey[],
+    nextVisible: DashboardColumnKey[],
+  ) => {
+    saveDashboardPreference.mutate({
+      dashboardKey: DASHBOARD_KEY,
+      columnOrder: nextOrder,
+      visibleColumns: nextVisible,
+      sortOrder,
+    });
+  };
+
+  const persistSortPreference = (nextSortOrder: SortOrder) => {
+    saveDashboardPreference.mutate({
+      dashboardKey: DASHBOARD_KEY,
+      columnOrder,
+      visibleColumns: visibleColumnKeys,
+      sortOrder: nextSortOrder,
+    });
+  };
+
+  const toggleColumnVisibility = (columnKey: DashboardColumnKey, checked: boolean) => {
+    setVisibleColumnKeys((current) => {
+      const nextVisible = checked
+        ? columnOrder.filter((key) => key === columnKey || current.includes(key))
+        : current.filter((key) => key !== columnKey);
+      persistColumnPreference(columnOrder, nextVisible);
+      return nextVisible;
+    });
+  };
+
+  const moveColumn = (sourceKey: DashboardColumnKey, targetKey: DashboardColumnKey) => {
+    if (sourceKey === targetKey) return;
+
+    setColumnOrder((current) => {
+      const sourceIndex = current.indexOf(sourceKey);
+      const targetIndex = current.indexOf(targetKey);
+      if (sourceIndex < 0 || targetIndex < 0) return current;
+
+      const nextOrder = [...current];
+      const [moved] = nextOrder.splice(sourceIndex, 1);
+      nextOrder.splice(targetIndex, 0, moved);
+      const nextVisible = nextOrder.filter((key) => visibleColumnKeys.includes(key));
+      persistColumnPreference(nextOrder, nextVisible);
+      return nextOrder;
+    });
+  };
 
   const allItems: FbInboxItem[] = data?.items ?? [];
   const serverTotal: number = data?.total ?? 0;
@@ -228,8 +338,15 @@ export function MiddleSection({ tabs, statusFilter, initialTab, enabled }: Middl
     if (statusSelections.length > 0) {
       result = result.filter((item) => statusSelections.includes(item.statusLabel || item.status || ''));
     }
+    if (sortOrder) {
+      result = [...result].sort((a, b) => {
+        const aTime = getSortTime(a.receivedDate);
+        const bTime = getSortTime(b.receivedDate);
+        return sortOrder === 'fifo' ? aTime - bTime : bTime - aTime;
+      });
+    }
     return result;
-  }, [items, searchId, mobileSearch, subtype, locality, fromDate, toDate, statusSelections]);
+  }, [items, searchId, mobileSearch, subtype, locality, fromDate, toDate, statusSelections, sortOrder]);
 
   // Calculate display pagination
   const totalFilteredItems = filteredItems.length;
@@ -237,6 +354,143 @@ export function MiddleSection({ tabs, statusFilter, initialTab, enabled }: Middl
   const displayPageStart = (page - 1) * DISPLAY_PAGE_SIZE;
   const displayPageEnd = Math.min(displayPageStart + DISPLAY_PAGE_SIZE, totalFilteredItems);
   const displayItems = filteredItems.slice(displayPageStart, displayPageEnd);
+
+  const tableColumns: TableColumn[] = useMemo(() => [
+    {
+      key: 'grievanceId',
+      label: COLUMN_LABELS.grievanceId,
+      render: (item) => (
+        <>
+          <div style={{ fontSize: '0.92rem', fontWeight: 700, color: '#991b1b' }}>PG-PGR-{item.submissionId}</div>
+          <div style={{ marginTop: 4, fontSize: '0.82rem', color: '#6b7280' }}>{item.serviceName || 'Service name unavailable'}</div>
+        </>
+      ),
+    },
+    {
+      key: 'locality',
+      label: COLUMN_LABELS.locality,
+      render: (item) => (
+        <>
+          <div style={{ fontSize: '0.92rem', fontWeight: 600, color: '#111827' }}>{item.unitName || item.investorName || '—'}</div>
+          <div style={{ marginTop: 4, fontSize: '0.82rem', color: '#6b7280' }}>{formatDate(item.receivedDate)}</div>
+        </>
+      ),
+    },
+    {
+      key: 'currentStatus',
+      label: COLUMN_LABELS.currentStatus,
+      render: (item) => {
+        const status = item.statusLabel || item.status || '—';
+        const sStyle = STATUS_STYLE[String(item.status || status).toUpperCase()] ?? { bg: '#f3f4f6', color: '#374151' };
+        return (
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, padding: '8px 12px', borderRadius: 999, background: sStyle.bg, color: sStyle.color, fontSize: '0.85rem', fontWeight: 700 }}>
+            {status}
+          </span>
+        );
+      },
+    },
+    {
+      key: 'ulbOfficial',
+      label: COLUMN_LABELS.ulbOfficial,
+      render: (item) => item.department || '—',
+    },
+    {
+      key: 'serviceLevelGuarantee',
+      label: COLUMN_LABELS.serviceLevelGuarantee,
+      render: (item) => {
+        const days = daysRemaining(item.dueAt);
+        const slaBreached = item.slaBreached || (days !== null && days < 0);
+        return (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            <div style={{ minWidth: 38, minHeight: 38, borderRadius: '50%', display: 'grid', placeItems: 'center', color: '#fff', fontWeight: 700, background: slaBreached ? '#b91c1c' : '#15803d' }}>
+              {days !== null ? Math.max(days, 0) : '—'}
+            </div>
+            <div style={{ display: 'grid', gap: 4 }}>
+              <div style={{ fontSize: '0.9rem', fontWeight: 700, color: slaBreached ? '#b91c1c' : '#15803d' }}>
+                {slaBreached ? 'Breached' : 'On track'}
+              </div>
+              <div style={{ fontSize: '0.8rem', color: '#6b7280' }}>{item.dueAt ? formatDate(item.dueAt) : 'No deadline'}</div>
+            </div>
+          </div>
+        );
+      },
+    },
+    {
+      key: 'action',
+      label: COLUMN_LABELS.action,
+      render: (item) => (
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+          {item.status !== 'A' && item.statusLabel !== 'Approved' && (
+            <button
+              title="View / Process Application"
+              onClick={() =>
+                router.push(
+                  `/department/fb-dashboard/application/${item.submissionId}`,
+                )
+              }
+              style={{
+                background: '#2563eb',
+                color: '#fff',
+                border: 'none',
+                borderRadius: 6,
+                padding: '6px 12px',
+                fontSize: '0.82rem',
+                fontWeight: 700,
+                cursor: 'pointer',
+              }}
+            >
+              Process
+            </button>
+          )}
+
+          <button
+            title="Print Application"
+            onClick={() =>
+              window.open(
+                `/en/department/fb-dashboard/application/${item.submissionId}/print`,
+                '_blank',
+              )
+            }
+            style={{
+              background: '#f0fdf4',
+              color: '#15803d',
+              border: '1px solid #bbf7d0',
+              borderRadius: 6,
+              padding: '6px 12px',
+              fontSize: '0.82rem',
+              fontWeight: 700,
+              cursor: 'pointer',
+            }}
+          >
+            Print
+          </button>
+
+          <button
+            title="View Timeline"
+            onClick={() => setTimelineId(item.submissionId)}
+            style={{
+              background: '#faf5ff',
+              color: '#7c3aed',
+              border: '1px solid #e9d5ff',
+              borderRadius: 6,
+              padding: '6px 12px',
+              fontSize: '0.82rem',
+              fontWeight: 700,
+              cursor: 'pointer',
+            }}
+          >
+            Timeline
+          </button>
+        </div>
+      ),
+    },
+  ], [router]);
+
+  const visibleTableColumns = useMemo(() => {
+    return columnOrder
+      .map((key) => tableColumns.find((column) => column.key === key))
+      .filter((column): column is TableColumn => !!column && visibleColumnKeys.includes(column.key));
+  }, [columnOrder, tableColumns, visibleColumnKeys]);
 
   const handleTabChange = (key: string) => {
     setActiveTab(key);
@@ -259,6 +513,7 @@ export function MiddleSection({ tabs, statusFilter, initialTab, enabled }: Middl
     setStatusSelections([]);
     setSearchId('');
     setMobileSearch('');
+    setSortOrder(null);
     setPage(1);
   };
 
@@ -384,7 +639,7 @@ export function MiddleSection({ tabs, statusFilter, initialTab, enabled }: Middl
         <section className="w-100 d-grid" style={{ gap: 16 }}>
           <div className="d-flex justify-content-between align-items-center gap-3 flex-wrap">
             <div className="d-flex flex-wrap align-items-center gap-3 justify-content-between">
-              <div className="d-grid align-items-end w-100" style={{ gridTemplateColumns: 'minmax(200px, 250px) minmax(200px, 250px) auto', gap: 10, maxWidth: 840 }}>
+              <div className="d-grid align-items-end w-100" style={{ gridTemplateColumns: 'minmax(200px, 250px) minmax(200px, 250px) auto auto auto', gap: 10, maxWidth: 1060 }}>
                 <div>
                   <label className="d-block" style={{ marginBottom: 6, fontWeight: 600, color: '#374151', fontSize: '0.82rem' }}>Grievance ID</label>
                   <input
@@ -411,6 +666,142 @@ export function MiddleSection({ tabs, statusFilter, initialTab, enabled }: Middl
                 >
                   Search
                 </button>
+                <div style={{ position: 'relative' }}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setColumnMenuOpen((open) => !open);
+                      setSortMenuOpen(false);
+                    }}
+                    style={{ background: '#fff', color: '#374151', border: '1px solid #d1d5db', borderRadius: 10, padding: '12px 18px', cursor: 'pointer', fontWeight: 700, minHeight: 46 }}
+                  >
+                    Column
+                  </button>
+                  {columnMenuOpen && (
+                    <div
+                      style={{
+                        position: 'absolute',
+                        right: 0,
+                        top: 'calc(100% + 8px)',
+                        zIndex: 20,
+                        width: 300,
+                        background: '#fff',
+                        border: '1px solid #e5e7eb',
+                        borderRadius: 10,
+                        boxShadow: '0 12px 28px rgba(15,23,42,0.14)',
+                        padding: 12,
+                      }}
+                    >
+                      <div style={{ fontSize: '0.82rem', fontWeight: 700, color: '#374151', marginBottom: 10 }}>
+                        Choose and reorder columns
+                      </div>
+                      <div className="d-grid" style={{ gap: 8 }}>
+                        {columnOrder.map((columnKey) => (
+                          <div
+                            key={columnKey}
+                            draggable
+                            onDragStart={() => setDraggedColumnKey(columnKey)}
+                            onDragOver={(event) => event.preventDefault()}
+                            onDrop={(event) => {
+                              event.preventDefault();
+                              if (draggedColumnKey) moveColumn(draggedColumnKey, columnKey);
+                              setDraggedColumnKey(null);
+                            }}
+                            onDragEnd={() => setDraggedColumnKey(null)}
+                            className="d-flex align-items-center justify-content-between"
+                            style={{
+                              gap: 10,
+                              cursor: 'grab',
+                              border: '1px solid #e5e7eb',
+                              borderRadius: 8,
+                              padding: '9px 10px',
+                              background: draggedColumnKey === columnKey ? '#f9fafb' : '#fff',
+                            }}
+                            title="Drag to reorder"
+                          >
+                            <span className="d-flex align-items-center" style={{ gap: 10 }}>
+                              <input
+                                type="checkbox"
+                                checked={visibleColumnKeys.includes(columnKey)}
+                                onClick={(event) => event.stopPropagation()}
+                                onMouseDown={(event) => event.stopPropagation()}
+                                onChange={(event) => toggleColumnVisibility(columnKey, event.target.checked)}
+                                style={{ accentColor: '#991b1b' }}
+                              />
+                              <button
+                                type="button"
+                                onClick={() => toggleColumnVisibility(columnKey, !visibleColumnKeys.includes(columnKey))}
+                                style={{ border: 'none', background: 'transparent', padding: 0, color: '#374151', fontSize: '0.88rem', fontWeight: 600, cursor: 'pointer', textAlign: 'left' }}
+                              >
+                                {COLUMN_LABELS[columnKey]}
+                              </button>
+                            </span>
+                            <span style={{ color: '#9ca3af', fontSize: '1rem', lineHeight: 1 }}>::</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+                <div style={{ position: 'relative' }}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSortMenuOpen((open) => !open);
+                      setColumnMenuOpen(false);
+                    }}
+                    style={{ background: '#fff', color: '#374151', border: '1px solid #d1d5db', borderRadius: 10, padding: '12px 18px', cursor: 'pointer', fontWeight: 700, minHeight: 46 }}
+                  >
+                    Sort
+                  </button>
+                  {sortMenuOpen && (
+                    <div
+                      style={{
+                        position: 'absolute',
+                        right: 0,
+                        top: 'calc(100% + 8px)',
+                        zIndex: 20,
+                        width: 190,
+                        background: '#fff',
+                        border: '1px solid #e5e7eb',
+                        borderRadius: 10,
+                        boxShadow: '0 12px 28px rgba(15,23,42,0.14)',
+                        padding: 8,
+                      }}
+                    >
+                      {[
+                        { key: 'fifo' as const, label: 'first to last' },
+                        { key: 'lifo' as const, label: 'last to first' },
+                      ].map((option) => (
+                        <button
+                          key={option.key}
+                          type="button"
+                          onClick={() => {
+                            setSortOrder(option.key);
+                            persistSortPreference(option.key);
+                            setSortMenuOpen(false);
+                            setPage(1);
+                          }}
+                          style={{
+                            display: 'block',
+                            width: '100%',
+                            border: 'none',
+                            borderRadius: 8,
+                            background: sortOrder === option.key ? '#fef2f2' : '#fff',
+                            color: sortOrder === option.key ? '#991b1b' : '#374151',
+                            padding: '10px 12px',
+                            textAlign: 'left',
+                            cursor: 'pointer',
+                            fontSize: '0.88rem',
+                            fontWeight: 700,
+                          }}
+                        >
+                          {option.label}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
               </div>
             </div>
           </div>
@@ -419,136 +810,52 @@ export function MiddleSection({ tabs, statusFilter, initialTab, enabled }: Middl
             <table className="w-100" style={{ minWidth: 860, borderCollapse: 'collapse' }}>
               <thead>
                 <tr style={{ background: '#fafafa' }}>
-                  {['Grievance ID', 'Locality', 'Current Status', 'ULB Official', 'Service level Guarantee', 'Action'].map((heading) => (
+                  {visibleTableColumns.map((column) => (
                     <th
-                      key={heading}
+                      key={column.key}
                       style={{ padding: '14px 18px', textAlign: 'left', fontSize: '0.8rem', fontWeight: 700, color: '#374151', borderBottom: '1px solid #e5e7eb', whiteSpace: 'nowrap' }}
                     >
-                      {heading}
+                      {column.label}
                     </th>
                   ))}
                 </tr>
               </thead>
               <tbody>
-                {isLoading ? (
+                {visibleTableColumns.length === 0 ? (
+                  <tr>
+                    <td colSpan={1} style={{ padding: 40, textAlign: 'center', color: '#6b7280', fontSize: '0.95rem' }}>
+                      No columns selected.
+                    </td>
+                  </tr>
+                ) : isLoading ? (
                   [...Array(6)].map((_, rowIndex) => (
                     <tr key={rowIndex}>
-                      {[...Array(6)].map((_, cellIndex) => (
+                      {visibleTableColumns.map((column, cellIndex) => (
                         <td key={cellIndex} style={{ padding: '16px 18px' }}>
-                          <div style={{ height: 16, background: '#f3f4f6', borderRadius: 6, width: cellIndex === 0 ? '70%' : '100%' }} />
+                          <div style={{ height: 16, background: '#f3f4f6', borderRadius: 6, width: column.key === 'grievanceId' ? '70%' : '100%' }} />
                         </td>
                       ))}
                     </tr>
                   ))
                 ) : displayItems.length === 0 ? (
                   <tr>
-                    <td colSpan={6} style={{ padding: 40, textAlign: 'center', color: '#6b7280', fontSize: '0.95rem' }}>
+                    <td colSpan={visibleTableColumns.length || 1} style={{ padding: 40, textAlign: 'center', color: '#6b7280', fontSize: '0.95rem' }}>
                       No records match your filters.
                     </td>
                   </tr>
                 ) : (
-                  displayItems.map((item, idx) => {
-                    const status = item.statusLabel || item.status || '—';
-                    const sStyle = STATUS_STYLE[String(item.status || status).toUpperCase()] ?? { bg: '#f3f4f6', color: '#374151' };
-                    const days = daysRemaining(item.dueAt);
-                    const slaBreached = item.slaBreached || (days !== null && days < 0);
-                    return (
-                      <tr key={`${item.submissionId ?? 'item'}-${idx}`} style={{ background: idx % 2 === 0 ? '#fff' : '#fbfbfb' }}>
-                        <td style={{ padding: '16px 18px', borderBottom: '1px solid #f3f4f6' }}>
-                          <div style={{ fontSize: '0.92rem', fontWeight: 700, color: '#991b1b' }}>PG-PGR-{item.submissionId}</div>
-                          <div style={{ marginTop: 4, fontSize: '0.82rem', color: '#6b7280' }}>{item.serviceName || 'Service name unavailable'}</div>
+                  displayItems.map((item, idx) => (
+                    <tr key={`${item.submissionId ?? 'item'}-${idx}`} style={{ background: idx % 2 === 0 ? '#fff' : '#fbfbfb' }}>
+                      {visibleTableColumns.map((column) => (
+                        <td
+                          key={column.key}
+                          style={{ padding: '16px 18px', borderBottom: '1px solid #f3f4f6', color: '#374151', fontSize: '0.9rem', verticalAlign: 'middle' }}
+                        >
+                          {column.render(item)}
                         </td>
-                        <td style={{ padding: '16px 18px', borderBottom: '1px solid #f3f4f6' }}>
-                          <div style={{ fontSize: '0.92rem', fontWeight: 600, color: '#111827' }}>{item.unitName || item.investorName || '—'}</div>
-                          <div style={{ marginTop: 4, fontSize: '0.82rem', color: '#6b7280' }}>{formatDate(item.receivedDate)}</div>
-                        </td>
-                        <td style={{ padding: '16px 18px', borderBottom: '1px solid #f3f4f6' }}>
-                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, padding: '8px 12px', borderRadius: 999, background: sStyle.bg, color: sStyle.color, fontSize: '0.85rem', fontWeight: 700 }}>
-                            {status}
-                          </span>
-                        </td>
-                        <td style={{ padding: '16px 18px', borderBottom: '1px solid #f3f4f6', color: '#374151', fontSize: '0.9rem' }}>
-                          {item.department || '—'}
-                        </td>
-                        <td style={{ padding: '16px 18px', borderBottom: '1px solid #f3f4f6', display: 'flex', alignItems: 'center', gap: 12 }}>
-                          <div style={{ minWidth: 38, minHeight: 38, borderRadius: '50%', display: 'grid', placeItems: 'center', color: '#fff', fontWeight: 700, background: slaBreached ? '#b91c1c' : '#15803d' }}>
-                            {days !== null ? Math.max(days, 0) : '—'}
-                          </div>
-                          <div style={{ display: 'grid', gap: 4 }}>
-                            <div style={{ fontSize: '0.9rem', fontWeight: 700, color: slaBreached ? '#b91c1c' : '#15803d' }}>
-                              {slaBreached ? 'Breached' : 'On track'}
-                            </div>
-                            <div style={{ fontSize: '0.8rem', color: '#6b7280' }}>{item.dueAt ? formatDate(item.dueAt) : 'No deadline'}</div>
-                          </div>
-                        </td>
-                        <td style={{ padding: '16px 18px', borderBottom: '1px solid #f3f4f6' }}>
-                          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                            {item.status !== 'A' && item.statusLabel !== 'Approved' && (
-                              <button
-                                title="View / Process Application"
-                                onClick={() =>
-                                  router.push(
-                                    `/department/fb-dashboard/application/${item.submissionId}`,
-                                  )
-                                }
-                                style={{
-                                  background: '#2563eb',
-                                  color: '#fff',
-                                  border: 'none',
-                                  borderRadius: 6,
-                                  padding: '6px 12px',
-                                  fontSize: '0.82rem',
-                                  fontWeight: 700,
-                                  cursor: 'pointer',
-                                }}
-                              >
-                                Process
-                              </button>
-                            )}
-
-                            <button
-                              title="Print Application"
-                              onClick={() =>
-                                window.open(
-                                  `/en/department/fb-dashboard/application/${item.submissionId}/print`,
-                                  '_blank',
-                                )
-                              }
-                              style={{
-                                background: '#f0fdf4',
-                                color: '#15803d',
-                                border: '1px solid #bbf7d0',
-                                borderRadius: 6,
-                                padding: '6px 12px',
-                                fontSize: '0.82rem',
-                                fontWeight: 700,
-                                cursor: 'pointer',
-                              }}
-                            >
-                              Print
-                            </button>
-
-                            <button
-                              title="View Timeline"
-                              onClick={() => setTimelineId(item.submissionId)}
-                              style={{
-                                background: '#faf5ff',
-                                color: '#7c3aed',
-                                border: '1px solid #e9d5ff',
-                                borderRadius: 6,
-                                padding: '6px 12px',
-                                fontSize: '0.82rem',
-                                fontWeight: 700,
-                                cursor: 'pointer',
-                              }}
-                            >
-                              Timeline
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })
+                      ))}
+                    </tr>
+                  ))
                 )}
               </tbody>
             </table>

@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import apiClient from '@/lib/api-client';
 
 export type FbInboxItem = {
@@ -211,3 +211,54 @@ export const useFbCounts = (enabled = true) =>
       return res.data;
     },
   });
+
+export type DashboardColumnKey =
+  | 'grievanceId'
+  | 'locality'
+  | 'currentStatus'
+  | 'ulbOfficial'
+  | 'serviceLevelGuarantee'
+  | 'action';
+
+export type UserDashboardPreference = {
+  id?: string;
+  dashboardKey: string;
+  columnOrder: DashboardColumnKey[];
+  visibleColumns: DashboardColumnKey[];
+  sortOrder: 'fifo' | 'lifo' | null;
+  createdAt: string | null;
+  updatedAt: string | null;
+};
+
+export type SaveUserDashboardPreferencePayload = {
+  dashboardKey?: string;
+  columnOrder: DashboardColumnKey[];
+  visibleColumns: DashboardColumnKey[];
+  sortOrder?: 'fifo' | 'lifo' | null;
+};
+
+export const useUserDashboardPreference = (dashboardKey = 'fb-dashboard', enabled = true) =>
+  useQuery<UserDashboardPreference>({
+    queryKey: ['user-dashboard-preference', dashboardKey],
+    enabled,
+    queryFn: async () => {
+      const qs = new URLSearchParams();
+      qs.set('dashboardKey', dashboardKey);
+      const res = await apiClient.get(`/fb-dashboard/user-dashboard-preference?${qs.toString()}`);
+      return res.data;
+    },
+  });
+
+export const useSaveUserDashboardPreference = () => {
+  const queryClient = useQueryClient();
+
+  return useMutation<UserDashboardPreference, Error, SaveUserDashboardPreferencePayload>({
+    mutationFn: async (payload) => {
+      const res = await apiClient.post('/fb-dashboard/user-dashboard-preference', payload);
+      return res.data;
+    },
+    onSuccess: (data) => {
+      queryClient.setQueryData(['user-dashboard-preference', data.dashboardKey], data);
+    },
+  });
+};

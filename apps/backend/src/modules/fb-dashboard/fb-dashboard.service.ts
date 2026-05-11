@@ -17,6 +17,20 @@ const TAB_STATUS_FILTER: Record<string, string[]> = {
   history: [], // empty = no filter (all)
 };
 
+const DASHBOARD_COLUMN_KEYS = [
+  'grievanceId',
+  'locality',
+  'currentStatus',
+  'ulbOfficial',
+  'serviceLevelGuarantee',
+  'action',
+] as const;
+
+const DEFAULT_DASHBOARD_COLUMNS = [...DASHBOARD_COLUMN_KEYS];
+
+type DashboardColumnKey = (typeof DASHBOARD_COLUMN_KEYS)[number];
+type DashboardSortOrder = 'fifo' | 'lifo' | null;
+
 @Injectable()
 export class FbDashboardService {
   constructor(
@@ -34,6 +48,92 @@ export class FbDashboardService {
       return { major: -1, minor: -1 };
     }
     return { major, minor };
+  }
+
+  private normalizeDashboardColumns(value: unknown, fallback: DashboardColumnKey[]) {
+    const requested = Array.isArray(value) ? value.map((item) => String(item)) : [];
+    const allowed = new Set<string>(DASHBOARD_COLUMN_KEYS);
+    const normalized = requested.filter((key) => allowed.has(key)) as DashboardColumnKey[];
+    const merged = [...normalized, ...fallback.filter((key) => !normalized.includes(key))];
+    return Array.from(new Set(merged));
+  }
+
+  private normalizeVisibleDashboardColumns(value: unknown, columnOrder: DashboardColumnKey[]) {
+    const requested = Array.isArray(value) ? value.map((item) => String(item)) : [];
+    const allowed = new Set<string>(columnOrder);
+    return Array.from(new Set(requested.filter((key) => allowed.has(key)))) as DashboardColumnKey[];
+  }
+
+  private normalizeDashboardSortOrder(value: unknown): DashboardSortOrder {
+    const normalized = String(value || '').trim().toLowerCase();
+    return normalized === 'fifo' || normalized === 'lifo' ? normalized : null;
+  }
+
+  async getUserDashboardPreference(userId: bigint, dashboardKey = 'fb-dashboard') {
+    const rows = await this.prisma.$queryRaw<
+      Array<{
+        id: bigint;
+        dashboard_key: string;
+        column_order: unknown;
+        visible_columns: unknown;
+        sort_order: string | null;
+        created_at: Date;
+        updated_at: Date;
+      }>
+    >`
+      SELECT id, dashboard_key, column_order, visible_columns, sort_order, created_at, updated_at
+      FROM userdashboardpreference
+      WHERE user_id = ${userId} AND dashboard_key = ${dashboardKey}
+      LIMIT 1
+    `;
+
+    const row = rows[0];
+    if (!row) {
+      return {
+        dashboardKey,
+        columnOrder: DEFAULT_DASHBOARD_COLUMNS,
+        visibleColumns: DEFAULT_DASHBOARD_COLUMNS,
+        sortOrder: null,
+        createdAt: null,
+        updatedAt: null,
+      };
+    }
+
+    const columnOrder = this.normalizeDashboardColumns(row.column_order, DEFAULT_DASHBOARD_COLUMNS);
+    const visibleColumns = this.normalizeVisibleDashboardColumns(row.visible_columns, columnOrder);
+
+    return {
+      id: row.id.toString(),
+      dashboardKey: row.dashboard_key,
+      columnOrder,
+      visibleColumns,
+      sortOrder: this.normalizeDashboardSortOrder(row.sort_order),
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+    };
+  }
+
+  async saveUserDashboardPreference(
+    userId: bigint,
+    body: { dashboardKey?: string; columnOrder?: unknown; visibleColumns?: unknown; sortOrder?: unknown },
+  ) {
+    const dashboardKey = String(body.dashboardKey || 'fb-dashboard').trim() || 'fb-dashboard';
+    const columnOrder = this.normalizeDashboardColumns(body.columnOrder, DEFAULT_DASHBOARD_COLUMNS);
+    const visibleColumns = this.normalizeVisibleDashboardColumns(body.visibleColumns, columnOrder);
+    const sortOrder = this.normalizeDashboardSortOrder(body.sortOrder);
+
+    await this.prisma.$executeRaw`
+      INSERT INTO userdashboardpreference (user_id, dashboard_key, column_order, visible_columns, sort_order, created_at, updated_at)
+      VALUES (${userId}, ${dashboardKey}, ${JSON.stringify(columnOrder)}::jsonb, ${JSON.stringify(visibleColumns)}::jsonb, ${sortOrder}, NOW(), NOW())
+      ON CONFLICT (user_id, dashboard_key)
+      DO UPDATE SET
+        column_order = EXCLUDED.column_order,
+        visible_columns = EXCLUDED.visible_columns,
+        sort_order = COALESCE(EXCLUDED.sort_order, userdashboardpreference.sort_order),
+        updated_at = NOW()
+    `;
+
+    return this.getUserDashboardPreference(userId, dashboardKey);
   }
 
   // ── Inbox ────────────────────────────────────────────────────────────────────

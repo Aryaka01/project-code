@@ -162,6 +162,20 @@ CREATE TABLE "user_logs" (
 );
 
 -- CreateTable
+CREATE TABLE "userdashboardpreference" (
+    "id" BIGSERIAL NOT NULL,
+    "user_id" BIGINT NOT NULL,
+    "dashboard_key" VARCHAR(100) NOT NULL DEFAULT 'fb-dashboard',
+    "column_order" JSONB NOT NULL DEFAULT '[]',
+    "visible_columns" JSONB NOT NULL DEFAULT '[]',
+    "sort_order" VARCHAR(20),
+    "created_at" TIMESTAMPTZ(6) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updated_at" TIMESTAMPTZ(6) NOT NULL,
+
+    CONSTRAINT "userdashboardpreference_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
 CREATE TABLE "m_states" (
     "id" SERIAL NOT NULL,
     "name" TEXT NOT NULL,
@@ -554,8 +568,10 @@ CREATE TABLE "investor_profiles" (
     "id" BIGSERIAL NOT NULL,
     "uid" VARCHAR(255) NOT NULL,
     "user_id" BIGINT NOT NULL,
+    "username" VARCHAR(255),
     "first_name" VARCHAR(255) NOT NULL,
     "last_name" VARCHAR(64),
+    "gender" VARCHAR(32),
     "pan_card" VARCHAR(16),
     "adhaar_number" VARCHAR(12),
     "country_name" VARCHAR(64) NOT NULL,
@@ -573,6 +589,7 @@ CREATE TABLE "investor_profiles" (
     "cons_email" VARCHAR(255),
     "cons_country_name" VARCHAR(255),
     "cons_state_name" VARCHAR(255),
+    "date_of_birth" DATE,
     "project_id" TEXT,
     "created_at" TIMESTAMPTZ(6) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updated_at" TIMESTAMPTZ(6) NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -619,6 +636,27 @@ CREATE TABLE "user_tokens" (
     "created_at" TIMESTAMPTZ(6) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "user_tokens_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "external_auth_sessions" (
+    "id" BIGSERIAL NOT NULL,
+    "user_id" BIGINT NOT NULL,
+    "provider" VARCHAR(50) NOT NULL,
+    "external_username" VARCHAR(255),
+    "access_token" TEXT,
+    "refresh_token" TEXT,
+    "token_type" VARCHAR(50),
+    "scope" VARCHAR(255),
+    "access_token_expires_at" TIMESTAMPTZ(6),
+    "refresh_token_expires_at" TIMESTAMPTZ(6),
+    "last_validated_at" TIMESTAMPTZ(6),
+    "revoked_at" TIMESTAMPTZ(6),
+    "raw_token_payload" JSONB,
+    "created_at" TIMESTAMPTZ(6) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updated_at" TIMESTAMPTZ(6) NOT NULL,
+
+    CONSTRAINT "external_auth_sessions_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateTable
@@ -2502,6 +2540,12 @@ CREATE INDEX "idx_user_logs_log_type" ON "user_logs"("log_type");
 CREATE INDEX "idx_user_logs_created_at" ON "user_logs"("created_at");
 
 -- CreateIndex
+CREATE INDEX "idx_userdashboardpreference_user_id" ON "userdashboardpreference"("user_id");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "userdashboardpreference_user_dashboard_key" ON "userdashboardpreference"("user_id", "dashboard_key");
+
+-- CreateIndex
 CREATE UNIQUE INDEX "m_departments_uniqueTag_key" ON "m_departments"("uniqueTag");
 
 -- CreateIndex
@@ -2647,6 +2691,15 @@ CREATE UNIQUE INDEX "department_users_user_id_key" ON "department_users"("user_i
 
 -- CreateIndex
 CREATE UNIQUE INDEX "user_tokens_token_hash_key" ON "user_tokens"("token_hash");
+
+-- CreateIndex
+CREATE INDEX "idx_external_auth_sessions_provider" ON "external_auth_sessions"("provider");
+
+-- CreateIndex
+CREATE INDEX "idx_external_auth_sessions_external_username" ON "external_auth_sessions"("external_username");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "uq_external_auth_sessions_user_provider" ON "external_auth_sessions"("user_id", "provider");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "roles_uid_key" ON "roles"("uid");
@@ -3174,6 +3227,9 @@ ALTER TABLE "user_logs" ADD CONSTRAINT "user_logs_token_id_fkey" FOREIGN KEY ("t
 ALTER TABLE "user_logs" ADD CONSTRAINT "user_logs_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "users"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
+ALTER TABLE "userdashboardpreference" ADD CONSTRAINT "userdashboardpreference_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
 ALTER TABLE "m_states" ADD CONSTRAINT "m_states_countryId_fkey" FOREIGN KEY ("countryId") REFERENCES "m_countries"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
@@ -3292,6 +3348,9 @@ ALTER TABLE "department_users" ADD CONSTRAINT "department_users_user_id_fkey" FO
 
 -- AddForeignKey
 ALTER TABLE "user_tokens" ADD CONSTRAINT "user_tokens_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "external_auth_sessions" ADD CONSTRAINT "external_auth_sessions_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "roles" ADD CONSTRAINT "roles_parent_id_fkey" FOREIGN KEY ("parent_id") REFERENCES "roles"("id") ON DELETE SET NULL ON UPDATE CASCADE;
