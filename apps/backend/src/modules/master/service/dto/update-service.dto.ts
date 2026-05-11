@@ -113,4 +113,8 @@ export class UpdateServiceDto {
   @IsOptional()
   @IsString()
   popupData?: string | null;
+
+  @IsOptional()
+  @IsBoolean()
+  enablePreview?: boolean;
 }

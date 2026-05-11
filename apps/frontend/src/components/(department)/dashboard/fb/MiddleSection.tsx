@@ -1,9 +1,8 @@
 "use client";
 
 import { useMemo, useState } from 'react';
-import { useRouter } from '@/navigation';
+import { Link } from '@/navigation';
 import { useFbInbox, useFbTimeline, FbInboxItem } from '@/hooks/department/fb/useFbInbox';
-import { useAuth } from '@/hooks/useAuth';
 import type { TabConfig } from './roleConfig';
 import FbTimelineSection from './FbTimelineSection';
 
@@ -26,6 +25,7 @@ type MiddleSectionProps = {
   tabs: TabConfig[];
   visibleColumns: string[];
   statusFilter?: string;
+  initialTab?: string;
   enabled: boolean;
 };
 
@@ -33,14 +33,14 @@ function TimelineModal({ submissionId, onClose }: { submissionId: number; onClos
   const { data: timeline = [], isLoading } = useFbTimeline(submissionId);
   return (
     <div
-      onClick={onClose}
-      style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.45)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}
+      onClick={onClose} className="position-fixed d-flex align-items-center justify-content-center"
+      style={{ inset: 0, background: 'rgba(0,0,0,0.45)', zIndex: 1000, padding: 16 }}
     >
       <div
-        onClick={(e) => e.stopPropagation()}
-        style={{ background: '#fff', borderRadius: 12, width: '100%', maxWidth: 900, maxHeight: '85vh', display: 'flex', flexDirection: 'column', boxShadow: '0 8px 32px rgba(0,0,0,0.18)' }}
+        onClick={(e) => e.stopPropagation()} className="bg-white w-100 d-flex"
+        style={{ borderRadius: 12, maxWidth: 900, maxHeight: '85vh', flexDirection: 'column', boxShadow: '0 8px 32px rgba(0,0,0,0.18)' }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '14px 20px', borderBottom: '1px solid #e5e7eb' }}>
+        <div className="d-flex align-items-center justify-content-between" style={{ padding: '14px 20px', borderBottom: '1px solid #e5e7eb' }}>
           <h3 style={{ margin: 0, fontSize: '1rem', fontWeight: 700, color: '#111827' }}>
             📋 Timeline — Application #{submissionId}
           </h3>
@@ -59,10 +59,30 @@ function TimelineModal({ submissionId, onClose }: { submissionId: number; onClos
 
 const PAGE_SIZE = 10;
 
-export function MiddleSection({ tabs, statusFilter, enabled }: MiddleSectionProps) {
-  const router = useRouter();
-  const [activeTab, setActiveTab] = useState(tabs[0]?.key ?? 'pending');
-  const [search, setSearch] = useState('');
+function formatDate(value?: string | null) {
+  if (!value) return '—';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '—';
+  return date.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+}
+
+function daysRemaining(value?: string | null) {
+  if (!value) return null;
+  const target = new Date(value);
+  if (Number.isNaN(target.getTime())) return null;
+  return Math.ceil((target.getTime() - new Date().getTime()) / (1000 * 60 * 60 * 24));
+}
+
+export function MiddleSection({ tabs, statusFilter, initialTab, enabled }: MiddleSectionProps) {
+  const [activeTab, setActiveTab] = useState(initialTab || (tabs[0]?.key ?? 'pending'));
+  const [searchId, setSearchId] = useState('');
+  const [mobileSearch, setMobileSearch] = useState('');
+  const [assignMode, setAssignMode] = useState<'all' | 'me'>('all');
+  const [subtype, setSubtype] = useState('');
+  const [locality, setLocality] = useState('');
+  const [fromDate, setFromDate] = useState('');
+  const [toDate, setToDate] = useState('');
+  const [statusSelections, setStatusSelections] = useState<string[]>([]);
   const [page, setPage] = useState(1);
   const [timelineId, setTimelineId] = useState<number | null>(null);
 
@@ -77,224 +97,349 @@ export function MiddleSection({ tabs, statusFilter, enabled }: MiddleSectionProp
   const serverTotal: number = data?.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(serverTotal / PAGE_SIZE));
 
-  const items = useMemo(() => {
+  const statusOptions = useMemo(() => {
+    return ['Assigned', 'Pending for reassignment', 'Pending at LME', 'Rejected', 'Rejected and Close after rejection'];
+  }, []);
+
+  const subtypeOptions = useMemo(() => {
+    return Array.from(new Set(allItems.map((item) => item.serviceName || 'Unknown'))).filter(Boolean);
+  }, [allItems]);
+
+  const localityOptions = useMemo(() => {
+    return Array.from(new Set(allItems.map((item) => item.unitName || item.investorName || 'Unknown'))).filter(Boolean);
+  }, [allItems]);
+
+  const filteredItems = useMemo(() => {
     let result = allItems;
-    if (statusFilter) {
+    if (searchId) {
+      const keyword = searchId.toLowerCase();
+      result = result.filter((item) => String(item.submissionId).toLowerCase().includes(keyword));
+    }
+    if (mobileSearch) {
+      const keyword = mobileSearch.toLowerCase();
       result = result.filter((item) =>
-        String(item.status ?? '').toUpperCase() === statusFilter.toUpperCase()
+        String(item.investorName || '').toLowerCase().includes(keyword) ||
+        String(item.unitName || '').toLowerCase().includes(keyword)
       );
     }
-    if (search) {
-      const s = search.toLowerCase();
-      result = result.filter((item) =>
-        String(item.submissionId).includes(s) ||
-        String(item.serviceName || '').toLowerCase().includes(s) ||
-        String(item.unitName || '').toLowerCase().includes(s) ||
-        String(item.investorName || '').toLowerCase().includes(s) ||
-        String(item.department || '').toLowerCase().includes(s)
-      );
+    if (subtype) {
+      result = result.filter((item) => item.serviceName === subtype);
+    }
+    if (locality) {
+      result = result.filter((item) => (item.unitName || item.investorName) === locality);
+    }
+    if (fromDate) {
+      const start = new Date(fromDate);
+      result = result.filter((item) => item.receivedDate ? new Date(item.receivedDate) >= start : false);
+    }
+    if (toDate) {
+      const end = new Date(toDate);
+      result = result.filter((item) => item.receivedDate ? new Date(item.receivedDate) <= end : false);
+    }
+    if (statusSelections.length > 0) {
+      result = result.filter((item) => statusSelections.includes(item.statusLabel || item.status || ''));
     }
     return result;
-  }, [allItems, statusFilter, search]);
+  }, [allItems, searchId, mobileSearch, subtype, locality, fromDate, toDate, statusSelections]);
 
   const handleTabChange = (key: string) => {
     setActiveTab(key);
-    setSearch('');
+    setPage(1);
+    setSearchId('');
+    setMobileSearch('');
+    setSubtype('');
+    setLocality('');
+    setFromDate('');
+    setToDate('');
+    setStatusSelections([]);
+  };
+
+  const clearFilters = () => {
+    setAssignMode('all');
+    setSubtype('');
+    setLocality('');
+    setFromDate('');
+    setToDate('');
+    setStatusSelections([]);
+    setSearchId('');
+    setMobileSearch('');
     setPage(1);
   };
 
   return (
-    <div style={{ background: '#fff', border: '1px solid #e5e7eb', borderRadius: 10, boxShadow: '0 1px 4px rgba(0,0,0,0.06)', overflow: 'hidden' }}>
+    <div className="d-grid gap-4">
+      <div className="d-flex bg-white p-4 align-items-start rounded-4" style={{ border: '1px solid #e5e7eb', boxShadow: '0 2px 10px rgba(15,23,42,0.05)' }}>
+        <aside className="flex-shrink-0">
+          <div className="d-flex justify-content-between align-items-center mb-4">
+            <div>
+              <div style={{ fontSize: '0.85rem', fontWeight: 700, color: '#111827' }}>Filter by</div>
+            </div>
+            <button
+              onClick={clearFilters}
+              style={{ border: 'none', background: 'transparent', color: '#991b1b', fontSize: '0.82rem', cursor: 'pointer' }}
+            >
+              Clear all
+            </button>
+          </div>
 
-      {/* Tabs */}
-      <div style={{ display: 'flex', borderBottom: '1px solid #e5e7eb', background: '#f9fafb', overflowX: 'auto' }}>
-        {tabs.map((tab) => (
-          <button
-            key={tab.key}
-            onClick={() => handleTabChange(tab.key)}
-            style={{
-              padding: '11px 20px',
-              border: 'none',
-              borderBottom: activeTab === tab.key ? '3px solid #2563eb' : '3px solid transparent',
-              background: 'transparent',
-              color: activeTab === tab.key ? '#2563eb' : '#6b7280',
-              fontWeight: activeTab === tab.key ? 700 : 500,
-              fontSize: '0.875rem',
-              cursor: 'pointer',
-              whiteSpace: 'nowrap',
-            }}
-          >
-            {tab.label}
-          </button>
-        ))}
-      </div>
+          <div style={{ marginBottom: 18 }}>
+            <div className="d-flex gap-6">
+              <label className="d-flex align-items-center" style={{ gap: 10, cursor: 'pointer' }}>
+                <input
+                  type="radio"
+                  checked={assignMode === 'all'}
+                  onChange={() => setAssignMode('all')}
+                  name="assignMode"
+                  style={{ accentColor: '#991b1b' }}
+                />
+                <span style={{ color: '#374151', fontWeight: 600 }}>Assign to all</span>
+              </label>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer' }}>
+                <input
+                  type="radio"
+                  checked={assignMode === 'me'}
+                  onChange={() => setAssignMode('me')}
+                  name="assignMode"
+                  style={{ accentColor: '#991b1b' }}
+                />
+                <span style={{ color: '#374151', fontWeight: 600 }}>Assign to me</span>
+              </label>
+            </div>
+          </div>
 
-      {/* Toolbar */}
-      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10, padding: '12px 16px', borderBottom: '1px solid #f3f4f6', background: '#fafafa' }}>
-        <div style={{ position: 'relative', flex: '1 1 200px', maxWidth: 300 }}>
-          <span style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', color: '#9ca3af', fontSize: '0.85rem' }}>🔍</span>
-          <input
-            type="text"
-            placeholder="Search ID, service, unit, applicant..."
-            value={search}
-            onChange={(e) => { setSearch(e.target.value); setPage(1); }}
-            style={{ width: '100%', border: '1px solid #d1d5db', borderRadius: 6, padding: '7px 10px 7px 30px', fontSize: '0.875rem', outline: 'none', boxSizing: 'border-box' }}
-          />
-        </div>
-        {search && (
-          <button onClick={() => setSearch('')} style={{ border: '1px solid #d1d5db', borderRadius: 6, padding: '6px 12px', fontSize: '0.8rem', background: '#fff', cursor: 'pointer', color: '#6b7280' }}>
-            ✕ Clear
-          </button>
-        )}
-        <span style={{ marginLeft: 'auto', fontSize: '0.82rem', color: '#6b7280', background: '#e5e7eb', borderRadius: 999, padding: '3px 10px', fontWeight: 500 }}>
-          {serverTotal} application{serverTotal !== 1 ? 's' : ''}
-        </span>
-      </div>
-
-      {/* Timeline Modal */}
-      {timelineId && <TimelineModal submissionId={timelineId} onClose={() => setTimelineId(null)} />}
-
-      {/* Table */}
-      <div style={{ overflowX: 'auto', position: 'relative' }}>
-        <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-          <thead>
-            <tr style={{ background: '#f3f4f6' }}>
-              {['App ID', 'Unit / Applicant', 'Service', 'Department', 'Received On', 'Status', 'SLA', 'Action'].map((h) => (
-                <th key={h} style={{ padding: '10px 14px', textAlign: 'left', fontSize: '0.8rem', fontWeight: 600, color: '#374151', borderBottom: '1px solid #e5e7eb', whiteSpace: 'nowrap' }}>
-                  {h}
-                </th>
+          <div style={{ marginBottom: 18 }}>
+            <label style={{ display: 'block', marginBottom: 8, fontSize: '0.82rem', fontWeight: 700, color: '#374151' }}>Grievance subtype</label>
+            <select
+              value={subtype}
+              onChange={(e) => setSubtype(e.target.value)}
+              className="w-100"
+              style={{ borderRadius: 10, border: '1px solid #d1d5db', padding: '10px 12px', fontSize: '0.9rem', outline: 'none' }}
+            >
+              <option value="">Select/Type</option>
+              {subtypeOptions.map((option) => (
+                <option key={option} value={option}>{option}</option>
               ))}
-            </tr>
-          </thead>
-          <tbody>
-            {isLoading ? (
-              [...Array(5)].map((_, i) => (
-                <tr key={i}>
-                  {[...Array(8)].map((__, j) => (
-                    <td key={j} style={{ padding: '10px 14px' }}>
-                      <div style={{ height: 16, background: '#f3f4f6', borderRadius: 4 }} />
-                    </td>
+            </select>
+          </div>
+
+          <div style={{ marginBottom: 18 }}>
+            <label className="d-block" style={{ marginBottom: 8, fontSize: '0.82rem', fontWeight: 700, color: '#374151' }}>Locality</label>
+            <select
+              value={locality}
+              onChange={(e) => setLocality(e.target.value)}
+              className="w-100"
+              style={{ borderRadius: 10, border: '1px solid #d1d5db', padding: '10px 12px', fontSize: '0.9rem', outline: 'none' }}
+            >
+              <option value="">Select/Type</option>
+              {localityOptions.map((option) => (
+                <option key={option} value={option}>{option}</option>
+              ))}
+            </select>
+          </div>
+          <hr></hr>
+          <div style={{ marginBottom: 18 }}>
+            <div style={{ fontSize: '0.82rem', fontWeight: 700, color: '#374151', marginBottom: 10 }}>Date Range</div>
+            <div className="d-grid" style={{ gap: 12 }}>
+              <label style={{ fontSize: '0.8rem', color: '#4b5563' }}>From</label>
+              <input
+                type="date"
+                value={fromDate}
+                onChange={(e) => setFromDate(e.target.value)}
+                className="w-100"
+                style={{ borderRadius: 10, border: '1px solid #d1d5db', padding: '10px 12px', fontSize: '0.9rem', outline: 'none' }}
+              />
+              <label style={{ fontSize: '0.8rem', color: '#4b5563' }}>To</label>
+              <input
+                type="date"
+                value={toDate}
+                onChange={(e) => setToDate(e.target.value)}
+                className="w-100"
+                style={{ borderRadius: 10, border: '1px solid #d1d5db', padding: '10px 12px', fontSize: '0.9rem', outline: 'none' }}
+              />
+            </div>
+          </div>
+          <hr></hr>
+          <div>
+            <div style={{ marginBottom: 10, fontSize: '0.82rem', fontWeight: 700, color: 'rgb(153, 27, 27)' }}>Grievance Status</div>
+            <div className="d-grid" style={{ gap: 10 }}>
+              {statusOptions.map((option) => (
+                <label 
+                  key={option} 
+                  className="d-flex align-items-center"
+                  style={{ gap: 10, cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={statusSelections.includes(option)}
+                    onChange={(e) => {
+                      setStatusSelections((current) =>
+                        e.target.checked ? [...current, option] : current.filter((status) => status !== option)
+                      );
+                      setPage(1);
+                    }}
+                    style={{ accentColor: '#991b1b' }}
+                  />
+                  <span style={{ color: '#374151', fontSize: '0.9rem' }}>{option}</span>
+                </label>
+              ))}
+            </div>
+          </div>
+        </aside>
+        <div className="mx-3 h-100" style={{ background: '#D8E2E1', width: 1 }}></div>
+        <section className="w-100 d-grid" style={{ gap: 16 }}>
+          <div className="d-flex justify-content-between align-items-center gap-3 flex-wrap">
+            <div className="d-flex flex-wrap align-items-center gap-3 justify-content-between">
+              <div className="d-grid align-items-end w-100" style={{ gridTemplateColumns: 'minmax(200px, 250px) minmax(200px, 250px) auto', gap: 10, maxWidth: 840 }}>
+                <div>
+                  <label className="d-block" style={{ marginBottom: 6, fontWeight: 600, color: '#374151', fontSize: '0.82rem' }}>Grievance ID</label>
+                  <input
+                    value={searchId}
+                    onChange={(e) => setSearchId(e.target.value)}
+                    placeholder="Enter grievance ID"
+                    className="w-100"
+                    style={{ borderRadius: 10, border: '1px solid #d1d5db', padding: '10px 12px', fontSize: '0.9rem', outline: 'none' }}
+                  />
+                </div>
+                <div>
+                  <label className="d-block" style={{ marginBottom: 6, fontWeight: 600, color: '#374151', fontSize: '0.82rem' }}>Mobile Number</label>
+                  <input
+                    value={mobileSearch}
+                    onChange={(e) => setMobileSearch(e.target.value)}
+                    placeholder="Enter mobile number"
+                    className="w-100"
+                    style={{ borderRadius: 10, border: '1px solid #d1d5db', padding: '10px 12px', fontSize: '0.9rem', outline: 'none' }}
+                  />
+                </div>
+                <button
+                  onClick={() => setPage(1)}
+                  style={{ background: '#991b1b', color: '#fff', border: 'none', borderRadius: 10, padding: '12px 20px', cursor: 'pointer', fontWeight: 700, minHeight: 46 }}
+                >
+                  Search
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div className="bg-white mt-5" style={{ overflowX: 'auto', borderRadius: 16, border: '1px solid #e5e7eb' }}>
+            <table className="w-100" style={{ minWidth: 860, borderCollapse: 'collapse' }}>
+              <thead>
+                <tr style={{ background: '#fafafa' }}>
+                  {['Grievance ID', 'Locality', 'Current Status', 'ULB Official', 'Service level Guarantee'].map((heading) => (
+                    <th
+                      key={heading}
+                      style={{ padding: '14px 18px', textAlign: 'left', fontSize: '0.8rem', fontWeight: 700, color: '#374151', borderBottom: '1px solid #e5e7eb', whiteSpace: 'nowrap' }}
+                    >
+                      {heading}
+                    </th>
                   ))}
                 </tr>
-              ))
-            ) : items.length === 0 ? (
-              <tr>
-                <td colSpan={8} style={{ padding: '40px', textAlign: 'center', color: '#9ca3af', fontSize: '0.9rem' }}>
-                  No applications found.
-                </td>
-              </tr>
-            ) : (
-              items.map((item, idx) => {
-                const sStyle = STATUS_STYLE[String(item.status || '').toUpperCase()] ?? { bg: '#f3f4f6', color: '#374151' };
-                const slaBreached = item.slaBreached === true;
-                return (
-                  <tr
-                    key={item.submissionId ?? idx}
-                    style={{ borderBottom: '1px solid #f3f4f6', background: idx % 2 === 0 ? '#fff' : '#fafafa' }}
-                    onMouseEnter={(e) => (e.currentTarget.style.background = '#f0f9ff')}
-                    onMouseLeave={(e) => (e.currentTarget.style.background = idx % 2 === 0 ? '#fff' : '#fafafa')}
-                  >
-                    <td style={{ padding: '10px 14px', fontWeight: 600, color: '#2563eb', fontSize: '0.875rem' }}>
-                      #{item.submissionId}
-                    </td>
-                    <td style={{ padding: '10px 14px', fontSize: '0.875rem', maxWidth: 180 }}>
-                      <div style={{ fontWeight: 500, color: '#111827' }}>{item.unitName || item.investorName || '—'}</div>
-                      {item.investorName && item.unitName && (
-                        <div style={{ fontSize: '0.78rem', color: '#9ca3af', marginTop: 2 }}>{item.investorName}</div>
-                      )}
-                    </td>
-                    <td style={{ padding: '10px 14px', fontSize: '0.875rem', color: '#374151', maxWidth: 200 }}>{item.serviceName || '—'}</td>
-                    <td style={{ padding: '10px 14px', fontSize: '0.875rem', color: '#374151' }}>{item.department || '—'}</td>
-                    <td style={{ padding: '10px 14px', fontSize: '0.875rem', color: '#6b7280', whiteSpace: 'nowrap' }}>
-                      {item.receivedDate ? new Date(item.receivedDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '—'}
-                    </td>
-                    <td style={{ padding: '10px 14px' }}>
-                      <span style={{ background: sStyle.bg, color: sStyle.color, borderRadius: 999, padding: '3px 10px', fontSize: '0.78rem', fontWeight: 600, border: `1px solid ${sStyle.color}33` }}>
-                        {item.statusLabel || item.status || '—'}
-                      </span>
-                    </td>
-                    <td style={{ padding: '10px 14px', fontSize: '0.8rem' }}>
-                      {item.dueAt ? (
-                        <span style={{ color: slaBreached ? '#b91c1c' : '#15803d', fontWeight: slaBreached ? 700 : 400 }}>
-                          {slaBreached ? '⚠ Breached' : `Due ${new Date(item.dueAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })}`}
-                        </span>
-                      ) : <span style={{ color: '#9ca3af' }}>—</span>}
-                    </td>
-                    <td style={{ padding: '10px 14px' }}>
-                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                        { item.status !='A' && item.statusLabel !='Approved' && <button
-                          title="View / Process Application"
-                          onClick={() => router.push(`/department/fb-dashboard/application/${item.submissionId}` as any)}
-                          style={{ background: '#2563eb', color: '#fff', border: 'none', borderRadius: 6, padding: '5px 12px', fontSize: '0.78rem', fontWeight: 600, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 4 }}
-                        >
-                          ⚙️ Process
-                        </button> }
-                        <button
-                          title="Print Application"
-                          onClick={() => window.open(`/en/department/fb-dashboard/application/${item.submissionId}/print`, '_blank')}
-                          style={{ background: '#f0fdf4', color: '#15803d', border: '1px solid #bbf7d0', borderRadius: 6, padding: '5px 12px', fontSize: '0.78rem', fontWeight: 600, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 4 }}
-                        >
-                          🖨️ Print
-                        </button>
-                        <button
-                          title="View Timeline"
-                          onClick={() => setTimelineId(item.submissionId)}
-                          style={{ background: '#faf5ff', color: '#7c3aed', border: '1px solid #e9d5ff', borderRadius: 6, padding: '5px 12px', fontSize: '0.78rem', fontWeight: 600, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 4 }}
-                        >
-                          📋 Timeline
-                        </button>
-                      </div>
+              </thead>
+              <tbody>
+                {isLoading ? (
+                  [...Array(5)].map((_, rowIndex) => (
+                    <tr key={rowIndex}>
+                      {[...Array(5)].map((_, cellIndex) => (
+                        <td key={cellIndex} style={{ padding: '16px 18px' }}>
+                          <div style={{ height: 16, background: '#f3f4f6', borderRadius: 6, width: cellIndex === 0 ? '70%' : '100%' }} />
+                        </td>
+                      ))}
+                    </tr>
+                  ))
+                ) : filteredItems.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} style={{ padding: 40, textAlign: 'center', color: '#6b7280', fontSize: '0.95rem' }}>
+                      No records match your filters.
                     </td>
                   </tr>
-                );
-              })
-            )}
-          </tbody>
-        </table>
+                ) : (
+                  filteredItems.map((item, idx) => {
+                    const status = item.statusLabel || item.status || '—';
+                    const sStyle = STATUS_STYLE[String(item.status || status).toUpperCase()] ?? { bg: '#f3f4f6', color: '#374151' };
+                    const days = daysRemaining(item.dueAt);
+                    const slaBreached = item.slaBreached || (days !== null && days < 0);
+                    return (
+                      <tr key={item.submissionId || idx} style={{ background: idx % 2 === 0 ? '#fff' : '#fbfbfb' }}>
+                        <td style={{ padding: '16px 18px', borderBottom: '1px solid #f3f4f6' }}>
+                          <div style={{ fontSize: '0.92rem', fontWeight: 700, color: '#991b1b' }}>PG-PGR-{item.submissionId}</div>
+                          <div style={{ marginTop: 4, fontSize: '0.82rem', color: '#6b7280' }}>{item.serviceName || 'Service name unavailable'}</div>
+                        </td>
+                        <td style={{ padding: '16px 18px', borderBottom: '1px solid #f3f4f6' }}>
+                          <div style={{ fontSize: '0.92rem', fontWeight: 600, color: '#111827' }}>{item.unitName || item.investorName || '—'}</div>
+                          <div style={{ marginTop: 4, fontSize: '0.82rem', color: '#6b7280' }}>{formatDate(item.receivedDate)}</div>
+                        </td>
+                        <td style={{ padding: '16px 18px', borderBottom: '1px solid #f3f4f6' }}>
+                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, padding: '8px 12px', borderRadius: 999, background: sStyle.bg, color: sStyle.color, fontSize: '0.85rem', fontWeight: 700 }}>
+                            {status}
+                          </span>
+                        </td>
+                        <td style={{ padding: '16px 18px', borderBottom: '1px solid #f3f4f6', color: '#374151', fontSize: '0.9rem' }}>
+                          {item.department || '—'}
+                        </td>
+                        <td style={{ padding: '16px 18px', borderBottom: '1px solid #f3f4f6', display: 'flex', alignItems: 'center', gap: 12 }}>
+                          <div style={{ minWidth: 38, minHeight: 38, borderRadius: '50%', display: 'grid', placeItems: 'center', color: '#fff', fontWeight: 700, background: slaBreached ? '#b91c1c' : '#15803d' }}>
+                            {days !== null ? Math.max(days, 0) : '—'}
+                          </div>
+                          <div style={{ display: 'grid', gap: 4 }}>
+                            <div style={{ fontSize: '0.9rem', fontWeight: 700, color: slaBreached ? '#b91c1c' : '#15803d' }}>
+                              {slaBreached ? 'Breached' : 'On track'}
+                            </div>
+                            <div style={{ fontSize: '0.8rem', color: '#6b7280' }}>{item.dueAt ? formatDate(item.dueAt) : 'No deadline'}</div>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+
+          {serverTotal > PAGE_SIZE && (
+            <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', gap: 12, alignItems: 'center', padding: '16px 0' }}>
+              <div style={{ color: '#6b7280', fontSize: '0.9rem' }}>
+                Showing {Math.min(filteredItems.length, PAGE_SIZE)} of {serverTotal} records
+              </div>
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                <button
+                  onClick={() => setPage(1)}
+                  disabled={page === 1}
+                  style={{ borderRadius: 10, border: '1px solid #d1d5db', padding: '10px 14px', background: page === 1 ? '#f3f4f6' : '#fff', color: page === 1 ? '#9ca3af' : '#374151', cursor: page === 1 ? 'not-allowed' : 'pointer' }}
+                >«</button>
+                <button
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  disabled={page === 1}
+                  style={{ borderRadius: 10, border: '1px solid #d1d5db', padding: '10px 14px', background: page === 1 ? '#f3f4f6' : '#fff', color: page === 1 ? '#9ca3af' : '#374151', cursor: page === 1 ? 'not-allowed' : 'pointer' }}
+                >Prev</button>
+                {Array.from({ length: Math.min(5, totalPages) }, (_, i) => {
+                  const start = Math.max(1, Math.min(page - 2, totalPages - 4));
+                  const p = start + i;
+                  if (p > totalPages) return null;
+                  return (
+                    <button
+                      key={p}
+                      onClick={() => setPage(p)}
+                      style={{ borderRadius: 10, border: '1px solid', borderColor: p === page ? '#991b1b' : '#d1d5db', padding: '10px 14px', background: p === page ? '#991b1b' : '#fff', color: p === page ? '#fff' : '#374151', cursor: 'pointer' }}
+                    >
+                      {p}
+                    </button>
+                  );
+                })}
+                <button
+                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                  disabled={page === totalPages}
+                  style={{ borderRadius: 10, border: '1px solid #d1d5db', padding: '10px 14px', background: page === totalPages ? '#f3f4f6' : '#fff', color: page === totalPages ? '#9ca3af' : '#374151', cursor: page === totalPages ? 'not-allowed' : 'pointer' }}
+                >Next</button>
+                <button
+                  onClick={() => setPage(totalPages)}
+                  disabled={page === totalPages}
+                  style={{ borderRadius: 10, border: '1px solid #d1d5db', padding: '10px 14px', background: page === totalPages ? '#f3f4f6' : '#fff', color: page === totalPages ? '#9ca3af' : '#374151', cursor: page === totalPages ? 'not-allowed' : 'pointer' }}
+                >»</button>
+              </div>
+            </div>
+          )}
+        </section>
       </div>
 
-      {/* Pagination */}
-      {serverTotal > PAGE_SIZE && (
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px 16px', borderTop: '1px solid #e5e7eb', background: '#f9fafb', flexWrap: 'wrap', gap: 8 }}>
-          <span style={{ fontSize: '0.82rem', color: '#6b7280' }}>
-            Page {page} of {totalPages} &nbsp;·&nbsp; {serverTotal} total record{serverTotal !== 1 ? 's' : ''}
-          </span>
-          <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-            <button
-              onClick={() => setPage(1)}
-              disabled={page === 1}
-              style={{ padding: '4px 10px', fontSize: '0.78rem', border: '1px solid #d1d5db', borderRadius: 6, cursor: page === 1 ? 'not-allowed' : 'pointer', background: page === 1 ? '#f3f4f6' : '#fff', color: page === 1 ? '#9ca3af' : '#374151' }}
-            >«</button>
-            <button
-              onClick={() => setPage(p => Math.max(1, p - 1))}
-              disabled={page === 1}
-              style={{ padding: '4px 12px', fontSize: '0.82rem', border: '1px solid #d1d5db', borderRadius: 6, cursor: page === 1 ? 'not-allowed' : 'pointer', background: page === 1 ? '#f3f4f6' : '#fff', color: page === 1 ? '#9ca3af' : '#374151' }}
-            >← Prev</button>
-            {Array.from({ length: Math.min(5, totalPages) }, (_, i) => {
-              const start = Math.max(1, Math.min(page - 2, totalPages - 4));
-              const p = start + i;
-              if (p > totalPages) return null;
-              return (
-                <button
-                  key={p}
-                  onClick={() => setPage(p)}
-                  style={{ padding: '4px 10px', fontSize: '0.82rem', border: '1px solid', borderColor: p === page ? '#2563eb' : '#d1d5db', borderRadius: 6, cursor: 'pointer', background: p === page ? '#2563eb' : '#fff', color: p === page ? '#fff' : '#374151', fontWeight: p === page ? 700 : 400, minWidth: 32 }}
-                >{p}</button>
-              );
-            })}
-            <button
-              onClick={() => setPage(p => Math.min(totalPages, p + 1))}
-              disabled={page === totalPages}
-              style={{ padding: '4px 12px', fontSize: '0.82rem', border: '1px solid #d1d5db', borderRadius: 6, cursor: page === totalPages ? 'not-allowed' : 'pointer', background: page === totalPages ? '#f3f4f6' : '#fff', color: page === totalPages ? '#9ca3af' : '#374151' }}
-            >Next →</button>
-            <button
-              onClick={() => setPage(totalPages)}
-              disabled={page === totalPages}
-              style={{ padding: '4px 10px', fontSize: '0.78rem', border: '1px solid #d1d5db', borderRadius: 6, cursor: page === totalPages ? 'not-allowed' : 'pointer', background: page === totalPages ? '#f3f4f6' : '#fff', color: page === totalPages ? '#9ca3af' : '#374151' }}
-            >»</button>
-          </div>
-        </div>
-      )}
+      {timelineId && <TimelineModal submissionId={timelineId} onClose={() => setTimelineId(null)} />}
     </div>
   );
 }

@@ -72,6 +72,15 @@ isCategoryVisible?: (
   ) => boolean | undefined;
 
   /**
+   * Provide a default value for a field when the form initializes.
+   * Return the default value, or undefined if no default should be set.
+   */
+  getFieldDefaultValue?: (
+    fieldCode: string,
+    values: Record<string, any>,
+  ) => any | undefined;
+
+  /**
    * Optional extra React section rendered below the last category on the active page.
    * Useful for service-specific UI (e.g. fee calculators, custom info panels).
    */

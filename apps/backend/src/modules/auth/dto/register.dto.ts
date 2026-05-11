@@ -1,4 +1,14 @@
-import { IsEmail, IsNotEmpty, MinLength, IsInt, IsOptional } from 'class-validator';
+import {
+  IsEmail,
+  IsInt,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  IsDateString,
+  Matches,
+  MaxLength,
+  MinLength,
+} from 'class-validator';
 
 export class RegisterDto {
   @IsEmail()
@@ -9,9 +19,13 @@ export class RegisterDto {
   password: string;
 
   @IsNotEmpty()
+  @IsString()
+  @MaxLength(60)
   firstName: string;
 
   @IsNotEmpty()
+  @IsString()
+  @MaxLength(60)
   lastName: string;
 
   @IsOptional()
@@ -22,15 +36,38 @@ export class RegisterDto {
   stakeholderType?: string;
 
   @IsOptional()
+  tenant?: string;
+
+  @IsOptional()
+  @IsDateString()
+  dateOfBirth?: string;
+
+  @IsOptional()
+  @IsString()
+  otpVerificationToken?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(255)
+  username?: string;
+
+  @IsOptional()
+  @IsString()
+  gender?: string;
+
+  @IsOptional()
   pan?: string;
 
   @IsOptional()
+  @Matches(/^\d{10}$/)
   mobile?: string;
 
   @IsOptional()
+  @MaxLength(255)
   legalEntityName?: string;
 
   @IsOptional()
+  @MaxLength(255)
   address?: string;
 
   @IsOptional()

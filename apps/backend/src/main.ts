@@ -17,7 +17,12 @@ async function bootstrap() {
     logger: ['error', 'warn'],
   });
 
-  app.useStaticAssets(join(process.cwd(), 'uploads'), { prefix: '/uploads' });
+  app.useStaticAssets(join(process.cwd(), 'uploads'), {
+    prefix: '/uploads',
+    setHeaders: (res) => {
+      res.set('Access-Control-Allow-Origin', '*');
+    }
+  });
 
   // cookieParser MUST be registered before CORS and guards so JWT can read cookies
   app.use(cookieParser());
@@ -97,10 +102,8 @@ async function bootstrap() {
     optionsSuccessStatus: 204,
   });
 
-  app.use('/uploads', express.static(join(process.cwd(), 'uploads')));
-
   const port = Number(process.env.PORT || 3001);
-  await app.listen(port);
+  await app.listen(port, '0.0.0.0');
   console.log(`Server is running on port ${port}`);
 }
 bootstrap();

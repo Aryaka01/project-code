@@ -165,10 +165,10 @@ export default function InprincipleApplicationList({
               </span>
             </div>
             <div className="flex items-center gap-3">
-                <span className={`flex items-center gap-2 rounded-full px-4 py-1 text-sm font-medium ${item.statusClass}`}>
-                  <img src="/investor/icons/tick.svg" alt="" />
-                  {item.status}
-                </span>
+              <span className={`flex items-center gap-2 rounded-full px-4 py-1 text-sm font-medium ${item.statusClass}`}>
+                <img src="/investor/icons/tick.svg" alt="" />
+                {item.status}
+              </span>
               <button
                 type="button"
                 className="inline-flex items-center gap-2 rounded-full border border-gray-300 px-4 py-1 text-sm font-medium text-gray-600 hover:bg-gray-100"
@@ -231,13 +231,13 @@ export default function InprincipleApplicationList({
                     const actions = [
                       ...(editStatuses.includes(status)
                         ? [
-                            {
-                              label: 'Edit',
-                              iconDefault: '/investor/icons/amendment-default.svg',
-                              iconActive: '/investor/icons/amendment-active.svg',
-                              onClick: () => openUrl(item.revertedCallBackUrl || ''),
-                            },
-                          ]
+                          {
+                            label: 'Edit',
+                            iconDefault: '/investor/icons/amendment-default.svg',
+                            iconActive: '/investor/icons/amendment-active.svg',
+                            onClick: () => openUrl(item.revertedCallBackUrl || ''),
+                          },
+                        ]
                         : []),
                       {
                         label: 'Service Info',
@@ -254,53 +254,54 @@ export default function InprincipleApplicationList({
                       },
                       ...(approvedCode
                         ? [
-                            {
-                              label: 'View Certificate',
-                              iconDefault: '/investor/icons/document-default.svg',
-                              iconActive: '/investor/icons/document-active.svg',
-                              onClick: () => openUrl(item.downloadCertificateCallBackUrl || ''),
-                            },
-                            {
-                              label: 'Amendment',
-                              iconDefault: '/investor/icons/amendment-default.svg',
-                              iconActive: '/investor/icons/amendment-active.svg',
-                              onClick: () => openUrl(`/investor/inprinciple/amendment?submissionId=${item.submissionId}`),
-                            },
-                            {
-                              label: 'Submit Feedback',
-                              iconDefault: '/investor/icons/revert-query-default.svg',
-                              iconActive: '/investor/icons/revert-query-active.svg',
-                              onClick: () => openUrl(`/investor/inprinciple/feedback?submissionId=${item.submissionId}`),
-                            },
-                          ]
+                          {
+                            label: 'View Certificate',
+                            iconDefault: '/investor/icons/document-default.svg',
+                            iconActive: '/investor/icons/document-active.svg',
+                            onClick: () => openUrl(item.downloadCertificateCallBackUrl || ''),
+                          },
+                          {
+                            label: 'Amendment',
+                            iconDefault: '/investor/icons/amendment-default.svg',
+                            iconActive: '/investor/icons/amendment-active.svg',
+                            onClick: () => openUrl(`/investor/inprinciple/amendment?submissionId=${item.submissionId}`),
+                          },
+                          {
+                            label: 'Submit Feedback',
+                            iconDefault: '/investor/icons/revert-query-default.svg',
+                            iconActive: '/investor/icons/revert-query-active.svg',
+                            onClick: () => openUrl(`/investor/inprinciple/feedback?submissionId=${item.submissionId}`),
+                          },
+                        ]
                         : []),
                     ];
 
                     return actions.map((action) => {
                       const alwaysShowLabel = action.label === 'Print Application';
                       return (
-                      <button
-                        key={action.label}
-                        className="action-pill group flex items-center gap-2 rounded-full bg-gray px-4 py-3 text-gray-600 hover:text-white transition-all duration-300"
-                        onClick={action.onClick}
-                      >
-                        <span className="action-icon hidden group-hover:block">
-                          <img src={action.iconActive} alt="" />
-                        </span>
-                        <span className="action-icon block group-hover:hidden">
-                          <img src={action.iconDefault} alt="" />
-                        </span>
-                        <span
-                          className={
-                            alwaysShowLabel
-                              ? 'action-label whitespace-nowrap text-sm opacity-100 max-w-none'
-                              : 'action-label max-w-0 overflow-hidden whitespace-nowrap text-sm opacity-0 transition-all duration-300 group-hover:max-w-[180px] group-hover:opacity-100'
-                          }
+                        <button
+                          key={action.label}
+                          className="action-pill group flex items-center gap-2 rounded-full bg-gray px-4 py-3 text-gray-600 hover:text-white transition-all duration-300"
+                          onClick={action.onClick}
                         >
-                          {action.label}
-                        </span>
-                      </button>
-                    )});
+                          <span className="action-icon hidden group-hover:block">
+                            <img src={action.iconActive} alt="" />
+                          </span>
+                          <span className="action-icon block group-hover:hidden">
+                            <img src={action.iconDefault} alt="" />
+                          </span>
+                          <span
+                            className={
+                              alwaysShowLabel
+                                ? 'action-label whitespace-nowrap text-sm opacity-100 max-w-none'
+                                : 'action-label max-w-0 overflow-hidden whitespace-nowrap text-sm opacity-0 transition-all duration-300 group-hover:max-w-[180px] group-hover:opacity-100'
+                            }
+                          >
+                            {action.label}
+                          </span>
+                        </button>
+                      )
+                    });
                   })()}
                 </div>
 
@@ -348,7 +349,7 @@ export default function InprincipleApplicationList({
                           <span className="text-3xl font-semibold">4</span>
                           <button type="button" aria-label="View Applied Summary">
                             <svg width="32" height="32" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
-                              <path d="M17.6667 11L22.6667 16M22.6667 16L17.6667 21M22.6667 16H9.33333M31 16C31 24.2843 24.2843 31 16 31C7.71573 31 1 24.2843 1 16C1 7.71567 7.71573 1 16 1C24.2843 1 31 7.71567 31 16Z" stroke="#7EA7C0" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+                              <path d="M17.6667 11L22.6667 16M22.6667 16L17.6667 21M22.6667 16H9.33333M31 16C31 24.2843 24.2843 31 16 31C7.71573 31 1 24.2843 1 16C1 7.71567 7.71573 1 16 1C24.2843 1 31 7.71567 31 16Z" stroke="#7EA7C0" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
                             </svg>
                           </button>
                         </div>
@@ -359,7 +360,7 @@ export default function InprincipleApplicationList({
                           <span className="text-3xl font-semibold">1</span>
                           <button type="button" aria-label="View Approved Summary">
                             <svg width="32" height="32" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
-                              <path d="M17.6667 11L22.6667 16M22.6667 16L17.6667 21M22.6667 16H9.33333M31 16C31 24.2843 24.2843 31 16 31C7.71573 31 1 24.2843 1 16C1 7.71567 7.71573 1 16 1C24.2843 1 31 7.71567 31 16Z" stroke="#A2C6A2" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+                              <path d="M17.6667 11L22.6667 16M22.6667 16L17.6667 21M22.6667 16H9.33333M31 16C31 24.2843 24.2843 31 16 31C7.71573 31 1 24.2843 1 16C1 7.71567 7.71573 1 16 1C24.2843 1 31 7.71567 31 16Z" stroke="#A2C6A2" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
                             </svg>
                           </button>
                         </div>
@@ -370,7 +371,7 @@ export default function InprincipleApplicationList({
                           <span className="text-3xl font-semibold">0</span>
                           <button type="button" aria-label="View Rejected Summary">
                             <svg width="32" height="32" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
-                              <path d="M17.6667 11L22.6667 16M22.6667 16L17.6667 21M22.6667 16H9.33333M31 16C31 24.2843 24.2843 31 16 31C7.71573 31 1 24.2843 1 16C1 7.71567 7.71573 1 16 1C24.2843 1 31 7.71567 31 16Z" stroke="#C6A2A2" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+                              <path d="M17.6667 11L22.6667 16M22.6667 16L17.6667 21M22.6667 16H9.33333M31 16C31 24.2843 24.2843 31 16 31C7.71573 31 1 24.2843 1 16C1 7.71567 7.71573 1 16 1C24.2843 1 31 7.71567 31 16Z" stroke="#C6A2A2" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
                             </svg>
                           </button>
                         </div>
@@ -381,7 +382,7 @@ export default function InprincipleApplicationList({
                           <span className="text-3xl font-semibold">1</span>
                           <button type="button" aria-label="View Inprogress Summary">
                             <svg width="32" height="32" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
-                              <path d="M17.6667 11L22.6667 16M22.6667 16L17.6667 21M22.6667 16H9.33333M31 16C31 24.2843 24.2843 31 16 31C7.71573 31 1 24.2843 1 16C1 7.71567 7.71573 1 16 1C24.2843 1 31 7.71567 31 16Z" stroke="#C9B88A" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+                              <path d="M17.6667 11L22.6667 16M22.6667 16L17.6667 21M22.6667 16H9.33333M31 16C31 24.2843 24.2843 31 16 31C7.71573 31 1 24.2843 1 16C1 7.71567 7.71573 1 16 1C24.2843 1 31 7.71567 31 16Z" stroke="#C9B88A" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
                             </svg>
                           </button>
                         </div>

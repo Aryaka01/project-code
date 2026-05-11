@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useEffect, useMemo, useCallback } from "react";
+import { useState, useEffect, useMemo, useCallback, useRef } from "react";
+import { format, parse } from "date-fns";
 import { InputText } from "primereact/inputtext";
 import { InputTextarea } from "primereact/inputtextarea";
 import { InputNumber } from "primereact/inputnumber";
@@ -324,6 +325,48 @@ const evaluateCondition = (
 
 const getNestedValue = (obj: any, path: string): any => {
   return path.split(".").reduce((acc, key) => acc?.[key], obj);
+};
+
+// Helper to parse dates in multiple formats
+const parseDateValue = (value: any): Date | null => {
+  if (!value) return null;
+  
+  const valueStr = String(value).trim();
+  
+  // Try ISO format first (2026-04-12)
+  if (valueStr.includes('-') && valueStr.length === 10) {
+    try {
+      return new Date(valueStr);
+    } catch (e) {
+      // Fall through to next format
+    }
+  }
+  
+  // Try DD/MM/YYYY format
+  try {
+    return parse(valueStr, 'dd/MM/yyyy', new Date());
+  } catch (e) {
+    // Fall through to next format
+  }
+  
+  // Try MM/DD/YYYY format
+  try {
+    return parse(valueStr, 'MM/dd/yyyy', new Date());
+  } catch (e) {
+    // Fall through to next format
+  }
+  
+  // Fallback: try JavaScript's Date constructor
+  try {
+    const result = new Date(valueStr);
+    if (!isNaN(result.getTime())) {
+      return result;
+    }
+  } catch (e) {
+    // Do nothing
+  }
+  
+  return null;
 };
 
 // Check if value is "empty"
@@ -675,6 +718,27 @@ const FieldRenderer = ({
     baseOptions,
   ]);
 
+  // Match plugin-provided default label against option values
+  useEffect(() => {
+    if (
+      !value ||
+      !options.length ||
+      (typeof value === 'string' && options.some((opt: any) => opt.value === value))
+    ) {
+      return; // Value is already set or matches an option value
+    }
+
+    // If value is a string (like "Maharashtra") but not in options, try to find matching label
+    if (typeof value === 'string') {
+      const matchingOption = options.find(
+        (opt: any) => opt.label?.toLowerCase() === value.toLowerCase(),
+      );
+      if (matchingOption && matchingOption.value !== value) {
+        onChange(matchingOption.value);
+      }
+    }
+  }, [options, value, onChange]);
+
   // ✅ CSS: Theme Aware Input Classes
   const inputClassName = classNames(
     theme === "bootstrap" ? "w-100 px-3 py-2.5 border rounded" : "w-full", // 100% width
@@ -752,10 +816,11 @@ const FieldRenderer = ({
         return (
           <Calendar
             {...extraProps}
-            value={value ? new Date(value) : null}
-            onChange={(e) => handleChange(e.value)}
+            value={parseDateValue(value)}
+            onChange={(e) => handleChange(e.value ? format(e.value, 'dd/MM/yyyy') : null)}
             showIcon
             dateFormat="dd/mm/yy"
+            locale="en"
             className={inputClassName}
           />
         );
@@ -1402,6 +1467,38 @@ export const useDynamicForm = (
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [touched, setTouched] = useState<Record<string, boolean>>({});
   const plugin = useServicePlugin(serviceId);
+  const defaultsAppliedRef = useRef(false);
+
+  // Apply plugin default values on mount or when formStructure changes
+  useEffect(() => {
+    if (!plugin?.getFieldDefaultValue || !formStructure || defaultsAppliedRef.current) return;
+
+    const defaultValues: Record<string, any> = {};
+    let hasDefaults = false;
+
+    formStructure.forEach((section) => {
+      section.fields.forEach((field) => {
+        // Only apply default if field doesn't already have a value in current state
+        if (
+          !values[field.field_code] ||
+          values[field.field_code] === undefined ||
+          values[field.field_code] === null ||
+          values[field.field_code] === ''
+        ) {
+          const defaultValue = plugin?.getFieldDefaultValue?.(field.field_code, values);
+          if (defaultValue !== undefined) {
+            defaultValues[field.field_code] = defaultValue;
+            hasDefaults = true;
+          }
+        }
+      });
+    });
+
+    if (hasDefaults) {
+      defaultsAppliedRef.current = true;
+      setValues((prev) => ({ ...prev, ...defaultValues }));
+    }
+  }, [formStructure, plugin]);
 
   // Extract calculated fields
   const calculatedFields = useMemo(() => {

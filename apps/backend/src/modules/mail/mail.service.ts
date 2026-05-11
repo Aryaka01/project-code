@@ -32,19 +32,31 @@ export class MailService {
         });
     }
 
-    async sendVerificationEmail(to: string, token: string): Promise<MailSendResult> {
-        const url = this.buildFrontendUrl(`/verify-email?token=${token}`);
+    isSmtpConfigured(): boolean {
+        return !!this.transporter;
+    }
+
+    getActivationLink(token: string): string {
+        return this.buildFrontendUrl(`/verify-email?token=${token}`);
+    }
+
+    async sendActivationEmail(to: string, token: string): Promise<MailSendResult> {
+        const url = this.getActivationLink(token);
 
         return this.sendMailOrPreview({
             to,
-            subject: 'Verify your email address',
+            subject: 'Activate your account',
             html: `
-        <p>Please click the link below to verify your email address:</p>
-        <p><a href="${url}">Verify Email</a></p>
+        <p>Please click the link below to activate your account:</p>
+        <p><a href="${url}">Activate Account</a></p>
         <p>If you did not request this, please ignore this email.</p>
       `,
             previewUrl: url,
         });
+    }
+
+    async sendVerificationEmail(to: string, token: string): Promise<MailSendResult> {
+        return this.sendActivationEmail(to, token);
     }
 
     async sendPasswordResetEmail(to: string, token: string): Promise<MailSendResult> {

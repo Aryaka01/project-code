@@ -7,6 +7,8 @@
  * Field tokens: {{fieldCode}}  →  replaced with actual form values before evaluation
  */
 
+import { parse } from 'date-fns';
+
 export type FormulaTrigger = 'onChange' | 'onBlur' | 'onSubmit';
 export type FormulaOnError = 'showZero' | 'showBlank' | 'showError';
 
@@ -30,8 +32,52 @@ export type FormulaConfig = {
 
 function _parseDate(val: string | number | null | undefined): Date | null {
   if (val === null || val === undefined || val === '') return null;
-  const d = new Date(String(val));
-  return isNaN(d.getTime()) ? null : d;
+  
+  const valueStr = String(val).trim();
+  
+  // Try ISO format first (2026-04-12 or 2026-04-12T...)
+  if (valueStr.includes('-') && (valueStr.length === 10 || valueStr.includes('T'))) {
+    try {
+      const result = new Date(valueStr);
+      if (!isNaN(result.getTime())) {
+        return result;
+      }
+    } catch (e) {
+      // Fall through to next format
+    }
+  }
+  
+  // Try DD/MM/YYYY format (primary — changed from MM/DD/YYYY)
+  try {
+    const result = parse(valueStr, 'dd/MM/yyyy', new Date());
+    if (!isNaN(result.getTime())) {
+      return result;
+    }
+  } catch (e) {
+    // Fall through to next format
+  }
+  
+  // Try MM/DD/YYYY format (fallback for older data)
+  try {
+    const result = parse(valueStr, 'MM/dd/yyyy', new Date());
+    if (!isNaN(result.getTime())) {
+      return result;
+    }
+  } catch (e) {
+    // Fall through to next format
+  }
+  
+  // Fallback: try JavaScript's Date constructor
+  try {
+    const result = new Date(valueStr);
+    if (!isNaN(result.getTime())) {
+      return result;
+    }
+  } catch (e) {
+    // Do nothing
+  }
+  
+  return null;
 }
 
 function _yearsBetween(d1: Date, d2: Date): number {

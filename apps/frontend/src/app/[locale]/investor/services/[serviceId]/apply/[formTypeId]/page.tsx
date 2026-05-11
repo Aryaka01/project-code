@@ -898,6 +898,7 @@ export default function ApplicationFormPage() {
                         <FormRenderer
                             config={effectiveConfig}
                             serviceId={serviceId}
+                            enablePreview={config?.enable_preview || false}
                             submissionId={submissionId || undefined}
                             initialData={initialData}
                             initialPageIndex={initialPageIndex}

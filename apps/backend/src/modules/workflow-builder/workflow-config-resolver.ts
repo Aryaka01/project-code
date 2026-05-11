@@ -16,6 +16,7 @@ export interface WorkflowActionJSON {
   requiresReason: boolean;
   displayOrder: number;
   transitions: WorkflowTransitionJSON[];
+  payload?: any;
 }
 
 export interface ForkJoinMetadata {
@@ -40,6 +41,8 @@ export interface WorkflowProcessJSON {
   slaBreachPercentage?: number | null;
   canVerifyDocument: boolean;
   canRevertToApplicant: boolean;
+  allowPaymentDemand: boolean;
+  challanRules?: any[];
   positionX: number;
   positionY: number;
   actions: WorkflowActionJSON[];

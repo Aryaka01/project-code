@@ -1,56 +1,51 @@
 "use client";
 
 import { useAuth } from '@/hooks/useAuth';
-import { useFbCounts } from '@/hooks/department/fb/useFbInbox';
 import { getRoleConfig } from './roleConfig';
 import { MiddleSection } from './MiddleSection';
-
-function StatCard({ label, value, accent, onClick }: {
-  label: string; value: number | string; accent: string; onClick?: () => void;
-}) {
-  return (
-    <div
-      className={`stat-card ${accent}`}
-      onClick={onClick}
-      style={{
-        background: '#fff',
-        border: '1px solid #e5e7eb',
-        borderTop: `8px solid ${accent}`,
-        borderRadius: 10,
-        padding: '18px 20px',
-        cursor: onClick ? 'pointer' : 'default',
-      }}
-      onMouseEnter={(e) => onClick && (e.currentTarget.style.boxShadow = '0 4px 20px rgba(0,0,0,0.01)')}
-      onMouseLeave={(e) => onClick && (e.currentTarget.style.boxShadow = '0 1px 3px rgba(0,0,0,0.06)')}
-    >
-      <div className="stat-card-label">{label}</div>
-      <div className="stat-card-value">{value}</div>
-    </div>
-  );
-}
+import NmcDashboard from './NmcDashboard';
 
 export default function FormBuilderDashboard() {
   const { user, loading: authLoading } = useAuth();
   const roleId = Number(user?.roleId || 0);
   const config = getRoleConfig(roleId);
 
-  const { data: countsData, isLoading: countsLoading } = useFbCounts(!authLoading && roleId > 0);
-  const byTab: Record<string, number> = countsData?.byTab ?? {};
-  const total = countsData?.total ?? 0;
-
-  const pending   = byTab['pending']   ?? 0;
-  const forwarded = byTab['forwarded'] ?? 0;
-  const approved  = byTab['approved']  ?? 0;
-  const rejected  = byTab['rejected']  ?? 0;
-  const reverted  = byTab['reverted']  ?? 0;
-
-  if (authLoading) {
+  if (authLoading && !roleId) {
     return (
-      <div style={{ padding: '2rem', textAlign: 'center', color: '#6b7280' }}>
-        Loading dashboard…
+      <div 
+        onClick={() => typeof window !== 'undefined' && window.location.reload()}
+        style={{ 
+          padding: '4rem 2rem', 
+          textAlign: 'center', 
+          color: '#6b7280',
+          cursor: 'pointer',
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          justifyContent: 'center',
+          minHeight: '40vh'
+        }}
+        title="Click to retry"
+      >
+        <div style={{ 
+          width: 40, 
+          height: 40, 
+          border: '3px solid #e5e7eb', 
+          borderTopColor: '#2563eb', 
+          borderRadius: '50%', 
+          marginBottom: 16,
+          animation: 'spin 1s linear infinite'
+        }} />
+        <style>{`
+          @keyframes spin { to { transform: rotate(360deg); } }
+        `}</style>
+        <div style={{ fontSize: '1.1rem', fontWeight: 500, color: '#374151' }}>Loading dashboard…</div>
+        <div style={{ fontSize: '0.85rem', marginTop: 8, color: '#9ca3af' }}>If this takes too long, click here to refresh</div>
       </div>
     );
   }
+
+
 
   if (!roleId) {
     return (
@@ -60,6 +55,11 @@ export default function FormBuilderDashboard() {
         </div>
       </div>
     );
+  }
+
+  // NMC roles: 260 (Marriage Registrar), 261 (Divisional Verifier)
+  if (roleId === 260 || roleId === 261) {
+    return <NmcDashboard />;
   }
 
   return (
@@ -73,15 +73,6 @@ export default function FormBuilderDashboard() {
         <p style={{ margin: 0, color: '#6b7280', fontSize: '0.875rem' }}>
           {user?.roleName || config.roleLabel} — manage your pending service applications.
         </p>
-      </div>
-
-      {/* Stat cards */}
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 14, marginBottom: '1.5rem' }}>
-        <StatCard label="Pending"   value={countsLoading ? '…' : pending}   accent="pending" />
-        <StatCard label="Forwarded" value={countsLoading ? '…' : forwarded} accent="forwarded" />
-        <StatCard label="Approved"  value={countsLoading ? '…' : approved}  accent="approved" />
-        <StatCard label="Rejected"  value={countsLoading ? '…' : rejected}  accent="rejected" />
-        <StatCard label="Reverted"  value={countsLoading ? '…' : reverted}  accent="reverted" />
       </div>
 
       {/* Table */}

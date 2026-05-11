@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import apiClient from '@/lib/api-client';
 
 const NODE_TYPES = ['START', 'STANDARD', 'FORK', 'JOIN', 'CONDITIONAL', 'END'];
 const ASSIGNEE_TYPES = ['ROLE', 'USER', 'ROLE_AND_USER'];
@@ -11,6 +12,7 @@ const DEFAULT_ACTIONS = [
   { actionCode: 'REJECT', actionLabel: 'Reject' },
   { actionCode: 'REVERT', actionLabel: 'Revert to Applicant' },
   { actionCode: 'HOLD', actionLabel: 'Hold' },
+  { actionCode: 'CHALLAN', actionLabel: 'Generate Challan' },
 ];
 
 interface StepConfigPanelProps {
@@ -19,11 +21,14 @@ interface StepConfigPanelProps {
   nodeData: any;
   roles: any[];
   formTypes?: any[];
+  serviceId?: string;
+  departmentId?: number;
   onSave: (updatedData: any) => void;
   onDelete: () => void;
 }
 
-export default function StepConfigPanel({ open, onClose, nodeData, roles, formTypes = [], onSave, onDelete }: StepConfigPanelProps) {
+export default function StepConfigPanel({ open, onClose, nodeData, roles, formTypes = [], serviceId, departmentId, onSave, onDelete }: StepConfigPanelProps) {
+  const [fields, setFields] = useState<any[]>([]);
   const [formData, setFormData] = useState<any>({
     label: '',
     description: '',
@@ -36,8 +41,18 @@ export default function StepConfigPanel({ open, onClose, nodeData, roles, formTy
     slaBreachPercentage: '',
     canVerifyDocument: false,
     canRevertToApplicant: false,
+    allowPaymentDemand: false,
+    challanRules: [],
     actions: [],
   });
+
+  useEffect(() => {
+    if (open && serviceId) {
+      apiClient.get('/workflow-builder/condition-fields', { params: { serviceId, departmentId } })
+        .then((res: any) => setFields(res.data || []))
+        .catch((err: any) => console.error(err));
+    }
+  }, [open, serviceId, departmentId]);
 
   useEffect(() => {
     if (nodeData) {
@@ -53,6 +68,8 @@ export default function StepConfigPanel({ open, onClose, nodeData, roles, formTy
         slaBreachPercentage: nodeData.slaBreachPercentage || '',
         canVerifyDocument: nodeData.canVerifyDocument || false,
         canRevertToApplicant: nodeData.canRevertToApplicant || false,
+        allowPaymentDemand: nodeData.allowPaymentDemand || false,
+        challanRules: nodeData.challanRules || [],
         actions: nodeData.actions || [{ actionCode: 'FORWARD', actionLabel: 'Forward' }],
       });
     }
@@ -81,6 +98,28 @@ export default function StepConfigPanel({ open, onClose, nodeData, roles, formTy
       const actions = [...prev.actions];
       actions[index] = { ...actions[index], [key]: value };
       return { ...prev, actions };
+    });
+  };
+
+  const addChallanRule = () => {
+    setFormData((prev: any) => ({
+      ...prev,
+      challanRules: [...(prev.challanRules || []), { name: '', condition: 'default', formula: '' }]
+    }));
+  };
+
+  const removeChallanRule = (index: number) => {
+    setFormData((prev: any) => ({
+      ...prev,
+      challanRules: prev.challanRules.filter((_: any, i: number) => i !== index)
+    }));
+  };
+
+  const updateChallanRule = (index: number, key: string, value: any) => {
+    setFormData((prev: any) => {
+      const rules = [...prev.challanRules];
+      rules[index] = { ...rules[index], [key]: value };
+      return { ...prev, challanRules: rules };
     });
   };
 
@@ -314,7 +353,7 @@ export default function StepConfigPanel({ open, onClose, nodeData, roles, formTy
                   />
                 </div>
               </div>
-              <div className="d-flex justify-content-between align-items-center mb-3">
+              <div className="d-flex justify-content-between align-items-center mb-2">
                 <label style={{ fontSize: 13, color: '#333' }}>Allow Revert to Applicant</label>
                 <div className="form-check form-switch">
                   <input
@@ -325,6 +364,124 @@ export default function StepConfigPanel({ open, onClose, nodeData, roles, formTy
                   />
                 </div>
               </div>
+              <div className="d-flex justify-content-between align-items-center mb-3">
+                <label style={{ fontSize: 13, color: '#333' }}>Allow Payment Demand (Challan)</label>
+                <div className="form-check form-switch">
+                  <input
+                    className="form-check-input"
+                    type="checkbox"
+                    checked={formData.allowPaymentDemand}
+                    onChange={(e) => handleChange('allowPaymentDemand', e.target.checked)}
+                  />
+                </div>
+              </div>
+
+              {/* Challan Rules Builder */}
+              {formData.allowPaymentDemand && (
+                <div className="mb-4 p-3 rounded-3" style={{ background: '#f8fafc', border: '1px dashed #cbd5e1' }}>
+                  <div className="d-flex justify-content-between align-items-center mb-3">
+                    <p style={{ fontSize: 13, fontWeight: 700, color: '#3b82f6', textTransform: 'uppercase', letterSpacing: '0.5px', margin: 0, lineHeight: 1.2 }}>
+                      Challan Calculation<br/>Rules
+                    </p>
+                    <button
+                      className="btn btn-sm d-flex align-items-center justify-content-center gap-1"
+                      style={{ borderRadius: 6, fontSize: 12, fontWeight: 600, color: '#eab308', border: '1px solid #fde047', background: '#fff', padding: '6px 12px', minWidth: '130px' }}
+                      onClick={addChallanRule}
+                    >
+                      <span style={{ fontSize: 14 }}>+</span> <span style={{ textAlign: 'center', lineHeight: 1.2 }}>Add Fee<br/>Component</span>
+                    </button>
+                  </div>
+                  <p style={{ fontSize: 12, color: '#64748b', marginBottom: 16, lineHeight: 1.5 }}>
+                    Formulas support math (e.g. <span style={{ color: '#d63384', fontFamily: 'monospace' }}>formData.area * 50</span>) and ternary if/else (e.g. <span style={{ color: '#d63384', fontFamily: 'monospace' }}>formData.days &gt; 100 ? 1000 : 500</span>).
+                  </p>
+                  {formData.challanRules?.map((rule: any, i: number) => (
+                    <div key={i} className="mb-3 p-3 bg-white border" style={{ borderRadius: 10 }}>
+                      <div className="d-flex justify-content-between mb-3">
+                        <span style={{ fontSize: 13, fontWeight: 700, color: '#333' }}>Component #{i + 1}</span>
+                        <button className="btn btn-sm p-0 border-0" onClick={() => removeChallanRule(i)}>
+                          <i className="bi bi-trash" style={{ color: '#facc15', fontSize: 18 }}></i>
+                        </button>
+                      </div>
+                      
+                      <div className="mb-3">
+                        <label style={{ fontSize: 12, fontWeight: 600, color: '#555', marginBottom: 6 }}>Component Name (e.g. Processing Fee)</label>
+                        <input
+                          className="form-control"
+                          value={rule.name}
+                          onChange={(e) => updateChallanRule(i, 'name', e.target.value)}
+                          placeholder="Base Fee"
+                          style={{ borderRadius: 8, fontSize: 13 }}
+                        />
+                      </div>
+
+                      <div className="mb-3">
+                        <div className="d-flex justify-content-between align-items-center mb-1">
+                          <label style={{ fontSize: 12, fontWeight: 600, color: '#555', margin: 0 }}>Condition (use 'default' to always apply)</label>
+                          <select 
+                            className="form-select" 
+                            style={{ width: '140px', fontSize: 11, padding: '4px 24px 4px 8px', borderRadius: 6 }}
+                            onChange={(e) => {
+                              if (e.target.value) {
+                                const currentCond = rule.condition || '';
+                                const insertStr = `formData.${e.target.value}`;
+                                const newVal = (currentCond === 'default' || currentCond === '') ? insertStr : currentCond + ' ' + insertStr;
+                                updateChallanRule(i, 'condition', newVal);
+                                e.target.value = ""; // reset
+                              }
+                            }}
+                          >
+                            <option value="">+ Insert Field</option>
+                            {fields.map(f => (
+                              <option key={f.fieldKey} value={f.fieldKey}>{f.fieldLabel}</option>
+                            ))}
+                          </select>
+                        </div>
+                        <input
+                          className="form-control font-monospace"
+                          value={rule.condition}
+                          onChange={(e) => updateChallanRule(i, 'condition', e.target.value)}
+                          placeholder="default"
+                          style={{ borderRadius: 8, fontSize: 13 }}
+                        />
+                      </div>
+
+                      <div className="mb-2">
+                        <div className="d-flex justify-content-between align-items-center mb-1">
+                          <label style={{ fontSize: 12, fontWeight: 600, color: '#555', margin: 0 }}>Amount / Formula</label>
+                          <select 
+                            className="form-select" 
+                            style={{ width: '140px', fontSize: 11, padding: '4px 24px 4px 8px', borderRadius: 6 }}
+                            onChange={(e) => {
+                              if (e.target.value) {
+                                const currentFormula = rule.formula || '';
+                                updateChallanRule(i, 'formula', currentFormula + (currentFormula ? ' ' : '') + `formData.${e.target.value}`);
+                                e.target.value = ""; // reset
+                              }
+                            }}
+                          >
+                            <option value="">+ Insert Field</option>
+                            {fields.map(f => (
+                              <option key={f.fieldKey} value={f.fieldKey}>{f.fieldLabel}</option>
+                            ))}
+                          </select>
+                        </div>
+                        <input
+                          className="form-control font-monospace"
+                          value={rule.formula}
+                          onChange={(e) => updateChallanRule(i, 'formula', e.target.value)}
+                          placeholder="e.g. formData.area * 50 + 100"
+                          style={{ borderRadius: 8, fontSize: 13 }}
+                        />
+                      </div>
+                    </div>
+                  ))}
+                  {(!formData.challanRules || formData.challanRules.length === 0) && (
+                    <div className="text-center py-2 text-muted" style={{ fontSize: 12 }}>
+                      No rules configured. Officer will enter challan manually.
+                    </div>
+                  )}
+                </div>
+              )}
 
               <hr style={{ borderColor: '#e9ecef' }} />
 
@@ -368,6 +525,9 @@ export default function StepConfigPanel({ open, onClose, nodeData, roles, formTy
                       >
                         <option value="">Select</option>
                         {DEFAULT_ACTIONS.map(a => <option key={a.actionCode} value={a.actionCode}>{a.actionCode}</option>)}
+                        {act.actionCode && !DEFAULT_ACTIONS.find(a => a.actionCode === act.actionCode) && (
+                          <option value={act.actionCode}>{act.actionCode}</option>
+                        )}
                       </select>
                     </div>
                     <div style={{ flex: 1 }}>

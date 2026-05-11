@@ -21,6 +21,7 @@ type SubmissionRow = {
   status:       string;
   statusLabel:  string;
   submittedOn:  string;
+  pendingPayment?: boolean;
 };
 
 // Statuses where applicant can edit & resubmit
@@ -143,7 +144,20 @@ export default function TrackApplicationsPage() {
           router.push(`/${params?.locale ?? 'en'}/investor/applications/${rowData.submissionId}`)
         }
       />
-      {rowData.status === 'A' && (
+      {rowData.pendingPayment && (
+        <Button
+          icon="pi pi-wallet"
+          rounded
+          text
+          severity="warning"
+          tooltip="Pay Fee"
+          tooltipOptions={{ position: 'top' }}
+          onClick={() =>
+            router.push(`/${params?.locale ?? 'en'}/investor/payment/${rowData.submissionId}`)
+          }
+        />
+      )}
+      {rowData.status === 'A' && (String(rowData.serviceCode) === '968.0' || String(rowData.serviceCode) === '968') && (
         <Button
           icon="pi pi-download"
           rounded
@@ -151,6 +165,7 @@ export default function TrackApplicationsPage() {
           severity="success"
           tooltip="Download Certificate"
           tooltipOptions={{ position: 'top' }}
+          onClick={() => window.open(`/${params?.locale ?? 'en'}/investor/certificate_1?submissionId=${rowData.submissionId}`, '_blank')}
         />
       )}
     </div>

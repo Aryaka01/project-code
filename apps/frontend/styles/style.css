@@ -11,7 +11,7 @@ body {
   }
 
   &.sticky-header-inner {
-    padding-top: 10px;
+    padding-top: 0;
   }
 
   &.dashboard-page {
@@ -1235,13 +1235,9 @@ body {
 
 /* Authentication */
 .auth-wrap {
-  padding: 100px 0;
-  background-color: #F4F4F4;
+  background-color: #FFFFFF;
 
   .auth-box {
-    border-radius: 30px;
-    box-shadow: 0 4px 50px 0 rgba(0, 0, 0, 0.06);
-    padding: 30px;
 
     .ab-lft {
       padding: 70px 100px 70px 70px;
@@ -1386,12 +1382,14 @@ body {
 .investor-runtime-form .p-inputnumber-input,
 .investor-runtime-form .p-calendar .p-inputtext,
 .investor-runtime-form input.form-control {
-    border: 1px solid #d9dee7 !important;
-    border-radius: 10px !important;
+    border: 1px solid #d9dee7;
+    border-radius: 10px;
     background: #ffffff !important;
     box-shadow: none !important;
-    min-height: 42px;
+    min-height:auto;
 }
+.investor-runtime-form .p-inputtext.p-dropdown-label { border:none;}
+
 .investor-runtime-form .p-inputtextarea {
     min-height: 92px;
 }
@@ -1492,8 +1490,8 @@ body {
 }
 
 .inner-main-wrap { flex:1;padding:24px;overflow:auto;}
-.page-title { font-size:1.4rem;font-weight:700;margin:0 0 4px 0;color:#111827;}
-.page-subtitle { margin:0;color:#6b7280;font-size:0.9rem;font-weight:500;}
+.page-title { font-size:1.4rem;font-weight:600;margin:0 0 4px 0;color:var(--primary-color);}
+.page-subtitle { margin:0;color:var(--primary-color);font-size:0.9rem;font-weight:400;}
 
 /* Datat Table */
 .data-table-wrap {
@@ -1548,5 +1546,33 @@ body {
   a, button { 
     font-size:0.875rem;color:#111827;
     &:hover { color:var(--primary-color);}
+  }
+}
+
+.register-wrap {
+  .reg-lft-image {
+    width:100%;
+  }
+  .reg-rgt-form {
+    width:500px;flex-shrink:0;
+    .top-patch {
+      padding:3.5rem 3rem 0.5rem 3rem;
+      h4 { color:var(--primary-color);font-size:1.5rem;font-weight:400;margin:0;}
+    }
+    .reg-form { 
+      padding:0 3rem 3rem;
+      .form-title { color:var(--primary-color);}
+      .btn-primary {
+        min-width:240px;
+      }
+
+      .primaryAction:hover,
+      .primaryAction:focus,
+      .primaryAction:active {
+        background: color-mix(in srgb, var(--register-primary) 88%, #000000 12%);
+        border-color: color-mix(in srgb, var(--register-primary) 88%, #000000 12%);
+        color: #ffffff;
+      }
+    }
   }
 }

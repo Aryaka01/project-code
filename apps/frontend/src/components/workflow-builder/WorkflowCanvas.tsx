@@ -83,6 +83,7 @@ export default function WorkflowCanvas({ definition }: { definition: any }) {
           initialEdges.push({
             id: `e-${sourceId}-${targetId}-${t.id || Math.random()}`,
             source: sourceId,
+            sourceHandle: t.actionCode,
             target: targetId,
             label: t.label || t.conditionLabel || undefined,
             animated: !!t.conditionJson,
@@ -388,6 +389,8 @@ export default function WorkflowCanvas({ definition }: { definition: any }) {
         nodeData={selectedNode?.data}
         roles={roles}
         formTypes={formTypes}
+        serviceId={definition?.serviceId || ''}
+        departmentId={definition?.departmentId || 0}
         onSave={handleNodeConfigSave}
         onDelete={handleNodeDelete}
       />

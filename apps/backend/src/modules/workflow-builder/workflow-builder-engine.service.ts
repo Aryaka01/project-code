@@ -210,20 +210,28 @@ export class WorkflowBuilderEngineService {
     }
 
     // ─── Standard transition ─────────────────────
-    const newForwardLevel = Number(instance.forwardLevel) + 1;
+    const demand = applicationData?._paymentDemand || applicationData?.paymentDemand;
+    const isChallanAction = actionCode.toUpperCase() === 'CHALLAN';
+    
+    // Force self-transition if payment demand exists, so it stays with the current role during PD status
+    const isSelfChallan = (isChallanAction && targetProcess.processCode === currentProcess.processCode) || !!demand;
+    
+    const newForwardLevel = isSelfChallan ? Number(instance.forwardLevel) : Number(instance.forwardLevel) + 1;
 
-    await this.prisma.tWorkflowForwardLevel.update({
-      where: { id: forwardLevelId },
-      data: {
-        currentProcessCode: targetProcess.processCode,
-        currentProcessName: targetProcess.name,
-        forwardLevel: newForwardLevel,
-        currentRoleId: targetProcess.roleId || null,
-        activeProcessIds: [targetProcess.processCode] as any,
-        status: targetProcess.nodeType === 'END' ? 'COMPLETED' : 'ACTIVE',
-        completedAt: targetProcess.nodeType === 'END' ? new Date() : undefined,
-      },
-    });
+    if (!isSelfChallan) {
+      await this.prisma.tWorkflowForwardLevel.update({
+        where: { id: forwardLevelId },
+        data: {
+          currentProcessCode: targetProcess.processCode,
+          currentProcessName: targetProcess.name,
+          forwardLevel: newForwardLevel,
+          currentRoleId: targetProcess.roleId || null,
+          activeProcessIds: [targetProcess.processCode] as any,
+          status: targetProcess.nodeType === 'END' ? 'COMPLETED' : 'ACTIVE',
+          completedAt: targetProcess.nodeType === 'END' ? new Date() : undefined,
+        },
+      });
+    }
 
     // Create audit log
     await this.prisma.tWorkflowAudit.create({
@@ -257,33 +265,48 @@ export class WorkflowBuilderEngineService {
 
     // Sync t_forward_application: mark current row as actioned
     const now = new Date();
-    await this.prisma.forwardApplication.updateMany({
-      where: {
-        appSubId: Number(instance.applicationId),
-        nextRoleId: actorRoleId || null,
-        approvStatus: 'P',
-      },
-      data: {
-        verifierUserId: Number(actorUserId),
-        actionStatus: actionCode,
-        verifierUserComment: remarks || null,
-        approvStatus: 'V',
-        updatedDateTime: now,
-        commentDate: now,
-      },
-    });
-
-    // If not END, create a new forward row for the next step's role
-    if (targetProcess.nodeType !== 'END') {
-      await this.prisma.forwardApplication.create({
-        data: {
+    if (!isSelfChallan) {
+      await this.prisma.forwardApplication.updateMany({
+        where: {
           appSubId: Number(instance.applicationId),
-          nextRoleId: targetProcess.roleId || null,
-          forwardedDeptId: instance.departmentId,
-          actionStatus: actionCode,
+          nextRoleId: actorRoleId || null,
           approvStatus: 'P',
-          createdOn: now,
-          userAgent: userAgent || 'WorkflowEngineV2',
+        },
+        data: {
+          verifierUserId: Number(actorUserId),
+          actionStatus: actionCode.slice(0, 10), // Truncate to match DB schema (VarChar 10)
+          verifierUserComment: remarks || null,
+          approvStatus: 'V',
+          updatedDateTime: now,
+          commentDate: now,
+        },
+      });
+
+      // If not END, create a new forward row for the next step's role
+      if (targetProcess.nodeType !== 'END') {
+        await this.prisma.forwardApplication.create({
+          data: {
+            appSubId: Number(instance.applicationId),
+            nextRoleId: targetProcess.roleId || null,
+            forwardedDeptId: instance.departmentId,
+            actionStatus: actionCode,
+            approvStatus: 'P',
+            createdOn: now,
+            userAgent: userAgent || 'WorkflowEngineV2',
+          },
+        });
+      }
+    } else {
+      // Just update current row for challan generation
+      await this.prisma.forwardApplication.updateMany({
+        where: {
+          appSubId: Number(instance.applicationId),
+          nextRoleId: actorRoleId || null,
+          approvStatus: 'P',
+        },
+        data: {
+          verifierUserComment: remarks || null,
+          updatedDateTime: now,
         },
       });
     }
@@ -301,12 +324,92 @@ export class WorkflowBuilderEngineService {
       ? 'H'
       : targetProcess.nodeType === 'END'
         ? (V2_TO_SUB_STATUS[actionCode.toUpperCase()] || 'A')
-        : (V2_TO_SUB_STATUS[actionCode.toUpperCase()] || 'F');
+        : (actionCode.toUpperCase() === 'REVERT' || actionCode.toUpperCase() === 'RBI' ? 'F' : (V2_TO_SUB_STATUS[actionCode.toUpperCase()] || 'F'));
+
+    // ─── Save Application Data (Officer Form Fields) ─────────────────────
+    if (applicationData && Object.keys(applicationData).length > 0) {
+      await this.saveSubmissionData({
+        applicationId: instance.applicationId,
+        serviceId: instance.configuration.serviceId || '',
+        departmentId: instance.departmentId,
+        userId: actorUserId,
+        formData: applicationData,
+      });
+    }
+
+    // ─── Handle Payment Demand Generation ────────────────────────────────
+    let finalSubStatus = subStatus;
+
+    if (demand && (currentProcess.allowPaymentDemand || (processAction.payload as any)?.allowPaymentDemand)) {
+      await this.prisma.$transaction(async (tx) => {
+        // 1. Create Payment Detail record
+        await tx.paymentDetail.create({
+          data: {
+            applicationId: Number(instance.applicationId),
+            appSubId: Number(instance.applicationId),
+            userId: Number(actorUserId),
+            amount: Number(demand.totalAmount || 0),
+            totalAmount: Number(demand.totalAmount || 0),
+            trnReqDate: new Date().toISOString(),
+            statusCode: 'P',
+            bifurcationDetails: demand.bifurcations || [],
+            statusDescription: 'Payment demand generated by department (V2)',
+            txnMsg: 'PENDING',
+            txnStatus: 'PENDING',
+            txnErrMsg: '',
+            clntTxnRef: `DEMAND_${instance.applicationId}_${Date.now()}`,
+            clntRqstMeta: '{}',
+            worldlineMerchantTransactionId: '',
+            hashToken: '',
+            token: '',
+            worldlineMerchantTransactionTime: new Date(),
+            created: new Date(),
+          }
+        });
+
+        // 2. Sync t_forward_application (Audit Trail)
+        await tx.forwardApplication.create({
+          data: {
+            appSubId: Number(instance.applicationId),
+            nextRoleId: actorRoleId || currentProcess.roleId || null,
+            forwardedDeptId: instance.departmentId,
+            actionStatus: 'CHALLAN',
+            approvStatus: 'PD',
+            createdOn: now,
+            userAgent: userAgent || 'WorkflowEngineV2',
+          }
+        });
+
+        // 3. Sync t_sp_applications (Single Window Sync)
+        await tx.spApplication.updateMany({
+          where: { spAppId: String(instance.applicationId) },
+          data: { 
+            appStatus: 'PD',
+            updatedOn: now
+          }
+        });
+
+        // 4. Sync t_application_history (Timeline View)
+        await tx.applicationHistory.create({
+          data: {
+            spTag: 'CHALLAN',
+            appId: String(instance.applicationId),
+            applicationStatus: 'PD',
+            comments: `Payment demand generated for amount ₹${demand.totalAmount}.`,
+            roleId: String(currentProcess.roleId || 0),
+            addedDateTime: now,
+          }
+        });
+
+        // Force final status to PD
+        finalSubStatus = 'PD';
+      });
+    }
 
     await this.prisma.applicationSubmission.update({
       where: { submissionId: Number(instance.applicationId) },
       data: {
-        applicationStatus: subStatus,
+        applicationStatus: finalSubStatus,
         applicationUpdatedDateTime: now,
       },
     });

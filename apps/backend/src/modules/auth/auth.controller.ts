@@ -61,8 +61,107 @@ export class AuthController {
 
   @Public()
   @Post('check-registration')
-  async checkRegistration(@Body() body: { email?: string; pan?: string }) {
-    return this.authService.checkRegistrationStatus(body.email, body.pan);
+  async checkRegistration(@Body() body: { email?: string; pan?: string; mobile?: string }) {
+    return this.authService.checkRegistrationStatus(body.email, body.pan, body.mobile);
+  }
+
+  @Public()
+  @Post('register-otp/send')
+  async sendRegisterOtp(@Body() body: { mobile?: string; tenant?: string }) {
+    return this.authService.sendRegistrationOtp(body.mobile, body.tenant);
+  }
+
+  @Public()
+  @Post('register-otp/verify')
+  async verifyRegisterOtp(
+    @Body() body: { mobile?: string; otp?: string; tenant?: string },
+  ) {
+    return this.authService.verifyRegistrationOtp(
+      body.mobile,
+      body.otp,
+      body.tenant,
+    );
+  }
+
+  @Public()
+  @Post('nmc/validate-token')
+  async validateNmcToken(@Body() body: { accessToken?: string }) {
+    return this.authService.validateNmcToken(body.accessToken);
+  }
+
+  @Public()
+  @Post('nmc/session/bootstrap')
+  async bootstrapNmcSession(
+    @Body()
+    body: {
+      accessToken?: string;
+      refreshToken?: string;
+      redirectUrl?: string;
+    },
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const result = await this.authService.bootstrapNmcSession(
+      body.accessToken,
+      body.refreshToken,
+    );
+
+    if (!result.success) {
+      return ResponseHelper.error(result.message, result.error);
+    }
+
+    if (result.data?.accessToken) {
+      res.cookie('accessToken', result.data.accessToken, {
+        httpOnly: true,
+        secure: false,
+        sameSite: 'lax',
+        maxAge: 3600000,
+        path: '/',
+      });
+    }
+
+    const redirectUrl = String(body.redirectUrl || '').trim();
+    if (redirectUrl) {
+      res.redirect(302, redirectUrl);
+      return;
+    }
+
+    const { accessToken, ...responseData } = result.data || {};
+    return ResponseHelper.success(result.message, responseData);
+  }
+
+  @Public()
+  @Post('nmc/access-token')
+  async getNmcAccessToken(
+    @Body()
+    body: {
+      username?: string;
+      password?: string;
+      userName?: string;
+      tenantId?: string;
+      scope?: string;
+      userType?: string;
+    },
+  ) {
+    return this.authService.getNmcAccessToken(body);
+  }
+
+  @Public()
+  @Post('nmc/refresh-token')
+  async refreshNmcAccessToken(@Body() body: { refreshToken?: string }) {
+    return this.authService.refreshNmcAccessToken(body.refreshToken);
+  }
+
+  @Public()
+  @Post('nmc/logout')
+  async logoutNmcSession(@Body() body: { accessToken?: string }) {
+    return this.authService.logoutNmcSession(body.accessToken);
+  }
+
+  @SkipResourceCheck()
+  @Get('nmc/dashboard-launch')
+  @UseGuards(JwtGuard)
+  async getNmcDashboardLaunch(@CurrentUser() user: any) {
+    return this.authService.getNmcDashboardLaunch(BigInt(user.id));
   }
 
   @Public()
@@ -143,7 +242,16 @@ export class AuthController {
   @SkipResourceCheck()
   @Post('logout')
   @UseGuards(JwtGuard)
-  async logout(@Res({ passthrough: true }) res: Response) {
+  async logout(
+    @Req() req: Request,
+    @CurrentUser() user: any,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const result = await this.authService.logoutCurrentSession(
+      req.cookies?.accessToken,
+      user,
+    );
+
     res.cookie('accessToken', '', {
       httpOnly: true,
       secure: false,
@@ -152,7 +260,13 @@ export class AuthController {
       path: '/',
     });
 
-    return ResponseHelper.success('Logged out successfully');
+    return result;
+  }
+
+  @Public()
+  @Post('bap/logout')
+  async bapLogout(@Body() body: { accessToken?: string }) {
+    return this.authService.logoutFromBap(body);
   }
 
   @Public()

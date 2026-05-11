@@ -35,6 +35,7 @@ model users {
   thirdPartyInspector      ThirdPartyInspector?
   user_logs                user_logs[]
   assignments              UserRoleAssignment[]
+  external_auth_sessions   external_auth_sessions[]
   user_tokens              user_tokens[]
   department               MasterData?          @relation("UserDepartment", fields: [department_id], references: [id])
   project                  TenantProject?       @relation(fields: [project_id], references: [id])
@@ -174,32 +175,32 @@ model Village {
 }
 
 model Department {
-  id               Int                                @id @default(autoincrement())
-  name             String
-  uniqueTag        String                             @unique
-  ip               String
-  secretKey        String
-  baseUrl          String
-  publicKey        String
-  abbreviation     String
-  boDeptId         Int?
-  order            Int?
-  icon             String?
-  deptType         Int                                @default(2)
-  tenant_id        Int?
-  isActive         Boolean                            @default(true)
-  createdAt        DateTime                           @default(now())
-  updatedAt        DateTime                           @updatedAt
-  issuerId         Int?
-  workflowConfigs  ApplicationWorkflowConfiguration[]
-  actMappings      ActPolicyNotificationDepartment[]
-  issuer           Issuer?                            @relation(fields: [issuerId], references: [id])
-  tenant           Tenant?                            @relation(fields: [tenant_id], references: [id])
-  documentMasters  DocumentMaster[]
+  id                Int                                @id @default(autoincrement())
+  name              String
+  uniqueTag         String                             @unique
+  ip                String
+  secretKey         String
+  baseUrl           String
+  publicKey         String
+  abbreviation      String
+  boDeptId          Int?
+  order             Int?
+  icon              String?
+  deptType          Int                                @default(2)
+  tenant_id         Int?
+  isActive          Boolean                            @default(true)
+  createdAt         DateTime                           @default(now())
+  updatedAt         DateTime                           @updatedAt
+  issuerId          Int?
+  workflowConfigs   ApplicationWorkflowConfiguration[]
+  actMappings       ActPolicyNotificationDepartment[]
+  issuer            Issuer?                            @relation(fields: [issuerId], references: [id])
+  tenant            Tenant?                            @relation(fields: [tenant_id], references: [id])
+  documentMasters   DocumentMaster[]
   investorDocuments InvestorDocument[]
-  kyiIcCalculators KyiIcCalculator[]
-  policies         policy_master[]
-  subDepartments   SubDepartment[]
+  kyiIcCalculators  KyiIcCalculator[]
+  policies          policy_master[]
+  subDepartments    SubDepartment[]
 
   @@map("m_departments")
 }
@@ -554,8 +555,10 @@ model investor_profiles {
   id                 BigInt             @id @default(autoincrement())
   uid                String             @unique @db.VarChar(255)
   user_id            BigInt             @unique
+  username           String?            @db.VarChar(255)
   first_name         String             @db.VarChar(255)
   last_name          String?            @db.VarChar(64)
+  gender             String?            @db.VarChar(32)
   pan_card           String?            @db.VarChar(16)
   adhaar_number      String?            @db.VarChar(12)
   country_name       String             @db.VarChar(64)
@@ -573,6 +576,7 @@ model investor_profiles {
   cons_email         String?            @db.VarChar(255)
   cons_country_name  String?            @db.VarChar(255)
   cons_state_name    String?            @db.VarChar(255)
+  date_of_birth      DateTime?          @db.Date
   project_id         String?
   created_at         DateTime           @default(now()) @db.Timestamptz(6)
   updated_at         DateTime           @default(now()) @db.Timestamptz(6)
@@ -622,6 +626,30 @@ model user_tokens {
   user       users           @relation(fields: [user_id], references: [id], onDelete: Cascade)
 
   @@map("user_tokens")
+}
+
+model external_auth_sessions {
+  id                       BigInt    @id @default(autoincrement())
+  user_id                  BigInt
+  provider                 String    @db.VarChar(50)
+  external_username        String?   @db.VarChar(255)
+  access_token             String?   @db.Text
+  refresh_token            String?   @db.Text
+  token_type               String?   @db.VarChar(50)
+  scope                    String?   @db.VarChar(255)
+  access_token_expires_at  DateTime? @db.Timestamptz(6)
+  refresh_token_expires_at DateTime? @db.Timestamptz(6)
+  last_validated_at        DateTime? @db.Timestamptz(6)
+  revoked_at               DateTime? @db.Timestamptz(6)
+  raw_token_payload        Json?
+  created_at               DateTime  @default(now()) @db.Timestamptz(6)
+  updated_at               DateTime  @updatedAt @db.Timestamptz(6)
+  user                     users     @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@unique([user_id, provider], map: "uq_external_auth_sessions_user_provider")
+  @@index([provider], map: "idx_external_auth_sessions_provider")
+  @@index([external_username], map: "idx_external_auth_sessions_external_username")
+  @@map("external_auth_sessions")
 }
 
 model roles {
@@ -1077,6 +1105,7 @@ model Service {
   service_end_date            DateTime?
   act_id                      Int?
   popup_data                  String?                            @map("popup_data") @db.Text
+  enable_preview              Boolean                            @default(false) @map("enable_preview")
   workflowConfigs             ApplicationWorkflowConfiguration[]
   inspectionChecklists        InspectionChecklist[]
   inspectionTransactions      InspectionTransaction[]
@@ -1114,7 +1143,7 @@ model InvestorDocument {
   documentMasterId        Int
   documentTypeId          Int
   issuerId                Int
-  departmentId            Int
+  departmentId            Int?
   investorProfileUid      String
   userId                  BigInt
   documentReferenceNumber String            @unique
@@ -1134,7 +1163,7 @@ model InvestorDocument {
   investorProfile         investor_profiles @relation(fields: [investorProfileUid], references: [uid], onDelete: Cascade)
   issuer                  Issuer            @relation(fields: [issuerId], references: [id], onDelete: Cascade)
   user                    users             @relation(fields: [userId], references: [id], onDelete: Cascade)
-  department              Department        @relation(fields: [departmentId], references: [id], onDelete: Cascade)
+  department              Department?       @relation(fields: [departmentId], references: [id], onDelete: Cascade)
 
   @@index([documentMasterId, investorProfileUid])
   @@index([investorProfileUid])
@@ -2111,7 +2140,7 @@ model ApplicationDmsDocumentsMapping {
   documentFileName String    @map("document_file_name") @db.VarChar(255)
   status           String    @db.VarChar(10)
   ipAddress        String?   @map("ip_address") @db.VarChar(100)
-  userAgent        String?   @map("user_agent") @db.VarChar(255)
+  userAgent        String?   @map("user_agent") @db.Text
   createdOn        DateTime  @map("created_on")
   lastUpdated      DateTime? @map("last_updated")
   comments         String?
@@ -2134,11 +2163,11 @@ model ApplicationDmsDocumentsMappingLog {
   deptUserId          Int      @map("dept_user_id")
   verifierName        String?  @map("verifier_name") @db.VarChar(100)
   verifierDesignation String?  @map("verifier_designation") @db.VarChar(100)
-  verifierComments    String?  @map("verifier_comments") @db.VarChar(255)
+  verifierComments    String?  @map("verifier_comments") @db.Text
   createdTime         DateTime @map("created_time")
   isDraft             String   @default("0") @map("is_draft") @db.VarChar(1)
-  remoteIp            String?  @map("remote_ip") @db.VarChar(20)
-  userAgent           String?  @map("user_agent") @db.VarChar(255)
+  remoteIp            String?  @map("remote_ip") @db.VarChar(100)
+  userAgent           String?  @map("user_agent") @db.Text
 
   @@index([mappingId])
   @@index([documentsId])
@@ -2172,6 +2201,7 @@ model PaymentDetail {
   token                            String              @map("Token")
   worldlineMerchantTransactionTime DateTime            @map("worldline_Merchant_Transaction_Time")
   paymentMode                      String?             @map("paymentMode") @db.VarChar(255)
+  bifurcationDetails               Json?               @map("bifurcation_details")
   created                          DateTime            @map("created")
   updated                          DateTime?           @map("updated")
 
@@ -2788,6 +2818,7 @@ enum user_log_type {
 enum payment_status_code {
   F
   S
+  P
 
   @@map("payment_status_code")
 }

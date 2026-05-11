@@ -70,6 +70,8 @@ export type FbFieldSchema = {
   categoryCode: string | null;
   categoryName: string;
   inputType:    string;
+  gridSpan?:     number;
+  preference?:   number;
 };
 
 export type FbApplicationView = {
@@ -138,6 +140,9 @@ export type OfficerFormField = {
   placeholder: string | null;
   helpText:    string | null;
   gridSpan:    number;
+  preference:  number;
+  addMoreGroups?: any[];
+  payload?:    any;
 };
 
 export type OfficerFormCategory = {
@@ -150,7 +155,16 @@ export type OfficerFormData = {
   formName:   string | null;
   formTypeId: number | null;
   step:       number | null;
+  allowPaymentDemand?: boolean;
   categories: OfficerFormCategory[];
+  paymentDetails?: {
+    paymentId: number;
+    amount: number;
+    statusCode: string;
+    txnStatus: string;
+    created: string;
+    bifurcationDetails?: any[];
+  } | null;
 };
 
 export const useOfficerForm = (submissionId?: number) =>

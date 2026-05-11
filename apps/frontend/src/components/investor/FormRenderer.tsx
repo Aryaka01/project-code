@@ -2,6 +2,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
 import React, { useCallback, useEffect, useMemo, useState, useRef } from 'react';
+import { format, parse } from 'date-fns';
 import { Button } from 'primereact/button';
 import { InputText } from 'primereact/inputtext';
 import { InputTextarea } from 'primereact/inputtextarea';
@@ -21,6 +22,7 @@ import {
 } from '@/utils/formFieldRuntime';
 import { useServicePlugin } from '@/service-plugins/_loader';
 import { useAuthStore } from '@/store/authStore';
+import { FormPreview } from './FormPreview';
 
 const BOOTSTRAP_SPANS: Record<number, string> = { 1: "col-md-1", 2: "col-md-2", 3: "col-md-3", 4: "col-md-4", 5: "col-md-5", 6: "col-md-6", 7: "col-md-7", 8: "col-md-8", 9: "col-md-9", 10: "col-md-10", 11: "col-md-11", 12: "col-md-12" };
 
@@ -44,6 +46,7 @@ const ACTION_BUTTON_STYLES: Record<string, { bg: string; border: string }> = {
 type Props = {
     config: any;
     serviceId?: string;
+    enablePreview?: boolean;
     submissionId?: number;
     onSubmit?: (values: any, addMoreValues: any) => void;
     onSaveNext?: (payload: {
@@ -94,6 +97,51 @@ function isEmptyValue(v: any) {
     if (typeof v === 'string') return v.trim().length === 0;
     if (Array.isArray(v)) return v.length === 0;
     return false;
+}
+
+// Helper to parse dates in multiple formats
+function parseDateValue(value: any): Date | null {
+    if (!value) return null;
+    
+    const valueStr = String(value).trim();
+    
+    // Try ISO format first (2026-04-12)
+    if (valueStr.includes('-') && valueStr.length === 10) {
+        try {
+            const result = new Date(valueStr);
+            if (!isNaN(result.getTime())) {
+                return result;
+            }
+        } catch (e) {
+            // Fall through to next format
+        }
+    }
+    
+    // Try DD/MM/YYYY format
+    try {
+        return parse(valueStr, 'dd/MM/yyyy', new Date());
+    } catch (e) {
+        // Fall through to next format
+    }
+    
+    // Try MM/DD/YYYY format
+    try {
+        return parse(valueStr, 'MM/dd/yyyy', new Date());
+    } catch (e) {
+        // Fall through to next format
+    }
+    
+    // Fallback: try JavaScript's Date constructor
+    try {
+        const result = new Date(valueStr);
+        if (!isNaN(result.getTime())) {
+            return result;
+        }
+    } catch (e) {
+        // Do nothing
+    }
+    
+    return null;
 }
 
 function allowsFutureDate(rules: unknown) {
@@ -148,8 +196,8 @@ function getProjectRegistrationDateBounds(fieldCode: string, values: Record<stri
     const startValue = values?.['UK-FCL-03894_0'];
     if (!startValue) return { maxDate: today };
 
-    const startDate = new Date(startValue);
-    if (Number.isNaN(startDate.getTime())) return { maxDate: today };
+    const startDate = parseDateValue(startValue);
+    if (!startDate || Number.isNaN(startDate.getTime())) return { maxDate: today };
 
     return { minDate: startDate, maxDate: today };
 }
@@ -157,8 +205,8 @@ function getProjectRegistrationDateBounds(fieldCode: string, values: Record<stri
 function isFutureDateValue(value: unknown, inputType: string) {
     if (isEmptyValue(value)) return false;
     if (!(value instanceof Date) && typeof value !== 'string' && typeof value !== 'number') return false;
-    const date = value instanceof Date ? value : new Date(value);
-    if (Number.isNaN(date.getTime())) return false;
+    const date = value instanceof Date ? value : parseDateValue(value);
+    if (!date || Number.isNaN(date.getTime())) return false;
 
     if (inputType === 'date') {
         const today = new Date();
@@ -172,8 +220,8 @@ function isFutureDateValue(value: unknown, inputType: string) {
 function isPreviousDateValue(value: unknown, inputType: string) {
     if (isEmptyValue(value)) return false;
     if (!(value instanceof Date) && typeof value !== 'string' && typeof value !== 'number') return false;
-    const date = value instanceof Date ? value : new Date(value);
-    if (Number.isNaN(date.getTime())) return false;
+    const date = value instanceof Date ? value : parseDateValue(value);
+    if (!date || Number.isNaN(date.getTime())) return false;
 
     if (inputType === 'date') {
         const today = new Date();
@@ -629,6 +677,27 @@ function MasterDropdown({ masterCode, parentValue, value, onChange, disabled, pl
 
     const normalizedOpts = opts.map(o => ({ label: o.label, value: String(o.value) }));
 
+    // Match plugin-provided default label against option values
+    useEffect(() => {
+        if (
+            !value ||
+            !normalizedOpts.length ||
+            (typeof value === 'string' && normalizedOpts.some((opt: any) => opt.value === value))
+        ) {
+            return; // Value is already set or matches an option value
+        }
+
+        // If value is a string (like "Maharashtra") but not in options, try to find matching label
+        if (typeof value === 'string') {
+            const matchingOption = normalizedOpts.find(
+                (opt: any) => opt.label?.toLowerCase() === value.toLowerCase(),
+            );
+            if (matchingOption && matchingOption.value !== value) {
+                onChange(matchingOption.value);
+            }
+        }
+    }, [normalizedOpts, value, onChange]);
+
     if (isMulti) return <MultiSelect className={className} value={value ?? []} options={normalizedOpts} onChange={(e) => onChange(e.value)} disabled={disabled} placeholder={placeholder} filter display="chip" appendTo={appendTo} />;
     return <Dropdown className={className} value={value ? String(value) : null} options={normalizedOpts} onChange={(e) => onChange(e.value)} placeholder={placeholder} disabled={disabled} filter appendTo={appendTo} showClear />;
 }
@@ -653,6 +722,27 @@ function DynamicFieldDropdown({ masterId, parentValue, value, onChange, disabled
 
     const normalizedOpts = opts.map(o => ({ label: o.label, value: String(o.value) }));
 
+    // Match plugin-provided default label against option values
+    useEffect(() => {
+        if (
+            !value ||
+            !normalizedOpts.length ||
+            (typeof value === 'string' && normalizedOpts.some((opt: any) => opt.value === value))
+        ) {
+            return; // Value is already set or matches an option value
+        }
+
+        // If value is a string (like "Maharashtra") but not in options, try to find matching label
+        if (typeof value === 'string') {
+            const matchingOption = normalizedOpts.find(
+                (opt: any) => opt.label?.toLowerCase() === value.toLowerCase(),
+            );
+            if (matchingOption && matchingOption.value !== value) {
+                onChange(matchingOption.value);
+            }
+        }
+    }, [normalizedOpts, value, onChange]);
+
     if (isMulti) return <MultiSelect className={className} value={value ?? []} options={normalizedOpts} onChange={(e) => onChange(e.value)} disabled={disabled} placeholder={placeholder} filter display="chip" appendTo={appendTo} />;
     return <Dropdown className={className} value={value ? String(value) : null} options={normalizedOpts} onChange={(e) => onChange(e.value)} placeholder={placeholder} disabled={disabled} filter appendTo={appendTo} showClear />;
 }
@@ -660,6 +750,7 @@ function DynamicFieldDropdown({ masterId, parentValue, value, onChange, disabled
 export function FormRenderer({
     config,
     serviceId,
+    enablePreview,
     submissionId,
     onSubmit,
     onSaveNext,
@@ -700,6 +791,7 @@ export function FormRenderer({
     const [uploadingFileByKey, setUploadingFileByKey] = useState<Record<string, boolean>>({});
     const [fileUploadErrorByKey, setFileUploadErrorByKey] = useState<Record<string, string>>({});
     const [addMoreGroupErrors, setAddMoreGroupErrors] = useState<Record<number, string>>({});
+    const [showPreview, setShowPreview] = useState(false);
     const apiBaseUrl = String(process.env.NEXT_PUBLIC_API_URL || '').replace(/\/$/, '');
     const autoFetchedSignatureByFieldRef = React.useRef<Record<string, string>>({});
     const autoFetchResponseCacheRef = React.useRef<Record<string, any>>({});
@@ -754,6 +846,58 @@ export function FormRenderer({
             return changed ? next : prev;
         });
     }, [allFields, initialData]);
+
+    // When service/initialData changes, immediately apply plugin defaults to override old values
+    useEffect(() => {
+        if (!plugin?.getFieldDefaultValue || !allFields.length) return;
+        
+        // When initialData changes (service changed), reapply defaults even if fields have values
+        const serviceDefaults: Record<string, any> = {};
+        let hasServiceDefaults = false;
+
+        allFields.forEach((field: any) => {
+            const defaultValue = plugin?.getFieldDefaultValue?.(field.field_code, {});
+            if (defaultValue !== undefined) {
+                serviceDefaults[field.field_code] = defaultValue;
+                hasServiceDefaults = true;
+            }
+        });
+
+        if (hasServiceDefaults) {
+            setValues((prev) => {
+                const next = { ...prev };
+                // Only apply defaults to empty fields to preserve user input
+                Object.entries(serviceDefaults).forEach(([code, defVal]) => {
+                    if (isEmptyValue(next[code])) {
+                        next[code] = defVal;
+                    }
+                });
+                return next;
+            });
+        }
+    }, [plugin, allFields, initialData]);
+
+    // Apply plugin default values for empty fields during normal rendering
+    useEffect(() => {
+        if (!plugin?.getFieldDefaultValue || !allFields.length) return;
+
+        const pluginDefaults: Record<string, any> = {};
+        let hasDefaults = false;
+
+        allFields.forEach((field: any) => {
+            if (isEmptyValue(values[field.field_code])) {
+                const defaultValue = plugin?.getFieldDefaultValue?.(field.field_code, values);
+                if (defaultValue !== undefined) {
+                    pluginDefaults[field.field_code] = defaultValue;
+                    hasDefaults = true;
+                }
+            }
+        });
+
+        if (hasDefaults) {
+            setValues((prev) => ({ ...prev, ...pluginDefaults }));
+        }
+    }, [plugin, allFields]);
 
     useEffect(() => {
         valuesRef.current = values;
@@ -1402,6 +1546,183 @@ export function FormRenderer({
         return '';
     }, [plugin, values]);
 
+    const validatePageAtIndex = useCallback((pageIndex: number) => {
+        const targetPage = pages[pageIndex];
+        const currentFields = targetPage?.categories.flatMap((c: any) => c.fields) || [];
+        let valid = true;
+        const newErrors: Record<string, string> = {};
+        const newTouched = new Set<string>(['ALL_PAGE']);
+        const nextAddMoreGroupErrors: Record<number, string> = {};
+
+        currentFields.forEach((field: any) => {
+            const isHiddenAddMoreChild =
+                (field?.id && hiddenAddMoreChildFieldIds.ids.has(Number(field.id))) ||
+                (field?.field_code && hiddenAddMoreChildFieldIds.codes.has(String(field.field_code)));
+            if (isHiddenAddMoreChild) return;
+
+            if (field.input_type !== 'addmore' && field.input_type !== 'button') {
+                const val = values[field.field_code];
+                const ov = computedOverrides[field.field_code];
+                if (ov?.visible === false) return;
+
+                const required = ov?.required ?? field.is_required === 'Y';
+                if (required && isEmptyValue(val)) {
+                    newErrors[field.field_code] = `${field.label} is required`;
+                    valid = false;
+                    newTouched.add(field.field_code);
+                }
+
+                const err = validateField(field, val, ov);
+                if (err) {
+                    newErrors[field.field_code] = err;
+                    valid = false;
+                    newTouched.add(field.field_code);
+                }
+            } else {
+                field.add_more_groups?.forEach((g: any) => {
+                    const rows = addMoreValues[g.id] || [];
+                    const groupIssues: string[] = [];
+                    if (rows.length < (g.min_rows || 0)) valid = false;
+                    if (typeof g.max_rows === 'number' && rows.length > Number(g.max_rows)) valid = false;
+
+                    const stage: 'page_save' | 'submit' = pageIndex === pages.length - 1 ? 'submit' : 'page_save';
+                    const dynamic = getEffectiveAddMoreConstraint(g.id, stage);
+                    if (dynamic) {
+                        const expected = Number(dynamic.expectedRows);
+                        if (Number.isFinite(expected)) {
+                            if (dynamic.mode === 'exact' && rows.length !== expected) {
+                                valid = false;
+                                nextAddMoreGroupErrors[g.id] = dynamic.message || `Rows must be exactly ${expected}. Current: ${rows.length}.`;
+                            }
+                            if (dynamic.mode === 'min' && rows.length < expected) {
+                                valid = false;
+                                nextAddMoreGroupErrors[g.id] = dynamic.message || `At least ${expected} row(s) required.`;
+                            }
+                            if (dynamic.mode === 'max' && rows.length > expected) {
+                                valid = false;
+                                nextAddMoreGroupErrors[g.id] = dynamic.message || `Maximum ${expected} row(s) allowed.`;
+                            }
+                        }
+                    }
+
+                    rows.forEach((row: any, rIdx: number) => {
+                        const isRowEmpty = g.columns.every((col: any) => isEmptyValue(row[col.field_code]));
+                        const isOptionalEmptyRow = !g.min_rows && isRowEmpty;
+                        if (isOptionalEmptyRow) return;
+
+                        g.columns.forEach((col: any) => {
+                            const val = row[col.field_code];
+                            const fieldKey = `${g.id}_${rIdx}_${col.field_code}`;
+                            if (col.is_required === 'Y' && isEmptyValue(val)) {
+                                valid = false;
+                                newErrors[fieldKey] = `${col.label || 'This field'} is required`;
+                                newTouched.add(fieldKey);
+                                groupIssues.push(`Row ${rIdx + 1}: ${col.label || 'This field'}`);
+                                return;
+                            }
+
+                            const err = validateField(col, val);
+                            if (err) {
+                                valid = false;
+                                newErrors[fieldKey] = err;
+                                newTouched.add(fieldKey);
+                                groupIssues.push(`Row ${rIdx + 1}: ${col.label || 'This field'}`);
+                            }
+                        });
+                    });
+
+                    if (!nextAddMoreGroupErrors[g.id] && groupIssues.length > 0) {
+                        const uniqueIssues = Array.from(new Set(groupIssues));
+                        nextAddMoreGroupErrors[g.id] = `Please complete required Add More fields: ${uniqueIssues.join(', ')}`;
+                    }
+                });
+            }
+        });
+
+        conditionalAnyOfRules.forEach((rule) => {
+            const isWhenMatched = rule.when ? evalConditionTree(rule.when, values, resolveFieldCode) : true;
+            if (!isWhenMatched) return;
+
+            const hasAnyValue = rule.fields.some((fieldCode) => !isEmptyValue(values?.[fieldCode]));
+            if (hasAnyValue) return;
+
+            valid = false;
+            const defaultMessage = `At least one of these fields is required: ${rule.fields.join(', ')}`;
+            const message = rule.message || defaultMessage;
+            rule.fields.forEach((fieldCode) => {
+                newErrors[fieldCode] = message;
+                newTouched.add(fieldCode);
+            });
+        });
+
+        return {
+            valid,
+            newErrors,
+            newTouched,
+            nextAddMoreGroupErrors,
+        };
+    }, [
+        addMoreValues,
+        computedOverrides,
+        conditionalAnyOfRules,
+        getEffectiveAddMoreConstraint,
+        hiddenAddMoreChildFieldIds.codes,
+        hiddenAddMoreChildFieldIds.ids,
+        pages,
+        resolveFieldCode,
+        validateField,
+        values,
+    ]);
+
+    const focusInvalidPage = useCallback((pageIndex: number) => {
+        if (pageIndex !== activePageIndex) {
+            setActivePageIndex(pageIndex);
+            if (typeof window !== 'undefined') {
+                window.requestAnimationFrame(() => {
+                    window.requestAnimationFrame(() => {
+                        scrollToFirstInvalidField();
+                    });
+                });
+            }
+            return;
+        }
+
+        scrollToFirstInvalidField();
+    }, [activePageIndex, scrollToFirstInvalidField]);
+
+    const ensurePagesValidThrough = useCallback((targetPageIndex: number) => {
+        const safeTargetIndex = Math.min(targetPageIndex, pages.length - 1);
+
+        for (let pageIndex = 0; pageIndex <= safeTargetIndex; pageIndex += 1) {
+            const result = validatePageAtIndex(pageIndex);
+            if (result.valid) continue;
+
+            setTouched(result.newTouched);
+            setErrors(result.newErrors);
+            setAddMoreGroupErrors(result.nextAddMoreGroupErrors);
+            focusInvalidPage(pageIndex);
+            return false;
+        }
+
+        return true;
+    }, [focusInvalidPage, pages.length, validatePageAtIndex]);
+
+    const handlePageNavigation = useCallback((pageIndex: number) => {
+        if (pageIndex === activePageIndex || pageIndex < 0 || pageIndex >= pages.length) {
+            return;
+        }
+
+        if (pageIndex > activePageIndex) {
+            const canMoveForward = ensurePagesValidThrough(pageIndex - 1);
+            if (!canMoveForward) return;
+        }
+
+        setActivePageIndex(pageIndex);
+        setTouched(new Set());
+        setErrors({});
+        setAddMoreGroupErrors({});
+    }, [activePageIndex, ensurePagesValidThrough, pages.length]);
+
     const handleChange = (code: string, val: any) => {
         if (readOnly) return;
         // Block direct editing of formula-computed fields
@@ -1433,21 +1754,42 @@ export function FormRenderer({
             }
 
             // Clear cascading children when parent changes (Country -> State -> District)
-            const queue = [code];
-            const visited = new Set<string>();
-            while (queue.length) {
-                const changedCode = queue.shift()!;
-                if (visited.has(changedCode)) continue;
-                visited.add(changedCode);
+            // But NOT if this is just a label-to-value conversion for the same selection
+            const oldVal = p[code];
+            const isLabelConversion =
+              typeof oldVal === 'string' &&
+              oldVal.length > 0 &&
+              typeof val === 'string' &&
+              val.length > 0 &&
+              oldVal !== val;
 
-                allFields.forEach((f: any) => {
-                    const pId = f?.option_config?.parent_builder_field_id;
-                    if (!pId) return;
-                    const pCode = fieldIdToCode.get(Number(pId));
-                    if (pCode !== changedCode) return;
-                    if (next[f.field_code] !== undefined) delete next[f.field_code];
-                    queue.push(f.field_code);
-                });
+            // If this might be a label-to-value conversion, check if the field is a dropdown
+            let shouldSkipClearingChildren = false;
+            if (isLabelConversion) {
+              const fieldMeta = allFields.find((f: any) => f.field_code === code);
+              if (fieldMeta && (fieldMeta.master_code || fieldMeta.option_config?.master_table_id)) {
+                // This is a dropdown field converting label to value, preserve cascading children
+                shouldSkipClearingChildren = true;
+              }
+            }
+
+            if (!shouldSkipClearingChildren) {
+              const queue = [code];
+              const visited = new Set<string>();
+              while (queue.length) {
+                  const changedCode = queue.shift()!;
+                  if (visited.has(changedCode)) continue;
+                  visited.add(changedCode);
+
+                  allFields.forEach((f: any) => {
+                      const pId = f?.option_config?.parent_builder_field_id;
+                      if (!pId) return;
+                      const pCode = fieldIdToCode.get(Number(pId));
+                      if (pCode !== changedCode) return;
+                      if (next[f.field_code] !== undefined) delete next[f.field_code];
+                      queue.push(f.field_code);
+                  });
+              }
             }
 
             return next;
@@ -1464,117 +1806,11 @@ export function FormRenderer({
             else setActivePageIndex(p => p + 1);
             return;
         }
-        setAddMoreGroupErrors({});
-        const currentFields = activePage?.categories.flatMap((c: any) => c.fields) || [];
-        let valid = true;
-        const newErrors: Record<string, string> = {};
-        const newTouched = new Set(touched);
-        const nextAddMoreGroupErrors: Record<number, string> = {};
-        newTouched.add('ALL_PAGE');
-
-        currentFields.forEach((field: any) => {
-            const isHiddenAddMoreChild =
-                (field?.id && hiddenAddMoreChildFieldIds.ids.has(Number(field.id))) ||
-                (field?.field_code && hiddenAddMoreChildFieldIds.codes.has(String(field.field_code)));
-            if (isHiddenAddMoreChild) return;
-
-            if (field.input_type !== 'addmore' && field.input_type !== 'button') {
-                const val = values[field.field_code];
-                const ov = computedOverrides[field.field_code];
-                if (ov?.visible === false) return;
-                const required = ov?.required ?? field.is_required === 'Y';
-                if (required && isEmptyValue(val)) {
-                    newErrors[field.field_code] = `${field.label} is required`;
-                    valid = false;
-                    newTouched.add(field.field_code);
-                }
-                const err = validateField(field, val, ov);
-                if (err) {
-                    newErrors[field.field_code] = err;
-                    valid = false;
-                    newTouched.add(field.field_code);
-                }
-            } else {
-                field.add_more_groups?.forEach((g: any) => {
-                    const rows = addMoreValues[g.id] || [];
-                    const groupIssues: string[] = [];
-                    if (rows.length < (g.min_rows || 0)) valid = false;
-                    if (typeof g.max_rows === 'number' && rows.length > Number(g.max_rows)) valid = false;
-
-                    const stage: 'page_save' | 'submit' = isLastPage ? 'submit' : 'page_save';
-                    const dynamic = getEffectiveAddMoreConstraint(g.id, stage);
-                    if (dynamic) {
-                        const expected = Number(dynamic.expectedRows);
-                        if (Number.isFinite(expected)) {
-                            if (dynamic.mode === 'exact' && rows.length !== expected) {
-                                valid = false;
-                                nextAddMoreGroupErrors[g.id] = dynamic.message || `Rows must be exactly ${expected}. Current: ${rows.length}.`;
-                            }
-                            if (dynamic.mode === 'min' && rows.length < expected) {
-                                valid = false;
-                                nextAddMoreGroupErrors[g.id] = dynamic.message || `At least ${expected} row(s) required.`;
-                            }
-                            if (dynamic.mode === 'max' && rows.length > expected) {
-                                valid = false;
-                                nextAddMoreGroupErrors[g.id] = dynamic.message || `Maximum ${expected} row(s) allowed.`;
-                            }
-                        }
-                    }
-                    rows.forEach((row: any, rIdx: number) => {
-                        const isRowEmpty = g.columns.every((col: any) => isEmptyValue(row[col.field_code]));
-                        const isOptionalEmptyRow = !g.min_rows && isRowEmpty;
-                        if (isOptionalEmptyRow) return;
-                        g.columns.forEach((col: any) => {
-                            const val = row[col.field_code];
-                            const fieldKey = `${g.id}_${rIdx}_${col.field_code}`;
-                            if (col.is_required === 'Y' && isEmptyValue(val)) {
-                                valid = false;
-                                newErrors[fieldKey] = `${col.label || 'This field'} is required`;
-                                newTouched.add(fieldKey);
-                                groupIssues.push(`Row ${rIdx + 1}: ${col.label || 'This field'}`);
-                                return;
-                            }
-                            const err = validateField(col, val);
-                            if (err) {
-                                valid = false;
-                                newErrors[fieldKey] = err;
-                                newTouched.add(fieldKey);
-                                groupIssues.push(`Row ${rIdx + 1}: ${col.label || 'This field'}`);
-                            }
-                        });
-                    });
-                    if (!nextAddMoreGroupErrors[g.id] && groupIssues.length > 0) {
-                        const uniqueIssues = Array.from(new Set(groupIssues));
-                        nextAddMoreGroupErrors[g.id] = `Please complete required Add More fields: ${uniqueIssues.join(', ')}`;
-                    }
-                });
-            }
-        });
-
-        // Dynamic cross-field validation: at least one field from configured group must be filled.
-        conditionalAnyOfRules.forEach((rule) => {
-            const isWhenMatched = rule.when ? evalConditionTree(rule.when, values, resolveFieldCode) : true;
-            if (!isWhenMatched) return;
-            const hasAnyValue = rule.fields.some((fieldCode) => !isEmptyValue(values?.[fieldCode]));
-            if (hasAnyValue) return;
-
-            valid = false;
-            const defaultMessage = `At least one of these fields is required: ${rule.fields.join(', ')}`;
-            const message = rule.message || defaultMessage;
-            rule.fields.forEach((fieldCode) => {
-                newErrors[fieldCode] = message;
-                newTouched.add(fieldCode);
-            });
-        });
-
-        setTouched(newTouched);
-        setErrors(newErrors);
-        setAddMoreGroupErrors(nextAddMoreGroupErrors);
-
-        if (!valid) {
-            scrollToFirstInvalidField();
+        const isValid = ensurePagesValidThrough(activePageIndex);
+        if (!isValid) {
             return;
         }
+
         if (isLastPage) {
             if (onSubmit) await onSubmit(values, addMoreValues);
             return;
@@ -1730,20 +1966,21 @@ export function FormRenderer({
                     ...getProjectRegistrationDateBounds(String(field.field_code || ''), values),
                 };
                 return (
-                    <Calendar 
-                        className={css} 
-                        value={val ? new Date(val) : null} 
+                    <Calendar
+                        className={css}
+                        value={parseDateValue(val)}
                         onChange={(e) => {
                             const newVal = e.value;
+                            const formattedVal = newVal ? format(newVal, 'dd/MM/yyyy') : null;
                             // Create temporary values with the new date for validation context
-                            const contextValues = { ...values, [field.field_code]: newVal };
-                            
+                            const contextValues = { ...values, [field.field_code]: formattedVal };
+
                             // Call plugin validation directly with the updated context
                             let validationErr = '';
                             if (plugin?.validateField) {
-                                validationErr = plugin.validateField(String(field.field_code || ''), newVal, contextValues) || '';
+                                validationErr = plugin.validateField(String(field.field_code || ''), formattedVal, contextValues) || '';
                             }
-                            
+
                             if (validationErr) {
                                 // Validation failed - clear the field and show error
                                 setTouched(prev => new Set(prev).add(field.field_code));
@@ -1751,7 +1988,7 @@ export function FormRenderer({
                                 handleChange(field.field_code, null);
                             } else {
                                 // Validation passed - set the value normally
-                                handleChange(field.field_code, newVal);
+                                handleChange(field.field_code, formattedVal);
                                 // Clear any existing error for this field
                                 setErrors(prev => {
                                     const updatedErr = { ...prev };
@@ -1759,19 +1996,21 @@ export function FormRenderer({
                                     return updatedErr;
                                 });
                             }
-                        }} 
-                        showIcon 
-                        disabled={disabled} 
-                        placeholder={placeholder} 
-                        minDate={minDate} 
-                        maxDate={maxDate} 
+                        }}
+                        showIcon
+                        disabled={disabled}
+                        placeholder={placeholder}
+                        minDate={minDate}
+                        maxDate={maxDate}
+                        dateFormat="dd/mm/yy"
+                        locale="en"
                     />
                 );
             }
             case 'datetime-local': {
                 const rules = (typeof field.validation_rule === 'string' ? safeParseJSON(field.validation_rule) : field.validation_rule) || {};
                 const { minDate, maxDate } = getDateValidationBounds('datetime-local', rules);
-                return <Calendar className={css} value={val ? new Date(val) : null} onChange={(e) => handleChange(field.field_code, e.value)} showIcon showTime disabled={disabled} placeholder={placeholder} minDate={minDate} maxDate={maxDate} />;
+                return <Calendar className={css} value={parseDateValue(val)} onChange={(e) => handleChange(field.field_code, e.value ? format(e.value, 'dd/MM/yyyy HH:mm') : null)} showIcon showTime disabled={disabled} placeholder={placeholder} minDate={minDate} maxDate={maxDate} dateFormat="dd/mm/yy" locale="en" />;
             }
             case 'file': {
                 const rules = (typeof field.validation_rule === 'string' ? safeParseJSON(field.validation_rule) : field.validation_rule) || {};
@@ -2100,7 +2339,7 @@ export function FormRenderer({
                 const { minDate, maxDate } = getDateValidationBounds('date', rules);
                 return (
                     <div>
-                        <Calendar className={css} value={value ? new Date(value) : null} onChange={e => onAddMoreCellChange(groupId, rowIndex, col, e.value, groupColumns)} disabled={disabled} showIcon placeholder={col.placeholder} minDate={minDate} maxDate={maxDate} />
+                        <Calendar className={css} value={parseDateValue(value)} onChange={e => onAddMoreCellChange(groupId, rowIndex, col, e.value ? format(e.value, 'dd/MM/yyyy') : null, groupColumns)} disabled={disabled} showIcon placeholder={col.placeholder} minDate={minDate} maxDate={maxDate} dateFormat="dd/mm/yy" locale="en" />
                         {showErr ? <small className="text-danger d-block mt-1">{err}</small> : null}
                     </div>
                 );
@@ -2110,7 +2349,7 @@ export function FormRenderer({
                 const { minDate, maxDate } = getDateValidationBounds('datetime-local', rules);
                 return (
                     <div>
-                        <Calendar className={css} value={value ? new Date(value) : null} onChange={e => onAddMoreCellChange(groupId, rowIndex, col, e.value, groupColumns)} disabled={disabled} showIcon showTime placeholder={col.placeholder} minDate={minDate} maxDate={maxDate} />
+                        <Calendar className={css} value={parseDateValue(value)} onChange={e => onAddMoreCellChange(groupId, rowIndex, col, e.value ? format(e.value, 'dd/MM/yyyy HH:mm') : null, groupColumns)} disabled={disabled} showIcon showTime placeholder={col.placeholder} minDate={minDate} maxDate={maxDate} dateFormat="dd/mm/yy" locale="en" />
                         {showErr ? <small className="text-danger d-block mt-1">{err}</small> : null}
                     </div>
                 );
@@ -2308,10 +2547,10 @@ export function FormRenderer({
 
         const required = (computedOverrides[field.field_code]?.required ?? field.is_required === 'Y');
         const inlineDocs = docsForField(String(field.field_code || ''));
-        
+
         // Skip label for "Same as Above" checkbox - label is rendered with checkbox
         const skipLabel = field.field_code === 'UK-FCL-03316_0' || field.field_code === 'UK-FCL-03120_0';
-        
+
         return (
             <div className="d-flex flex-column h-100">
                 {!skipLabel && (
@@ -2449,13 +2688,13 @@ export function FormRenderer({
                             </div>
                         </div>
                         <div className="mb-2">
-                            <div className="fw-semibold text-dark">Application Pages 1</div>
+                            <div className="fw-semibold text-dark">Application Pages</div>
                             <small className="text-muted">Select a page to navigate the form</small>
                         </div>
                         {pages.length === 0 ? (
                             <div className="p-3 text-muted bg-white rounded-3 border">No pages configured.</div>
                         ) : (
-                            <div className="d-flex justify-content-between align-items-top process-wrap mt-5">
+                            <div className="d-flex justify-content-start align-items-top process-wrap mt-5">
                                 {pages.map((p: any, idx: number) => {
                                     const isCurrent = idx === activePageIndex;
                                     const isCompleted = completedPages.has(idx);
@@ -2474,8 +2713,7 @@ export function FormRenderer({
                                                     <button
                                                         key={`page-nav:${p.id ?? idx}`}
                                                         type="button"
-                                                        onClick={() => isAccessible && setActivePageIndex(idx)}
-                                                        disabled={!isAccessible}
+                                                        onClick={() => handlePageNavigation(idx)}
                                                         className="rounded-pill fw-semibold text-sm shrink-0"
                                                         style={{
                                                             width: 36,
@@ -2499,8 +2737,7 @@ export function FormRenderer({
                                                 </div>
                                                 <button
                                                     type="button"
-                                                    onClick={() => isAccessible && setActivePageIndex(idx)}
-                                                    disabled={!isAccessible}
+                                                    onClick={() => handlePageNavigation(idx)}
                                                     className="text-center border-0 bg-transparent p-0"
                                                     style={{ cursor: titleCursor }}
                                                 >
@@ -2595,6 +2832,18 @@ export function FormRenderer({
                 </div>
 
                 <div className="d-flex gap-2">
+                    {isLastPage && enablePreview && (
+                        <button
+                            type="button"
+                            onClick={() => setShowPreview(true)}
+                            disabled={isSubmitting}
+                            className="px-4 py-2 border-1 rounded fw-medium text-sm d-flex align-items-center gap-2"
+                            style={{ background: '#f5f3ff', color: '#7c3aed', border: '1px solid #ede9fe', opacity: isSubmitting ? 0.6 : 1 }}
+                        >
+                            <i className="pi pi-eye" />
+                            <span>Preview Application</span>
+                        </button>
+                    )}
                     <button
                         type="button"
                         onClick={onNext}
@@ -2662,6 +2911,15 @@ export function FormRenderer({
                     box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.16);
                 }
             `}</style>
+
+            {showPreview && (
+                <FormPreview
+                    config={config}
+                    values={values}
+                    addMoreValues={addMoreValues}
+                    onClose={() => setShowPreview(false)}
+                />
+            )}
         </div>
     );
 }

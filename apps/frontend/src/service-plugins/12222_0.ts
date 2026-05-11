@@ -1,122 +1,133 @@
 import type { ServiceFormPlugin } from './_types';
 
-/**
- * Service-specific plugin for: 12222.0 (Seed Manufacturing)
- *
- * Add any custom validation, field-change side effects,
- * or pre-submit checks specific to this service here.
- */
+const FIELD = {
+  contentType: 'UK-FCL-03329_0',
+  contentTypeAlt: 'UK-FCL-03024_0',
+  validityFrom: 'UK-FCL-03334_0',
+  validityTill: 'UK-FCL-03335_0',
+  knowledgeUrl: 'UK-FCL-03337_0',
+};
 
-/**
- * Calculate the number of complete years between two date values.
- * Accepts Date objects, ISO strings, or any value parseable by `new Date()`.
- * Returns null if either value is missing or invalid.
- */
-function yearsBetween(a: any, b: any): number | null {
-  const toDate = (d: any): Date | null => {
-    if (!d) return null;
-    if (d instanceof Date) return isNaN(d.getTime()) ? null : d;
-    const dt = new Date(String(d));
-    return isNaN(dt.getTime()) ? null : dt;
-  };
-  const d1 = toDate(a);
-  const d2 = toDate(b);
-  if (!d1 || !d2) return null;
-  // Always subtract earlier from later
-  const [start, end] = d1 <= d2 ? [d1, d2] : [d2, d1];
-  let years = end.getFullYear() - start.getFullYear();
-  // Adjust if the anniversary hasn't passed yet in the final year
-  if (
-    end.getMonth() < start.getMonth() ||
-    (end.getMonth() === start.getMonth() && end.getDate() < start.getDate())
-  ) {
-    years--;
+const KNOWLEDGE_URL_TOKENS = new Set([
+  'knowledgeurl',
+  'knowledge',
+  '412905', // <--- FIX: Added the ID found in your logs
+]);
+
+function isEmpty(v: any): boolean {
+  return v === null || v === undefined || (typeof v === 'string' && v.trim() === '') || (Array.isArray(v) && v.length === 0);
+}
+
+function normalizeDateOnly(input: any): Date | null {
+  if (isEmpty(input)) return null;
+  const d = input instanceof Date ? new Date(input) : new Date(input);
+  if (Number.isNaN(d.getTime())) return null;
+  d.setHours(0, 0, 0, 0);
+  return d;
+}
+
+
+function normalizeToken(v: any): string {
+  return String(v ?? '').trim().toLowerCase().replace(/[\s_-]+/g, '');
+}
+
+function flattenTokens(input: any, out: string[] = []): string[] {
+  if (input === null || input === undefined) return out;
+  if (Array.isArray(input)) {
+    input.forEach((x) => flattenTokens(x, out));
+    return out;
   }
-  return years >= 0 ? years : 0;
+  if (typeof input === 'object') {
+    const obj = input as Record<string, any>;
+    [obj.value, obj.label, obj.name, obj.code, obj.text, obj.title, obj.id].forEach((x) => {
+      if (x !== undefined) flattenTokens(x, out);
+    });
+    return out;
+  }
+  const t = normalizeToken(input);
+  if (t) out.push(t);
+  return out;
+}
+
+function needsKnowledgeUrl(contentTypeValue: any): boolean {
+  const candidates = flattenTokens(contentTypeValue);
+  console.log('🔍 [ServicePlugin] Content Type Candidates:', candidates);
+  return candidates.some((t) => KNOWLEDGE_URL_TOKENS.has(t));
 }
 
 const plugin: ServiceFormPlugin = {
-  /**
-   * Custom field-level validation.
-   * Called alongside the built-in required/pattern checks.
-   * Return an error string to show an error, or null to pass.
-   */
-  validateField(fieldCode, value, _allValues) {
-    return null;
-  },
+  validateField(fieldCode, value, allValues) {
+    if (fieldCode === FIELD.validityFrom && !isEmpty(value)) {
+      const from = normalizeDateOnly(value);
+      const today = normalizeDateOnly(new Date());
 
-  /**
-   * Fields that are auto-calculated — always readonly.
-   */
-  isFieldReadonly(fieldCode) {
-    const readonlyFields = [
-      'UK-FCL-03019_0', // Mother Age at Delivery  = yearsBetween(UK-FCL-03017_0, UK-FCL-03018_0)
-      'UK-FCL-03022_0', // Mothers Age at Marriage = yearsBetween(UK-FCL-03020_0, UK-FCL-03021_0)
-    ];
-    if (readonlyFields.includes(fieldCode)) return true;
-    return undefined;
-  },
+      if (from && today && from < today) {
+        return 'Validity From Date cannot be in the past.';
+      }
 
-  /**
-   * Called when any field changes.
-   * Return a partial values object to auto-fill/override other fields.
-   */
-  onFieldChange(fieldCode, value, allValues) {
-    // Auto-calculate Mother Age at Delivery = years between Mother DOB and Child Delivery Date
-    if (['UK-FCL-03017_0', 'UK-FCL-03018_0'].includes(fieldCode)) {
-      const current: Record<string, any> = { ...allValues, [fieldCode]: value };
-      return {
-        'UK-FCL-03019_0': yearsBetween(current['UK-FCL-03017_0'], current['UK-FCL-03018_0']),
-      };
-    }
-
-    // Auto-calculate Mothers Age at Marriage = years between Mothers DOB and Marriage Date
-    if (['UK-FCL-03020_0', 'UK-FCL-03021_0'].includes(fieldCode)) {
-      const current: Record<string, any> = { ...allValues, [fieldCode]: value };
-      return {
-        'UK-FCL-03022_0': yearsBetween(current['UK-FCL-03020_0'], current['UK-FCL-03021_0']),
-      };
-    }
-
-    // When "Is Mailing Address is Same as Above Address" checkbox is checked:
-    // → auto-fill Registered Headquarter: Address from Address
-    // → auto-fill Registered Headquarter: State from State
-    if (fieldCode === 'UK-FCL-02522_0') {
-      if (value === true || value === 'Y' || value === 1 || value === '1') {
-        return {
-          'UK-FCL-00011_0': allValues['UK-FCL-00012_0'] ?? null, // Address → Reg. HQ Address
-          'UK-FCL-00014_0': allValues['UK-FCL-00013_0'] ?? null, // State  → Reg. HQ State
-        };
-      } else {
-        // Unchecked — clear the auto-filled fields
-        return {
-          'UK-FCL-00011_0': null,
-          'UK-FCL-00014_0': null,
-        };
+      const till = normalizeDateOnly(allValues?.[FIELD.validityTill]);
+      if (from && till && till < from) {
+        return 'Validity Till Date must be greater than or equal to Validity From Date.';
       }
     }
-  },
 
-  /**
-   * Called before page-next / final submit.
-   * Return an error string to block, or null to allow.
-   */
-  async onBeforeSubmit(values, _addMoreValues, isLastPage) {
-    if (isLastPage) {
-      // Example: block submit if a specific field is missing
-      // if (!values['UK-FCL-00042_1']) {
-      //   return 'Declaration field is required before final submission.';
-      // }
+    if (fieldCode === FIELD.validityTill && !isEmpty(value)) {
+      const till = normalizeDateOnly(value);
+      const from = normalizeDateOnly(allValues?.[FIELD.validityFrom]);
+
+      if (from && till && till < from) {
+        return 'Validity Till Date must be greater than or equal to Validity From Date.';
+      }
+    }
+
+    // Check if we are currently on the dropdown OR the URL field
+    const isContentType = fieldCode === FIELD.contentType || fieldCode === FIELD.contentTypeAlt;
+    const isKnowledgeUrl = fieldCode === FIELD.knowledgeUrl;
+
+    if (isContentType || isKnowledgeUrl) {
+      const contentType = isContentType ? value : (allValues[FIELD.contentType] ?? allValues[FIELD.contentTypeAlt]);
+      const urlValue = isKnowledgeUrl ? value : allValues[FIELD.knowledgeUrl];
+
+      if (needsKnowledgeUrl(contentType) && isEmpty(urlValue)) {
+        return 'Knowledge URL is mandatory for Content Type: Knowledge Url.';
+      }
     }
     return null;
   },
 
-  /**
-   * Control field visibility beyond the built-in rule engine.
-   * Return false to hide, undefined to use default behaviour.
-   */
-  isFieldVisible(_fieldCode, _values) {
-    return undefined;
+  onFieldChange(fieldCode, value, allValues) {
+    if (fieldCode === FIELD.contentType || fieldCode === FIELD.contentTypeAlt) {
+      console.log('🎯 [ServicePlugin] Content Type Changed:', { fieldCode, value });
+      debugger;
+      const isKnowledge = needsKnowledgeUrl(value);
+      // If it's NOT a knowledge URL, clear the field.
+      // If it IS a knowledge URL, we keep existing value but validation will now trigger.
+      if (!isKnowledge) {
+        return { [FIELD.knowledgeUrl]: null };
+      }
+    }
+    return {};
+  },
+
+  async onBeforeSubmit(values) {
+    const from = normalizeDateOnly(values?.[FIELD.validityFrom]);
+    const till = normalizeDateOnly(values?.[FIELD.validityTill]);
+    const today = normalizeDateOnly(new Date());
+
+    if (from && today && from < today) {
+      return 'Validity From Date cannot be in the past.';
+    }
+
+    if (from && till && till < from) {
+      return 'Validity Till Date must be greater than or equal to Validity From Date.';
+    }
+    const contentType = values[FIELD.contentType] ?? values[FIELD.contentTypeAlt];
+    const url = values[FIELD.knowledgeUrl];
+
+    if (needsKnowledgeUrl(contentType) && isEmpty(url)) {
+      return 'Knowledge URL is mandatory for Content Type: Knowledge Url.';
+    }
+    return null;
   },
 };
 

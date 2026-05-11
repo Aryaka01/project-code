@@ -3,6 +3,8 @@ type FieldSchemaLike = {
   label: string;
   categoryCode?: string | null;
   categoryName?: string | null;
+  gridSpan?: number;
+  preference?: number;
 };
 
 type DocumentLike = {
@@ -17,6 +19,8 @@ type SectionField = {
   label: string;
   value: unknown;
   fieldCode?: string;
+  gridSpan?: number;
+  preference?: number;
 };
 
 export type ApplicationDisplaySection = {
@@ -137,14 +141,19 @@ function normalize(text: string): string {
 function flattenFormData(formData: Record<string, unknown>): Record<string, unknown> {
   const flat: Record<string, unknown> = {};
 
-  const visit = (node: unknown) => {
+  const visit = (node: unknown, depth = 0) => {
+    if (depth > 5) return; // Prevent infinite recursion
     if (!node || typeof node !== 'object' || Array.isArray(node)) return;
+
     for (const [key, value] of Object.entries(node as Record<string, unknown>)) {
-      if (value && typeof value === 'object' && !Array.isArray(value)) {
-        visit(value);
-        continue;
+      // Prioritize deeper values if they match field codes
+      if (value !== undefined && value !== null) {
+        flat[key] = value;
       }
-      flat[key] = value;
+      
+      if (value && typeof value === 'object' && !Array.isArray(value)) {
+        visit(value, depth + 1);
+      }
     }
   };
 
@@ -159,7 +168,9 @@ function fallbackSections(
   const flatData = flattenFormData(formData);
   const categoryOrder: string[] = [];
   const categoryNames: Record<string, string> = {};
+  const grouped: Record<string, SectionField[]> = {};
 
+  // 1. Identify categories and their order
   for (const f of fieldSchema) {
     const key = String(f.categoryCode || f.categoryName || 'General');
     if (!categoryOrder.includes(key)) {
@@ -168,26 +179,62 @@ function fallbackSections(
     }
   }
 
-  const grouped: Record<string, SectionField[]> = {};
+  // 2. Group fields by category
   for (const f of fieldSchema) {
     const categoryKey = String(f.categoryCode || f.categoryName || 'General');
-    const value = flatData[f.fieldCode] ?? flatData[f.fieldCode.toLowerCase()];
+    
+    // Check in flatData (case-insensitive for robustness)
+    let value = flatData[f.fieldCode];
+    if (value === undefined || value === null || value === '') {
+      value = flatData[f.fieldCode.toLowerCase()];
+    }
+    
+    // If still not found, check if it's inside a 'fields' object directly (backend fallback)
+    if ((value === undefined || value === null || value === '') && formData.fields) {
+      value = (formData.fields as any)[f.fieldCode] || (formData.fields as any)[f.fieldCode.toLowerCase()];
+    }
+
     if (value === undefined || value === null || value === '') continue;
+
     if (!grouped[categoryKey]) grouped[categoryKey] = [];
     grouped[categoryKey].push({
       label: f.label,
       value,
       fieldCode: f.fieldCode,
+      gridSpan: f.gridSpan,
+      preference: f.preference,
     });
   }
 
-  return categoryOrder
+  // 3. Build initial sections
+  const initialSections = categoryOrder
     .filter((key) => (grouped[key]?.length || 0) > 0)
     .map((key) => ({
       key,
       title: categoryNames[key] || 'General',
-      fields: grouped[key],
+      fields: grouped[key].sort((a, b) => (a.preference || 0) - (b.preference || 0)),
     }));
+
+  // 4. Merge small sections for better layout
+  const mergedSections: ApplicationDisplaySection[] = [];
+  let current: ApplicationDisplaySection | null = null;
+
+  for (const section of initialSections) {
+    if (!current) {
+      current = { ...section };
+    } else if (current.fields.length < 3 || section.fields.length < 3) {
+      current.fields = [...current.fields, ...section.fields];
+      if (current.title !== section.title && current.title.length < 40) {
+        current.title = `${current.title} & ${section.title}`;
+      }
+    } else {
+      mergedSections.push(current);
+      current = { ...section };
+    }
+  }
+  if (current) mergedSections.push(current);
+
+  return mergedSections;
 }
 
 function isEmptyValue(value: unknown): boolean {
@@ -206,7 +253,7 @@ export function buildApplicationDisplaySections(options: {
 
   const flatData = flattenFormData(formData || {});
 
-  const byNormalizedLabel = new Map<string, Array<{ label: string; value: unknown; fieldCode: string }>>();
+  const byNormalizedLabel = new Map<string, Array<{ label: string; value: unknown; fieldCode: string; gridSpan?: number; preference?: number }>>();
   for (const field of fieldSchema) {
     const value = flatData[field.fieldCode] ?? flatData[field.fieldCode.toLowerCase()];
     const normalizedLabel = normalize(field.label);
@@ -215,6 +262,8 @@ export function buildApplicationDisplaySections(options: {
       label: field.label,
       value,
       fieldCode: field.fieldCode,
+      gridSpan: field.gridSpan,
+      preference: field.preference,
     });
   }
 
@@ -230,6 +279,8 @@ export function buildApplicationDisplaySections(options: {
     const fields: SectionField[] = section.fields.map((templateField) => {
       let value: unknown = undefined;
       let fieldCode: string | undefined = undefined;
+      let gridSpan: number | undefined = undefined;
+      let preference: number | undefined = undefined;
 
       if (Array.isArray(templateField.documentNames) && templateField.documentNames.length > 0) {
         const match = templateField.documentNames
@@ -253,6 +304,9 @@ export function buildApplicationDisplaySections(options: {
           if (!isEmptyValue(candidate)) {
             value = candidate;
             fieldCode = code;
+            const schemaMatch = fieldSchema.find(s => s.fieldCode === code);
+            gridSpan = schemaMatch?.gridSpan;
+            preference = schemaMatch?.preference;
             break;
           }
         }
@@ -267,6 +321,8 @@ export function buildApplicationDisplaySections(options: {
           if (candidate) {
             value = candidate.value;
             fieldCode = candidate.fieldCode;
+            gridSpan = candidate.gridSpan;
+            preference = candidate.preference;
             break;
           }
         }
@@ -278,13 +334,15 @@ export function buildApplicationDisplaySections(options: {
         label: templateField.label,
         value,
         fieldCode,
+        gridSpan,
+        preference,
       };
     });
 
     return {
       key: section.key,
       title: section.title,
-      fields,
+      fields: fields.sort((a, b) => (a.preference || 0) - (b.preference || 0)),
     };
   });
 

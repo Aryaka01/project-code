@@ -14,7 +14,7 @@ pyodbc
 pytz
 # Data Migration
 # Optional — only needed when AI_MODE=gemini:
-google-generativeai
+google-genai
 openai
 json-repair
 
@@ -33,12 +33,12 @@ certifi~=2025.7.14
 beautifulsoup4~=4.13.4
 markdown~=3.8.2
 
-langchain==0.3.27
-langchain-core
-langchain-community
-langchain-chroma
-langchain-google-genai>=4.2.2
-langchain-openai>=1.2.1
+langchain>=0.3.27,<0.4
+langchain-community>=0.3.27,<0.4
+langchain-core>=0.3.27,<0.4
+langchain-chroma>=0.1.4,<0.3
+langchain-google-genai>=2.0.7,<2.1
+langchain-openai>=0.2.0,<0.4
 
 openai>=1.50.0
 chromadb

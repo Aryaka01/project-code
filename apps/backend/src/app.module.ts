@@ -26,6 +26,7 @@ import { InvestorServicesModule } from './modules/investor/services/investor-ser
 import { InprincipleModule } from './modules/investor/inprinciple/inprinciple.module';
 import { FbDashboardModule } from './modules/fb-dashboard/fb-dashboard.module';
 import { UserManagementModule } from './modules/user-management/user-management.module';
+import { PaymentModule } from './modules/payment/payment.module';
 
 // root-alias candidates
 import { DocumentTypeModule } from './modules/master/documentType/document-type.module';
@@ -60,6 +61,7 @@ import { WorkflowBuilderModule } from './modules/workflow-builder/workflow-build
     TenantModule,
     MasterModule,
     UserManagementModule,
+    PaymentModule,
 
     // ensures controllers/providers are instantiated
     DocumentTypeModule,
