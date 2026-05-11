@@ -81,7 +81,7 @@ export function MiddleSection({ tabs, statusFilter, initialTab, enabled }: Middl
   const [activeTab, setActiveTab] = useState(initialTab || (tabs[0]?.key ?? 'pending'));
   const [searchId, setSearchId] = useState('');
   const [mobileSearch, setMobileSearch] = useState('');
-  const [assignMode, setAssignMode] = useState<'all' | 'me'>('all');
+  const [assignMode, setAssignMode] = useState<'all' | 'me'>('me');
   const [subtype, setSubtype] = useState('');
   const [locality, setLocality] = useState('');
   const [fromDate, setFromDate] = useState('');
@@ -187,8 +187,8 @@ export function MiddleSection({ tabs, statusFilter, initialTab, enabled }: Middl
   const items = assignMode === 'all' && allInboxItems ? allInboxItems : allItems;
 
   const statusOptions = useMemo(() => {
-    return ['Assigned', 'Pending for reassignment', 'Pending at LME', 'Rejected', 'Rejected and Close after rejection'];
-  }, []);
+    return Array.from(new Set(items.map((item) => item.statusLabel || item.status || 'Unknown'))).filter(Boolean).sort();
+  }, [items]);
 
   const subtypeOptions = useMemo(() => {
     return Array.from(new Set(items.map((item) => item.serviceName || 'Unknown'))).filter(Boolean);
