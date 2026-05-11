@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from 'react';
-import { Link } from '@/navigation';
+import { Link, useRouter } from '@/navigation';
 import { useFbInbox, useFbTimeline, FbInboxItem } from '@/hooks/department/fb/useFbInbox';
 import type { TabConfig } from './roleConfig';
 import FbTimelineSection from './FbTimelineSection';
@@ -74,6 +74,7 @@ function daysRemaining(value?: string | null) {
 }
 
 export function MiddleSection({ tabs, statusFilter, initialTab, enabled }: MiddleSectionProps) {
+  const router = useRouter();
   const [activeTab, setActiveTab] = useState(initialTab || (tabs[0]?.key ?? 'pending'));
   const [searchId, setSearchId] = useState('');
   const [mobileSearch, setMobileSearch] = useState('');
@@ -323,7 +324,7 @@ export function MiddleSection({ tabs, statusFilter, initialTab, enabled }: Middl
             <table className="w-100" style={{ minWidth: 860, borderCollapse: 'collapse' }}>
               <thead>
                 <tr style={{ background: '#fafafa' }}>
-                  {['Grievance ID', 'Locality', 'Current Status', 'ULB Official', 'Service level Guarantee'].map((heading) => (
+                  {['Grievance ID', 'Locality', 'Current Status', 'ULB Official', 'Service level Guarantee', 'Action'].map((heading) => (
                     <th
                       key={heading}
                       style={{ padding: '14px 18px', textAlign: 'left', fontSize: '0.8rem', fontWeight: 700, color: '#374151', borderBottom: '1px solid #e5e7eb', whiteSpace: 'nowrap' }}
@@ -335,9 +336,9 @@ export function MiddleSection({ tabs, statusFilter, initialTab, enabled }: Middl
               </thead>
               <tbody>
                 {isLoading ? (
-                  [...Array(5)].map((_, rowIndex) => (
+                  [...Array(6)].map((_, rowIndex) => (
                     <tr key={rowIndex}>
-                      {[...Array(5)].map((_, cellIndex) => (
+                      {[...Array(6)].map((_, cellIndex) => (
                         <td key={cellIndex} style={{ padding: '16px 18px' }}>
                           <div style={{ height: 16, background: '#f3f4f6', borderRadius: 6, width: cellIndex === 0 ? '70%' : '100%' }} />
                         </td>
@@ -346,7 +347,7 @@ export function MiddleSection({ tabs, statusFilter, initialTab, enabled }: Middl
                   ))
                 ) : filteredItems.length === 0 ? (
                   <tr>
-                    <td colSpan={5} style={{ padding: 40, textAlign: 'center', color: '#6b7280', fontSize: '0.95rem' }}>
+                    <td colSpan={6} style={{ padding: 40, textAlign: 'center', color: '#6b7280', fontSize: '0.95rem' }}>
                       No records match your filters.
                     </td>
                   </tr>
@@ -383,6 +384,71 @@ export function MiddleSection({ tabs, statusFilter, initialTab, enabled }: Middl
                               {slaBreached ? 'Breached' : 'On track'}
                             </div>
                             <div style={{ fontSize: '0.8rem', color: '#6b7280' }}>{item.dueAt ? formatDate(item.dueAt) : 'No deadline'}</div>
+                          </div>
+                        </td>
+                        <td style={{ padding: '16px 18px', borderBottom: '1px solid #f3f4f6' }}>
+                          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                            {item.status !== 'A' && item.statusLabel !== 'Approved' && (
+                              <button
+                                title="View / Process Application"
+                                onClick={() =>
+                                  router.push(
+                                    `/department/fb-dashboard/application/${item.submissionId}`,
+                                  )
+                                }
+                                style={{
+                                  background: '#2563eb',
+                                  color: '#fff',
+                                  border: 'none',
+                                  borderRadius: 6,
+                                  padding: '6px 12px',
+                                  fontSize: '0.82rem',
+                                  fontWeight: 700,
+                                  cursor: 'pointer',
+                                }}
+                              >
+                                Process
+                              </button>
+                            )}
+
+                            <button
+                              title="Print Application"
+                              onClick={() =>
+                                window.open(
+                                  `/en/department/fb-dashboard/application/${item.submissionId}/print`,
+                                  '_blank',
+                                )
+                              }
+                              style={{
+                                background: '#f0fdf4',
+                                color: '#15803d',
+                                border: '1px solid #bbf7d0',
+                                borderRadius: 6,
+                                padding: '6px 12px',
+                                fontSize: '0.82rem',
+                                fontWeight: 700,
+                                cursor: 'pointer',
+                              }}
+                            >
+                              Print
+                            </button>
+
+                            <button
+                              title="View Timeline"
+                              onClick={() => setTimelineId(item.submissionId)}
+                              style={{
+                                background: '#faf5ff',
+                                color: '#7c3aed',
+                                border: '1px solid #e9d5ff',
+                                borderRadius: 6,
+                                padding: '6px 12px',
+                                fontSize: '0.82rem',
+                                fontWeight: 700,
+                                cursor: 'pointer',
+                              }}
+                            >
+                              Timeline
+                            </button>
                           </div>
                         </td>
                       </tr>
