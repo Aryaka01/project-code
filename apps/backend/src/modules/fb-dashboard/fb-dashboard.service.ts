@@ -323,6 +323,7 @@ export class FbDashboardService {
         receivedDate: fwd.createdOn || sub.applicationUpdatedDateTime,
         status: resolvedStatus,
         statusLabel: this.friendlyStatus(resolvedStatus),
+        processName: null,
         actionUrl: `/department/workflow/${sub.submissionId}`,
         dueAt: null,
         slaBreached: false,
@@ -337,7 +338,7 @@ export class FbDashboardService {
       const subId = Number(v2.applicationId);
       const sub = subMap.get(subId);
       if (!sub) return;
-      const workflowStatus = this.resolveInboxStatusFromWorkflowTask(
+      const workflowStatus = this.resolveInboxStatusFromWorkflowTaskWithProcessName(
         v2,
         sub.applicationStatus,
         true // isCurrentActor
@@ -353,6 +354,7 @@ export class FbDashboardService {
         receivedDate: v2.startedAt || sub.applicationUpdatedDateTime,
         status: workflowStatus.status,
         statusLabel: workflowStatus.label,
+        processName: workflowStatus.processName,
         actionUrl: `/department/workflow-v2/${sub.submissionId}`,
         dueAt: null,
         slaBreached: false,
@@ -379,12 +381,14 @@ export class FbDashboardService {
       let rowStatus = String(sub.applicationStatus || 'P').trim().toUpperCase();
       let rowLabel = this.friendlyStatus(sub.applicationStatus);
 
+      let rowProcessName: string | null = null;
       if (isV2) {
         const v2Task = v2TaskMap.get(id);
         if (v2Task) {
-          const ws = this.resolveInboxStatusFromWorkflowTask(v2Task, sub.applicationStatus, false);
+          const ws = this.resolveInboxStatusFromWorkflowTaskWithProcessName(v2Task, sub.applicationStatus, false);
           rowStatus = ws.status;
           rowLabel = ws.label;
+          rowProcessName = ws.processName;
         }
       }
 
@@ -399,6 +403,7 @@ export class FbDashboardService {
         receivedDate: sub.applicationUpdatedDateTime,
         status: rowStatus,
         statusLabel: rowLabel,
+        processName: rowProcessName,
         actionUrl: isV2 ? `/department/workflow-v2/${sub.submissionId}` : `/department/workflow/${sub.submissionId}`,
         dueAt: null,
         slaBreached: false,
@@ -1672,6 +1677,7 @@ export class FbDashboardService {
     return String(fallbackStatus || 'P').trim().toUpperCase() || 'P';
   }
 
+  // Preserve this helper exactly as-is; new wrapper function reuses its logic.
   private resolveInboxStatusFromWorkflowTask(
     task: any,
     fallbackStatus?: string | null,
@@ -1704,6 +1710,32 @@ export class FbDashboardService {
     }
 
     return { status, label };
+  }
+
+  private splitStatusLabel(label?: string | null): { statusLabel: string; processName: string | null } {
+    const raw = String(label || '').trim();
+    if (!raw) return { statusLabel: '', processName: null };
+
+    const toMatch = raw.match(/^(.*?)\s+to\s+(.+)$/i);
+    if (toMatch) return { statusLabel: toMatch[1], processName: toMatch[2] };
+
+    const atMatch = raw.match(/^(.*?)\s+at\s+(.+)$/i);
+    if (atMatch) return { statusLabel: atMatch[1], processName: atMatch[2] };
+
+    const byMatch = raw.match(/^(.*?)\s+by\s+(.+)$/i);
+    if (byMatch) return { statusLabel: byMatch[1], processName: byMatch[2] };
+
+    return { statusLabel: raw, processName: null };
+  }
+
+  private resolveInboxStatusFromWorkflowTaskWithProcessName(
+    task: any,
+    fallbackStatus?: string | null,
+    isCurrentActor: boolean = true
+  ): { status: string; label: string; processName: string | null } {
+    const workflowStatus = this.resolveInboxStatusFromWorkflowTask(task, fallbackStatus, isCurrentActor);
+    const parsed = this.splitStatusLabel(workflowStatus.label);
+    return { status: workflowStatus.status, label: parsed.statusLabel, processName: parsed.processName };
   }
 
   private mapWorkflowActionCodeToStatus(actionCode?: string | null): string | null {

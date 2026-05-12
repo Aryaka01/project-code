@@ -12,6 +12,7 @@ export type FbInboxItem = {
   receivedDate: string;
   status: string;
   statusLabel: string;
+  processName?: string | null;
   actionUrl: string;
   dueAt?: string | null;
   slaBreached?: boolean;
