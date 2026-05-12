@@ -194,7 +194,7 @@ export function MiddleSection({ tabs, statusFilter, initialTab, enabled }: Middl
                 />
                 <span style={{ color: '#374151', fontWeight: 600 }}>Assign to all</span>
               </label>
-              <label style={{ display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer' }}>
+              <label className="d-flex" style={{ alignItems: 'center', gap: 10, cursor: 'pointer' }}>
                 <input
                   type="radio"
                   checked={assignMode === 'me'}
