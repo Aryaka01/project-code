@@ -204,12 +204,39 @@ export function MiddleSection({ tabs, statusFilter, initialTab, enabled }: Middl
     return Array.from(new Set(items.map((item) => item.statusLabel || item.status || 'Unknown'))).filter(Boolean).sort();
   }, [items]);
 
+  const statusOptionCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    items.forEach((item) => {
+      const key = String(item.statusLabel || item.status || 'Unknown');
+      counts.set(key, (counts.get(key) || 0) + 1);
+    });
+    return counts;
+  }, [items]);
+
   const subtypeOptions = useMemo(() => {
     return Array.from(new Set(items.map((item) => item.serviceName || 'Unknown'))).filter(Boolean);
   }, [items]);
 
+  const subtypeOptionCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    items.forEach((item) => {
+      const key = String(item.serviceName || 'Unknown');
+      counts.set(key, (counts.get(key) || 0) + 1);
+    });
+    return counts;
+  }, [items]);
+
   const localityOptions = useMemo(() => {
     return Array.from(new Set(items.map((item) => item.unitName || item.investorName || 'Unknown'))).filter(Boolean);
+  }, [items]);
+
+  const localityOptionCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    items.forEach((item) => {
+      const key = String(item.unitName || item.investorName || 'Unknown');
+      counts.set(key, (counts.get(key) || 0) + 1);
+    });
+    return counts;
   }, [items]);
 
   const filteredItems = useMemo(() => {
@@ -318,7 +345,7 @@ export function MiddleSection({ tabs, statusFilter, initialTab, enabled }: Middl
           </div>
 
           <div style={{ marginBottom: 18 }}>
-            <label style={{ display: 'block', marginBottom: 8, fontSize: '0.82rem', fontWeight: 700, color: '#374151' }}>Grievance subtype</label>
+            <label style={{ display: 'block', marginBottom: 8, fontSize: '0.82rem', fontWeight: 700, color: '#374151' }}>Service Name</label>
             <select
               value={subtype}
               onChange={(e) => setSubtype(e.target.value)}
@@ -327,7 +354,9 @@ export function MiddleSection({ tabs, statusFilter, initialTab, enabled }: Middl
             >
               <option value="">Select/Type</option>
               {subtypeOptions.map((option) => (
-                <option key={option} value={option}>{option}</option>
+                <option key={option} value={option}>
+                  {option} {subtypeOptionCounts.get(option) ? `(${subtypeOptionCounts.get(option)})` : ''}
+                </option>
               ))}
             </select>
           </div>
@@ -342,7 +371,9 @@ export function MiddleSection({ tabs, statusFilter, initialTab, enabled }: Middl
             >
               <option value="">Select/Type</option>
               {localityOptions.map((option) => (
-                <option key={option} value={option}>{option}</option>
+                <option key={option} value={option}>
+                  {option} {localityOptionCounts.get(option) ? `(${localityOptionCounts.get(option)})` : ''}
+                </option>
               ))}
             </select>
           </div>
@@ -370,7 +401,7 @@ export function MiddleSection({ tabs, statusFilter, initialTab, enabled }: Middl
           </div>
           <hr></hr>
           <div>
-            <div style={{ marginBottom: 10, fontSize: '0.82rem', fontWeight: 700, color: 'rgb(153, 27, 27)' }}>Grievance Status</div>
+            <div style={{ marginBottom: 10, fontSize: '0.82rem', fontWeight: 700, color: 'rgb(153, 27, 27)' }}>Application Status</div>
             <div className="d-grid" style={{ gap: 10 }}>
               {statusOptions.map((option) => (
                 <label 
@@ -388,7 +419,9 @@ export function MiddleSection({ tabs, statusFilter, initialTab, enabled }: Middl
                     }}
                     style={{ accentColor: '#991b1b' }}
                   />
-                  <span style={{ color: '#374151', fontSize: '0.9rem' }}>{option}</span>
+                  <span style={{ color: '#374151', fontSize: '0.9rem' }}>
+                    {option} {statusOptionCounts.get(option) ? `(${statusOptionCounts.get(option)})` : ''}
+                  </span>
                 </label>
               ))}
             </div>
@@ -400,11 +433,11 @@ export function MiddleSection({ tabs, statusFilter, initialTab, enabled }: Middl
             <div className="d-flex flex-wrap align-items-center gap-3 justify-content-between">
               <div className="d-grid align-items-end w-100" style={{ gridTemplateColumns: 'minmax(200px, 250px) minmax(200px, 250px) auto', gap: 10, maxWidth: 840 }}>
                 <div>
-                  <label className="d-block" style={{ marginBottom: 6, fontWeight: 600, color: '#374151', fontSize: '0.82rem' }}>Grievance ID</label>
+                  <label className="d-block" style={{ marginBottom: 6, fontWeight: 600, color: '#374151', fontSize: '0.82rem' }}>Application ID</label>
                   <input
                     value={searchId}
                     onChange={(e) => setSearchId(e.target.value)}
-                    placeholder="Enter grievance ID"
+                    placeholder="Enter Application ID"
                     className="w-100"
                     style={{ borderRadius: 10, border: '1px solid #d1d5db', padding: '10px 12px', fontSize: '0.9rem', outline: 'none' }}
                   />
@@ -433,7 +466,7 @@ export function MiddleSection({ tabs, statusFilter, initialTab, enabled }: Middl
             <table className="w-100" style={{ minWidth: 860, borderCollapse: 'collapse' }}>
               <thead>
                 <tr style={{ background: '#fafafa' }}>
-                  {['Grievance ID', 'Locality', 'Current Status', 'Current Role', 'ULB Official', 'Service level Guarantee', 'Action'].map((heading) => (
+                  {['Application ID', 'Locality', 'Current Status', 'Current Role', 'ULB Official', 'Service level Guarantee', 'Action'].map((heading) => (
                     <th
                       key={heading}
                       style={{ padding: '14px 18px', textAlign: 'left', fontSize: '0.8rem', fontWeight: 700, color: '#374151', borderBottom: '1px solid #e5e7eb', whiteSpace: 'nowrap' }}
