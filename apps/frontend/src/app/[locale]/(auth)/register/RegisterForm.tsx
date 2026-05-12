@@ -1065,19 +1065,21 @@ export default function RegisterForm() {
                     )}
 
                     {/* Address */}
-                    <div className={isNmcTenant ? 'col-md-6' : 'col-md-8'}>
-                        <label className="form-label">{t("Address")}</label>
-                        <input
-                            type="text"
-                            className="form-control"
-                            name="address"
-                            value={formData.address}
-                            onChange={handleChange}
-                            placeholder="Enter your address"
-                            maxLength={ADDRESS_MAX_LENGTH}
-                            title={`Address must be ${ADDRESS_MAX_LENGTH} characters or fewer`}
-                        />
-                    </div>
+                    {!isNmcTenant && (
+                        <div className="col-md-8">
+                            <label className="form-label">{t("Address")}</label>
+                            <input
+                                type="text"
+                                className="form-control"
+                                name="address"
+                                value={formData.address}
+                                onChange={handleChange}
+                                placeholder="Enter your address"
+                                maxLength={ADDRESS_MAX_LENGTH}
+                                title={`Address must be ${ADDRESS_MAX_LENGTH} characters or fewer`}
+                            />
+                        </div>
+                    )}
 
                         {/* Email */}
                         <div className="col-md-6 position-relative">
@@ -1206,11 +1208,13 @@ export default function RegisterForm() {
                             </button>
                         </div>
 
-                        <div className="text-center mt-3">
-                            <p>
-                                {t("Already have an account")}? <a href={loginHref} className={styles.loginLink} onClick={handleLoginLinkClick}>{t("Log In")}</a>
-                            </p>
-                        </div>
+                        {!isNmcTenant && (
+                            <div className="text-center mt-3">
+                                <p>
+                                    {t("Already have an account")}? <a href={loginHref} className={styles.loginLink} onClick={handleLoginLinkClick}>{t("Log In")}</a>
+                                </p>
+                            </div>
+                        )}
                     </div>
             </form>
 
