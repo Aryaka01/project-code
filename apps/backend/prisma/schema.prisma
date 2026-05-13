@@ -110,6 +110,7 @@ model UserPreference {
   roleId           Int      @map("role_id")
   serviceId        String   @map("service_id") @db.VarChar(20)
   fieldPreferences Json     @default("[]") @map("field_preferences")
+  staticPreferences Json?   @map("static_preferences")
   createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt        DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
   user             users    @relation(fields: [userId], references: [id], onDelete: Cascade)

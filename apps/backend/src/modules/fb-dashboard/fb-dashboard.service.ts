@@ -139,6 +139,7 @@ export class FbDashboardService {
   // ── Inbox ────────────────────────────────────────────────────────────────────
   async getInbox(options: {
     userId: bigint;
+    userTenantId?: number | null;
     userRoleId: number;
     tab?: string;
     serviceId?: string;
@@ -300,6 +301,55 @@ export class FbDashboardService {
     }));
 
     // ── 7. Build result rows ──────────────────────────────────────────────────
+    const serviceOptions = serviceIds
+      .map((serviceId) => ({
+        serviceId,
+        serviceName: serviceMap.get(serviceId) || serviceId,
+      }))
+      .sort((a, b) => a.serviceName.localeCompare(b.serviceName));
+    const userPreferences =
+      options.userTenantId && serviceIds.length > 0
+        ? await this.prisma.userPreference.findMany({
+            where: {
+              userId: options.userId,
+              tenantId: options.userTenantId,
+              roleId: options.userRoleId,
+              serviceId: { in: serviceIds },
+            },
+            select: {
+              serviceId: true,
+              fieldPreferences: true,
+              staticPreferences: true,
+            },
+          })
+        : [];
+    const dynamicColumnsByService = new Map<
+      string,
+      Array<{
+        fieldCode: string;
+        originalFieldLabel: string;
+        customDisplayLabel: string;
+      }>
+    >(
+      userPreferences.map((preference) => [
+        preference.serviceId,
+        this.normalizeUserPreferenceFields(preference.fieldPreferences),
+      ]),
+    );
+    const staticColumnsByService = userPreferences.reduce<Map<string, string[]>>(
+      (acc, preference) => {
+        const columns = this.normalizeStaticDashboardColumns(
+          preference.staticPreferences,
+        );
+
+        if (columns !== null) {
+          acc.set(preference.serviceId, columns);
+        }
+
+        return acc;
+      },
+      new Map<string, string[]>(),
+    );
     const combinedMap = new Map<number, any>();
 
     // V1 entries
@@ -307,6 +357,10 @@ export class FbDashboardService {
       const subId = Number(fwd.appSubId);
       const sub = subMap.get(subId);
       if (!sub) return;
+      const dynamicFields = this.extractDynamicFields(
+        sub.fieldValue,
+        dynamicColumnsByService.get(sub.serviceId) || [],
+      );
       const resolvedStatus = this.resolveInboxStatusFromForward(
         fwd.approvStatus,
         fwd.actionStatus,
@@ -327,6 +381,7 @@ export class FbDashboardService {
         actionUrl: `/department/workflow/${sub.submissionId}`,
         dueAt: null,
         slaBreached: false,
+        dynamicFields,
       });
     });
 
@@ -338,6 +393,10 @@ export class FbDashboardService {
       const subId = Number(v2.applicationId);
       const sub = subMap.get(subId);
       if (!sub) return;
+      const dynamicFields = this.extractDynamicFields(
+        sub.fieldValue,
+        dynamicColumnsByService.get(sub.serviceId) || [],
+      );
       const workflowStatus = this.resolveInboxStatusFromWorkflowTaskWithProcessName(
         v2,
         sub.applicationStatus,
@@ -358,6 +417,7 @@ export class FbDashboardService {
         actionUrl: `/department/workflow-v2/${sub.submissionId}`,
         dueAt: null,
         slaBreached: false,
+        dynamicFields,
       });
     });
 
@@ -376,6 +436,10 @@ export class FbDashboardService {
       if (combinedMap.has(id)) return;
       const sub = subMap.get(id);
       if (!sub) return;
+      const dynamicFields = this.extractDynamicFields(
+        sub.fieldValue,
+        dynamicColumnsByService.get(sub.serviceId) || [],
+      );
 
       const isV2 = actedV2Ids.has(id);
       let rowStatus = String(sub.applicationStatus || 'P').trim().toUpperCase();
@@ -407,6 +471,7 @@ export class FbDashboardService {
         actionUrl: isV2 ? `/department/workflow-v2/${sub.submissionId}` : `/department/workflow/${sub.submissionId}`,
         dueAt: null,
         slaBreached: false,
+        dynamicFields,
       });
     });
 
@@ -424,7 +489,16 @@ export class FbDashboardService {
     const total = rows.length;
     const items = rows.slice(skip, skip + limit);
 
-    return { items, total, page, limit, counts: { pending: total, total } };
+    return {
+      items,
+      total,
+      page,
+      limit,
+      counts: { pending: total, total },
+      serviceOptions,
+      dynamicColumnsByService: Object.fromEntries(dynamicColumnsByService),
+      staticColumnsByService: Object.fromEntries(staticColumnsByService),
+    };
   }
 
   // ── Application View (with field schema) ─────────────────────────────────
@@ -2175,6 +2249,112 @@ export class FbDashboardService {
       applicant.firstName && applicant.lastName
         ? `${applicant.firstName} ${applicant.lastName}`.trim()
         : applicant.name || src.applicant_name || src.companyName || 'N/A'
+    );
+  }
+
+  private normalizeUserPreferenceFields(
+    fieldPreferences: unknown,
+  ): Array<{
+    fieldCode: string;
+    originalFieldLabel: string;
+    customDisplayLabel: string;
+  }> {
+    if (!Array.isArray(fieldPreferences)) {
+      return [];
+    }
+
+    return fieldPreferences
+      .map((item) => {
+        if (!this.isPlainObject(item)) {
+          return null;
+        }
+
+        const fieldCode = this.getPreferenceText(item.fieldCode);
+        const originalFieldLabel =
+          this.getPreferenceText(item.originalFieldLabel) ||
+          this.getPreferenceText(item.originalLabel);
+        const customDisplayLabel =
+          this.getPreferenceText(item.customDisplayLabel) ||
+          this.getPreferenceText(item.customLabel);
+
+        if (!fieldCode || !originalFieldLabel) {
+          return null;
+        }
+
+        return {
+          fieldCode,
+          originalFieldLabel,
+          customDisplayLabel,
+        };
+      })
+      .filter(
+        (
+          item,
+        ): item is {
+          fieldCode: string;
+          originalFieldLabel: string;
+          customDisplayLabel: string;
+        } => item !== null,
+      );
+  }
+
+  private extractDynamicFields(
+    fieldValue: unknown,
+    configuredFields: Array<{ fieldCode: string }>,
+  ): Record<string, unknown> {
+    if (!configuredFields.length) {
+      return {};
+    }
+
+    const source = this.isPlainObject(fieldValue) ? fieldValue : {};
+    const nestedFields = this.isPlainObject(source.fields) ? source.fields : null;
+    const flatFields = this.flattenFieldValue(fieldValue);
+
+    return Object.fromEntries(
+      configuredFields.map((field) => {
+        const value =
+          (nestedFields && field.fieldCode in nestedFields
+            ? nestedFields[field.fieldCode]
+            : undefined) ??
+          flatFields[field.fieldCode] ??
+          null;
+
+        return [field.fieldCode, value];
+      }),
+    );
+  }
+
+  private getPreferenceText(value: unknown): string {
+    return typeof value === 'string' || typeof value === 'number'
+      ? String(value).trim()
+      : '';
+  }
+
+  private normalizeStaticDashboardColumns(value: unknown): string[] | null {
+    if (value === null || value === undefined) {
+      return null;
+    }
+
+    if (!Array.isArray(value)) {
+      return [];
+    }
+
+    const allowed = new Set([
+      'applicationId',
+      'locality',
+      'currentStatus',
+      'currentRole',
+      'ulbOfficial',
+      'serviceLevelGuarantee',
+      'action',
+    ]);
+
+    return Array.from(
+      new Set(
+        value
+          .map((item) => this.getPreferenceText(item))
+          .filter((item) => allowed.has(item)),
+      ),
     );
   }
 }

@@ -183,6 +183,7 @@ CREATE TABLE "userPreferences" (
     "role_id" INTEGER NOT NULL,
     "service_id" VARCHAR(20) NOT NULL,
     "field_preferences" JSONB NOT NULL DEFAULT '[]',
+    "static_preferences" JSONB,
     "created_at" TIMESTAMPTZ(6) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updated_at" TIMESTAMPTZ(6) NOT NULL,
 

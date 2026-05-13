@@ -29,6 +29,35 @@ type FieldPreference = {
   customLabel: string;
 };
 
+type StaticPreferenceKey =
+  | 'applicationId'
+  | 'locality'
+  | 'currentStatus'
+  | 'currentRole'
+  | 'ulbOfficial'
+  | 'serviceLevelGuarantee';
+
+type PreferencesResponse = {
+  fieldPreferences: FieldPreference[];
+  staticPreferences: StaticPreferenceKey[] | null;
+};
+
+const STATIC_PREFERENCE_OPTIONS: Array<{
+  key: StaticPreferenceKey;
+  label: string;
+}> = [
+  { key: 'applicationId', label: 'Application ID' },
+  { key: 'locality', label: 'Locality' },
+  { key: 'currentStatus', label: 'Current Status' },
+  { key: 'currentRole', label: 'Current Role' },
+  { key: 'ulbOfficial', label: 'ULB Official' },
+  { key: 'serviceLevelGuarantee', label: 'Service level Guarantee' },
+];
+
+const DEFAULT_STATIC_PREFERENCES = STATIC_PREFERENCE_OPTIONS.map(
+  (option) => option.key,
+);
+
 const getErrorMessage = (error: unknown, fallback: string) => {
   if (
     error &&
@@ -64,6 +93,9 @@ export default function AdminConfigPage() {
   const [selectedFieldCode, setSelectedFieldCode] = useState('');
   const [customLabel, setCustomLabel] = useState('');
   const [preferences, setPreferences] = useState<FieldPreference[]>([]);
+  const [staticPreferences, setStaticPreferences] = useState<StaticPreferenceKey[]>(
+    DEFAULT_STATIC_PREFERENCES,
+  );
 
   const [isRolesLoading, setIsRolesLoading] = useState(false);
   const [isServicesLoading, setIsServicesLoading] = useState(false);
@@ -158,7 +190,7 @@ export default function AdminConfigPage() {
       setErrorMessage('');
 
       try {
-        const response = await apiClient.get<FieldPreference[]>(
+        const response = await apiClient.get<PreferencesResponse>(
           '/admin/config/preferences',
           {
             params: {
@@ -167,7 +199,10 @@ export default function AdminConfigPage() {
             },
           },
         );
-        setPreferences(response.data || []);
+        setPreferences(response.data?.fieldPreferences || []);
+        setStaticPreferences(
+          response.data?.staticPreferences || DEFAULT_STATIC_PREFERENCES,
+        );
       } catch (error: unknown) {
         setErrorMessage(
           getErrorMessage(error, 'Failed to load saved field mappings'),
@@ -246,6 +281,7 @@ export default function AdminConfigPage() {
         customLabel: preference.customLabel.trim(),
       }))
       .filter((preference) => preference.customLabel);
+    const cleanedStaticPreferences = Array.from(new Set(staticPreferences));
 
     if (!selectedRoleId) {
       setErrorMessage('Select a role before saving');
@@ -257,8 +293,13 @@ export default function AdminConfigPage() {
       return;
     }
 
-    if (cleanedPreferences.length === 0) {
-      setErrorMessage('Add at least one field mapping before saving');
+    if (
+      cleanedPreferences.length === 0 &&
+      cleanedStaticPreferences.length === 0
+    ) {
+      setErrorMessage(
+        'Add at least one field mapping or select at least one static dashboard option before saving',
+      );
       return;
     }
 
@@ -269,9 +310,13 @@ export default function AdminConfigPage() {
         roleId: Number(selectedRoleId),
         serviceId: selectedServiceId,
         fields: cleanedPreferences,
+        staticPreferences: cleanedStaticPreferences,
       });
 
       setPreferences(response.data.preferences || cleanedPreferences);
+      setStaticPreferences(
+        response.data.staticPreferences || DEFAULT_STATIC_PREFERENCES,
+      );
       setSuccessMessage(
         `Preferences saved for ${response.data.userCount} user(s).`,
       );
@@ -290,6 +335,7 @@ export default function AdminConfigPage() {
     setSelectedFieldCode('');
     setCustomLabel('');
     setPreferences([]);
+    setStaticPreferences(DEFAULT_STATIC_PREFERENCES);
     setSuccessMessage('');
   };
 
@@ -299,7 +345,16 @@ export default function AdminConfigPage() {
     setSelectedFieldCode('');
     setCustomLabel('');
     setPreferences([]);
+    setStaticPreferences(DEFAULT_STATIC_PREFERENCES);
     setSuccessMessage('');
+  };
+
+  const handleStaticPreferenceToggle = (key: StaticPreferenceKey) => {
+    setStaticPreferences((current) =>
+      current.includes(key)
+        ? current.filter((item) => item !== key)
+        : [...current, key],
+    );
   };
 
   if (loading) {
@@ -327,7 +382,7 @@ export default function AdminConfigPage() {
     <div className="container-fluid py-4">
       <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
         <div>
-          <h1 className="h4 mb-1">Config</h1>
+          <h1 className="h4 mb-1">Configure Columns</h1>
           <p className="text-muted mb-0">
             Configure service field display names for users in a selected role.
           </p>
@@ -456,6 +511,38 @@ export default function AdminConfigPage() {
           </div>
         </div>
       </form>
+
+      <div className="border rounded p-3 mb-4 bg-white">
+        <div className="mb-3">
+          <h2 className="h6 mb-1">Static Dashboard Preferences</h2>
+          <p className="text-muted mb-0">
+            Choose which existing dashboard columns should remain visible for
+            the selected role and service.
+          </p>
+        </div>
+
+        <div className="row g-2">
+          {STATIC_PREFERENCE_OPTIONS.map((option) => (
+            <div key={option.key} className="col-12 col-md-6 col-xl-4">
+              <div className="form-check border rounded px-3 py-2 h-100">
+                <input
+                  id={`staticPreference-${option.key}`}
+                  className="form-check-input"
+                  type="checkbox"
+                  checked={staticPreferences.includes(option.key)}
+                  onChange={() => handleStaticPreferenceToggle(option.key)}
+                />
+                <label
+                  htmlFor={`staticPreference-${option.key}`}
+                  className="form-check-label"
+                >
+                  {option.label}
+                </label>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
 
       <div className="table-responsive bg-white border rounded">
         <table className="table table-striped table-hover align-middle mb-0">

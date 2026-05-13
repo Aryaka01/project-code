@@ -4,6 +4,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
 import { SaveUserPreferencesDto } from './dto/save-user-preferences.dto';
 
@@ -18,6 +19,18 @@ type NormalizedFieldPreference = {
   originalLabel: string;
   customLabel: string;
 };
+
+const STATIC_PREFERENCE_KEYS = [
+  'applicationId',
+  'locality',
+  'currentStatus',
+  'currentRole',
+  'ulbOfficial',
+  'serviceLevelGuarantee',
+  'action',
+] as const;
+
+type StaticPreferenceKey = (typeof STATIC_PREFERENCE_KEYS)[number];
 
 @Injectable()
 export class AdminConfigService {
@@ -151,7 +164,10 @@ export class AdminConfigService {
     user: AuthUser,
     roleId: number,
     serviceId: string,
-  ): Promise<NormalizedFieldPreference[]> {
+  ): Promise<{
+    fieldPreferences: NormalizedFieldPreference[];
+    staticPreferences: StaticPreferenceKey[] | null;
+  }> {
     const tenantId = this.assertTenantAdmin(user);
 
     if (!serviceId) {
@@ -167,10 +183,15 @@ export class AdminConfigService {
         serviceId,
       },
       orderBy: { updatedAt: 'desc' },
-      select: { fieldPreferences: true },
+      select: { fieldPreferences: true, staticPreferences: true },
     });
 
-    return this.normalizeFieldPreferences(preference?.fieldPreferences);
+    return {
+      fieldPreferences: this.normalizeFieldPreferences(preference?.fieldPreferences),
+      staticPreferences: this.normalizeStaticPreferences(
+        preference?.staticPreferences,
+      ),
+    };
   }
 
   async savePreferences(user: AuthUser, dto: SaveUserPreferencesDto) {
@@ -190,10 +211,15 @@ export class AdminConfigService {
         field.originalLabel?.trim() &&
         field.customLabel?.trim(),
     );
+    const staticPreferences = this.normalizeStaticPreferences(
+      dto.staticPreferences,
+    );
+    const staticPreferencesInput =
+      staticPreferences === null ? Prisma.JsonNull : staticPreferences;
 
-    if (fields.length === 0) {
+    if (fields.length === 0 && staticPreferences === null) {
       throw new BadRequestException(
-        'At least one field preference is required',
+        'Add at least one field preference or static dashboard preference',
       );
     }
 
@@ -232,6 +258,9 @@ export class AdminConfigService {
             tenantId,
             roleId: dto.roleId,
             fieldPreferences,
+            ...(dto.staticPreferences !== undefined
+              ? { staticPreferences: staticPreferencesInput }
+              : {}),
           },
           create: {
             userId: selectedUser.id,
@@ -239,6 +268,7 @@ export class AdminConfigService {
             roleId: dto.roleId,
             serviceId: dto.serviceId,
             fieldPreferences,
+            staticPreferences: staticPreferencesInput,
           },
         }),
       ),
@@ -249,6 +279,7 @@ export class AdminConfigService {
       userCount: users.length,
       preferenceCount: users.length,
       fieldCount: fields.length,
+      staticPreferences,
       preferences: this.normalizeFieldPreferences(fieldPreferences),
     };
   }
@@ -340,5 +371,27 @@ export class AdminConfigService {
     return typeof value === 'string' || typeof value === 'number'
       ? String(value).trim()
       : '';
+  }
+
+  private normalizeStaticPreferences(
+    value: unknown,
+  ): StaticPreferenceKey[] | null {
+    if (value === null || value === undefined) {
+      return null;
+    }
+
+    if (!Array.isArray(value)) {
+      return [];
+    }
+
+    const allowed = new Set<string>(STATIC_PREFERENCE_KEYS);
+
+    return Array.from(
+      new Set(
+        value
+          .map((item) => this.getStringValue(item))
+          .filter((item): item is StaticPreferenceKey => allowed.has(item)),
+      ),
+    );
   }
 }

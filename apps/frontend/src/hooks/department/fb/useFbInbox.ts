@@ -16,6 +16,18 @@ export type FbInboxItem = {
   actionUrl: string;
   dueAt?: string | null;
   slaBreached?: boolean;
+  dynamicFields?: Record<string, unknown>;
+};
+
+export type FbDynamicColumn = {
+  fieldCode: string;
+  originalFieldLabel: string;
+  customDisplayLabel: string;
+};
+
+export type FbServiceOption = {
+  serviceId: string;
+  serviceName: string;
 };
 
 export type FbInboxData = {
@@ -24,6 +36,9 @@ export type FbInboxData = {
   page: number;
   limit: number;
   counts: { pending: number; total: number };
+  serviceOptions?: FbServiceOption[];
+  dynamicColumnsByService?: Record<string, FbDynamicColumn[]>;
+  staticColumnsByService?: Record<string, string[]>;
 };
 
 export type FbInboxParams = {

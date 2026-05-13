@@ -1,9 +1,15 @@
-"use client";
+﻿"use client";
 
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useRouter } from '@/navigation';
+import { useRouter } from '@/navigation';
 import apiClient from '@/lib/api-client';
-import { useFbInbox, useFbTimeline, FbInboxItem } from '@/hooks/department/fb/useFbInbox';
+import {
+  useFbInbox,
+  useFbTimeline,
+  FbInboxItem,
+  FbDynamicColumn,
+  FbServiceOption,
+} from '@/hooks/department/fb/useFbInbox';
 import type { TabConfig } from './roleConfig';
 import FbTimelineSection from './FbTimelineSection';
 
@@ -21,6 +27,15 @@ const STATUS_STYLE: Record<string, { bg: string; color: string }> = {
   RBI:      { bg: '#fff7ed', color: '#c2410c' },
   REVERTED: { bg: '#fff7ed', color: '#c2410c' },
 };
+
+type StaticColumnKey =
+  | 'applicationId'
+  | 'locality'
+  | 'currentStatus'
+  | 'currentRole'
+  | 'ulbOfficial'
+  | 'serviceLevelGuarantee'
+  | 'action';
 
 type MiddleSectionProps = {
   tabs: TabConfig[];
@@ -43,12 +58,12 @@ function TimelineModal({ submissionId, onClose }: { submissionId: number; onClos
       >
         <div className="d-flex align-items-center justify-content-between" style={{ padding: '14px 20px', borderBottom: '1px solid #e5e7eb' }}>
           <h3 style={{ margin: 0, fontSize: '1rem', fontWeight: 700, color: '#111827' }}>
-            📋 Timeline — Application #{submissionId}
+            ðŸ“‹ Timeline â€” Application #{submissionId}
           </h3>
           <button
             onClick={onClose}
             style={{ background: 'none', border: 'none', fontSize: '1.25rem', cursor: 'pointer', color: '#6b7280', lineHeight: 1 }}
-          >✕</button>
+          >âœ•</button>
         </div>
         <div style={{ overflowY: 'auto', padding: '16px 20px' }}>
           <FbTimelineSection timeline={timeline} loading={isLoading} />
@@ -63,9 +78,9 @@ const DISPLAY_PAGE_SIZE = 10;   // Items per page to display
 const MAX_PAGES = 1000;         // Maximum pages allowed
 
 function formatDate(value?: string | null) {
-  if (!value) return '—';
+  if (!value) return 'â€”';
   const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return '—';
+  if (Number.isNaN(date.getTime())) return 'â€”';
   return date.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
 }
 
@@ -76,9 +91,49 @@ function daysRemaining(value?: string | null) {
   return Math.ceil((target.getTime() - new Date().getTime()) / (1000 * 60 * 60 * 24));
 }
 
-export function MiddleSection({ tabs, statusFilter, initialTab, enabled }: MiddleSectionProps) {
+function formatDynamicFieldValue(value: unknown) {
+  if (value === null || value === undefined || value === '') return '-';
+  if (typeof value === 'object') {
+    if (Array.isArray(value)) {
+      return value.length ? value.map((item) => formatDynamicFieldValue(item)).join(', ') : '-';
+    }
+    const maybeFile = value as { fileName?: string };
+    return maybeFile.fileName || '-';
+  }
+  return String(value);
+}
+
+const STATIC_COLUMN_LABELS: Record<StaticColumnKey, string> = {
+  applicationId: 'Application ID',
+  locality: 'Locality',
+  currentStatus: 'Current Status',
+  currentRole: 'Current Role',
+  ulbOfficial: 'ULB Official',
+  serviceLevelGuarantee: 'Service level Guarantee',
+  action: 'Action',
+};
+
+const DEFAULT_STATIC_COLUMNS: StaticColumnKey[] = [
+  'applicationId',
+  'ulbOfficial',
+  'locality',
+  'serviceLevelGuarantee',
+  'currentStatus',
+  'currentRole',
+];
+
+const STATIC_RENDER_ORDER: StaticColumnKey[] = [
+  'applicationId',
+  'ulbOfficial',
+  'locality',
+  'serviceLevelGuarantee',
+  'currentStatus',
+  'currentRole',
+];
+
+export function MiddleSection({ tabs, initialTab, enabled }: MiddleSectionProps) {
   const router = useRouter();
-  const [activeTab, setActiveTab] = useState(initialTab || (tabs[0]?.key ?? 'pending'));
+  const activeTab = initialTab || (tabs[0]?.key ?? 'pending');
   const [searchId, setSearchId] = useState('');
   const [mobileSearch, setMobileSearch] = useState('');
   const [assignMode, setAssignMode] = useState<'all' | 'me'>('me');
@@ -90,6 +145,9 @@ export function MiddleSection({ tabs, statusFilter, initialTab, enabled }: Middl
   const [page, setPage] = useState(1);
   const [timelineId, setTimelineId] = useState<number | null>(null);
   const [allInboxItems, setAllInboxItems] = useState<FbInboxItem[] | null>(null);
+  const [allServiceOptions, setAllServiceOptions] = useState<FbServiceOption[]>([]);
+  const [allDynamicColumnsByService, setAllDynamicColumnsByService] = useState<Record<string, FbDynamicColumn[]>>({});
+  const [allStaticColumnsByService, setAllStaticColumnsByService] = useState<Record<string, string[]>>({});
 
   const { data, isLoading } = useFbInbox({
     tab: assignMode === 'all' ? activeTab : 'pending',
@@ -105,11 +163,11 @@ export function MiddleSection({ tabs, statusFilter, initialTab, enabled }: Middl
     enabled: assignMode === 'me' && enabled,
   });
 
-  const allItems: FbInboxItem[] = data?.items ?? [];
-  const forwardedItems: FbInboxItem[] = forwardedData?.items ?? [];
-  const serverTotal: number = data?.total ?? 0;
-  const totalPages = Math.max(1, Math.ceil(serverTotal / PAGE_SIZE));
-
+  const allItems = useMemo<FbInboxItem[]>(() => data?.items ?? [], [data?.items]);
+  const forwardedItems = useMemo<FbInboxItem[]>(
+    () => forwardedData?.items ?? [],
+    [forwardedData?.items],
+  );
   const mergedMeItems = useMemo(() => {
     if (assignMode !== 'me') return allItems;
     const combined = [...allItems, ...forwardedItems];
@@ -118,7 +176,6 @@ export function MiddleSection({ tabs, statusFilter, initialTab, enabled }: Middl
 
   useEffect(() => {
     if (assignMode !== 'all' || !enabled || !data || !tabs.length) {
-      setAllInboxItems(null);
       return;
     }
 
@@ -184,8 +241,36 @@ export function MiddleSection({ tabs, statusFilter, initialTab, enabled }: Middl
           new Map(combinedItems.map((item) => [item.submissionId, item])).values()
         );
 
+        const mergedServiceOptions = Array.from(
+          new Map(
+            [...firstPageResponses, ...extraResponses]
+              .flatMap((response) =>
+                Array.isArray(response.data?.serviceOptions)
+                  ? response.data.serviceOptions
+                  : [],
+              )
+              .map((option) => [option.serviceId, option]),
+          ).values(),
+        ).sort((a, b) => a.serviceName.localeCompare(b.serviceName));
+
+        const mergedDynamicColumnsByService = Object.assign(
+          {},
+          ...[...firstPageResponses, ...extraResponses].map(
+            (response) => response.data?.dynamicColumnsByService || {},
+          ),
+        );
+        const mergedStaticColumnsByService = Object.assign(
+          {},
+          ...[...firstPageResponses, ...extraResponses].map(
+            (response) => response.data?.staticColumnsByService || {},
+          ),
+        );
+
         setAllInboxItems(deduplicatedItems);
-      } catch (error) {
+        setAllServiceOptions(mergedServiceOptions);
+        setAllDynamicColumnsByService(mergedDynamicColumnsByService);
+        setAllStaticColumnsByService(mergedStaticColumnsByService);
+      } catch {
         if (abortController.signal.aborted) return;
         setAllInboxItems(allItems);
       }
@@ -199,6 +284,104 @@ export function MiddleSection({ tabs, statusFilter, initialTab, enabled }: Middl
   }, [assignMode, allItems, data, enabled, tabs]);
 
   const items = assignMode === 'all' && allInboxItems ? allInboxItems : mergedMeItems;
+  const serviceOptions = useMemo(() => {
+    if (assignMode === 'all' && allServiceOptions.length > 0) {
+      return allServiceOptions;
+    }
+
+    const merged = [
+      ...(data?.serviceOptions || []),
+      ...(forwardedData?.serviceOptions || []),
+    ];
+
+    if (merged.length > 0) {
+      return Array.from(
+        new Map(merged.map((option) => [option.serviceId, option])).values(),
+      ).sort((a, b) => a.serviceName.localeCompare(b.serviceName));
+    }
+
+    return Array.from(
+      new Map(
+        items.map((item) => [
+          item.serviceId,
+          { serviceId: item.serviceId, serviceName: item.serviceName },
+        ]),
+      ).values(),
+    ).sort((a, b) => a.serviceName.localeCompare(b.serviceName));
+  }, [assignMode, allServiceOptions, data?.serviceOptions, forwardedData?.serviceOptions, items]);
+
+  const dynamicColumnsByService = useMemo(() => {
+    if (assignMode === 'all') {
+      return allDynamicColumnsByService;
+    }
+
+    return {
+      ...(data?.dynamicColumnsByService || {}),
+      ...(forwardedData?.dynamicColumnsByService || {}),
+    };
+  }, [assignMode, allDynamicColumnsByService, data?.dynamicColumnsByService, forwardedData?.dynamicColumnsByService]);
+  const staticColumnsByService = useMemo(() => {
+    if (assignMode === 'all') {
+      return allStaticColumnsByService;
+    }
+
+    return {
+      ...(data?.staticColumnsByService || {}),
+      ...(forwardedData?.staticColumnsByService || {}),
+    };
+  }, [assignMode, allStaticColumnsByService, data?.staticColumnsByService, forwardedData?.staticColumnsByService]);
+
+  const selectedSubtype = subtype || serviceOptions[0]?.serviceId || '';
+  const selectedDynamicColumns = useMemo(
+    () =>
+      selectedSubtype
+        ? dynamicColumnsByService[selectedSubtype] || []
+        : [],
+    [dynamicColumnsByService, selectedSubtype],
+  );
+  const selectedStaticColumns = useMemo<StaticColumnKey[]>(() => {
+    if (!selectedSubtype) {
+      return DEFAULT_STATIC_COLUMNS;
+    }
+
+    const configuredColumns = staticColumnsByService[selectedSubtype];
+    if (!Array.isArray(configuredColumns)) {
+      return DEFAULT_STATIC_COLUMNS;
+    }
+
+    return configuredColumns
+      .filter((column): column is StaticColumnKey => column in STATIC_COLUMN_LABELS)
+      .filter((column) => column !== 'action');
+  }, [selectedSubtype, staticColumnsByService]);
+  const useDynamicColumns = Boolean(selectedSubtype && selectedDynamicColumns.length > 0);
+  const visibleStaticColumnsOrdered = useMemo(
+    () =>
+      STATIC_RENDER_ORDER.filter((column) =>
+        selectedStaticColumns.includes(column),
+      ),
+    [selectedStaticColumns],
+  );
+  const tableHeaders = useMemo(() => {
+    const staticBeforeDynamic = visibleStaticColumnsOrdered.filter(
+      (column) => column === 'applicationId',
+    );
+    const staticAfterDynamic = visibleStaticColumnsOrdered.filter(
+      (column) => column !== 'applicationId',
+    );
+
+    return [
+      ...staticBeforeDynamic.map((column) => STATIC_COLUMN_LABELS[column]),
+      ...(useDynamicColumns
+        ? selectedDynamicColumns.map(
+            (column) =>
+              column.customDisplayLabel || column.originalFieldLabel,
+          )
+        : []),
+      ...staticAfterDynamic.map((column) => STATIC_COLUMN_LABELS[column]),
+      STATIC_COLUMN_LABELS.action,
+    ];
+  }, [selectedDynamicColumns, useDynamicColumns, visibleStaticColumnsOrdered]);
+  const tableColumnCount = tableHeaders.length;
 
   const statusOptions = useMemo(() => {
     return Array.from(new Set(items.map((item) => item.statusLabel || item.status || 'Unknown'))).filter(Boolean).sort();
@@ -214,13 +397,13 @@ export function MiddleSection({ tabs, statusFilter, initialTab, enabled }: Middl
   }, [items]);
 
   const subtypeOptions = useMemo(() => {
-    return Array.from(new Set(items.map((item) => item.serviceName || 'Unknown'))).filter(Boolean);
-  }, [items]);
+    return serviceOptions;
+  }, [serviceOptions]);
 
   const subtypeOptionCounts = useMemo(() => {
     const counts = new Map<string, number>();
     items.forEach((item) => {
-      const key = String(item.serviceName || 'Unknown');
+      const key = String(item.serviceId || '');
       counts.set(key, (counts.get(key) || 0) + 1);
     });
     return counts;
@@ -252,8 +435,8 @@ export function MiddleSection({ tabs, statusFilter, initialTab, enabled }: Middl
         String(item.unitName || '').toLowerCase().includes(keyword)
       );
     }
-    if (subtype) {
-      result = result.filter((item) => item.serviceName === subtype);
+    if (selectedSubtype) {
+      result = result.filter((item) => item.serviceId === selectedSubtype);
     }
     if (locality) {
       result = result.filter((item) => (item.unitName || item.investorName) === locality);
@@ -270,7 +453,7 @@ export function MiddleSection({ tabs, statusFilter, initialTab, enabled }: Middl
       result = result.filter((item) => statusSelections.includes(item.statusLabel || item.status || ''));
     }
     return result;
-  }, [items, searchId, mobileSearch, subtype, locality, fromDate, toDate, statusSelections]);
+  }, [items, searchId, mobileSearch, selectedSubtype, locality, fromDate, toDate, statusSelections]);
 
   // Calculate display pagination
   const totalFilteredItems = filteredItems.length;
@@ -278,18 +461,6 @@ export function MiddleSection({ tabs, statusFilter, initialTab, enabled }: Middl
   const displayPageStart = (page - 1) * DISPLAY_PAGE_SIZE;
   const displayPageEnd = Math.min(displayPageStart + DISPLAY_PAGE_SIZE, totalFilteredItems);
   const displayItems = filteredItems.slice(displayPageStart, displayPageEnd);
-
-  const handleTabChange = (key: string) => {
-    setActiveTab(key);
-    setPage(1);
-    setSearchId('');
-    setMobileSearch('');
-    setSubtype('');
-    setLocality('');
-    setFromDate('');
-    setToDate('');
-    setStatusSelections([]);
-  };
 
   const clearFilters = () => {
     setAssignMode('all');
@@ -301,6 +472,228 @@ export function MiddleSection({ tabs, statusFilter, initialTab, enabled }: Middl
     setSearchId('');
     setMobileSearch('');
     setPage(1);
+  };
+
+  const renderStaticColumnCell = (
+    column: StaticColumnKey,
+    item: FbInboxItem,
+    status: string,
+    sStyle: { bg: string; color: string },
+    days: number | null,
+    slaBreached: boolean,
+  ) => {
+    switch (column) {
+      case 'applicationId':
+        return (
+          <td
+            key={`${item.submissionId}-applicationId`}
+            style={{ padding: '16px 18px', borderBottom: '1px solid #f3f4f6' }}
+          >
+            <div
+              style={{
+                fontSize: '0.92rem',
+                fontWeight: 700,
+                color: '#991b1b',
+              }}
+            >
+              PG-PGR-{item.submissionId}
+            </div>
+            <div
+              style={{ marginTop: 4, fontSize: '0.82rem', color: '#6b7280' }}
+            >
+              {item.serviceName || 'Service name unavailable'}
+            </div>
+          </td>
+        );
+      case 'locality':
+        return (
+          <td
+            key={`${item.submissionId}-locality`}
+            style={{ padding: '16px 18px', borderBottom: '1px solid #f3f4f6' }}
+          >
+            <div
+              style={{
+                fontSize: '0.92rem',
+                fontWeight: 600,
+                color: '#111827',
+              }}
+            >
+              {item.unitName || item.investorName || 'â€”'}
+            </div>
+            <div
+              style={{ marginTop: 4, fontSize: '0.82rem', color: '#6b7280' }}
+            >
+              {formatDate(item.receivedDate)}
+            </div>
+          </td>
+        );
+      case 'currentStatus':
+        return (
+          <td
+            key={`${item.submissionId}-currentStatus`}
+            style={{ padding: '16px 18px', borderBottom: '1px solid #f3f4f6' }}
+          >
+            <span
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 8,
+                padding: '8px 12px',
+                borderRadius: 999,
+                background: sStyle.bg,
+                color: sStyle.color,
+                fontSize: '0.85rem',
+                fontWeight: 700,
+              }}
+            >
+              {status}
+            </span>
+          </td>
+        );
+      case 'currentRole':
+        return (
+          <td
+            key={`${item.submissionId}-currentRole`}
+            style={{
+              padding: '16px 18px',
+              borderBottom: '1px solid #f3f4f6',
+              color: '#374151',
+              fontSize: '0.9rem',
+            }}
+          >
+            {item.processName || 'â€”'}
+          </td>
+        );
+      case 'ulbOfficial':
+        return (
+          <td
+            key={`${item.submissionId}-ulbOfficial`}
+            style={{
+              padding: '16px 18px',
+              borderBottom: '1px solid #f3f4f6',
+              color: '#374151',
+              fontSize: '0.9rem',
+            }}
+          >
+            {item.department || 'â€”'}
+          </td>
+        );
+      case 'serviceLevelGuarantee':
+        return (
+          <td
+            key={`${item.submissionId}-serviceLevelGuarantee`}
+            style={{
+              padding: '16px 18px',
+              borderBottom: '1px solid #f3f4f6',
+              display: 'flex',
+              alignItems: 'center',
+              gap: 12,
+            }}
+          >
+            <div
+              style={{
+                minWidth: 38,
+                minHeight: 38,
+                borderRadius: '50%',
+                display: 'grid',
+                placeItems: 'center',
+                color: '#fff',
+                fontWeight: 700,
+                background: slaBreached ? '#b91c1c' : '#15803d',
+              }}
+            >
+              {days !== null ? Math.max(days, 0) : 'â€”'}
+            </div>
+            <div style={{ display: 'grid', gap: 4 }}>
+              <div
+                style={{
+                  fontSize: '0.9rem',
+                  fontWeight: 700,
+                  color: slaBreached ? '#b91c1c' : '#15803d',
+                }}
+              >
+                {slaBreached ? 'Breached' : 'On track'}
+              </div>
+              <div style={{ fontSize: '0.8rem', color: '#6b7280' }}>
+                {item.dueAt ? formatDate(item.dueAt) : 'No deadline'}
+              </div>
+            </div>
+          </td>
+        );
+      case 'action':
+        return (
+          <td
+            key={`${item.submissionId}-action`}
+            style={{ padding: '16px 18px', borderBottom: '1px solid #f3f4f6' }}
+          >
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+              {item.status !== 'A' && item.statusLabel !== 'Approved' && (
+                <button
+                  title="View / Process Application"
+                  onClick={() =>
+                    router.push(
+                      `/department/fb-dashboard/application/${item.submissionId}`,
+                    )
+                  }
+                  style={{
+                    background: '#2563eb',
+                    color: '#fff',
+                    border: 'none',
+                    borderRadius: 6,
+                    padding: '6px 12px',
+                    fontSize: '0.82rem',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                  }}
+                >
+                  Process
+                </button>
+              )}
+
+              <button
+                title="Print Application"
+                onClick={() =>
+                  window.open(
+                    `/en/department/fb-dashboard/application/${item.submissionId}/print`,
+                    '_blank',
+                  )
+                }
+                style={{
+                  background: '#f0fdf4',
+                  color: '#15803d',
+                  border: '1px solid #bbf7d0',
+                  borderRadius: 6,
+                  padding: '6px 12px',
+                  fontSize: '0.82rem',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                }}
+              >
+                Print
+              </button>
+
+              <button
+                title="View Timeline"
+                onClick={() => setTimelineId(item.submissionId)}
+                style={{
+                  background: '#faf5ff',
+                  color: '#7c3aed',
+                  border: '1px solid #e9d5ff',
+                  borderRadius: 6,
+                  padding: '6px 12px',
+                  fontSize: '0.82rem',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                }}
+              >
+                Timeline
+              </button>
+            </div>
+          </td>
+        );
+      default:
+        return null;
+    }
   };
 
   return (
@@ -320,7 +713,7 @@ export function MiddleSection({ tabs, statusFilter, initialTab, enabled }: Middl
           </div>
 
           <div style={{ marginBottom: 18 }}>
-            <div className="d-flex gap-6">
+              <div className="d-flex gap-6">
               <label className="d-flex align-items-center" style={{ gap: 10, cursor: 'pointer' }}>
                 <input
                   type="radio"
@@ -347,15 +740,14 @@ export function MiddleSection({ tabs, statusFilter, initialTab, enabled }: Middl
           <div style={{ marginBottom: 18 }}>
             <label style={{ display: 'block', marginBottom: 8, fontSize: '0.82rem', fontWeight: 700, color: '#374151' }}>Service Name</label>
             <select
-              value={subtype}
+              value={selectedSubtype}
               onChange={(e) => setSubtype(e.target.value)}
               className="w-100"
               style={{ borderRadius: 10, border: '1px solid #d1d5db', padding: '10px 12px', fontSize: '0.9rem', outline: 'none' }}
             >
-              <option value="">Select/Type</option>
               {subtypeOptions.map((option) => (
-                <option key={option} value={option}>
-                  {option} {subtypeOptionCounts.get(option) ? `(${subtypeOptionCounts.get(option)})` : ''}
+                <option key={option.serviceId} value={option.serviceId}>
+                  {option.serviceId} - {option.serviceName} {subtypeOptionCounts.get(option.serviceId) ? `(${subtypeOptionCounts.get(option.serviceId)})` : ''}
                 </option>
               ))}
             </select>
@@ -466,7 +858,7 @@ export function MiddleSection({ tabs, statusFilter, initialTab, enabled }: Middl
             <table className="w-100" style={{ minWidth: 860, borderCollapse: 'collapse' }}>
               <thead>
                 <tr style={{ background: '#fafafa' }}>
-                  {['Application ID', 'Locality', 'Current Status', 'Current Role', 'ULB Official', 'Service level Guarantee', 'Action'].map((heading) => (
+                  {tableHeaders.map((heading) => (
                     <th
                       key={heading}
                       style={{ padding: '14px 18px', textAlign: 'left', fontSize: '0.8rem', fontWeight: 700, color: '#374151', borderBottom: '1px solid #e5e7eb', whiteSpace: 'nowrap' }}
@@ -480,7 +872,7 @@ export function MiddleSection({ tabs, statusFilter, initialTab, enabled }: Middl
                 {isLoading ? (
                   [...Array(7)].map((_, rowIndex) => (
                     <tr key={rowIndex}>
-                      {[...Array(7)].map((_, cellIndex) => (
+                      {[...Array(tableColumnCount)].map((_, cellIndex) => (
                         <td key={cellIndex} style={{ padding: '16px 18px' }}>
                           <div style={{ height: 16, background: '#f3f4f6', borderRadius: 6, width: cellIndex === 0 ? '70%' : '100%' }} />
                         </td>
@@ -489,7 +881,7 @@ export function MiddleSection({ tabs, statusFilter, initialTab, enabled }: Middl
                   ))
                 ) : displayItems.length === 0 ? (
                   <tr>
-                    <td colSpan={7} style={{ padding: 40, textAlign: 'center', color: '#6b7280', fontSize: '0.95rem' }}>
+                    <td colSpan={tableColumnCount} style={{ padding: 40, textAlign: 'center', color: '#6b7280', fontSize: '0.95rem' }}>
                       No records match your filters.
                     </td>
                   </tr>
@@ -499,103 +891,54 @@ export function MiddleSection({ tabs, statusFilter, initialTab, enabled }: Middl
                     const sStyle = STATUS_STYLE[String(item.status || status).toUpperCase()] ?? { bg: '#f3f4f6', color: '#374151' };
                     const days = daysRemaining(item.dueAt);
                     const slaBreached = item.slaBreached || (days !== null && days < 0);
+                    const staticColumnsBeforeDynamic = visibleStaticColumnsOrdered.filter(
+                      (column) => column === 'applicationId',
+                    );
+                    const staticColumnsAfterDynamic = visibleStaticColumnsOrdered.filter(
+                      (column) => column !== 'applicationId',
+                    );
                     return (
                       <tr key={`${item.submissionId ?? 'item'}-${idx}`} style={{ background: idx % 2 === 0 ? '#fff' : '#fbfbfb' }}>
-                        <td style={{ padding: '16px 18px', borderBottom: '1px solid #f3f4f6' }}>
-                          <div style={{ fontSize: '0.92rem', fontWeight: 700, color: '#991b1b' }}>PG-PGR-{item.submissionId}</div>
-                          <div style={{ marginTop: 4, fontSize: '0.82rem', color: '#6b7280' }}>{item.serviceName || 'Service name unavailable'}</div>
-                        </td>
-                        <td style={{ padding: '16px 18px', borderBottom: '1px solid #f3f4f6' }}>
-                          <div style={{ fontSize: '0.92rem', fontWeight: 600, color: '#111827' }}>{item.unitName || item.investorName || '—'}</div>
-                          <div style={{ marginTop: 4, fontSize: '0.82rem', color: '#6b7280' }}>{formatDate(item.receivedDate)}</div>
-                        </td>
-                        <td style={{ padding: '16px 18px', borderBottom: '1px solid #f3f4f6' }}>
-                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, padding: '8px 12px', borderRadius: 999, background: sStyle.bg, color: sStyle.color, fontSize: '0.85rem', fontWeight: 700 }}>
-                            {status}
-                          </span>
-                        </td>
-                        <td style={{ padding: '16px 18px', borderBottom: '1px solid #f3f4f6', color: '#374151', fontSize: '0.9rem' }}>
-                          {item.processName || '—'}
-                        </td>
-                        <td style={{ padding: '16px 18px', borderBottom: '1px solid #f3f4f6', color: '#374151', fontSize: '0.9rem' }}>
-                          {item.department || '—'}
-                        </td>
-                        <td style={{ padding: '16px 18px', borderBottom: '1px solid #f3f4f6', display: 'flex', alignItems: 'center', gap: 12 }}>
-                          <div style={{ minWidth: 38, minHeight: 38, borderRadius: '50%', display: 'grid', placeItems: 'center', color: '#fff', fontWeight: 700, background: slaBreached ? '#b91c1c' : '#15803d' }}>
-                            {days !== null ? Math.max(days, 0) : '—'}
-                          </div>
-                          <div style={{ display: 'grid', gap: 4 }}>
-                            <div style={{ fontSize: '0.9rem', fontWeight: 700, color: slaBreached ? '#b91c1c' : '#15803d' }}>
-                              {slaBreached ? 'Breached' : 'On track'}
-                            </div>
-                            <div style={{ fontSize: '0.8rem', color: '#6b7280' }}>{item.dueAt ? formatDate(item.dueAt) : 'No deadline'}</div>
-                          </div>
-                        </td>
-                        <td style={{ padding: '16px 18px', borderBottom: '1px solid #f3f4f6' }}>
-                          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                            {item.status !== 'A' && item.statusLabel !== 'Approved' && (
-                              <button
-                                title="View / Process Application"
-                                onClick={() =>
-                                  router.push(
-                                    `/department/fb-dashboard/application/${item.submissionId}`,
-                                  )
-                                }
-                                style={{
-                                  background: '#2563eb',
-                                  color: '#fff',
-                                  border: 'none',
-                                  borderRadius: 6,
-                                  padding: '6px 12px',
-                                  fontSize: '0.82rem',
-                                  fontWeight: 700,
-                                  cursor: 'pointer',
-                                }}
+                        {staticColumnsBeforeDynamic.map((column) =>
+                          renderStaticColumnCell(
+                            column,
+                            item,
+                            status,
+                            sStyle,
+                            days,
+                            slaBreached,
+                          ),
+                        )}
+                        {useDynamicColumns
+                          ? selectedDynamicColumns.map((column) => (
+                              <td
+                                key={`${item.submissionId}-${column.fieldCode}`}
+                                style={{ padding: '16px 18px', borderBottom: '1px solid #f3f4f6' }}
                               >
-                                Process
-                              </button>
-                            )}
-
-                            <button
-                              title="Print Application"
-                              onClick={() =>
-                                window.open(
-                                  `/en/department/fb-dashboard/application/${item.submissionId}/print`,
-                                  '_blank',
-                                )
-                              }
-                              style={{
-                                background: '#f0fdf4',
-                                color: '#15803d',
-                                border: '1px solid #bbf7d0',
-                                borderRadius: 6,
-                                padding: '6px 12px',
-                                fontSize: '0.82rem',
-                                fontWeight: 700,
-                                cursor: 'pointer',
-                              }}
-                            >
-                              Print
-                            </button>
-
-                            <button
-                              title="View Timeline"
-                              onClick={() => setTimelineId(item.submissionId)}
-                              style={{
-                                background: '#faf5ff',
-                                color: '#7c3aed',
-                                border: '1px solid #e9d5ff',
-                                borderRadius: 6,
-                                padding: '6px 12px',
-                                fontSize: '0.82rem',
-                                fontWeight: 700,
-                                cursor: 'pointer',
-                              }}
-                            >
-                              Timeline
-                            </button>
-                          </div>
-                        </td>
+                                <div style={{ fontSize: '0.92rem', fontWeight: 600, color: '#111827' }}>
+                                  {formatDynamicFieldValue(item.dynamicFields?.[column.fieldCode])}
+                                </div>
+                              </td>
+                            ))
+                          : null}
+                        {staticColumnsAfterDynamic.map((column) =>
+                          renderStaticColumnCell(
+                            column,
+                            item,
+                            status,
+                            sStyle,
+                            days,
+                            slaBreached,
+                          ),
+                        )}
+                        {renderStaticColumnCell(
+                          'action',
+                          item,
+                          status,
+                          sStyle,
+                          days,
+                          slaBreached,
+                        )}
                       </tr>
                     );
                   })
@@ -614,7 +957,7 @@ export function MiddleSection({ tabs, statusFilter, initialTab, enabled }: Middl
                   onClick={() => setPage(1)}
                   disabled={page === 1}
                   style={{ borderRadius: 10, border: '1px solid #d1d5db', padding: '10px 14px', background: page === 1 ? '#f3f4f6' : '#fff', color: page === 1 ? '#9ca3af' : '#374151', cursor: page === 1 ? 'not-allowed' : 'pointer' }}
-                >«</button>
+                >Â«</button>
                 <button
                   onClick={() => setPage((p) => Math.max(1, p - 1))}
                   disabled={page === 1}
@@ -643,7 +986,7 @@ export function MiddleSection({ tabs, statusFilter, initialTab, enabled }: Middl
                   onClick={() => setPage(totalDisplayPages)}
                   disabled={page === totalDisplayPages}
                   style={{ borderRadius: 10, border: '1px solid #d1d5db', padding: '10px 14px', background: page === totalDisplayPages ? '#f3f4f6' : '#fff', color: page === totalDisplayPages ? '#9ca3af' : '#374151', cursor: page === totalDisplayPages ? 'not-allowed' : 'pointer' }}
-                >»</button>
+                >Â»</button>
               </div>
             </div>
           )}
@@ -654,3 +997,4 @@ export function MiddleSection({ tabs, statusFilter, initialTab, enabled }: Middl
     </div>
   );
 }
+

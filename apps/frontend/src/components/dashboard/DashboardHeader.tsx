@@ -175,18 +175,6 @@ export default function DashboardHeader() {
         { label: "Reports", href: "/dashboard/reports" },
       ],
     },
-    ...(user?.roleName === "TENANT_ADMIN"
-      ? [
-          {
-            id: "config",
-            label: "Config",
-            icon: "pi pi-cog",
-            href: "/dashboard/config",
-            submenus: [],
-            isDirect: true,
-          },
-        ]
-      : []),
     {
       id: "manageTenant",
       label: "Manage Tenant",
@@ -308,6 +296,18 @@ export default function DashboardHeader() {
         { label: "Execute Test Cases", href: "/admin/test-case-execution" },
       ],
     },
+    ...(user?.roleName === "TENANT_ADMIN"
+      ? [
+          {
+            id: "config",
+            label: "Column Configuration",
+            icon: "pi pi-cog",
+            href: "/admin/config",
+            submenus: [],
+            isDirect: true,
+          },
+        ]
+      : []),
   ];
 
   const pathname = usePathname();

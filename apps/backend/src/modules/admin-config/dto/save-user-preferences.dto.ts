@@ -1,4 +1,11 @@
-import { IsArray, IsInt, IsNotEmpty, IsString, ValidateNested } from 'class-validator';
+import {
+  IsArray,
+  IsInt,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  ValidateNested,
+} from 'class-validator';
 import { Type } from 'class-transformer';
 
 export class FieldPreferenceDto {
@@ -27,4 +34,9 @@ export class SaveUserPreferencesDto {
   @ValidateNested({ each: true })
   @Type(() => FieldPreferenceDto)
   fields: FieldPreferenceDto[];
+
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  staticPreferences?: string[];
 }

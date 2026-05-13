@@ -9,7 +9,12 @@ import { Public } from '../../common/public.decorator';
 import { SkipResourceCheck } from '../../common/skip-resource-check.decorator';
 
 type AuthReq = {
-  user?: { id?: string | number; roleId?: string | number; role?: { id?: string | number } };
+  user?: {
+    id?: string | number;
+    roleId?: string | number;
+    role?: { id?: string | number };
+    tenant_id?: string | number | null;
+  };
   ip?: string;
 };
 
@@ -103,6 +108,8 @@ export class FbDashboardController {
 
     return this.service.getInbox({
       userId,
+      userTenantId:
+        req.user?.tenant_id != null ? Number(req.user.tenant_id) : null,
       userRoleId,
       tab:       tab       ? String(tab).trim()       : undefined,
       serviceId: serviceId ? String(serviceId).trim() : undefined,
