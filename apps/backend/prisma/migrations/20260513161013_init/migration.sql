@@ -165,6 +165,9 @@ CREATE TABLE "user_logs" (
 CREATE TABLE "userdashboardpreference" (
     "id" BIGSERIAL NOT NULL,
     "user_id" BIGINT NOT NULL,
+    "tenant_id" INTEGER NOT NULL,
+    "role_id" INTEGER NOT NULL,
+    "service_id" VARCHAR(20) NOT NULL,
     "dashboard_key" VARCHAR(100) NOT NULL DEFAULT 'fb-dashboard',
     "column_order" JSONB NOT NULL DEFAULT '[]',
     "visible_columns" JSONB NOT NULL DEFAULT '[]',
@@ -2558,7 +2561,10 @@ CREATE INDEX "idx_user_logs_created_at" ON "user_logs"("created_at");
 CREATE INDEX "idx_userdashboardpreference_user_id" ON "userdashboardpreference"("user_id");
 
 -- CreateIndex
-CREATE UNIQUE INDEX "userdashboardpreference_user_dashboard_key" ON "userdashboardpreference"("user_id", "dashboard_key");
+CREATE INDEX "idx_userdashboardpreference_context" ON "userdashboardpreference"("tenant_id", "role_id", "service_id");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "userdashboardpreference_user_context_dashboard_key" ON "userdashboardpreference"("user_id", "tenant_id", "role_id", "service_id", "dashboard_key");
 
 -- CreateIndex
 CREATE INDEX "idx_userpreferences_tenant_role" ON "userPreferences"("tenant_id", "role_id");

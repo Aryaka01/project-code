@@ -158,8 +158,8 @@ export type OfficerFormField = {
   helpText:    string | null;
   gridSpan:    number;
   preference:  number;
-  addMoreGroups?: any[];
-  payload?:    any;
+  addMoreGroups?: unknown[];
+  payload?:    unknown;
 };
 
 export type OfficerFormCategory = {
@@ -180,7 +180,7 @@ export type OfficerFormData = {
     statusCode: string;
     txnStatus: string;
     created: string;
-    bifurcationDetails?: any[];
+    bifurcationDetails?: unknown[];
   } | null;
 };
 
@@ -229,19 +229,14 @@ export const useFbCounts = (enabled = true) =>
     },
   });
 
-export type DashboardColumnKey =
-  | 'grievanceId'
-  | 'locality'
-  | 'currentStatus'
-  | 'ulbOfficial'
-  | 'serviceLevelGuarantee'
-  | 'action';
-
 export type UserDashboardPreference = {
   id?: string;
+  tenantId?: number | null;
+  roleId?: number | null;
+  serviceId?: string | null;
   dashboardKey: string;
-  columnOrder: DashboardColumnKey[];
-  visibleColumns: DashboardColumnKey[];
+  columnOrder: string[];
+  visibleColumns: string[];
   sortOrder: 'fifo' | 'lifo' | null;
   createdAt: string | null;
   updatedAt: string | null;
@@ -249,18 +244,24 @@ export type UserDashboardPreference = {
 
 export type SaveUserDashboardPreferencePayload = {
   dashboardKey?: string;
-  columnOrder: DashboardColumnKey[];
-  visibleColumns: DashboardColumnKey[];
+  serviceId: string;
+  columnOrder: string[];
+  visibleColumns: string[];
   sortOrder?: 'fifo' | 'lifo' | null;
 };
 
-export const useUserDashboardPreference = (dashboardKey = 'fb-dashboard', enabled = true) =>
+export const useUserDashboardPreference = (
+  serviceId?: string,
+  dashboardKey = 'fb-dashboard',
+  enabled = true,
+) =>
   useQuery<UserDashboardPreference>({
-    queryKey: ['user-dashboard-preference', dashboardKey],
-    enabled,
+    queryKey: ['user-dashboard-preference', dashboardKey, serviceId || ''],
+    enabled: enabled && !!serviceId,
     queryFn: async () => {
       const qs = new URLSearchParams();
       qs.set('dashboardKey', dashboardKey);
+      qs.set('serviceId', String(serviceId || ''));
       const res = await apiClient.get(`/fb-dashboard/user-dashboard-preference?${qs.toString()}`);
       return res.data;
     },
@@ -275,7 +276,10 @@ export const useSaveUserDashboardPreference = () => {
       return res.data;
     },
     onSuccess: (data) => {
-      queryClient.setQueryData(['user-dashboard-preference', data.dashboardKey], data);
+      queryClient.setQueryData(
+        ['user-dashboard-preference', data.dashboardKey, data.serviceId || ''],
+        data,
+      );
     },
   });
 };

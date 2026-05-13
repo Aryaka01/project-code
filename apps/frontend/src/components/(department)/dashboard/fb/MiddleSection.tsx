@@ -9,6 +9,8 @@ import {
   FbInboxItem,
   FbDynamicColumn,
   FbServiceOption,
+  useSaveUserDashboardPreference,
+  useUserDashboardPreference,
 } from '@/hooks/department/fb/useFbInbox';
 import type { TabConfig } from './roleConfig';
 import FbTimelineSection from './FbTimelineSection';
@@ -44,6 +46,20 @@ type MiddleSectionProps = {
   initialTab?: string;
   enabled: boolean;
 };
+
+type OrderedColumnDescriptor =
+  | {
+      key: string;
+      label: string;
+      kind: 'static';
+      staticKey: StaticColumnKey;
+    }
+  | {
+      key: string;
+      label: string;
+      kind: 'dynamic';
+      fieldCode: string;
+    };
 
 function TimelineModal({ submissionId, onClose }: { submissionId: number; onClose: () => void }) {
   const { data: timeline = [], isLoading } = useFbTimeline(submissionId);
@@ -179,7 +195,12 @@ export function MiddleSection({ tabs, initialTab, enabled }: MiddleSectionProps)
   const [locality, setLocality] = useState('');
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
+  const [receivedDateSort, setReceivedDateSort] = useState<'desc' | 'asc'>('desc');
   const [statusSelections, setStatusSelections] = useState<string[]>([]);
+  const [isColumnOrderModalOpen, setIsColumnOrderModalOpen] = useState(false);
+  const [columnOrderDraft, setColumnOrderDraft] = useState<string[]>([]);
+  const [visibleColumnsDraft, setVisibleColumnsDraft] = useState<string[]>([]);
+  const [draggedColumnKey, setDraggedColumnKey] = useState<string | null>(null);
   const [page, setPage] = useState(1);
   const [timelineId, setTimelineId] = useState<number | null>(null);
   const [allInboxItems, setAllInboxItems] = useState<FbInboxItem[] | null>(null);
@@ -370,6 +391,12 @@ export function MiddleSection({ tabs, initialTab, enabled }: MiddleSectionProps)
   }, [assignMode, allStaticColumnsByService, data?.staticColumnsByService, forwardedData?.staticColumnsByService]);
 
   const selectedSubtype = subtype || serviceOptions[0]?.serviceId || '';
+  const userDashboardPreference = useUserDashboardPreference(
+    selectedSubtype || undefined,
+    'fb-dashboard',
+    enabled && !!selectedSubtype,
+  );
+  const saveUserDashboardPreference = useSaveUserDashboardPreference();
   const selectedDynamicColumns = useMemo(
     () =>
       selectedSubtype
@@ -399,26 +426,74 @@ export function MiddleSection({ tabs, initialTab, enabled }: MiddleSectionProps)
       ),
     [selectedStaticColumns],
   );
-  const tableHeaders = useMemo(() => {
-    const staticBeforeDynamic = visibleStaticColumnsOrdered.filter(
-      (column) => column === 'applicationId',
-    );
-    const staticAfterDynamic = visibleStaticColumnsOrdered.filter(
-      (column) => column !== 'applicationId',
-    );
-
-    return [
-      ...staticBeforeDynamic.map((column) => STATIC_COLUMN_LABELS[column]),
+  const availableOrderedColumns = useMemo<OrderedColumnDescriptor[]>(
+    () => [
+      ...visibleStaticColumnsOrdered.map((column) => ({
+        key: `static:${column}`,
+        label: STATIC_COLUMN_LABELS[column],
+        kind: 'static' as const,
+        staticKey: column,
+      })),
       ...(useDynamicColumns
-        ? selectedDynamicColumns.map(
-            (column) =>
-              column.customDisplayLabel || column.originalFieldLabel,
-          )
+        ? selectedDynamicColumns.map((column) => ({
+            key: `dynamic:${column.fieldCode}`,
+            label: column.customDisplayLabel || column.originalFieldLabel,
+            kind: 'dynamic' as const,
+            fieldCode: column.fieldCode,
+          }))
         : []),
-      ...staticAfterDynamic.map((column) => STATIC_COLUMN_LABELS[column]),
+    ],
+    [selectedDynamicColumns, useDynamicColumns, visibleStaticColumnsOrdered],
+  );
+  const savedColumnOrder = useMemo(
+    () => userDashboardPreference.data?.columnOrder || [],
+    [userDashboardPreference.data?.columnOrder],
+  );
+  const savedVisibleColumns = useMemo(
+    () => userDashboardPreference.data?.visibleColumns || [],
+    [userDashboardPreference.data?.visibleColumns],
+  );
+  const hasSavedDashboardPreference = Boolean(
+    userDashboardPreference.data?.id || userDashboardPreference.data?.createdAt,
+  );
+  const orderedColumns = useMemo<OrderedColumnDescriptor[]>(() => {
+    const availableByKey = new Map(
+      availableOrderedColumns.map((column) => [column.key, column] as const),
+    );
+    const ordered = savedColumnOrder
+      .map((key) => availableByKey.get(key))
+      .filter((column): column is OrderedColumnDescriptor => Boolean(column));
+    const missing = availableOrderedColumns.filter(
+      (column) => !savedColumnOrder.includes(column.key),
+    );
+    return [...ordered, ...missing];
+  }, [availableOrderedColumns, savedColumnOrder]);
+  const visibleColumnKeys = useMemo(() => {
+    if (!hasSavedDashboardPreference) {
+      return orderedColumns.map((column) => column.key);
+    }
+
+    const allowed = new Set(orderedColumns.map((column) => column.key));
+    const retainedVisibleColumns = savedVisibleColumns.filter((key) =>
+      allowed.has(key),
+    );
+    const newColumns = orderedColumns
+      .map((column) => column.key)
+      .filter((key) => !savedColumnOrder.includes(key));
+
+    return [...retainedVisibleColumns, ...newColumns];
+  }, [hasSavedDashboardPreference, orderedColumns, savedVisibleColumns, savedColumnOrder]);
+  const renderedColumns = useMemo(
+    () => orderedColumns.filter((column) => visibleColumnKeys.includes(column.key)),
+    [orderedColumns, visibleColumnKeys],
+  );
+  const tableHeaders = useMemo(
+    () => [
+      ...renderedColumns.map((column) => column.label),
       STATIC_COLUMN_LABELS.action,
-    ];
-  }, [selectedDynamicColumns, useDynamicColumns, visibleStaticColumnsOrdered]);
+    ],
+    [renderedColumns],
+  );
   const tableColumnCount = tableHeaders.length;
 
   const statusOptions = useMemo(() => {
@@ -437,15 +512,6 @@ export function MiddleSection({ tabs, initialTab, enabled }: MiddleSectionProps)
   const subtypeOptions = useMemo(() => {
     return serviceOptions;
   }, [serviceOptions]);
-
-  const subtypeOptionCounts = useMemo(() => {
-    const counts = new Map<string, number>();
-    items.forEach((item) => {
-      const key = String(item.serviceId || '');
-      counts.set(key, (counts.get(key) || 0) + 1);
-    });
-    return counts;
-  }, [items]);
 
   const localityOptions = useMemo(() => {
     return Array.from(new Set(items.map((item) => item.unitName || item.investorName || 'Unknown'))).filter(Boolean);
@@ -490,8 +556,13 @@ export function MiddleSection({ tabs, initialTab, enabled }: MiddleSectionProps)
     if (statusSelections.length > 0) {
       result = result.filter((item) => statusSelections.includes(item.statusLabel || item.status || ''));
     }
-    return result;
-  }, [items, searchId, mobileSearch, selectedSubtype, locality, fromDate, toDate, statusSelections]);
+
+    return [...result].sort((a, b) => {
+      const aTime = a.receivedDate ? new Date(a.receivedDate).getTime() : 0;
+      const bTime = b.receivedDate ? new Date(b.receivedDate).getTime() : 0;
+      return receivedDateSort === 'asc' ? aTime - bTime : bTime - aTime;
+    });
+  }, [items, searchId, mobileSearch, selectedSubtype, locality, fromDate, toDate, statusSelections, receivedDateSort]);
 
   // Calculate display pagination
   const totalFilteredItems = filteredItems.length;
@@ -506,10 +577,86 @@ export function MiddleSection({ tabs, initialTab, enabled }: MiddleSectionProps)
     setLocality('');
     setFromDate('');
     setToDate('');
+    setReceivedDateSort('desc');
     setStatusSelections([]);
     setSearchId('');
     setMobileSearch('');
     setPage(1);
+  };
+
+  const moveDraftColumn = (index: number, direction: -1 | 1) => {
+    setColumnOrderDraft((current) => {
+      const targetIndex = index + direction;
+      if (
+        index < 0 ||
+        targetIndex < 0 ||
+        index >= current.length ||
+        targetIndex >= current.length
+      ) {
+        return current;
+      }
+
+      const next = [...current];
+      const [moved] = next.splice(index, 1);
+      next.splice(targetIndex, 0, moved);
+      return next;
+    });
+  };
+
+  const openColumnOrderModal = () => {
+    const nextOrder = orderedColumns.map((column) => column.key);
+    setColumnOrderDraft(nextOrder);
+    setVisibleColumnsDraft(visibleColumnKeys);
+    setDraggedColumnKey(null);
+    setIsColumnOrderModalOpen(true);
+  };
+
+  const handleDraftVisibilityToggle = (columnKey: string) => {
+    setVisibleColumnsDraft((current) =>
+      current.includes(columnKey)
+        ? current.filter((key) => key !== columnKey)
+        : [...current, columnKey],
+    );
+  };
+
+  const handleColumnDrop = (targetKey: string) => {
+    if (!draggedColumnKey || draggedColumnKey === targetKey) {
+      return;
+    }
+
+    setColumnOrderDraft((current) => {
+      const next = [...current];
+      const fromIndex = next.indexOf(draggedColumnKey);
+      const targetIndex = next.indexOf(targetKey);
+      if (fromIndex === -1 || targetIndex === -1) {
+        return current;
+      }
+
+      next.splice(fromIndex, 1);
+      next.splice(targetIndex, 0, draggedColumnKey);
+      return next;
+    });
+    setDraggedColumnKey(null);
+  };
+
+  const handleSaveColumnPreference = async () => {
+    if (!selectedSubtype) {
+      return;
+    }
+
+    const filteredVisibleColumns = columnOrderDraft.filter((key) =>
+      visibleColumnsDraft.includes(key),
+    );
+
+    await saveUserDashboardPreference.mutateAsync({
+      dashboardKey: 'fb-dashboard',
+      serviceId: selectedSubtype,
+      columnOrder: columnOrderDraft,
+      visibleColumns: filteredVisibleColumns,
+      sortOrder: userDashboardPreference.data?.sortOrder || null,
+    });
+
+    setIsColumnOrderModalOpen(false);
   };
 
   const renderStaticColumnCell = (
@@ -785,7 +932,7 @@ export function MiddleSection({ tabs, initialTab, enabled }: MiddleSectionProps)
             >
               {subtypeOptions.map((option) => (
                 <option key={option.serviceId} value={option.serviceId}>
-                  {option.serviceId} - {option.serviceName} {subtypeOptionCounts.get(option.serviceId) ? `(${subtypeOptionCounts.get(option.serviceId)})` : ''}
+                  {option.serviceName}
                 </option>
               ))}
             </select>
@@ -830,12 +977,33 @@ export function MiddleSection({ tabs, initialTab, enabled }: MiddleSectionProps)
             </div>
           </div>
           <hr></hr>
+          <div style={{ marginBottom: 18 }}>
+            <label
+              className="d-block"
+              style={{ marginBottom: 8, fontSize: '0.82rem', fontWeight: 700, color: '#374151' }}
+            >
+              Sort by Received Date
+            </label>
+            <select
+              value={receivedDateSort}
+              onChange={(e) => {
+                setReceivedDateSort(e.target.value === 'asc' ? 'asc' : 'desc');
+                setPage(1);
+              }}
+              className="w-100"
+              style={{ borderRadius: 10, border: '1px solid #d1d5db', padding: '10px 12px', fontSize: '0.9rem', outline: 'none' }}
+            >
+              <option value="desc">Newest first</option>
+              <option value="asc">Oldest first</option>
+            </select>
+          </div>
+          <hr></hr>
           <div>
             <div style={{ marginBottom: 10, fontSize: '0.82rem', fontWeight: 700, color: 'rgb(153, 27, 27)' }}>Application Status</div>
             <div className="d-grid" style={{ gap: 10 }}>
               {statusOptions.map((option) => (
-                <label 
-                  key={option} 
+                <label
+                  key={option}
                   className="d-flex align-items-center"
                   style={{ gap: 10, cursor: 'pointer' }}>
                   <input
@@ -849,8 +1017,38 @@ export function MiddleSection({ tabs, initialTab, enabled }: MiddleSectionProps)
                     }}
                     style={{ accentColor: '#991b1b' }}
                   />
-                  <span style={{ color: '#374151', fontSize: '0.9rem' }}>
-                    {option} {statusOptionCounts.get(option) ? `(${statusOptionCounts.get(option)})` : ''}
+                  <span
+                    className="d-inline-flex align-items-center"
+                    style={{ color: '#374151', fontSize: '0.9rem', gap: 8 }}
+                  >
+                    <span>{option}</span>
+                    {statusOptionCounts.get(option) ? (
+                      <span
+                        style={{
+                          background:
+                            (
+                              STATUS_STYLE[String(option).toUpperCase()] || {
+                                bg: '#f3f4f6',
+                                color: '#374151',
+                              }
+                            ).bg,
+                          color:
+                            (
+                              STATUS_STYLE[String(option).toUpperCase()] || {
+                                bg: '#f3f4f6',
+                                color: '#374151',
+                              }
+                            ).color,
+                          borderRadius: 999,
+                          padding: '4px 10px',
+                          fontSize: '0.82rem',
+                          fontWeight: 700,
+                          lineHeight: 1.2,
+                        }}
+                      >
+                        {statusOptionCounts.get(option)}
+                      </span>
+                    ) : null}
                   </span>
                 </label>
               ))}
@@ -860,8 +1058,8 @@ export function MiddleSection({ tabs, initialTab, enabled }: MiddleSectionProps)
         <div className="mx-3 h-100" style={{ background: '#D8E2E1', width: 1 }}></div>
         <section className="w-100 d-grid" style={{ gap: 16 }}>
           <div className="d-flex justify-content-between align-items-center gap-3 flex-wrap">
-            <div className="d-flex flex-wrap align-items-center gap-3 justify-content-between">
-              <div className="d-grid align-items-end w-100" style={{ gridTemplateColumns: 'minmax(200px, 250px) minmax(200px, 250px) auto', gap: 10, maxWidth: 840 }}>
+            <div className="d-flex flex-wrap align-items-end gap-3 w-100">
+              <div className="d-grid align-items-end" style={{ gridTemplateColumns: 'minmax(200px, 250px) minmax(200px, 250px) auto auto', gap: 10, maxWidth: 1020 }}>
                 <div>
                   <label className="d-block" style={{ marginBottom: 6, fontWeight: 600, color: '#374151', fontSize: '0.82rem' }}>Application ID</label>
                   <input
@@ -887,6 +1085,34 @@ export function MiddleSection({ tabs, initialTab, enabled }: MiddleSectionProps)
                   style={{ background: '#991b1b', color: '#fff', border: 'none', borderRadius: 10, padding: '12px 20px', cursor: 'pointer', fontWeight: 700, minHeight: 46 }}
                 >
                   Search
+                </button>
+                <button
+                  type="button"
+                  onClick={openColumnOrderModal}
+                  disabled={!selectedSubtype || availableOrderedColumns.length === 0}
+                  style={{
+                    borderRadius: 10,
+                    border: '1px solid #d1d5db',
+                    padding: '12px 16px',
+                    fontSize: '0.9rem',
+                    fontWeight: 700,
+                    background:
+                      !selectedSubtype || availableOrderedColumns.length === 0
+                        ? '#f3f4f6'
+                        : '#fff',
+                    color:
+                      !selectedSubtype || availableOrderedColumns.length === 0
+                        ? '#9ca3af'
+                        : '#374151',
+                    cursor:
+                      !selectedSubtype || availableOrderedColumns.length === 0
+                        ? 'not-allowed'
+                        : 'pointer',
+                    minHeight: 46,
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  Column Order
                 </button>
               </div>
             </div>
@@ -929,72 +1155,60 @@ export function MiddleSection({ tabs, initialTab, enabled }: MiddleSectionProps)
                     const sStyle = STATUS_STYLE[String(item.status || status).toUpperCase()] ?? { bg: '#f3f4f6', color: '#374151' };
                     const days = daysRemaining(item.dueAt);
                     const slaBreached = item.slaBreached || (days !== null && days < 0);
-                    const staticColumnsBeforeDynamic = visibleStaticColumnsOrdered.filter(
-                      (column) => column === 'applicationId',
-                    );
-                    const staticColumnsAfterDynamic = visibleStaticColumnsOrdered.filter(
-                      (column) => column !== 'applicationId',
-                    );
                     return (
                       <tr key={`${item.submissionId ?? 'item'}-${idx}`} style={{ background: idx % 2 === 0 ? '#fff' : '#fbfbfb' }}>
-                        {staticColumnsBeforeDynamic.map((column) =>
-                          renderStaticColumnCell(
-                            column,
-                            item,
-                            status,
-                            sStyle,
-                            days,
-                            slaBreached,
-                          ),
-                        )}
-                        {useDynamicColumns
-                          ? selectedDynamicColumns.map((column) => (
-                              <td
-                                key={`${item.submissionId}-${column.fieldCode}`}
-                                style={{ padding: '16px 18px', borderBottom: '1px solid #f3f4f6' }}
-                              >
-                                {String(column.inputType || '').toLowerCase() === 'file' ? (
-                                  (() => {
-                                    const fileMeta = getFileDownloadMeta(
-                                      item.dynamicFields?.[column.fieldCode],
-                                    );
+                        {renderedColumns.map((column) =>
+                          column.kind === 'static' ? (
+                            renderStaticColumnCell(
+                              column.staticKey,
+                              item,
+                              status,
+                              sStyle,
+                              days,
+                              slaBreached,
+                            )
+                          ) : (
+                            <td
+                              key={`${item.submissionId}-${column.fieldCode}`}
+                              style={{ padding: '16px 18px', borderBottom: '1px solid #f3f4f6' }}
+                            >
+                              {String(
+                                selectedDynamicColumns.find(
+                                  (dynamicColumn) =>
+                                    dynamicColumn.fieldCode === column.fieldCode,
+                                )?.inputType || '',
+                              ).toLowerCase() === 'file' ? (
+                                (() => {
+                                  const fileMeta = getFileDownloadMeta(
+                                    item.dynamicFields?.[column.fieldCode],
+                                  );
 
-                                    if (!fileMeta) {
-                                      return (
-                                        <div style={{ fontSize: '0.92rem', fontWeight: 600, color: '#111827' }}>
-                                          -
-                                        </div>
-                                      );
-                                    }
-
+                                  if (!fileMeta) {
                                     return (
-                                      <a
-                                        href={fileMeta.url}
-                                        target="_blank"
-                                        rel="noreferrer"
-                                        className="btn btn-sm btn-outline-primary"
-                                        download
-                                      >
-                                        Download
-                                      </a>
+                                      <div style={{ fontSize: '0.92rem', fontWeight: 600, color: '#111827' }}>
+                                        -
+                                      </div>
                                     );
-                                  })()
-                                ) : (
-                                  <div style={{ fontSize: '0.92rem', fontWeight: 600, color: '#111827' }}>
-                                    {formatDynamicFieldValue(item.dynamicFields?.[column.fieldCode])}
-                                  </div>
-                                )}
-                              </td>
-                            ))
-                          : null}
-                        {staticColumnsAfterDynamic.map((column) =>
-                          renderStaticColumnCell(
-                            column,
-                            item,
-                            status,
-                            sStyle,
-                            days,
-                            slaBreached,
+                                  }
+
+                                  return (
+                                    <a
+                                      href={fileMeta.url}
+                                      target="_blank"
+                                      rel="noreferrer"
+                                      className="btn btn-sm btn-outline-primary"
+                                      download
+                                    >
+                                      Download
+                                    </a>
+                                  );
+                                })()
+                              ) : (
+                                <div style={{ fontSize: '0.92rem', fontWeight: 600, color: '#111827' }}>
+                                  {formatDynamicFieldValue(item.dynamicFields?.[column.fieldCode])}
+                                </div>
+                              )}
+                            </td>
                           ),
                         )}
                         {renderStaticColumnCell(
@@ -1058,6 +1272,164 @@ export function MiddleSection({ tabs, initialTab, enabled }: MiddleSectionProps)
           )}
         </section>
       </div>
+
+      {isColumnOrderModalOpen && (
+        <div
+          onClick={() => setIsColumnOrderModalOpen(false)}
+          className="position-fixed d-flex align-items-center justify-content-center"
+          style={{ inset: 0, background: 'rgba(0,0,0,0.45)', zIndex: 1000, padding: 16 }}
+        >
+          <div
+            onClick={(event) => event.stopPropagation()}
+            className="bg-white w-100 d-flex"
+            style={{
+              borderRadius: 12,
+              maxWidth: 720,
+              maxHeight: '85vh',
+              flexDirection: 'column',
+              boxShadow: '0 8px 32px rgba(0,0,0,0.18)',
+            }}
+          >
+            <div
+              className="d-flex align-items-center justify-content-between"
+              style={{ padding: '14px 20px', borderBottom: '1px solid #e5e7eb' }}
+            >
+              <div>
+                <h3 style={{ margin: 0, fontSize: '1rem', fontWeight: 700, color: '#111827' }}>
+                  Column Order
+                </h3>
+                <p style={{ margin: '4px 0 0', fontSize: '0.85rem', color: '#6b7280' }}>
+                  Drag to reorder columns and use the checkbox to show or hide them.
+                </p>
+              </div>
+              <button
+                onClick={() => setIsColumnOrderModalOpen(false)}
+                style={{ background: 'none', border: 'none', fontSize: '1.25rem', cursor: 'pointer', color: '#6b7280', lineHeight: 1 }}
+              >
+                ×
+              </button>
+            </div>
+            <div style={{ overflowY: 'auto', padding: '16px 20px' }}>
+              <div className="d-grid" style={{ gap: 10 }}>
+                {columnOrderDraft.map((columnKey, index) => {
+                  const column = orderedColumns.find((item) => item.key === columnKey);
+                  if (!column) {
+                    return null;
+                  }
+
+                  return (
+                    <div
+                      key={column.key}
+                      draggable
+                      onDragStart={() => setDraggedColumnKey(column.key)}
+                      onDragOver={(event) => event.preventDefault()}
+                      onDrop={() => handleColumnDrop(column.key)}
+                      className="d-flex align-items-center justify-content-between"
+                      style={{
+                        border: '1px solid #e5e7eb',
+                        borderRadius: 10,
+                        padding: '10px 12px',
+                        background: draggedColumnKey === column.key ? '#f9fafb' : '#fff',
+                        gap: 12,
+                      }}
+                    >
+                      <div className="d-flex align-items-center" style={{ gap: 12 }}>
+                        <span style={{ cursor: 'grab', color: '#6b7280', fontWeight: 700 }}>
+                          ⋮⋮
+                        </span>
+                        <input
+                          type="checkbox"
+                          checked={visibleColumnsDraft.includes(column.key)}
+                          onChange={() => handleDraftVisibilityToggle(column.key)}
+                          style={{ accentColor: '#991b1b' }}
+                        />
+                        <span style={{ fontSize: '0.9rem', color: '#374151', fontWeight: 600 }}>
+                          {column.label}
+                        </span>
+                      </div>
+                      <div className="d-flex align-items-center" style={{ gap: 6 }}>
+                        <button
+                          type="button"
+                          onClick={() => moveDraftColumn(index, -1)}
+                          disabled={index === 0}
+                          style={{
+                            borderRadius: 8,
+                            border: '1px solid #d1d5db',
+                            padding: '4px 8px',
+                            background: index === 0 ? '#f3f4f6' : '#fff',
+                            color: index === 0 ? '#9ca3af' : '#374151',
+                            cursor: index === 0 ? 'not-allowed' : 'pointer',
+                            fontWeight: 700,
+                          }}
+                        >
+                          Up
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => moveDraftColumn(index, 1)}
+                          disabled={index === columnOrderDraft.length - 1}
+                          style={{
+                            borderRadius: 8,
+                            border: '1px solid #d1d5db',
+                            padding: '4px 8px',
+                            background:
+                              index === columnOrderDraft.length - 1 ? '#f3f4f6' : '#fff',
+                            color:
+                              index === columnOrderDraft.length - 1
+                                ? '#9ca3af'
+                                : '#374151',
+                            cursor:
+                              index === columnOrderDraft.length - 1
+                                ? 'not-allowed'
+                                : 'pointer',
+                            fontWeight: 700,
+                          }}
+                        >
+                          Down
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+            <div
+              className="d-flex justify-content-end"
+              style={{ padding: '14px 20px', borderTop: '1px solid #e5e7eb', gap: 10 }}
+            >
+              <button
+                type="button"
+                onClick={() => setIsColumnOrderModalOpen(false)}
+                style={{
+                  borderRadius: 10,
+                  border: '1px solid #d1d5db',
+                  padding: '10px 16px',
+                  background: '#fff',
+                  color: '#374151',
+                  fontWeight: 700,
+                }}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleSaveColumnPreference()}
+                disabled={saveUserDashboardPreference.isPending}
+                style={{
+                  borderRadius: 10,
+                  border: 'none',
+                  padding: '10px 16px',
+                  background: '#991b1b',
+                  color: '#fff',
+                  fontWeight: 700,
+                }}
+              >
+                {saveUserDashboardPreference.isPending ? 'Saving...' : 'Save'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {timelineId && <TimelineModal submissionId={timelineId} onClose={() => setTimelineId(null)} />}
     </div>

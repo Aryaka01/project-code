@@ -90,6 +90,9 @@ model user_logs {
 model UserDashboardPreference {
   id             BigInt   @id @default(autoincrement())
   userId         BigInt   @map("user_id")
+  tenantId       Int      @map("tenant_id")
+  roleId         Int      @map("role_id")
+  serviceId      String   @map("service_id") @db.VarChar(20)
   dashboardKey   String   @default("fb-dashboard") @map("dashboard_key") @db.VarChar(100)
   columnOrder    Json     @default("[]") @map("column_order")
   visibleColumns Json     @default("[]") @map("visible_columns")
@@ -98,8 +101,9 @@ model UserDashboardPreference {
   updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
   user           users    @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  @@unique([userId, dashboardKey], map: "userdashboardpreference_user_dashboard_key")
+  @@unique([userId, tenantId, roleId, serviceId, dashboardKey], map: "userdashboardpreference_user_context_dashboard_key")
   @@index([userId], map: "idx_userdashboardpreference_user_id")
+  @@index([tenantId, roleId, serviceId], map: "idx_userdashboardpreference_context")
   @@map("userdashboardpreference")
 }
 

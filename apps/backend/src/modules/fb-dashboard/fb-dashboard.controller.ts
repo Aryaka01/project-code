@@ -1,4 +1,15 @@
-import { Controller, Get, Post, Body, Query, Req, UseGuards, BadRequestException, UseInterceptors, UploadedFile } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  Post,
+  Body,
+  Query,
+  Req,
+  UseGuards,
+  BadRequestException,
+  UseInterceptors,
+  UploadedFile,
+} from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { diskStorage } from 'multer';
 import { join, extname } from 'path';
@@ -28,23 +39,35 @@ export class FbDashboardController {
   @Get('debug')
   async getDebug(@Query('roleId') roleId?: string) {
     const userRoleId = Number(roleId || 4);
-    const fwdRows = await (this.service as any).prisma.forwardApplication.findMany({
+    const fwdRows = await (
+      this.service as any
+    ).prisma.forwardApplication.findMany({
       where: { nextRoleId: userRoleId, appSubId: { not: null } },
-      select: { appSubId: true, nextUserId: true, forwardedDeptId: true, forwardedDistId: true, approvStatus: true },
+      select: {
+        appSubId: true,
+        nextUserId: true,
+        forwardedDeptId: true,
+        forwardedDistId: true,
+        approvStatus: true,
+      },
       take: 20,
     });
-    return { userRoleId, forwardRowsCount: fwdRows.length, forwardRows: fwdRows };
+    return {
+      userRoleId,
+      forwardRowsCount: fwdRows.length,
+      forwardRows: fwdRows,
+    };
   }
 
   @Public()
   @Get('debug-officer-form')
   async debugOfficerForm(
     @Query('submissionId') submissionId?: string,
-    @Query('roleId')       roleId?: string,
+    @Query('roleId') roleId?: string,
   ) {
-    const prisma    = (this.service as any).prisma;
-    const subId     = Number(submissionId || 10000);
-    const rId       = Number(roleId || 4);
+    const prisma = (this.service as any).prisma;
+    const subId = Number(submissionId || 10000);
+    const rId = Number(roleId || 4);
 
     const submission = await prisma.applicationSubmission.findUnique({
       where: { submissionId: subId },
@@ -53,22 +76,44 @@ export class FbDashboardController {
 
     const wfConfigAll = await prisma.applicationWorkflowConfiguration.findMany({
       where: { serviceId: submission?.serviceId },
-      select: { formTypeId: true, step: true, status: true, roleId: true, currentRoleId: true, serviceId: true },
-    });
-
-    const wfConfigForRole = await prisma.applicationWorkflowConfiguration.findMany({
-      where: {
-        serviceId: submission?.serviceId,
-        OR: [{ roleId: rId }, { currentRoleId: rId }],
+      select: {
+        formTypeId: true,
+        step: true,
+        status: true,
+        roleId: true,
+        currentRoleId: true,
+        serviceId: true,
       },
-      select: { formTypeId: true, step: true, status: true, roleId: true, currentRoleId: true },
     });
 
-    const builderFieldsFormId7 = submission?.serviceId ? await prisma.formBuilderField.findMany({
-      where: { service_id: submission.serviceId, form_id: 7 },
-      select: { id: true, form_id: true, service_id: true, is_active: true, category_id: true },
-      take: 10,
-    }) : [];
+    const wfConfigForRole =
+      await prisma.applicationWorkflowConfiguration.findMany({
+        where: {
+          serviceId: submission?.serviceId,
+          OR: [{ roleId: rId }, { currentRoleId: rId }],
+        },
+        select: {
+          formTypeId: true,
+          step: true,
+          status: true,
+          roleId: true,
+          currentRoleId: true,
+        },
+      });
+
+    const builderFieldsFormId7 = submission?.serviceId
+      ? await prisma.formBuilderField.findMany({
+          where: { service_id: submission.serviceId, form_id: 7 },
+          select: {
+            id: true,
+            form_id: true,
+            service_id: true,
+            is_active: true,
+            category_id: true,
+          },
+          take: 10,
+        })
+      : [];
 
     const allFormIds = submission?.serviceId
       ? await prisma.formBuilderField.findMany({
@@ -81,7 +126,13 @@ export class FbDashboardController {
     const formMapping7 = submission?.serviceId
       ? await prisma.formMapping.findFirst({
           where: { service_id: submission.serviceId, form_type_id: 7 },
-          select: { id: true, form_name: true, form_type_id: true, service_id: true, is_active: true },
+          select: {
+            id: true,
+            form_name: true,
+            form_type_id: true,
+            service_id: true,
+            is_active: true,
+          },
         })
       : null;
 
@@ -97,24 +148,29 @@ export class FbDashboardController {
   @Get('inbox')
   async getInbox(
     @Req() req: AuthReq,
-    @Query('tab')       tab?: string,
+    @Query('tab') tab?: string,
     @Query('serviceId') serviceId?: string,
-    @Query('page')      page?: string,
-    @Query('limit')     limit?: string,
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
   ) {
-    const userId     = BigInt(req.user?.id || 0);
+    const userId = BigInt(req.user?.id || 0);
     const userRoleId = Number(req.user?.roleId || req.user?.role?.id || 0);
-    if (!userId || !userRoleId) throw new BadRequestException('User not authenticated');
+    if (!userId || !userRoleId)
+      throw new BadRequestException('User not authenticated');
 
     return this.service.getInbox({
       userId,
       userTenantId:
         req.user?.tenant_id != null ? Number(req.user.tenant_id) : null,
       userRoleId,
-      tab:       tab       ? String(tab).trim()       : undefined,
+      tab: tab ? String(tab).trim() : undefined,
       serviceId: serviceId ? String(serviceId).trim() : undefined,
-      page:  Number.isFinite(Number(page))  && Number(page)  > 0 ? Number(page)  : 1,
-      limit: Number.isFinite(Number(limit)) && Number(limit) > 0 ? Number(limit) : 20,
+      page:
+        Number.isFinite(Number(page)) && Number(page) > 0 ? Number(page) : 1,
+      limit:
+        Number.isFinite(Number(limit)) && Number(limit) > 0
+          ? Number(limit)
+          : 20,
     });
   }
 
@@ -122,59 +178,100 @@ export class FbDashboardController {
   async getUserDashboardPreference(
     @Req() req: AuthReq,
     @Query('dashboardKey') dashboardKey?: string,
+    @Query('serviceId') serviceId?: string,
   ) {
     const userId = BigInt(req.user?.id || 0);
     if (!userId) throw new BadRequestException('User not authenticated');
-    return this.service.getUserDashboardPreference(
-      userId,
-      dashboardKey ? String(dashboardKey).trim() : undefined,
-    );
+    const tenantId = Number(req.user?.tenant_id || 0);
+    const roleId = Number(req.user?.roleId || req.user?.role?.id || 0);
+    if (!tenantId || !roleId) {
+      throw new BadRequestException('Tenant or role context missing');
+    }
+    if (!serviceId?.trim()) {
+      throw new BadRequestException('serviceId is required');
+    }
+    return this.service.getUserDashboardPreference(userId, {
+      dashboardKey: dashboardKey ? String(dashboardKey).trim() : undefined,
+      tenantId,
+      roleId,
+      serviceId: String(serviceId).trim(),
+    });
   }
 
   @Post('user-dashboard-preference')
   async saveUserDashboardPreference(
     @Req() req: AuthReq,
-    @Body() body: { dashboardKey?: string; columnOrder?: unknown; visibleColumns?: unknown; sortOrder?: unknown },
+    @Body()
+    body: {
+      dashboardKey?: string;
+      serviceId?: string;
+      columnOrder?: unknown;
+      visibleColumns?: unknown;
+      sortOrder?: unknown;
+    },
   ) {
     const userId = BigInt(req.user?.id || 0);
     if (!userId) throw new BadRequestException('User not authenticated');
-    return this.service.saveUserDashboardPreference(userId, body || {});
+    const tenantId = Number(req.user?.tenant_id || 0);
+    const roleId = Number(req.user?.roleId || req.user?.role?.id || 0);
+    if (!tenantId || !roleId) {
+      throw new BadRequestException('Tenant or role context missing');
+    }
+    if (!body?.serviceId?.trim()) {
+      throw new BadRequestException('serviceId is required');
+    }
+    return this.service.saveUserDashboardPreference(userId, {
+      ...(body || {}),
+      tenantId,
+      roleId,
+      serviceId: String(body.serviceId).trim(),
+    });
   }
 
   @Get('print-data')
   async getPrintData(@Query('submissionId') submissionId?: string) {
     const id = Number(submissionId);
-    if (!id || !Number.isFinite(id)) throw new BadRequestException('submissionId is required');
+    if (!id || !Number.isFinite(id))
+      throw new BadRequestException('submissionId is required');
     return this.service.getPrintData(id);
   }
 
   @Get('timeline')
   async getTimeline(@Query('submissionId') submissionId?: string) {
     const id = Number(submissionId);
-    if (!id || !Number.isFinite(id)) throw new BadRequestException('submissionId is required');
+    if (!id || !Number.isFinite(id))
+      throw new BadRequestException('submissionId is required');
     return this.service.getFbTimeline(id);
   }
 
   @Get('application-view')
   async getApplicationView(@Query('submissionId') submissionId?: string) {
     const id = Number(submissionId);
-    if (!id || !Number.isFinite(id)) throw new BadRequestException('submissionId is required');
+    if (!id || !Number.isFinite(id))
+      throw new BadRequestException('submissionId is required');
     return this.service.getApplicationView(id);
   }
 
   @Get('officer-form')
-  async getOfficerForm(@Req() req: AuthReq, @Query('submissionId') submissionId?: string) {
-    const id     = Number(submissionId);
+  async getOfficerForm(
+    @Req() req: AuthReq,
+    @Query('submissionId') submissionId?: string,
+  ) {
+    const id = Number(submissionId);
     const userId = Number(req.user?.id || 0);
     const roleId = Number(req.user?.roleId || req.user?.role?.id || 0);
-    if (!id || !Number.isFinite(id)) throw new BadRequestException('submissionId is required');
+    if (!id || !Number.isFinite(id))
+      throw new BadRequestException('submissionId is required');
     if (!roleId) throw new BadRequestException('User not authenticated');
     return this.service.getOfficerForm(id, roleId, userId);
   }
 
   @Get('document-verification')
-  async getDocumentVerification(@Req() req: AuthReq, @Query('submissionId') submissionId?: string) {
-    const id     = Number(submissionId);
+  async getDocumentVerification(
+    @Req() req: AuthReq,
+    @Query('submissionId') submissionId?: string,
+  ) {
+    const id = Number(submissionId);
     const roleId = Number(req.user?.roleId || req.user?.role?.id || 0);
     if (!id) throw new BadRequestException('submissionId is required');
     return this.service.getDocumentVerification(id, roleId);
@@ -185,27 +282,38 @@ export class FbDashboardController {
     FileInterceptor('file', {
       storage: diskStorage({
         destination: (_req, _file, cb) => {
-          const uploadPath = join(process.cwd(), 'uploads', 'supportiveDocuments');
-          if (!existsSync(uploadPath)) mkdirSync(uploadPath, { recursive: true });
+          const uploadPath = join(
+            process.cwd(),
+            'uploads',
+            'supportiveDocuments',
+          );
+          if (!existsSync(uploadPath))
+            mkdirSync(uploadPath, { recursive: true });
           cb(null, uploadPath);
         },
         filename: (req, file, cb) => {
           const submissionId = (req as any).body?.submissionId || 'unknown';
-          const timestamp    = Date.now();
-          const ext          = extname(file.originalname);
-          const safeName     = file.originalname.replace(/[^a-zA-Z0-9._-]/g, '_');
+          const timestamp = Date.now();
+          const ext = extname(file.originalname);
+          const safeName = file.originalname.replace(/[^a-zA-Z0-9._-]/g, '_');
           cb(null, `${submissionId}_${timestamp}_${safeName}`);
         },
       }),
       fileFilter: (_req, file, cb) => {
         const allowed = [
-          'application/pdf', 'image/jpeg', 'image/png', 'image/jpg',
+          'application/pdf',
+          'image/jpeg',
+          'image/png',
+          'image/jpg',
           'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
           'application/msword',
         ];
         allowed.includes(file.mimetype)
           ? cb(null, true)
-          : cb(new BadRequestException(`Invalid file type: ${file.mimetype}`), false);
+          : cb(
+              new BadRequestException(`Invalid file type: ${file.mimetype}`),
+              false,
+            );
       },
       limits: { fileSize: 10 * 1024 * 1024 }, // 10 MB
     }),
@@ -223,31 +331,48 @@ export class FbDashboardController {
   ) {
     const userId = Number(req.user?.id || 0);
     const roleId = Number(req.user?.roleId || req.user?.role?.id || 0);
-    if (!userId || !roleId) throw new BadRequestException('User not authenticated');
-    if (!body.submissionId) throw new BadRequestException('submissionId is required');
+    if (!userId || !roleId)
+      throw new BadRequestException('User not authenticated');
+    if (!body.submissionId)
+      throw new BadRequestException('submissionId is required');
 
-    return this.service.getChallanEstimate(Number(body.submissionId), body.applicationData);
+    return this.service.getChallanEstimate(
+      Number(body.submissionId),
+      body.applicationData,
+    );
   }
 
   @Post('submit-action')
   async submitOfficerAction(
     @Req() req: AuthReq,
-    @Body() body: { submissionId: number; action: string; comment: string; supportiveDocument?: string; applicationData?: any },
+    @Body()
+    body: {
+      submissionId: number;
+      action: string;
+      comment: string;
+      supportiveDocument?: string;
+      applicationData?: any;
+    },
   ) {
     const userId = Number(req.user?.id || 0);
     const roleId = Number(req.user?.roleId || req.user?.role?.id || 0);
-    if (!userId || !roleId) throw new BadRequestException('User not authenticated');
-    if (!body.submissionId)  throw new BadRequestException('submissionId is required');
+    if (!userId || !roleId)
+      throw new BadRequestException('User not authenticated');
+    if (!body.submissionId)
+      throw new BadRequestException('submissionId is required');
 
     return this.service.submitOfficerAction({
-      submissionId:      Number(body.submissionId),
+      submissionId: Number(body.submissionId),
       roleId,
       userId,
-      action:            body.action,
-      comment:           body.comment || '',
+      action: body.action,
+      comment: body.comment || '',
       supportiveDocument: body.supportiveDocument,
-      applicationData:   body.applicationData,
-      userAgent:         String((req as any).headers?.['user-agent'] || '').slice(0, 255),
+      applicationData: body.applicationData,
+      userAgent: String((req as any).headers?.['user-agent'] || '').slice(
+        0,
+        255,
+      ),
     });
   }
 
@@ -258,15 +383,17 @@ export class FbDashboardController {
   ) {
     const deptUserId = Number(req.user?.id || 0);
     if (!body.mappingId) throw new BadRequestException('mappingId is required');
-    if (!['V', 'R', 'M'].includes(body.status)) throw new BadRequestException('status must be V, R or M');
+    if (!['V', 'R', 'M'].includes(body.status))
+      throw new BadRequestException('status must be V, R or M');
     return this.service.verifyDocument({ ...body, deptUserId });
   }
 
   @Get('counts')
   async getCounts(@Req() req: AuthReq) {
-    const userId     = BigInt(req.user?.id || 0);
+    const userId = BigInt(req.user?.id || 0);
     const userRoleId = Number(req.user?.roleId || req.user?.role?.id || 0);
-    if (!userId || !userRoleId) throw new BadRequestException('User not authenticated');
+    if (!userId || !userRoleId)
+      throw new BadRequestException('User not authenticated');
 
     return this.service.getCounts({ userId, userRoleId });
   }
