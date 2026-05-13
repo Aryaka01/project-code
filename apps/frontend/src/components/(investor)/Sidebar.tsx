@@ -651,22 +651,23 @@ export default function Sidebar() {
   return (
     <aside
       className={`tailwind-scope investor-sidebar investor-bg fixed top-0 left-0 z-40
-        h-[100vh]
+        h-[calc(100vh - 60px)]
         ${isSidebarOpen ? "w-64" : "w-20"}
         overflow-hidden hidden lg:flex flex-col
         transition-all duration-300 ease-in-out`}
       aria-label="Sidebar"
     >
       {/* Logo + collapse button */}
-      <div className="px-4 py-3 text-lg font-semibold flex items-center gap-2 border-b-1">
+      <div className="px-4 py-3 text-lg font-semibold flex items-center gap-2">
         <img
           src={tenantLogoUrl}
           alt={tenantLogoAlt}
+          style={{ height: '70px' }}
           data-tenant-id={tenant?.id ?? user?.tenantId ?? ""}
           data-tenant-source={user?.tenantSource ?? ""}
           data-user-tenant-id={user?.userTenantId ?? ""}
           data-assignment-tenant-id={user?.assignmentTenantId ?? ""}
-          className={`logo-investuk transition-opacity ${isSidebarOpen ? "opacity-100" : "opacity-0 pointer-events-none"
+          className={`logo-investuk transition-opacity ${isSidebarOpen ? "opacity-0" : "opacity-0 pointer-events-none"
             }`}
         />
 

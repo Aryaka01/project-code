@@ -21,7 +21,7 @@ html[data-theme="nmc"],
 html[data-theme="nmc"] body,
 body[data-tenant-theme="nmc"] {
   --primary-color: #7a1e1c;
-  --primary-light-color: #F6EDE9;
+  --primary-light-color:rgb(245, 230, 230);
   --font-family: 'Montserrat', sans-serif;
   --bg-pattern: url("/img/bg-pattern/nmc.png");
 }

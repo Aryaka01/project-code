@@ -58,9 +58,9 @@ export default function Header() {
 
 
   return (
-    <header className="investor-bg header-main investor-headerflex items-center justify-between shrink-0 d-flex flex-col">
+    <header className="investor-bg bg-white position-fixed top-0 start-0 end-0 header-main investor-headerflex items-center justify-between shrink-0 d-flex flex-col">
+      {/* style={{ fontSize: `${fontScale}rem` }} */}
       <div
-      style={{ fontSize: `${fontScale}rem` }}
       className="w-full text-xs top-bar"
     >
       <div className="flex items-center justify-between px-4 py-2">
@@ -109,9 +109,16 @@ export default function Header() {
         </div>
       </div>
     </div>
-      <div className="flex justify-between items-center w-full mt-2 p-3">
+      <div className="flex justify-between items-center w-full px-3 py-2 shadow-sm">
         {/* Left: Search */}
-        <div className="relative w-[320px] hidden md:block">
+        <a href="/" className="flex items-center gap-2">
+          <img
+            src="/img/logo-nmc.jpg"
+            alt="Indian Flag"
+            className="object-cover"
+          />
+        </a>
+        <div className="relative w-[320px] hidden d-none">
           <span className="absolute inset-y-0 left-4 flex items-center text-slate-400">
             <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
@@ -125,9 +132,9 @@ export default function Header() {
         </div>
 
         {/* Right: Actions */}
-        <div className="flex items-center gap-4">
+        <div className="flex items-center justify-content-between gap-4">
           <select
-            className="h-10 rounded-full bg-white px-4 text-sm text-slate-600 border border-slate-200 focus:outline-none focus:ring-2 focus:ring-primary"
+            className="d-none h-10 rounded-full bg-white px-4 text-sm text-slate-600 border border-slate-200 focus:outline-none focus:ring-2 focus:ring-primary"
             value={locale}
             onChange={(e) => changeLanguage(e.target.value)}
           >
@@ -135,20 +142,21 @@ export default function Header() {
             <option value="hi">Hin</option>
           </select>
 
+          {/* 
           <ThemeSelector
             tenantId={tenant?.id ?? user?.tenantId ?? null}
             tenantSlug={tenant?.slug ?? user?.tenantSlug ?? null}
             availableThemes={tenant?.availableThemes ?? user?.availableThemes}
-          />
+          />*/}
 
-          <button className="header-icon-btn">
+          <button className="header-icon-btn d-none">
             <svg className="header-icon" width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
               <path d="M4 5.33301C4 4.27214 4.42143 3.25473 5.17157 2.50458C5.92172 1.75444 6.93913 1.33301 8 1.33301C9.06087 1.33301 10.0783 1.75444 10.8284 2.50458C11.5786 3.25473 12 4.27214 12 5.33301C12 9.99967 14 11.333 14 11.333H2C2 11.333 4 9.99967 4 5.33301Z" stroke="#121212" strokeWidth="1.33333" strokeLinecap="round" strokeLinejoin="round"/>
               <path d="M6.86719 14C6.97878 14.203 7.14282 14.3722 7.34218 14.4901C7.54154 14.608 7.76891 14.6702 8.00052 14.6702C8.23213 14.6702 8.4595 14.608 8.65886 14.4901C8.85822 14.3722 9.02227 14.203 9.13385 14" stroke="#121212" strokeWidth="1.33333" strokeLinecap="round" strokeLinejoin="round"/>
             </svg>
           </button>
 
-          <div className="relative">
+          <div className="relative d-none">
             <button
               onClick={() => { setShowNotifications(!showNotifications); setShowProfile(false); }}
               className="header-icon-btn"
@@ -191,14 +199,20 @@ export default function Header() {
           <div className="relative">
             <button
               onClick={() => { setShowProfile(!showProfile); setShowNotifications(false); }}
-              className="flex items-center gap-3 pl-3 border-l border-slate-200"
+              className="flex items-center gap-3 pl-3"
             >
-              <div className="w-10 h-10 rounded-full bg-white flex items-center justify-center text-slate-700 font-semibold">
-                <img src="/img/icons/profile.svg" alt="User profile" />
-              </div>
               <div className="leading-tight text-left hidden md:block">
                 <p className="text-sm font-medium text-slate-800">{getDisplayName()}</p>
-                <p className="text-xs text-slate-500">{user?.email || ''}</p>
+                <p className="text-xs text-slate-500 d-none">{user?.email || ''}</p>
+              </div>
+              <div className="w-10 h-10 rounded-full bg-white flex items-center justify-center text-slate-700 font-semibold">
+                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="#B0BEC5">
+                  <circle cx="12" cy="8" r="4"></circle>
+                  <path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"></path>
+                </svg>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
+                  <path d="M7 10l5 5 5-5" stroke="#6B7280" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"></path>
+                </svg>
               </div>
             </button>
 

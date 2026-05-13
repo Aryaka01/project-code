@@ -25,6 +25,7 @@ body { font-family:var(--font-family);background-color:#FFFFFF;padding-top:0;}
 
 /* Header */
 .header-main {
+  z-index:2;
   .top-bar {
     background-color:var(--primary-light-color);color:var(--primary-color);
   }
@@ -83,7 +84,7 @@ body { font-family:var(--font-family);background-color:#FFFFFF;padding-top:0;}
 }
 
 .investor-main-content { 
-  margin-left: 272px !important;padding-top:83px;
+  margin-left: 0 !important;position:relative;
   &.sidebar-collapsed { margin-left: 80px !important;}
 }
 
@@ -112,7 +113,7 @@ body { font-family:var(--font-family);background-color:#FFFFFF;padding-top:0;}
 
 /* Sidebar (theme) */
 .investor-sidebar {
-  background-color:#FFFFFF;border-color:#e5e7eb;border-right:1px solid #C3C0C2;
+  background-color:#FFFFFF;border-color:#e5e7eb;border-right:1px solid #C3C0C2;z-index:1;height:100vh;
 
   &.w-64 { width: 270px;}
   &.w-20 { 
@@ -314,10 +315,10 @@ body { font-family:var(--font-family);background-color:#FFFFFF;padding-top:0;}
   background-size: var(--footer-illustration-size, 0 0), cover;
 }
 .inner-main-wrap {
-  padding-bottom: var(--footer-illustration-space, 0);
+  padding-bottom: var(--footer-illustration-space, 0);margin-left:270px;margin-top:125px;
 }
 .footer-main { 
-  background-color:var(--primary-light-color);
+  background-color:var(--primary-light-color);position:relative;z-index:2;
   p, a { font-size: 0.75rem;}
 }
 
