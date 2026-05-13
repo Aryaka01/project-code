@@ -221,15 +221,17 @@ export class AdminConfigService {
       ],
     });
 
-    return fields.map((field) => ({
-      id: field.id,
-      fieldLabel: field.custom_label || field.formField?.name || '',
-      fieldCode: field.formField?.formCheckId || '',
-      inputType: field.input_type,
-      isRequired: field.is_required,
-      pageId: field.page_id,
-      categoryId: field.category_id,
-    }));
+    return fields
+      .filter((field) => field.input_type?.trim().toLowerCase() !== 'file')
+      .map((field) => ({
+        id: field.id,
+        fieldLabel: field.custom_label || field.formField?.name || '',
+        fieldCode: field.formField?.formCheckId || '',
+        inputType: field.input_type,
+        isRequired: field.is_required,
+        pageId: field.page_id,
+        categoryId: field.category_id,
+      }));
   }
 
   async getPreferencesForRoleService(

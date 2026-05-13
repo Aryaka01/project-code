@@ -21,12 +21,14 @@ async function getFieldsForService(serviceId: string, formId: number) {
       ]
     });
 
-    const response = fields.map((field) => ({
-      id: field.id,
-      field_code: field.formField?.formCheckId || '',
-      field_label: field.custom_label || field.formField?.name || '',
-      input_type: field.input_type || '',
-    }));
+    const response = fields
+      .filter((field) => field.input_type?.trim().toLowerCase() !== 'file')
+      .map((field) => ({
+        id: field.id,
+        field_code: field.formField?.formCheckId || '',
+        field_label: field.custom_label || field.formField?.name || '',
+        input_type: field.input_type || '',
+      }));
 
     console.log(
       JSON.stringify(
