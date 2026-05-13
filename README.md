@@ -16,7 +16,7 @@ prisma studio: npx prisma studio
 
 Create Schema
 # In apps/backend
-npx prisma migrate dev --name init 
+npx prisma migrate dev --name init
 npx prisma generate
 npx prisma db seed
 npx prisma migrate reset

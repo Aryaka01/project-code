@@ -35,6 +35,7 @@ model users {
   thirdPartyInspector      ThirdPartyInspector?
   user_logs                user_logs[]
   dashboardPreferences     UserDashboardPreference[]
+  userPreferences          UserPreference[]
   assignments              UserRoleAssignment[]
   external_auth_sessions   external_auth_sessions[]
   user_tokens              user_tokens[]
@@ -100,6 +101,23 @@ model UserDashboardPreference {
   @@unique([userId, dashboardKey], map: "userdashboardpreference_user_dashboard_key")
   @@index([userId], map: "idx_userdashboardpreference_user_id")
   @@map("userdashboardpreference")
+}
+
+model UserPreference {
+  id               BigInt   @id @default(autoincrement())
+  userId           BigInt   @map("user_id")
+  tenantId         Int      @map("tenant_id")
+  roleId           Int      @map("role_id")
+  serviceId        String   @map("service_id") @db.VarChar(20)
+  fieldPreferences Json     @default("[]") @map("field_preferences")
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  user             users    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, serviceId], map: "userpreferences_user_service")
+  @@index([tenantId, roleId], map: "idx_userpreferences_tenant_role")
+  @@index([serviceId], map: "idx_userpreferences_service")
+  @@map("userPreferences")
 }
 
 model State {

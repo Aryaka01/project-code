@@ -27,6 +27,7 @@ import { InprincipleModule } from './modules/investor/inprinciple/inprinciple.mo
 import { FbDashboardModule } from './modules/fb-dashboard/fb-dashboard.module';
 import { UserManagementModule } from './modules/user-management/user-management.module';
 import { PaymentModule } from './modules/payment/payment.module';
+import { AdminConfigModule } from './modules/admin-config/admin-config.module';
 
 // root-alias candidates
 import { DocumentTypeModule } from './modules/master/documentType/document-type.module';
@@ -62,6 +63,7 @@ import { WorkflowBuilderModule } from './modules/workflow-builder/workflow-build
     MasterModule,
     UserManagementModule,
     PaymentModule,
+    AdminConfigModule,
 
     // ensures controllers/providers are instantiated
     DocumentTypeModule,

@@ -176,6 +176,20 @@ CREATE TABLE "userdashboardpreference" (
 );
 
 -- CreateTable
+CREATE TABLE "userPreferences" (
+    "id" BIGSERIAL NOT NULL,
+    "user_id" BIGINT NOT NULL,
+    "tenant_id" INTEGER NOT NULL,
+    "role_id" INTEGER NOT NULL,
+    "service_id" VARCHAR(20) NOT NULL,
+    "field_preferences" JSONB NOT NULL DEFAULT '[]',
+    "created_at" TIMESTAMPTZ(6) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updated_at" TIMESTAMPTZ(6) NOT NULL,
+
+    CONSTRAINT "userPreferences_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
 CREATE TABLE "m_states" (
     "id" SERIAL NOT NULL,
     "name" TEXT NOT NULL,
@@ -2546,6 +2560,15 @@ CREATE INDEX "idx_userdashboardpreference_user_id" ON "userdashboardpreference"(
 CREATE UNIQUE INDEX "userdashboardpreference_user_dashboard_key" ON "userdashboardpreference"("user_id", "dashboard_key");
 
 -- CreateIndex
+CREATE INDEX "idx_userpreferences_tenant_role" ON "userPreferences"("tenant_id", "role_id");
+
+-- CreateIndex
+CREATE INDEX "idx_userpreferences_service" ON "userPreferences"("service_id");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "userpreferences_user_service" ON "userPreferences"("user_id", "service_id");
+
+-- CreateIndex
 CREATE UNIQUE INDEX "m_departments_uniqueTag_key" ON "m_departments"("uniqueTag");
 
 -- CreateIndex
@@ -3228,6 +3251,9 @@ ALTER TABLE "user_logs" ADD CONSTRAINT "user_logs_user_id_fkey" FOREIGN KEY ("us
 
 -- AddForeignKey
 ALTER TABLE "userdashboardpreference" ADD CONSTRAINT "userdashboardpreference_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "userPreferences" ADD CONSTRAINT "userPreferences_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "m_states" ADD CONSTRAINT "m_states_countryId_fkey" FOREIGN KEY ("countryId") REFERENCES "m_countries"("id") ON DELETE CASCADE ON UPDATE CASCADE;
