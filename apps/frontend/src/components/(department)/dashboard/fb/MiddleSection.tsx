@@ -103,6 +103,44 @@ function formatDynamicFieldValue(value: unknown) {
   return String(value);
 }
 
+function getFileDownloadMeta(value: unknown): { url: string; fileName: string } | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    return null;
+  }
+
+  const fileValue = value as Record<string, unknown>;
+  const urlCandidate =
+    fileValue.fileUrl ||
+    fileValue.filePath ||
+    fileValue.url ||
+    fileValue.path ||
+    fileValue.location;
+  const fileNameCandidate =
+    fileValue.fileName || fileValue.name || fileValue.originalName || 'Download file';
+
+  const rawUrl = typeof urlCandidate === 'string' ? urlCandidate.trim() : '';
+  const fileName =
+    typeof fileNameCandidate === 'string' && fileNameCandidate.trim()
+      ? fileNameCandidate.trim()
+      : 'Download file';
+
+  if (!rawUrl) {
+    return null;
+  }
+
+  const apiBase = String(process.env.NEXT_PUBLIC_API_URL || '').trim().replace(/\/+$/, '');
+  const url =
+    rawUrl.startsWith('http://') || rawUrl.startsWith('https://')
+      ? rawUrl
+      : apiBase
+      ? `${apiBase}/${rawUrl.replace(/^\/+/, '')}`
+      : rawUrl.startsWith('/')
+      ? rawUrl
+      : `/${rawUrl}`;
+
+  return { url, fileName };
+}
+
 const STATIC_COLUMN_LABELS: Record<StaticColumnKey, string> = {
   applicationId: 'Application ID',
   locality: 'Locality',
@@ -915,9 +953,37 @@ export function MiddleSection({ tabs, initialTab, enabled }: MiddleSectionProps)
                                 key={`${item.submissionId}-${column.fieldCode}`}
                                 style={{ padding: '16px 18px', borderBottom: '1px solid #f3f4f6' }}
                               >
-                                <div style={{ fontSize: '0.92rem', fontWeight: 600, color: '#111827' }}>
-                                  {formatDynamicFieldValue(item.dynamicFields?.[column.fieldCode])}
-                                </div>
+                                {String(column.inputType || '').toLowerCase() === 'file' ? (
+                                  (() => {
+                                    const fileMeta = getFileDownloadMeta(
+                                      item.dynamicFields?.[column.fieldCode],
+                                    );
+
+                                    if (!fileMeta) {
+                                      return (
+                                        <div style={{ fontSize: '0.92rem', fontWeight: 600, color: '#111827' }}>
+                                          -
+                                        </div>
+                                      );
+                                    }
+
+                                    return (
+                                      <a
+                                        href={fileMeta.url}
+                                        target="_blank"
+                                        rel="noreferrer"
+                                        className="btn btn-sm btn-outline-primary"
+                                        download
+                                      >
+                                        Download
+                                      </a>
+                                    );
+                                  })()
+                                ) : (
+                                  <div style={{ fontSize: '0.92rem', fontWeight: 600, color: '#111827' }}>
+                                    {formatDynamicFieldValue(item.dynamicFields?.[column.fieldCode])}
+                                  </div>
+                                )}
                               </td>
                             ))
                           : null}

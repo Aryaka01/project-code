@@ -23,6 +23,7 @@ export type FbDynamicColumn = {
   fieldCode: string;
   originalFieldLabel: string;
   customDisplayLabel: string;
+  inputType?: string;
 };
 
 export type FbServiceOption = {

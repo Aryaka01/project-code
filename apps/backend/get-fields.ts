@@ -21,10 +21,24 @@ async function getFieldsForService(serviceId: string, formId: number) {
       ]
     });
 
-    console.log(`Fields for service ${serviceId}, form ${formId}:`);
-    fields.forEach(field => {
-    console.log(`- ID: ${field.id}, Field Code: ${field.formField?.formCheckId}, Label: ${field.custom_label || field.formField?.name}, Type: ${field.input_type}`);
-    });
+    const response = fields.map((field) => ({
+      id: field.id,
+      field_code: field.formField?.formCheckId || '',
+      field_label: field.custom_label || field.formField?.name || '',
+      input_type: field.input_type || '',
+    }));
+
+    console.log(
+      JSON.stringify(
+        {
+          service_id: serviceId,
+          form_id: formId,
+          fields: response,
+        },
+        null,
+        2,
+      ),
+    );
   } catch (error) {
     console.error('Error:', error);
   } finally {

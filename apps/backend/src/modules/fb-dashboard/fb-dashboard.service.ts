@@ -329,13 +329,70 @@ export class FbDashboardService {
         fieldCode: string;
         originalFieldLabel: string;
         customDisplayLabel: string;
+        inputType: string;
       }>
-    >(
-      userPreferences.map((preference) => [
+    >();
+    const preferredFieldCodesByService = new Map<string, string[]>();
+
+    userPreferences.forEach((preference) => {
+      const normalizedFields = this.normalizeUserPreferenceFields(
+        preference.fieldPreferences,
+      );
+      dynamicColumnsByService.set(preference.serviceId, normalizedFields);
+      preferredFieldCodesByService.set(
         preference.serviceId,
-        this.normalizeUserPreferenceFields(preference.fieldPreferences),
-      ]),
-    );
+        normalizedFields.map((field) => field.fieldCode),
+      );
+    });
+
+    if (preferredFieldCodesByService.size > 0) {
+      const formBuilderFields = await this.prisma.formBuilderField.findMany({
+        where: {
+          OR: Array.from(preferredFieldCodesByService.entries()).map(
+            ([serviceId, fieldCodes]) => ({
+              service_id: serviceId,
+              is_active: 'Y',
+              formField: {
+                formCheckId: { in: fieldCodes },
+              },
+            }),
+          ),
+        },
+        select: {
+          service_id: true,
+          input_type: true,
+          formField: {
+            select: {
+              formCheckId: true,
+            },
+          },
+        },
+      });
+
+      const inputTypeByServiceAndCode = new Map<string, string>();
+      formBuilderFields.forEach((field) => {
+        const fieldCode = String(field.formField?.formCheckId || '').trim();
+        if (!fieldCode) return;
+
+        inputTypeByServiceAndCode.set(
+          `${field.service_id}::${fieldCode}`,
+          String(field.input_type || '').toLowerCase(),
+        );
+      });
+
+      dynamicColumnsByService.forEach((columns, serviceId) => {
+        dynamicColumnsByService.set(
+          serviceId,
+          columns.map((column) => ({
+            ...column,
+            inputType:
+              inputTypeByServiceAndCode.get(
+                `${serviceId}::${column.fieldCode}`,
+              ) || '',
+          })),
+        );
+      });
+    }
     const staticColumnsByService = userPreferences.reduce<Map<string, string[]>>(
       (acc, preference) => {
         const columns = this.normalizeStaticDashboardColumns(
@@ -2258,6 +2315,7 @@ export class FbDashboardService {
     fieldCode: string;
     originalFieldLabel: string;
     customDisplayLabel: string;
+    inputType: string;
   }> {
     if (!Array.isArray(fieldPreferences)) {
       return [];
@@ -2285,6 +2343,7 @@ export class FbDashboardService {
           fieldCode,
           originalFieldLabel,
           customDisplayLabel,
+          inputType: '',
         };
       })
       .filter(
@@ -2294,6 +2353,7 @@ export class FbDashboardService {
           fieldCode: string;
           originalFieldLabel: string;
           customDisplayLabel: string;
+          inputType: string;
         } => item !== null,
       );
   }
