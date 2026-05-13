@@ -1,8 +1,8 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Get,
-  ParseIntPipe,
   Post,
   Query,
   Request,
@@ -26,11 +26,30 @@ export class AdminConfigController {
   }
 
   @Get('services')
-  getServices(
+  getServices(@Request() req: AuthRequest) {
+    return this.adminConfigService.getServicesForTenant(req.user);
+  }
+
+  @Get('roles/by-service')
+  getRolesByService(
     @Request() req: AuthRequest,
-    @Query('roleId', ParseIntPipe) roleId: number,
+    @Query('serviceId') serviceId: string,
   ) {
-    return this.adminConfigService.getServicesForRole(req.user, roleId);
+    if (!serviceId?.trim()) {
+      throw new BadRequestException('serviceId is required');
+    }
+
+    return this.adminConfigService.getRolesForService(req.user, serviceId);
+  }
+
+  @Get('users')
+  getUsers(@Request() req: AuthRequest, @Query('roleId') roleId?: string) {
+    const parsedRoleId = Number(roleId);
+    if (!Number.isInteger(parsedRoleId) || parsedRoleId <= 0) {
+      throw new BadRequestException('roleId is required');
+    }
+
+    return this.adminConfigService.getUsersForRole(req.user, parsedRoleId);
   }
 
   @Get('fields')
@@ -49,13 +68,20 @@ export class AdminConfigController {
   @Get('preferences')
   getPreferences(
     @Request() req: AuthRequest,
-    @Query('roleId', ParseIntPipe) roleId: number,
+    @Query('roleId') roleId: string,
     @Query('serviceId') serviceId: string,
+    @Query('userId') userId?: string,
   ) {
+    const parsedRoleId = Number(roleId);
+    if (!Number.isInteger(parsedRoleId) || parsedRoleId <= 0) {
+      throw new BadRequestException('roleId is required');
+    }
+
     return this.adminConfigService.getPreferencesForRoleService(
       req.user,
-      roleId,
+      parsedRoleId,
       serviceId,
+      userId,
     );
   }
 

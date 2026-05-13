@@ -16,6 +16,11 @@ type ServiceOption = {
   serviceName: string;
 };
 
+type UserOption = {
+  id: string;
+  email: string;
+};
+
 type FieldOption = {
   id: number;
   fieldLabel: string;
@@ -40,6 +45,21 @@ type StaticPreferenceKey =
 type PreferencesResponse = {
   fieldPreferences: FieldPreference[];
   staticPreferences: StaticPreferenceKey[] | null;
+  userPreferences: Array<{
+    userId: string;
+    email: string;
+    fieldPreferences: FieldPreference[];
+    staticPreferences: StaticPreferenceKey[] | null;
+  }>;
+};
+
+type UserPreferenceSummary = PreferencesResponse['userPreferences'][number];
+
+type SavePreferencesResponse = {
+  preferences: FieldPreference[];
+  staticPreferences: StaticPreferenceKey[] | null;
+  userCount: number;
+  userPreferences: UserPreferenceSummary[];
 };
 
 const STATIC_PREFERENCE_OPTIONS: Array<{
@@ -86,19 +106,25 @@ export default function AdminConfigPage() {
 
   const [roles, setRoles] = useState<RoleOption[]>([]);
   const [services, setServices] = useState<ServiceOption[]>([]);
+  const [users, setUsers] = useState<UserOption[]>([]);
   const [fields, setFields] = useState<FieldOption[]>([]);
 
   const [selectedRoleId, setSelectedRoleId] = useState('');
   const [selectedServiceId, setSelectedServiceId] = useState('');
+  const [selectedUserId, setSelectedUserId] = useState('');
   const [selectedFieldCode, setSelectedFieldCode] = useState('');
   const [customLabel, setCustomLabel] = useState('');
   const [preferences, setPreferences] = useState<FieldPreference[]>([]);
+  const [userPreferenceRows, setUserPreferenceRows] = useState<
+    UserPreferenceSummary[]
+  >([]);
   const [staticPreferences, setStaticPreferences] = useState<StaticPreferenceKey[]>(
     DEFAULT_STATIC_PREFERENCES,
   );
 
   const [isRolesLoading, setIsRolesLoading] = useState(false);
   const [isServicesLoading, setIsServicesLoading] = useState(false);
+  const [isUsersLoading, setIsUsersLoading] = useState(false);
   const [isFieldsLoading, setIsFieldsLoading] = useState(false);
   const [isPreferencesLoading, setIsPreferencesLoading] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -110,30 +136,38 @@ export default function AdminConfigPage() {
     [fields, selectedFieldCode],
   );
 
+  const flattenedPreferenceRows = useMemo(
+    () =>
+      userPreferenceRows.flatMap((userPreference) => {
+        if (userPreference.fieldPreferences.length === 0) {
+          return [
+            {
+              key: `${userPreference.userId}-empty`,
+              userId: userPreference.userId,
+              email: userPreference.email,
+              fieldCode: '',
+              originalLabel: '',
+              customLabel: '',
+              isEmpty: true,
+            },
+          ];
+        }
+
+        return userPreference.fieldPreferences.map((preference) => ({
+          key: `${userPreference.userId}-${preference.fieldCode}`,
+          userId: userPreference.userId,
+          email: userPreference.email,
+          fieldCode: preference.fieldCode,
+          originalLabel: preference.originalLabel,
+          customLabel: preference.customLabel,
+          isEmpty: false,
+        }));
+      }),
+    [userPreferenceRows],
+  );
+
   useEffect(() => {
     if (!isTenantAdmin) {
-      return;
-    }
-
-    const loadRoles = async () => {
-      setIsRolesLoading(true);
-      setErrorMessage('');
-
-      try {
-        const response = await apiClient.get<RoleOption[]>('/admin/config/roles');
-        setRoles(response.data || []);
-      } catch (error: unknown) {
-        setErrorMessage(getErrorMessage(error, 'Failed to load roles'));
-      } finally {
-        setIsRolesLoading(false);
-      }
-    };
-
-    loadRoles();
-  }, [isTenantAdmin]);
-
-  useEffect(() => {
-    if (!selectedRoleId) {
       return;
     }
 
@@ -142,9 +176,9 @@ export default function AdminConfigPage() {
       setErrorMessage('');
 
       try {
-        const response = await apiClient.get<ServiceOption[]>('/admin/config/services', {
-          params: { roleId: selectedRoleId },
-        });
+        const response = await apiClient.get<ServiceOption[]>(
+          '/admin/config/services',
+        );
         setServices(response.data || []);
       } catch (error: unknown) {
         setErrorMessage(getErrorMessage(error, 'Failed to load services'));
@@ -154,6 +188,57 @@ export default function AdminConfigPage() {
     };
 
     loadServices();
+  }, [isTenantAdmin]);
+
+  useEffect(() => {
+    if (!selectedServiceId) {
+      return;
+    }
+
+    const loadRoles = async () => {
+      setIsRolesLoading(true);
+      setErrorMessage('');
+
+      try {
+        const response = await apiClient.get<RoleOption[]>(
+          '/admin/config/roles/by-service',
+          {
+            params: { serviceId: selectedServiceId },
+          },
+        );
+        setRoles(response.data || []);
+      } catch (error: unknown) {
+        setErrorMessage(getErrorMessage(error, 'Failed to load roles'));
+      } finally {
+        setIsRolesLoading(false);
+      }
+    };
+
+    loadRoles();
+  }, [selectedServiceId]);
+
+  useEffect(() => {
+    if (!selectedRoleId) {
+      return;
+    }
+
+    const loadUsers = async () => {
+      setIsUsersLoading(true);
+      setErrorMessage('');
+
+      try {
+        const response = await apiClient.get<UserOption[]>('/admin/config/users', {
+          params: { roleId: selectedRoleId },
+        });
+        setUsers(response.data || []);
+      } catch (error: unknown) {
+        setErrorMessage(getErrorMessage(error, 'Failed to load users'));
+      } finally {
+        setIsUsersLoading(false);
+      }
+    };
+
+    loadUsers();
   }, [selectedRoleId]);
 
   useEffect(() => {
@@ -196,6 +281,7 @@ export default function AdminConfigPage() {
             params: {
               roleId: selectedRoleId,
               serviceId: selectedServiceId,
+              ...(selectedUserId ? { userId: selectedUserId } : {}),
             },
           },
         );
@@ -203,6 +289,7 @@ export default function AdminConfigPage() {
         setStaticPreferences(
           response.data?.staticPreferences || DEFAULT_STATIC_PREFERENCES,
         );
+        setUserPreferenceRows(response.data?.userPreferences || []);
       } catch (error: unknown) {
         setErrorMessage(
           getErrorMessage(error, 'Failed to load saved field mappings'),
@@ -213,7 +300,7 @@ export default function AdminConfigPage() {
     };
 
     loadPreferences();
-  }, [selectedRoleId, selectedServiceId]);
+  }, [selectedRoleId, selectedServiceId, selectedUserId]);
 
   const handleAddPreference = (event: FormEvent) => {
     event.preventDefault();
@@ -231,13 +318,13 @@ export default function AdminConfigPage() {
       return;
     }
 
-    setPreferences((current) => {
-      const nextPreference = {
-        fieldCode: selectedField.fieldCode,
-        originalLabel: selectedField.fieldLabel,
-        customLabel: normalizedLabel,
-      };
+    const nextPreference = {
+      fieldCode: selectedField.fieldCode,
+      originalLabel: selectedField.fieldLabel,
+      customLabel: normalizedLabel,
+    };
 
+    setPreferences((current) => {
       const existingIndex = current.findIndex(
         (preference) => preference.fieldCode === selectedField.fieldCode,
       );
@@ -251,24 +338,86 @@ export default function AdminConfigPage() {
       );
     });
 
+    setUserPreferenceRows((current) =>
+      current.map((userPreference) => {
+        if (selectedUserId && userPreference.userId !== selectedUserId) {
+          return userPreference;
+        }
+
+        const existingIndex = userPreference.fieldPreferences.findIndex(
+          (preference) => preference.fieldCode === selectedField.fieldCode,
+        );
+
+        if (existingIndex === -1) {
+          return {
+            ...userPreference,
+            fieldPreferences: [...userPreference.fieldPreferences, nextPreference],
+          };
+        }
+
+        return {
+          ...userPreference,
+          fieldPreferences: userPreference.fieldPreferences.map((preference, index) =>
+            index === existingIndex ? nextPreference : preference,
+          ),
+        };
+      }),
+    );
+
     setSelectedFieldCode('');
     setCustomLabel('');
   };
 
-  const handleRemovePreference = (fieldCode: string) => {
-    setPreferences((current) =>
-      current.filter((preference) => preference.fieldCode !== fieldCode),
-    );
-  };
-
-  const handlePreferenceLabelChange = (fieldCode: string, value: string) => {
-    setPreferences((current) =>
-      current.map((preference) =>
-        preference.fieldCode === fieldCode
-          ? { ...preference, customLabel: value }
-          : preference,
+  const handleRemovePreference = (userId: string, fieldCode: string) => {
+    setUserPreferenceRows((current) =>
+      current.map((userPreference) =>
+        userPreference.userId === userId
+          ? {
+              ...userPreference,
+              fieldPreferences: userPreference.fieldPreferences.filter(
+                (preference) => preference.fieldCode !== fieldCode,
+              ),
+            }
+          : userPreference,
       ),
     );
+
+    if (selectedUserId && selectedUserId === userId) {
+      setPreferences((current) =>
+        current.filter((preference) => preference.fieldCode !== fieldCode),
+      );
+    }
+  };
+
+  const handlePreferenceLabelChange = (
+    userId: string,
+    fieldCode: string,
+    value: string,
+  ) => {
+    setUserPreferenceRows((current) =>
+      current.map((userPreference) =>
+        userPreference.userId === userId
+          ? {
+              ...userPreference,
+              fieldPreferences: userPreference.fieldPreferences.map((preference) =>
+                preference.fieldCode === fieldCode
+                  ? { ...preference, customLabel: value }
+                  : preference,
+              ),
+            }
+          : userPreference,
+      ),
+    );
+
+    if (selectedUserId && selectedUserId === userId) {
+      setPreferences((current) =>
+        current.map((preference) =>
+          preference.fieldCode === fieldCode
+            ? { ...preference, customLabel: value }
+            : preference,
+        ),
+      );
+    }
   };
 
   const handleSave = async () => {
@@ -281,6 +430,15 @@ export default function AdminConfigPage() {
         customLabel: preference.customLabel.trim(),
       }))
       .filter((preference) => preference.customLabel);
+    const cleanedUserPreferences = userPreferenceRows.map((userPreference) => ({
+      userId: userPreference.userId,
+      fields: userPreference.fieldPreferences
+        .map((preference) => ({
+          ...preference,
+          customLabel: preference.customLabel.trim(),
+        }))
+        .filter((preference) => preference.customLabel),
+    }));
     const cleanedStaticPreferences = Array.from(new Set(staticPreferences));
 
     if (!selectedRoleId) {
@@ -295,6 +453,7 @@ export default function AdminConfigPage() {
 
     if (
       cleanedPreferences.length === 0 &&
+      cleanedUserPreferences.every((userPreference) => userPreference.fields.length === 0) &&
       cleanedStaticPreferences.length === 0
     ) {
       setErrorMessage(
@@ -306,17 +465,27 @@ export default function AdminConfigPage() {
     setIsSaving(true);
 
     try {
-      const response = await apiClient.post('/admin/config/preferences', {
-        roleId: Number(selectedRoleId),
-        serviceId: selectedServiceId,
-        fields: cleanedPreferences,
-        staticPreferences: cleanedStaticPreferences,
-      });
+      const response = await apiClient.post<SavePreferencesResponse>(
+        '/admin/config/preferences',
+        {
+          roleId: Number(selectedRoleId),
+          serviceId: selectedServiceId,
+          ...(selectedUserId ? { userId: selectedUserId } : {}),
+          fields: selectedUserId
+            ? cleanedPreferences
+            : [],
+          ...(selectedUserId
+            ? {}
+            : { userPreferences: cleanedUserPreferences }),
+          staticPreferences: cleanedStaticPreferences,
+        },
+      );
 
       setPreferences(response.data.preferences || cleanedPreferences);
       setStaticPreferences(
         response.data.staticPreferences || DEFAULT_STATIC_PREFERENCES,
       );
+      setUserPreferenceRows(response.data.userPreferences || []);
       setSuccessMessage(
         `Preferences saved for ${response.data.userCount} user(s).`,
       );
@@ -327,21 +496,34 @@ export default function AdminConfigPage() {
     }
   };
 
-  const handleRoleChange = (roleId: string) => {
-    setSelectedRoleId(roleId);
-    setServices([]);
-    setFields([]);
-    setSelectedServiceId('');
+  const resetPreferenceState = () => {
     setSelectedFieldCode('');
     setCustomLabel('');
     setPreferences([]);
+    setUserPreferenceRows([]);
     setStaticPreferences(DEFAULT_STATIC_PREFERENCES);
     setSuccessMessage('');
   };
 
   const handleServiceChange = (serviceId: string) => {
     setSelectedServiceId(serviceId);
+    setRoles([]);
+    setUsers([]);
     setFields([]);
+    setSelectedRoleId('');
+    setSelectedUserId('');
+    resetPreferenceState();
+  };
+
+  const handleRoleChange = (roleId: string) => {
+    setSelectedRoleId(roleId);
+    setUsers([]);
+    setSelectedUserId('');
+    resetPreferenceState();
+  };
+
+  const handleUserChange = (userId: string) => {
+    setSelectedUserId(userId);
     setSelectedFieldCode('');
     setCustomLabel('');
     setPreferences([]);
@@ -384,7 +566,7 @@ export default function AdminConfigPage() {
         <div>
           <h1 className="h4 mb-1">Configure Columns</h1>
           <p className="text-muted mb-0">
-            Configure service field display names for users in a selected role.
+            Configure service field display names for a role or a specific user.
           </p>
         </div>
         <button
@@ -410,32 +592,7 @@ export default function AdminConfigPage() {
       )}
 
       <div className="row g-3 mb-4">
-        <div className="col-12 col-lg-6">
-          <label htmlFor="configRole" className="form-label">
-            Select Role
-          </label>
-          <select
-            id="configRole"
-            className="form-select"
-            value={selectedRoleId}
-            onChange={(event) => handleRoleChange(event.target.value)}
-            disabled={isRolesLoading}
-          >
-            <option value="">
-              {isRolesLoading ? 'Loading roles...' : 'Select Role'}
-            </option>
-            {roles.map((role) => (
-              <option key={role.id} value={role.id}>
-                {role.name}
-              </option>
-            ))}
-          </select>
-          {!isRolesLoading && roles.length === 0 && (
-            <div className="form-text">No roles found for this tenant.</div>
-          )}
-        </div>
-
-        <div className="col-12 col-lg-6">
+        <div className="col-12 col-lg-4">
           <label htmlFor="configService" className="form-label">
             Select Service
           </label>
@@ -444,7 +601,7 @@ export default function AdminConfigPage() {
             className="form-select"
             value={selectedServiceId}
             onChange={(event) => handleServiceChange(event.target.value)}
-            disabled={!selectedRoleId || isServicesLoading}
+            disabled={isServicesLoading}
           >
             <option value="">
               {isServicesLoading ? 'Loading services...' : 'Select Service'}
@@ -455,9 +612,61 @@ export default function AdminConfigPage() {
               </option>
             ))}
           </select>
-          {selectedRoleId && !isServicesLoading && services.length === 0 && (
+          {!isServicesLoading && services.length === 0 && (
+            <div className="form-text">No services found for this tenant.</div>
+          )}
+        </div>
+
+        <div className="col-12 col-lg-4">
+          <label htmlFor="configRole" className="form-label">
+            Select Role
+          </label>
+          <select
+            id="configRole"
+            className="form-select"
+            value={selectedRoleId}
+            onChange={(event) => handleRoleChange(event.target.value)}
+            disabled={!selectedServiceId || isRolesLoading}
+          >
+            <option value="">
+              {isRolesLoading ? 'Loading roles...' : 'Select Role'}
+            </option>
+            {roles.map((role) => (
+              <option key={role.id} value={role.id}>
+                {role.name}
+              </option>
+            ))}
+          </select>
+          {selectedServiceId && !isRolesLoading && roles.length === 0 && (
             <div className="form-text">
-              No published workflow services found for this role.
+              No roles found in the selected service workflow.
+            </div>
+          )}
+        </div>
+
+        <div className="col-12 col-lg-4">
+          <label htmlFor="configUser" className="form-label">
+            Select User (Optional)
+          </label>
+          <select
+            id="configUser"
+            className="form-select"
+            value={selectedUserId}
+            onChange={(event) => handleUserChange(event.target.value)}
+            disabled={!selectedRoleId || isUsersLoading}
+          >
+            <option value="">
+              {isUsersLoading ? 'Loading users...' : 'Apply to all users in role'}
+            </option>
+            {users.map((selectedUser) => (
+              <option key={selectedUser.id} value={selectedUser.id}>
+                {selectedUser.email}
+              </option>
+            ))}
+          </select>
+          {selectedRoleId && !isUsersLoading && users.length === 0 && (
+            <div className="form-text">
+              No users found for this role in this tenant.
             </div>
           )}
         </div>
@@ -548,6 +757,7 @@ export default function AdminConfigPage() {
         <table className="table table-striped table-hover align-middle mb-0">
           <thead>
             <tr>
+              <th>User Email</th>
               <th>Field Code</th>
               <th>Original Label</th>
               <th>Custom Display Label</th>
@@ -555,42 +765,54 @@ export default function AdminConfigPage() {
             </tr>
           </thead>
           <tbody>
-            {preferences.length === 0 ? (
+            {flattenedPreferenceRows.length === 0 ? (
               <tr>
-                <td colSpan={4} className="text-center text-muted py-4">
+                <td colSpan={5} className="text-center text-muted py-4">
                   {isPreferencesLoading
                     ? 'Loading saved field mappings...'
-                    : 'No field mappings added yet.'}
+                    : 'No field mappings found for the selected role or user.'}
                 </td>
               </tr>
             ) : (
-              preferences.map((preference) => (
-                <tr key={preference.fieldCode}>
-                  <td>
-                    <span className="fw-semibold">{preference.fieldCode}</span>
-                  </td>
-                  <td>{preference.originalLabel}</td>
-                  <td>
-                    <input
-                      className="form-control"
-                      value={preference.customLabel}
-                      onChange={(event) =>
-                        handlePreferenceLabelChange(
-                          preference.fieldCode,
-                          event.target.value,
-                        )
-                      }
-                    />
-                  </td>
-                  <td className="text-end">
-                    <button
-                      type="button"
-                      className="btn btn-sm btn-outline-danger"
-                      onClick={() => handleRemovePreference(preference.fieldCode)}
-                    >
-                      Remove
-                    </button>
-                  </td>
+              flattenedPreferenceRows.map((row) => (
+                <tr key={row.key}>
+                  <td className="fw-semibold">{row.email || '-'}</td>
+                  {row.isEmpty ? (
+                    <td colSpan={4} className="text-muted">
+                      No field mappings saved for this user.
+                    </td>
+                  ) : (
+                    <>
+                      <td>
+                        <span className="fw-semibold">{row.fieldCode}</span>
+                      </td>
+                      <td>{row.originalLabel}</td>
+                      <td>
+                        <input
+                          className="form-control"
+                          value={row.customLabel}
+                          onChange={(event) =>
+                            handlePreferenceLabelChange(
+                              row.userId,
+                              row.fieldCode,
+                              event.target.value,
+                            )
+                          }
+                        />
+                      </td>
+                      <td className="text-end">
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-outline-danger"
+                          onClick={() =>
+                            handleRemovePreference(row.userId, row.fieldCode)
+                          }
+                        >
+                          Remove
+                        </button>
+                      </td>
+                    </>
+                  )}
                 </tr>
               ))
             )}

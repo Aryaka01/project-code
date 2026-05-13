@@ -22,7 +22,19 @@ export class FieldPreferenceDto {
   customLabel: string;
 }
 
+export class UserFieldPreferencesDto {
+  @IsString()
+  @IsNotEmpty()
+  userId: string;
+
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => FieldPreferenceDto)
+  fields: FieldPreferenceDto[];
+}
+
 export class SaveUserPreferencesDto {
+  @Type(() => Number)
   @IsInt()
   roleId: number;
 
@@ -30,10 +42,21 @@ export class SaveUserPreferencesDto {
   @IsNotEmpty()
   serviceId: string;
 
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  userId?: string;
+
   @IsArray()
   @ValidateNested({ each: true })
   @Type(() => FieldPreferenceDto)
   fields: FieldPreferenceDto[];
+
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => UserFieldPreferencesDto)
+  userPreferences?: UserFieldPreferencesDto[];
 
   @IsOptional()
   @IsArray()

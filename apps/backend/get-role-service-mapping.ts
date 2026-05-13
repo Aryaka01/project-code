@@ -2,112 +2,115 @@ import { PrismaClient } from '@prisma/client';
 
 const prisma = new PrismaClient();
 
-async function getServiceIdsForUserRole(tenantId: number, userRoleId: number): Promise<string[]> {
+async function getRoleIdsForService(
+  tenantId: number,
+  serviceId: string,
+): Promise<number[]> {
   try {
-    console.log(`\nFetching workflow configurations for tenantId=${tenantId}, status=PUBLISHED...`);
-    
+    console.log(
+      `\nFetching workflow configurations for tenantId=${tenantId}, serviceId=${serviceId}, status=PUBLISHED...`,
+    );
+
     const configurations = await prisma.workflowConfiguration.findMany({
       where: {
-        tenantId: tenantId,
-        status: 'PUBLISHED'
+        tenantId,
+        serviceId,
+        status: 'PUBLISHED',
       },
       select: {
-        serviceId: true,
-        configuration: true
-      }
+        configuration: true,
+      },
     });
 
     console.log(`Found ${configurations.length} workflow configuration(s)`);
 
-    const serviceIds: string[] = [];
+    const roleIds = Array.from(
+      new Set(
+        configurations.flatMap((config) => {
+          try {
+            const configData =
+              typeof config.configuration === 'string'
+                ? JSON.parse(config.configuration)
+                : config.configuration;
 
-    for (const config of configurations) {
-      try {
-        console.log(`\nProcessing configuration for serviceId: ${config.serviceId}`);
-        
-        // configuration is already JSON (not a string), so no need to parse
-        const configData = typeof config.configuration === 'string' 
-          ? JSON.parse(config.configuration) 
-          : config.configuration;
-
-        console.log(`Configuration type: ${typeof configData}`);
-        console.log(`Configuration keys: ${Array.isArray(configData) ? 'Array' : Object.keys(configData).join(', ')}`);
-
-        // Check if the configuration contains the user's roleId
-        if (containsRoleId(configData, userRoleId)) {
-          console.log(`✓ Found roleId ${userRoleId} in this configuration`);
-          if (config.serviceId && !serviceIds.includes(config.serviceId)) {
-            serviceIds.push(config.serviceId);
+            return extractRoleIds(configData);
+          } catch (parseError) {
+            console.warn('Failed to process workflow configuration:', parseError);
+            return [];
           }
-        } else {
-          console.log(`✗ roleId ${userRoleId} not found in this configuration`);
-        }
-      } catch (parseError) {
-        console.warn(`Failed to process configuration for serviceId ${config.serviceId}:`, parseError);
-      }
-    }
+        }),
+      ),
+    ).sort((a, b) => a - b);
 
-    console.log(`\n\nFinal Result: Found ${serviceIds.length} service(s) for roleId ${userRoleId}`);
-    return serviceIds;
+    console.log(
+      `\nFinal Result: Found ${roleIds.length} role(s) for serviceId ${serviceId}`,
+    );
+
+    return roleIds;
   } catch (error) {
-    console.error('Error fetching service IDs for user role:', error);
+    console.error('Error fetching role IDs for service:', error);
     throw error;
   }
 }
 
-function containsRoleId(obj: any, roleId: number): boolean {
-  // Optimized check for workflow configuration structure
-  // First check if this is a processes array (common in workflow configs)
-  if (Array.isArray(obj)) {
-    return obj.some(item => containsRoleId(item, roleId));
+function extractRoleIds(value: unknown): number[] {
+  if (Array.isArray(value)) {
+    return value.flatMap((item) => extractRoleIds(item));
   }
 
-  if (typeof obj === 'object' && obj !== null) {
-    // Specifically check the processes array if it exists
-    if (Array.isArray(obj.processes)) {
-      for (const process of obj.processes) {
-        if (process.roleId === roleId) {
-          return true;
-        }
-      }
-    }
+  if (!value || typeof value !== 'object') {
+    return [];
+  }
 
-    // Recursively search through all other properties
-    for (const key in obj) {
-      if (obj.hasOwnProperty(key)) {
-        // Direct roleId match
-        if (key === 'roleId' && obj[key] === roleId) {
-          return true;
-        }
-        // Recursive search for nested structures
-        if (typeof obj[key] === 'object' && obj[key] !== null) {
-          if (containsRoleId(obj[key], roleId)) {
-            return true;
-          }
-        }
+  const record = value as Record<string, unknown>;
+  const roleIds: number[] = [];
+
+  if (Array.isArray(record.processes)) {
+    for (const process of record.processes) {
+      if (!process || typeof process !== 'object') {
+        continue;
+      }
+
+      const roleId = Number((process as Record<string, unknown>).roleId);
+      if (Number.isInteger(roleId) && roleId > 0) {
+        roleIds.push(roleId);
       }
     }
   }
-  return false;
+
+  for (const [key, nestedValue] of Object.entries(record)) {
+    if (key === 'roleId') {
+      const roleId = Number(nestedValue);
+      if (Number.isInteger(roleId) && roleId > 0) {
+        roleIds.push(roleId);
+      }
+      continue;
+    }
+
+    if (nestedValue && typeof nestedValue === 'object') {
+      roleIds.push(...extractRoleIds(nestedValue));
+    }
+  }
+
+  return roleIds;
 }
 
-// Example usage
 async function main() {
   const tenantId = 5; // Replace with actual tenant ID
-  const userRoleId = 261; // Replace with actual user role ID
+  const serviceId = '968.0'; // Replace with actual service ID
 
   console.log('='.repeat(60));
-  console.log('Fetching Services by User Role');
+  console.log('Fetching Roles by Service');
   console.log('='.repeat(60));
 
   try {
-    const serviceIds = await getServiceIdsForUserRole(tenantId, userRoleId);
+    const roleIds = await getRoleIdsForService(tenantId, serviceId);
     console.log('\n' + '='.repeat(60));
     console.log('Result:');
     console.log('='.repeat(60));
-    console.log(JSON.stringify(serviceIds, null, 2));
+    console.log(JSON.stringify(roleIds, null, 2));
   } catch (error) {
-    console.error('Failed to fetch services:', error);
+    console.error('Failed to fetch roles:', error);
   }
 }
 
