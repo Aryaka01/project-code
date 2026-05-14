@@ -345,3 +345,10 @@ body { font-family:var(--font-family);background-color:#FFFFFF;padding-top:0;}
     path { fill:var(--primary-color);}
   }
 }
+
+.footer-main { 
+  background-color:var(--primary-color);
+  p { color:#FFFFFF;}
+  a { color:var(--primary-light-color);margin-top:3px;}
+  .separator { color:rgb(255, 160, 160);}
+}

@@ -196,7 +196,7 @@ export default function Header() {
             )}
           </div>
 
-          <div className="relative">
+          <div className="relative border rounded-5 px-2">
             <button
               onClick={() => { setShowProfile(!showProfile); setShowNotifications(false); }}
               className="flex items-center gap-3 pl-3"
