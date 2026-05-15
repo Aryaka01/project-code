@@ -777,8 +777,8 @@ export function MiddleSection({ tabs, initialTab, enabled }: MiddleSectionProps)
           >
             <div
               style={{
-                minWidth: 38,
-                minHeight: 38,
+                minWidth: 16,
+                minHeight: 16,
                 borderRadius: '50%',
                 display: 'grid',
                 placeItems: 'center',
@@ -787,7 +787,7 @@ export function MiddleSection({ tabs, initialTab, enabled }: MiddleSectionProps)
                 background: slaBreached ? '#b91c1c' : '#15803d',
               }}
             >
-              {days !== null ? Math.max(days, 0) : 'â€”'}
+              {days !== null ? Math.max(days, 0) : ''}
             </div>
             <div style={{ display: 'grid', gap: 4 }}>
               <div

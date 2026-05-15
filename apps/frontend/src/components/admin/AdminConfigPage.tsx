@@ -733,7 +733,7 @@ export default function AdminConfigPage() {
         <div className="row g-2">
           {STATIC_PREFERENCE_OPTIONS.map((option) => (
             <div key={option.key} className="col-12 col-md-6 col-xl-4">
-              <div className="form-check border rounded px-3 py-2 h-100">
+              <div className="form-check border rounded px-5 py-2 h-100">
                 <input
                   id={`staticPreference-${option.key}`}
                   className="form-check-input"
