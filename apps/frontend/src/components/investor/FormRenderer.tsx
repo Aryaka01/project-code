@@ -2568,7 +2568,7 @@ export function FormRenderer({
                     </div>
                 )}
                 <div className="field-input-with-upload d-flex align-items-stretch flex-grow-1 input-wrap-mica">
-                    <div className="field-input-holder flex-grow-1">
+                    <div className="field-input-holder w-100">
                         {renderInput(field)}
                     </div>
                     {inlineDocs.length > 0 && (
@@ -2670,7 +2670,7 @@ export function FormRenderer({
             <div className="row g-4">
                 <div className="col-12">
                     <div className="rounded-xl p-4 border shadow-sm bg-white">
-                        <div className="mb-3 d-flex justify-content-end">
+                        <div className="mb-3 d-flex justify-content-end d-none">
                             <div className="d-flex flex-column align-items-end gap-2 w-100">
                                 <span className="text-xs fw-semibold text-secondary">
                                     {completionPercent}% Completed
@@ -2687,24 +2687,24 @@ export function FormRenderer({
                                 </div>
                             </div>
                         </div>
-                        <div className="mb-2">
+                        <div className="mb-2 d-none">
                             <div className="fw-semibold text-dark">Application Pages</div>
                             <small className="text-muted">Select a page to navigate the form</small>
                         </div>
                         {pages.length === 0 ? (
                             <div className="p-3 text-muted bg-white rounded-3 border">No pages configured.</div>
                         ) : (
-                            <div className="d-flex justify-content-start align-items-top process-wrap mt-5">
+                            <div className="d-flex justify-content-start align-items-top process-wrap">
                                 {pages.map((p: any, idx: number) => {
                                     const isCurrent = idx === activePageIndex;
                                     const isCompleted = completedPages.has(idx);
                                     const isAccessible = canNavigateToPage(idx);
                                     // Colors
-                                    const circleBg = isCompleted ? '#2E7D32' : isCurrent ? '#E5E7EB' : '#FFFFFF';
-                                    const circleColor = isCompleted ? '#fff' : isCurrent ? '#374151' : '#BBC3C8';
-                                    const circleBorder = isCompleted ? '#2E7D32' : isCurrent ? '#9CA3AF' : '#BBC3C8';
+                                    const circleBg = isCompleted ? '#2E7D32' : isCurrent ? '#FFFFFF' : '#FFFFFF';
+                                    const circleColor = isCompleted ? '#fff' : isCurrent ? '#2E7D32' : '#BBC3C8';
+                                    const circleBorder = isCompleted ? '#2E7D32' : isCurrent ? '#2E7D32' : '#BBC3C8';
                                     const labelColor = isCompleted ? '#2E7D32' : isCurrent ? '#374151' : '#BBC3C8';
-                                    const textColor = isAccessible ? (isCurrent ? '#2E7D32' : '#BBC3C8') : '#9CA3AF';
+                                    const textColor = isAccessible ? (isCurrent ? '#2E7D32' : '#BBC3C8') : '#BBC3C8';
                                     const titleCursor = isAccessible ? 'pointer' : 'not-allowed';
                                     return (
                                         <React.Fragment key={`page-nav-wrap:${p.id ?? idx}`}>
@@ -2744,10 +2744,11 @@ export function FormRenderer({
                                                     <div
                                                         className="mt-2"
                                                     >
-                                                        <div className="fw-semibold" style={{ color: textColor, lineHeight: 1.25 }}>
+                                                        <div style={{ fontWeight: 400,
+                                                            color: textColor, lineHeight: 1.25 }}>
                                                             {p.name || `Page ${idx + 1}`}
                                                         </div>
-                                                        <small style={{ color: labelColor, transition: 'color 0.2s ease' }}>Step {idx + 1}</small>
+                                                        <small className="d-none" style={{ color: labelColor, transition: 'color 0.2s ease' }}>Step {idx + 1}</small>
                                                     </div>
                                                 </button>
                                             </div>
@@ -2765,17 +2766,17 @@ export function FormRenderer({
 
                 <div className="col-12">
                     <div className="border rounded-xl bg-white overflow-hidden" style={{ borderColor: '#e5e7eb' }}>
-                        <div className="px-4 py-3 border-bottom d-flex justify-content-between align-items-start flex-wrap gap-2" style={{ borderColor: '#e5e7eb' }}>
+                        <div className="px-4 pt-3 pb-0 d-flex justify-content-between align-items-start flex-wrap gap-2">
                             <div>
-                                <h3 className="m-0 fw-semibold text-dark" style={{ fontSize: '1.25rem' }}>
+                                <h3 className="m-0 fw-semibold text-primary" style={{ fontSize: '1.25rem' }}>
                                     {activePage?.name || 'Application Form'}
                                 </h3>
-                                <p className="m-0 mt-1 text-muted" style={{ fontSize: '0.92rem' }}>
+                                <p className="m-0 mt-1 text-muted d-none" style={{ fontSize: '0.92rem' }}>
                                     Step {pages.length ? activePageIndex + 1 : 0} of {pages.length}
                                 </p>
                             </div>
                             <span
-                                className="rounded-pill px-3 py-2 fw-semibold"
+                                className="rounded-pill px-3 py-2 fw-semibold d-none"
                                 style={{
                                     background: '#fee2e2',
                                     color: '#b91c1c',
@@ -2786,11 +2787,11 @@ export function FormRenderer({
                             </span>
                         </div>
 
-                        <div className="p-4 p-md-4 d-flex flex-column gap-4">
+                        <div className="p-4 pt-2 d-flex flex-column gap-4">
                             {activePage?.categories?.map((cat: any) => (
-                                <div key={cat.id} className="border rounded-lg" style={{ borderColor: '#e5e7eb' }}>
-                                    <div className="p-4">
-                                        <h4 className="fw-semibold text-dark border-bottom pb-3 mb-4" style={{ borderColor: '#e5e7eb', fontSize: '1rem' }}>{cat.name}</h4>
+                                <div key={cat.id} className="rounded-lg" style={{ borderColor: '#e5e7eb' }}>
+                                    <div className="">
+                                        <h4 className="fw-semibold pb-3 mb-4" style={{ borderColor: '#e5e7eb', fontSize: '1rem', color:'#5E6B6D', fontWeight:'500' }}>{cat.name}</h4>
                                         <div className="row g-4">
                                             {cat.fields.map((field: any) => (
                                                 <div key={field.id} className={field.input_type === 'addmore' ? "col-12 mt-2" : `col-12 ${BOOTSTRAP_SPANS[field.grid_span || 12]}`}>

@@ -54,7 +54,7 @@ function TransactionHistoryModal({ isOpen, onClose, timeline, loading }: { isOpe
             color: '#111827',
             margin: 0
           }}>
-            📋 Transaction History / Timeline
+            Task Status
           </h3>
           <button
             onClick={onClose}
@@ -582,16 +582,18 @@ export default function FbApplicationViewPage() {
       <main className="print-container" style={{ padding: '1.5rem', minHeight: '100vh' }}>
 
         {/* Header */}
-        <div className="no-print" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: '1.25rem' }}>
+        <div className="no-print mb-2 d-flex justify-content-between align-items-center" style={{ flexWrap: 'wrap', gap: 12, }}>
           <div>
-            <button onClick={() => router.back()} style={{ background: 'none', border: 'none', color: '#6b7280', cursor: 'pointer', fontSize: '0.875rem', padding: 0, marginBottom: 6 }}>
+            <button onClick={() => router.back()} className="d-none" style={{ background: 'none', border: 'none', color: '#6b7280', cursor: 'pointer', fontSize: '0.875rem', padding: 0, marginBottom: 6 }}>
               ← Back
             </button>
-            <h2 style={{ fontSize: '1.3rem', fontWeight: 700, color: '#111827', margin: 0 }}>
-              Application #{submissionId}
+            <small className="text-primary">NOC Issuance</small>
+            <h2 className="text-primary" style={{ fontSize: '1.3rem', fontWeight: 700, }}>
+              Application Details
             </h2>
           </div>
-          <div style={{ display: 'flex', gap: 10 }}>
+          <img src="/img/line-art.png" alt="Logo" />
+          <div style={{ display: 'none', gap: 10 }}>
             <button
               onClick={() => window.open(`/en/department/fb-dashboard/application/${submissionId}/print`, '_blank')}
               style={{ background: '#fff', color: '#374151', border: '1px solid #d1d5db', borderRadius: 7, padding: '9px 20px', fontWeight: 600, fontSize: '0.875rem', cursor: 'pointer' }}
@@ -606,18 +608,67 @@ export default function FbApplicationViewPage() {
         ) : (
           <>
             {/* Meta card */}
-            <div style={{
-              background: 'linear-gradient(135deg, #fff 0%, #f8fafc 100%)',
-              border: '1px solid #e2e8f0',
+            <div className="task-status-wrap bg-white" style={{
+              border: '1px solid #BBC3C8',
               borderRadius: 16,
               padding: '1.75rem',
               marginBottom: '1.5rem',
-              boxShadow: '0 10px 15px -3px rgba(0,0,0,0.05), 0 4px 6px -2px rgba(0,0,0,0.02)',
+              boxShadow: '0 4px 40px 0 rgba(122,30,28,0.15)',
               position: 'relative',
               overflow: 'hidden'
             }}>
-              <div style={{ position: 'absolute', top: 0, left: 0, width: '4px', height: '100%', background: '#3b82f6' }}></div>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: '24px 32px' }}>
+              <div className="d-flex justify-content-between align-items-center mb-4">
+                <h3>Task Status</h3>
+                <div className="d-flex justify-content-between gap-3 align-items-center">
+                  <button
+                      onClick={() => setShowHistoryModal(true)}
+                      className="text-primary me-2"
+                      style={{
+                        color: '#fff',
+                        border: '1px solid var(--primary-color)',
+                        borderRadius: 8,
+                        backgroundColor: '#FFFFFF',
+                        padding: '6px 14px',
+                        fontSize: '0.75rem',
+                        fontWeight: 600,
+                        cursor: 'pointer',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 6,
+                      }}
+                      onMouseOver={(e) => {
+                        e.currentTarget.style.background = 'var(--primary-color)';
+                        e.currentTarget.style.color = '#FFFFFF';
+                      }}
+                      onMouseOut={(e) => {
+                        e.currentTarget.style.background = '#FFFFFF';
+                        e.currentTarget.style.color = 'var(--primary-color)';
+                      }}
+                    >
+                      View History
+                    </button>
+                    <span style={{ background:'#BBC3C8', width:1, height:24, display:'inline-block' }}></span>
+                    <a href="">                      
+                      <svg width="19" height="17" viewBox="0 0 19 17" fill="none" xmlns="http://www.w3.org/2000/svg">
+                        <path d="M5.51925 16.6923C5.02208 16.6923 4.5965 16.5153 4.2425 16.1613C3.8885 15.8073 3.7115 15.3817 3.7115 14.8845V12.6923H1.80775C1.31058 12.6923 0.885 12.5153 0.531 12.1613C0.177 11.8073 0 11.3817 0 10.8845V7C0 6.29167 0.242 5.69792 0.726 5.21875C1.21 4.73958 1.80133 4.5 2.5 4.5H15.923C16.6313 4.5 17.2251 4.73958 17.7043 5.21875C18.1834 5.69792 18.423 6.29167 18.423 7V10.8845C18.423 11.3817 18.246 11.8073 17.892 12.1613C17.538 12.5153 17.1124 12.6923 16.6153 12.6923H14.7115V14.8845C14.7115 15.3817 14.5345 15.8073 14.1805 16.1613C13.8265 16.5153 13.4009 16.6923 12.9038 16.6923H5.51925ZM1.80775 11.1923H3.7115C3.72433 10.7064 3.90583 10.2901 4.256 9.94325C4.60633 9.59642 5.02742 9.423 5.51925 9.423H12.9038C13.3956 9.423 13.8166 9.59642 14.1668 9.94325C14.5171 10.2901 14.6987 10.7064 14.7115 11.1923H16.6153C16.7051 11.1923 16.7788 11.1634 16.8365 11.1058C16.8942 11.0481 16.923 10.9743 16.923 10.8845V7C16.923 6.71667 16.8272 6.47917 16.6355 6.2875C16.4438 6.09583 16.2063 6 15.923 6H2.5C2.21667 6 1.97917 6.09583 1.7875 6.2875C1.59583 6.47917 1.5 6.71667 1.5 7V10.8845C1.5 10.9743 1.52883 11.0481 1.5865 11.1058C1.64417 11.1634 1.71792 11.1923 1.80775 11.1923ZM13.2115 4.5V1.80775C13.2115 1.71792 13.1827 1.64417 13.125 1.5865C13.0673 1.52883 12.9936 1.5 12.9038 1.5H5.51925C5.42942 1.5 5.35567 1.52883 5.298 1.5865C5.24033 1.64417 5.2115 1.71792 5.2115 1.80775V4.5H3.7115V1.80775C3.7115 1.31058 3.8885 0.885 4.2425 0.531C4.5965 0.177 5.02208 0 5.51925 0H12.9038C13.4009 0 13.8265 0.177 14.1805 0.531C14.5345 0.885 14.7115 1.31058 14.7115 1.80775V4.5H13.2115ZM15.0193 8.5C15.3026 8.5 15.5401 8.40417 15.7318 8.2125C15.9234 8.02083 16.0193 7.78333 16.0193 7.5C16.0193 7.21667 15.9234 6.97917 15.7318 6.7875C15.5401 6.59583 15.3026 6.5 15.0193 6.5C14.7359 6.5 14.4984 6.59583 14.3068 6.7875C14.1151 6.97917 14.0193 7.21667 14.0193 7.5C14.0193 7.78333 14.1151 8.02083 14.3068 8.2125C14.4984 8.40417 14.7359 8.5 15.0193 8.5ZM13.2115 14.8845V11.2308C13.2115 11.1409 13.1827 11.0672 13.125 11.0095C13.0673 10.9518 12.9936 10.923 12.9038 10.923H5.51925C5.42942 10.923 5.35567 10.9518 5.298 11.0095C5.24033 11.0672 5.2115 11.1409 5.2115 11.2308V14.8845C5.2115 14.9743 5.24033 15.0481 5.298 15.1058C5.35567 15.1634 5.42942 15.1923 5.51925 15.1923H12.9038C12.9936 15.1923 13.0673 15.1634 13.125 15.1058C13.1827 15.0481 13.2115 14.9743 13.2115 14.8845Z" fill="#E98B17"/>
+                      </svg>
+                    </a>
+                    <span style={{ background:'#BBC3C8', width:1, height:24, display:'inline-block' }}></span>
+                    <a href="">                      
+                      <svg width="15" height="19" viewBox="0 0 15 19" fill="none" xmlns="http://www.w3.org/2000/svg">
+                        <path d="M8.25 11.15V7.5C8.25 7.28717 8.17817 7.109 8.0345 6.9655C7.891 6.82183 7.71283 6.75 7.5 6.75C7.28717 6.75 7.109 6.82183 6.9655 6.9655C6.82183 7.109 6.75 7.28717 6.75 7.5V11.15L5.427 9.8615C5.282 9.723 5.10892 9.65217 4.90775 9.649C4.70642 9.64583 4.52817 9.72183 4.373 9.877C4.22817 10.0218 4.15575 10.1974 4.15575 10.4038C4.15575 10.6103 4.22817 10.7859 4.373 10.9308L6.86725 13.425C7.04808 13.6057 7.259 13.696 7.5 13.696C7.741 13.696 7.95192 13.6057 8.13275 13.425L10.627 10.9308C10.7653 10.7923 10.8387 10.6208 10.847 10.4163C10.8553 10.2118 10.782 10.032 10.627 9.877C10.4885 9.7385 10.317 9.66667 10.1125 9.6615C9.908 9.65633 9.72817 9.723 9.573 9.8615L8.25 11.15ZM1.80775 19C1.30258 19 0.875 18.825 0.525 18.475C0.175 18.125 0 17.6974 0 17.1923V6.45975C0 6.21858 0.0468332 5.98683 0.1405 5.7645C0.234 5.542 0.362833 5.34875 0.527 5.18475L5.18475 0.527C5.34875 0.362834 5.542 0.234 5.7645 0.1405C5.98683 0.0468332 6.21858 0 6.45975 0H13.1923C13.6974 0 14.125 0.175 14.475 0.525C14.825 0.875 15 1.30258 15 1.80775V17.1923C15 17.6974 14.825 18.125 14.475 18.475C14.125 18.825 13.6974 19 13.1923 19H1.80775ZM1.80775 17.5H13.1923C13.2692 17.5 13.3398 17.4679 13.4038 17.4038C13.4679 17.3398 13.5 17.2693 13.5 17.1923V1.80775C13.5 1.73075 13.4679 1.66025 13.4038 1.59625C13.3398 1.53208 13.2692 1.5 13.1923 1.5H6.35L1.5 6.35V17.1923C1.5 17.2693 1.53208 17.3398 1.59625 17.4038C1.66025 17.4679 1.73075 17.5 1.80775 17.5ZM1.80775 17.5H1.5H13.5H1.80775Z" fill="#E98B17"/>
+                      </svg>
+                    </a>
+                </div>
+              </div>
+              <div className="d-flex justify-content-between ts-view">
+                <MetaField label="Date" value="17/04/2026" icon="" />
+                <MetaField label="Updated" value="Harry" icon="" />
+                <MetaField label="Status" value="Citizen Action Required" icon="" />
+                <MetaField label="Current Owner" value="Harry" icon="" />
+                <MetaField label="Comment" value="-" icon="" />
+                
+                {/*
                 <MetaField label="Application ID" value={`#${submissionId}`} icon="🆔" />
                 <MetaField label="Service" value={appView?.serviceName || appView?.serviceId || '—'} icon="🛠️" />
                 <MetaField label="Unit / Company" value={appView?.unitName || '—'} icon="🏢" />
@@ -642,54 +693,16 @@ export default function FbApplicationViewPage() {
                       <span style={{ width: 8, height: 8, borderRadius: '50%', background: sStyle.color, animation: statusCode === 'P' ? 'pulse 2s infinite' : 'none' }}></span>
                       {appView?.statusLabel || statusCode}
                     </span>
-                    <button
-                      onClick={() => setShowHistoryModal(true)}
-                      style={{
-                        background: '#3b82f6',
-                        color: '#fff',
-                        border: 'none',
-                        borderRadius: 8,
-                        padding: '6px 14px',
-                        fontSize: '0.75rem',
-                        fontWeight: 600,
-                        cursor: 'pointer',
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: 6,
-                        transition: 'all 0.2s',
-                        boxShadow: '0 2px 4px rgba(59, 130, 246, 0.2)'
-                      }}
-                      onMouseOver={(e) => {
-                        e.currentTarget.style.background = '#2563eb';
-                        e.currentTarget.style.boxShadow = '0 4px 8px rgba(59, 130, 246, 0.3)';
-                      }}
-                      onMouseOut={(e) => {
-                        e.currentTarget.style.background = '#3b82f6';
-                        e.currentTarget.style.boxShadow = '0 2px 4px rgba(59, 130, 246, 0.2)';
-                      }}
-                    >
-                      <span>📋</span>
-                      View History
-                    </button>
                   </div>
                 </div>
+                */}
               </div>
             </div>
 
             {/* Merged Processing Form Accordion */}
             <Accordion title="Department processing form" defaultOpen={true}>
               {/* Application Details Section */}
-              <div style={{ marginBottom: '2.5rem' }}>
-                <h3 style={{
-                  fontSize: '1rem',
-                  fontWeight: 700,
-                  color: '#1f2937',
-                  marginBottom: '1.5rem',
-                  paddingBottom: '0.75rem',
-                  borderBottom: '2px solid #e5e7eb'
-                }}>
-                  Application Details
-                </h3>
+              <div className="ad-content" style={{ marginBottom: '2.5rem' }}>
 
                 {sections.length === 0 ? (
                   <div style={{ color: '#9ca3af', fontSize: '0.875rem', paddingTop: '1rem' }}>No form data available.</div>
@@ -717,24 +730,13 @@ export default function FbApplicationViewPage() {
                             }}
                           >
                             {/* Page title */}
-                            <div style={{
-                              fontSize: '1.1rem',
-                              fontWeight: 700,
-                              color: '#1f2937',
-                              marginBottom: '1rem'
-                            }}>{toTitleCase(pageName)}</div>
+                            <div className="ad-section-title">{toTitleCase(pageName)}</div>
 
                             {/* Categories inside page */}
                             {pageSections.map((section, categoryIndex) => (
                               <div key={section.key} style={{ marginBottom: 0 }}>
                                 {section.subtitle && (
-                                  <div style={{
-                                    fontSize: '0.9rem',
-                                    color: '#6b7280',
-                                    fontWeight: 500,
-                                    marginBottom: '1rem',
-                                    letterSpacing: '0.02em'
-                                  }}>{toTitleCase(section.subtitle)}</div>
+                                  <div className="ad-section-subtitle">{toTitleCase(section.subtitle)}</div>
                                 )}
 
                                 <div style={{
@@ -759,7 +761,7 @@ export default function FbApplicationViewPage() {
                                         gap: 8,
                                         height: '100%'
                                       }}>
-                                        <label style={{ fontSize: '0.75rem', color: '#64748b', fontWeight: 600, letterSpacing: '0.02em', lineHeight: 1.4 }}>
+                                        <label className="ad-input-label">
                                           {f.label}
                                         </label>
                                         {isDoc ? (
@@ -771,20 +773,7 @@ export default function FbApplicationViewPage() {
                                             type="text"
                                             readOnly
                                             value={displayValue}
-                                            style={{
-                                              width: '100%',
-                                              padding: '10px 12px',
-                                              fontSize: '0.95rem',
-                                              border: '1px solid #d1d5db',
-                                              borderRadius: '6px',
-                                              background: '#f9fafb',
-                                              color: '#111827',
-                                              fontWeight: 500,
-                                              fontFamily: 'inherit',
-                                              cursor: 'default',
-                                              boxSizing: 'border-box',
-                                              minHeight: '40px'
-                                            }}
+                                            className="ad-input"
                                           />
                                         )}
                                       </div>
