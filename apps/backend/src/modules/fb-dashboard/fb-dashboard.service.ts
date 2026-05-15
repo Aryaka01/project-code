@@ -25,7 +25,7 @@ export class FbDashboardService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly engineService: WorkflowBuilderEngineService,
-  ) {}
+  ) { }
 
   private getVersionParts(version?: string | null) {
     if (!version) return { major: -1, minor: -1 };
@@ -348,15 +348,15 @@ export class FbDashboardService {
     const [services, departments] = await Promise.all([
       serviceIds.length
         ? this.prisma.service.findMany({
-            where: { service_id: { in: serviceIds } },
-            select: { service_id: true, service_name: true },
-          })
+          where: { service_id: { in: serviceIds } },
+          select: { service_id: true, service_name: true },
+        })
         : ([] as { service_id: string; service_name: string | null }[]),
       deptIds.length
         ? this.prisma.masterData.findMany({
-            where: { id: { in: deptIds.map((id) => BigInt(id)) } },
-            select: { id: true, data: true },
-          })
+          where: { id: { in: deptIds.map((id) => BigInt(id)) } },
+          select: { id: true, data: true },
+        })
         : ([] as { id: bigint; data: any }[]),
     ]);
 
@@ -385,18 +385,18 @@ export class FbDashboardService {
     const userPreferences =
       options.userTenantId && serviceIds.length > 0
         ? await this.prisma.userPreference.findMany({
-            where: {
-              userId: options.userId,
-              tenantId: options.userTenantId,
-              roleId: options.userRoleId,
-              serviceId: { in: serviceIds },
-            },
-            select: {
-              serviceId: true,
-              fieldPreferences: true,
-              staticPreferences: true,
-            },
-          })
+          where: {
+            userId: options.userId,
+            tenantId: options.userTenantId,
+            roleId: options.userRoleId,
+            serviceId: { in: serviceIds },
+          },
+          select: {
+            serviceId: true,
+            fieldPreferences: true,
+            staticPreferences: true,
+          },
+        })
         : [];
     const dynamicColumnsByService = new Map<
       string,
@@ -715,14 +715,13 @@ export class FbDashboardService {
       orderBy: [{ preference: 'asc' }],
     });
 
-    // Fetch page and category ordering to match investor form layout
-    const pageIds = [
-      ...new Set(builderFields.map((f) => f.page_id).filter(Boolean)),
-    ];
+    // Extract unique page IDs from builder fields
+    const pageIds = [...new Set(builderFields.map((f) => f.page_id))];
+
     const [pageMasters, categoryMappings] = await Promise.all([
       this.prisma.formPageMaster.findMany({
         where: { id: { in: pageIds as number[] } },
-        select: { id: true, preference: true },
+        select: { id: true, preference: true, page_name: true },
       }),
       this.prisma.formPageCategoryMapping.findMany({
         where: { page_id: { in: pageIds as number[] }, is_active: 'Y' },
@@ -732,6 +731,9 @@ export class FbDashboardService {
 
     const pagePreferenceMap = new Map(
       pageMasters.map((p) => [p.id, p.preference]),
+    );
+    const pageNameMap = new Map(
+      pageMasters.map((p) => [p.id, p.page_name]),
     );
     const catMappingKey = (pageId: number, catId: number) =>
       `${pageId}:${catId}`;
@@ -797,6 +799,8 @@ export class FbDashboardService {
           inputType: f.input_type,
           gridSpan: f.gridSpan || 12,
           preference: globalOrder,
+          pageId: f.page_id,
+          pageName: pageNameMap.get(f.page_id) || 'General',
         };
       })
       .sort((a, b) => a.preference - b.preference)
@@ -910,9 +914,9 @@ export class FbDashboardService {
     const [roleRows, actionRows] = await Promise.all([
       roleIds.size
         ? this.prisma.roles.findMany({
-            where: { id: { in: Array.from(roleIds) } },
-            select: { id: true, name: true },
-          })
+          where: { id: { in: Array.from(roleIds) } },
+          select: { id: true, name: true },
+        })
         : Promise.resolve([] as { id: number; name: string | null }[]),
       this.prisma.workflowActionMaster.findMany({
         select: { code: true, name: true },
@@ -955,8 +959,8 @@ export class FbDashboardService {
       const next = history[idx + 1] ?? null;
       const seconds = next
         ? Math.abs(
-            item.addedDateTime.getTime() - next.addedDateTime.getTime(),
-          ) / 1000
+          item.addedDateTime.getTime() - next.addedDateTime.getTime(),
+        ) / 1000
         : 0;
 
       const roleId = Number(item.roleId || 0);
@@ -2145,20 +2149,20 @@ export class FbDashboardService {
     const allV2Tasks =
       allV2IdsToFetch.length > 0
         ? await this.prisma.tWorkflowForwardLevel.findMany({
-            where: {
-              applicationId: { in: allV2IdsToFetch.map((id) => BigInt(id)) },
+          where: {
+            applicationId: { in: allV2IdsToFetch.map((id) => BigInt(id)) },
+          },
+          select: {
+            applicationId: true,
+            status: true,
+            currentProcessName: true,
+            auditLogs: {
+              orderBy: { createdAt: 'desc' },
+              take: 1,
+              select: { actionCode: true, fromProcessName: true },
             },
-            select: {
-              applicationId: true,
-              status: true,
-              currentProcessName: true,
-              auditLogs: {
-                orderBy: { createdAt: 'desc' },
-                take: 1,
-                select: { actionCode: true, fromProcessName: true },
-              },
-            },
-          })
+          },
+        })
         : [];
     const v2TaskMap = new Map(
       allV2Tasks.map((t) => [Number(t.applicationId), t]),
@@ -2586,9 +2590,9 @@ export class FbDashboardService {
     if (typeof value === 'string') {
       return value.includes(',')
         ? value
-            .split(',')
-            .map((item) => item.trim())
-            .filter(Boolean)
+          .split(',')
+          .map((item) => item.trim())
+          .filter(Boolean)
         : [value.trim()].filter(Boolean);
     }
     return [String(value).trim()].filter(Boolean);
@@ -3137,163 +3141,163 @@ export class FbDashboardService {
     return events;
   }
 
-//   // ─── Appointment Calendar ─────────────────────────────────────────────
+  //   // ─── Appointment Calendar ─────────────────────────────────────────────
 
-//   /** Known appointment field codes in the CHALLAN payload */
-//   private static readonly APPT_DATE_FIELD = 'UK-FCL-04060_0';
-//   private static readonly APPT_FOLLOWUP_FIELD = 'UK-FCL-04274_0';
-//   private static readonly APPT_VENUE_FIELD = 'UK-FCL-04275_0';
+  //   /** Known appointment field codes in the CHALLAN payload */
+  //   private static readonly APPT_DATE_FIELD = 'UK-FCL-04060_0';
+  //   private static readonly APPT_FOLLOWUP_FIELD = 'UK-FCL-04274_0';
+  //   private static readonly APPT_VENUE_FIELD = 'UK-FCL-04275_0';
 
-//   /**
-//    * Get all scheduled appointments for the calendar view.
-//    * Extracts dates/venues from CHALLAN audit payloads, scoped to the officer's department.
-//    */
-//   async getAppointments(params: {
-//     userId: bigint;
-//     userRoleId: number;
-//     month?: string; // YYYY-MM
-//   }) {
-//     const { userId, userRoleId, month } = params;
+  //   /**
+  //    * Get all scheduled appointments for the calendar view.
+  //    * Extracts dates/venues from CHALLAN audit payloads, scoped to the officer's department.
+  //    */
+  //   async getAppointments(params: {
+  //     userId: bigint;
+  //     userRoleId: number;
+  //     month?: string; // YYYY-MM
+  //   }) {
+  //     const { userId, userRoleId, month } = params;
 
-//     // Resolve the officer's department
-//     const deptUser = await this.prisma.department_users.findFirst({
-//       where: { user_id: userId },
-//       select: { dept_id: true },
-//     });
-//     const deptId = deptUser?.dept_id || 0;
+  //     // Resolve the officer's department
+  //     const deptUser = await this.prisma.department_users.findFirst({
+  //       where: { user_id: userId },
+  //       select: { dept_id: true },
+  //     });
+  //     const deptId = deptUser?.dept_id || 0;
 
-//     // Compute date range for the requested month (default: current month)
-//     const now = new Date();
-//     let yearNum = now.getFullYear();
-//     let monthNum = now.getMonth(); // 0-indexed
-//     if (month && /^\d{4}-\d{2}$/.test(month)) {
-//       const [y, m] = month.split('-').map(Number);
-//       yearNum = y;
-//       monthNum = m - 1;
-//     }
-//     const rangeStart = new Date(yearNum, monthNum, 1);
-//     const rangeEnd = new Date(yearNum, monthNum + 1, 1);
+  //     // Compute date range for the requested month (default: current month)
+  //     const now = new Date();
+  //     let yearNum = now.getFullYear();
+  //     let monthNum = now.getMonth(); // 0-indexed
+  //     if (month && /^\d{4}-\d{2}$/.test(month)) {
+  //       const [y, m] = month.split('-').map(Number);
+  //       yearNum = y;
+  //       monthNum = m - 1;
+  //     }
+  //     const rangeStart = new Date(yearNum, monthNum, 1);
+  //     const rangeEnd = new Date(yearNum, monthNum + 1, 1);
 
-//     // Fetch all CHALLAN audit rows for this department
-//     const challanAudits = await this.prisma.tWorkflowAudit.findMany({
-//       where: {
-//         actionCode: 'CHALLAN',
-//         forwardLevel: { departmentId: deptId },
-//       },
-//       orderBy: { createdAt: 'desc' },
-//       select: {
-//         id: true,
-//         payload: true,
-//         createdAt: true,
-//         forwardLevel: {
-//           select: {
-//             applicationId: true,
-//             departmentId: true,
-//           },
-//         },
-//       },
-//     });
+  //     // Fetch all CHALLAN audit rows for this department
+  //     const challanAudits = await this.prisma.tWorkflowAudit.findMany({
+  //       where: {
+  //         actionCode: 'CHALLAN',
+  //         forwardLevel: { departmentId: deptId },
+  //       },
+  //       orderBy: { createdAt: 'desc' },
+  //       select: {
+  //         id: true,
+  //         payload: true,
+  //         createdAt: true,
+  //         forwardLevel: {
+  //           select: {
+  //             applicationId: true,
+  //             departmentId: true,
+  //           },
+  //         },
+  //       },
+  //     });
 
-//     if (challanAudits.length === 0) return [];
+  //     if (challanAudits.length === 0) return [];
 
-//     // Parse events from payloads, filtering by date range
-//     type CalendarEvent = {
-//       id: string;
-//       submissionId: number;
-//       unitName: string;
-//       serviceName: string;
-//       appointmentDate: string;
-//       followUpDate: string | null;
-//       venue: string;
-//       status: string;
-//       createdAt: string;
-//     };
+  //     // Parse events from payloads, filtering by date range
+  //     type CalendarEvent = {
+  //       id: string;
+  //       submissionId: number;
+  //       unitName: string;
+  //       serviceName: string;
+  //       appointmentDate: string;
+  //       followUpDate: string | null;
+  //       venue: string;
+  //       status: string;
+  //       createdAt: string;
+  //     };
 
-//     const events: CalendarEvent[] = [];
-//     const appIds = new Set<number>();
+  //     const events: CalendarEvent[] = [];
+  //     const appIds = new Set<number>();
 
-//     for (const audit of challanAudits) {
-//       const payload = (audit.payload || {}) as Record<string, any>;
-//       const dateStr = payload[FbDashboardService.APPT_DATE_FIELD];
-//       if (!dateStr) continue;
+  //     for (const audit of challanAudits) {
+  //       const payload = (audit.payload || {}) as Record<string, any>;
+  //       const dateStr = payload[FbDashboardService.APPT_DATE_FIELD];
+  //       if (!dateStr) continue;
 
-//       const apptDate = new Date(dateStr);
-//       if (isNaN(apptDate.getTime())) continue;
+  //       const apptDate = new Date(dateStr);
+  //       if (isNaN(apptDate.getTime())) continue;
 
-//       // Filter by month range
-//       if (apptDate < rangeStart || apptDate >= rangeEnd) {
-//         // Also check follow-up date
-//         const followUpStr = payload[FbDashboardService.APPT_FOLLOWUP_FIELD];
-//         if (followUpStr) {
-//           const followUpDate = new Date(followUpStr);
-//           if (!isNaN(followUpDate.getTime()) && followUpDate >= rangeStart && followUpDate < rangeEnd) {
-//             // Follow-up is in range, include it
-//           } else {
-//             continue;
-//           }
-//         } else {
-//           continue;
-//         }
-//       }
+  //       // Filter by month range
+  //       if (apptDate < rangeStart || apptDate >= rangeEnd) {
+  //         // Also check follow-up date
+  //         const followUpStr = payload[FbDashboardService.APPT_FOLLOWUP_FIELD];
+  //         if (followUpStr) {
+  //           const followUpDate = new Date(followUpStr);
+  //           if (!isNaN(followUpDate.getTime()) && followUpDate >= rangeStart && followUpDate < rangeEnd) {
+  //             // Follow-up is in range, include it
+  //           } else {
+  //             continue;
+  //           }
+  //         } else {
+  //           continue;
+  //         }
+  //       }
 
-//       const appId = Number(audit.forwardLevel?.applicationId || 0);
-//       if (!appId) continue;
-//       appIds.add(appId);
+  //       const appId = Number(audit.forwardLevel?.applicationId || 0);
+  //       if (!appId) continue;
+  //       appIds.add(appId);
 
-//       events.push({
-//         id: audit.id.toString(),
-//         submissionId: appId,
-//         unitName: '', // resolved below
-//         serviceName: '', // resolved below
-//         appointmentDate: dateStr,
-//         followUpDate: payload[FbDashboardService.APPT_FOLLOWUP_FIELD] || null,
-//         venue: payload[FbDashboardService.APPT_VENUE_FIELD] || 'TBD',
-//         status: '', // resolved below
-//         createdAt: audit.createdAt.toISOString(),
-//       });
-//     }
+  //       events.push({
+  //         id: audit.id.toString(),
+  //         submissionId: appId,
+  //         unitName: '', // resolved below
+  //         serviceName: '', // resolved below
+  //         appointmentDate: dateStr,
+  //         followUpDate: payload[FbDashboardService.APPT_FOLLOWUP_FIELD] || null,
+  //         venue: payload[FbDashboardService.APPT_VENUE_FIELD] || 'TBD',
+  //         status: '', // resolved below
+  //         createdAt: audit.createdAt.toISOString(),
+  //       });
+  //     }
 
-//     if (events.length === 0) return [];
+  //     if (events.length === 0) return [];
 
-//     // Batch resolve unit names and statuses from submissions
-//     const submissions = await this.prisma.applicationSubmission.findMany({
-//       where: { submissionId: { in: Array.from(appIds) } },
-//       select: {
-//         submissionId: true,
-//         serviceId: true,
-//         applicationStatus: true,
-//         fieldValue: true,
-//         unitName: true,
-//       },
-//     });
+  //     // Batch resolve unit names and statuses from submissions
+  //     const submissions = await this.prisma.applicationSubmission.findMany({
+  //       where: { submissionId: { in: Array.from(appIds) } },
+  //       select: {
+  //         submissionId: true,
+  //         serviceId: true,
+  //         applicationStatus: true,
+  //         fieldValue: true,
+  //         unitName: true,
+  //       },
+  //     });
 
-//     const subMap = new Map(submissions.map(s => [Number(s.submissionId), s]));
+  //     const subMap = new Map(submissions.map(s => [Number(s.submissionId), s]));
 
-//     // Batch resolve service names
-//     const serviceIds = [...new Set(submissions.map(s => s.serviceId))];
-//     const services = await this.prisma.service.findMany({
-//       where: { service_id: { in: serviceIds } },
-//       select: { service_id: true, service_name: true },
-//     });
-//     const serviceNameMap = new Map(services.map(s => [s.service_id, s.service_name || 'Unknown']));
+  //     // Batch resolve service names
+  //     const serviceIds = [...new Set(submissions.map(s => s.serviceId))];
+  //     const services = await this.prisma.service.findMany({
+  //       where: { service_id: { in: serviceIds } },
+  //       select: { service_id: true, service_name: true },
+  //     });
+  //     const serviceNameMap = new Map(services.map(s => [s.service_id, s.service_name || 'Unknown']));
 
-//     // Enrich events
-//     for (const event of events) {
-//       const sub = subMap.get(event.submissionId);
-//       if (sub) {
-//         event.unitName = sub.unitName || this.extractApplicantName(sub.fieldValue) || `App #${event.submissionId}`;
-//         event.serviceName = serviceNameMap.get(sub.serviceId) || sub.serviceId;
-//         event.status = String(sub.applicationStatus || 'P').toUpperCase();
-//       } else {
-//         event.unitName = `App #${event.submissionId}`;
-//         event.serviceName = 'Unknown';
-//         event.status = 'P';
-//       }
-//     }
+  //     // Enrich events
+  //     for (const event of events) {
+  //       const sub = subMap.get(event.submissionId);
+  //       if (sub) {
+  //         event.unitName = sub.unitName || this.extractApplicantName(sub.fieldValue) || `App #${event.submissionId}`;
+  //         event.serviceName = serviceNameMap.get(sub.serviceId) || sub.serviceId;
+  //         event.status = String(sub.applicationStatus || 'P').toUpperCase();
+  //       } else {
+  //         event.unitName = `App #${event.submissionId}`;
+  //         event.serviceName = 'Unknown';
+  //         event.status = 'P';
+  //       }
+  //     }
 
-//     // Sort by appointment date ascending
-//     events.sort((a, b) => new Date(a.appointmentDate).getTime() - new Date(b.appointmentDate).getTime());
+  //     // Sort by appointment date ascending
+  //     events.sort((a, b) => new Date(a.appointmentDate).getTime() - new Date(b.appointmentDate).getTime());
 
-//     return events;
-//   }
+  //     return events;
+  //   }
 }
