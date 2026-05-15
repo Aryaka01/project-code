@@ -143,6 +143,9 @@ export type OfficerFormField = {
   preference:  number;
   addMoreGroups?: any[];
   payload?:    any;
+  requiresComment?: boolean;
+  requiresDocument?: boolean;
+  requiresReason?:   boolean;
 };
 
 export type OfficerFormCategory = {

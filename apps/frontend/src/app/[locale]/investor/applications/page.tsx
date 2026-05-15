@@ -22,6 +22,7 @@ type SubmissionRow = {
   statusLabel:  string;
   submittedOn:  string;
   pendingPayment?: boolean;
+  appointmentSummary?: string | null;
 };
 
 // Statuses where applicant can edit & resubmit
@@ -109,17 +110,27 @@ export default function TrackApplicationsPage() {
       </span>
     );
 
+    const appointmentLine = rowData.appointmentSummary ? (
+      <div style={{ marginTop: 4, fontSize: '0.72rem', color: '#0369a1', fontWeight: 600, display: 'flex', alignItems: 'center', gap: 4 }}>
+        <i className="pi pi-calendar" style={{ fontSize: '0.7rem' }} />
+        {rowData.appointmentSummary}
+      </div>
+    ) : null;
+
     if (isEditable) {
       const editUrl = rowData.formId
         ? `/${params?.locale ?? 'en'}/investor/services/${rowData.serviceCode}/apply/${rowData.formId}?submissionId=${rowData.submissionId}&mode=edit`
         : `/${params?.locale ?? 'en'}/investor/applications/${rowData.submissionId}?edit=true`;
       return (
-        <span onClick={() => router.push(editUrl)} title="Click to edit & resubmit">
-          {badge}
-        </span>
+        <div>
+          <span onClick={() => router.push(editUrl)} title="Click to edit & resubmit">
+            {badge}
+          </span>
+          {appointmentLine}
+        </div>
       );
     }
-    return badge;
+    return <div>{badge}{appointmentLine}</div>;
   };
 
   const dateBodyTemplate = (rowData: SubmissionRow) => {
@@ -165,7 +176,19 @@ export default function TrackApplicationsPage() {
           severity="success"
           tooltip="Download Certificate"
           tooltipOptions={{ position: 'top' }}
-          onClick={() => window.open(`/${params?.locale ?? 'en'}/investor/certificate_1?submissionId=${rowData.submissionId}`, '_blank')}
+          onClick={async () => {
+            try {
+              const res = await apiClient.get(`/investor/services/submissions/${rowData.submissionId}`);
+              const submission = res.data || {};
+              const rawData = submission.formData || submission.fieldValue || submission.field_value || {};
+              const data = rawData.fields ? { ...rawData, ...rawData.fields } : rawData;
+              const fieldValue = String(data['UK-FCL-03017_0'] || '');
+              const certPage = fieldValue === '111' ? 'certificate_2' : 'certificate_1';
+              window.open(`/${params?.locale ?? 'en'}/investor/${certPage}?submissionId=${rowData.submissionId}`, '_blank');
+            } catch {
+              window.open(`/${params?.locale ?? 'en'}/investor/certificate_1?submissionId=${rowData.submissionId}`, '_blank');
+            }
+          }}
         />
       )}
     </div>

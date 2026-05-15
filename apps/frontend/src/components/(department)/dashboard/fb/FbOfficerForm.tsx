@@ -68,7 +68,7 @@ function FieldInput({ fieldCode, inputType, isRequired, isReadonly, placeholder,
           <div className="d-flex flex-column gap-2">
             {fileLinks.map((fl, idx) => (
               <div key={idx} style={{ padding: '8px 12px', background: '#f9fafb', border: '1px solid #d1d5db', borderRadius: 8 }}>
-                <a href={fl.url.startsWith('http') ? fl.url : `/${fl.url}`} target="_blank" rel="noreferrer" style={{ fontSize: '0.875rem', color: '#2563eb', textDecoration: 'none', fontWeight: 500, display: 'flex', alignItems: 'center', gap: 6 }}>
+                <a href={fl.url.startsWith('http') ? fl.url : fl.url.startsWith('uploads/') ? `${process.env.NEXT_PUBLIC_API_URL || ''}/${fl.url}` : `/${fl.url}`} target="_blank" rel="noreferrer" style={{ fontSize: '0.875rem', color: '#2563eb', textDecoration: 'none', fontWeight: 500, display: 'flex', alignItems: 'center', gap: 6 }}>
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
                   {fl.name}
                 </a>
@@ -209,7 +209,7 @@ function AddMoreTable({ field, defaultData }: { field: OfficerFormField, default
                   opacity: (typeof maxRows === 'number' && rows.length >= maxRows) ? 0.5 : 1,
                 }}
               >
-                <Plus size={14} className="me-1" /> Add {displayLabel}
+                <Plus size={14} className="me-1" /> {displayLabel.toLowerCase().startsWith('add') ? displayLabel : `Add ${displayLabel}`}
               </button>
               <small className="text-muted">({rows.length}/{maxRows ?? '∞'} rows)</small>
             </div>
@@ -320,13 +320,64 @@ export default function FbOfficerForm({
   const handleAction = useCallback(async (label: string) => {
     if (!formRef.current) return;
     const actionCode = getActionCode(label);
+    
+    // 1. Find Action Metadata for Mandatory Field Validation
+    const clickedAction = actionButtons.find(b => b.label === label);
+    const mandatoryFields = (clickedAction?.payload?.mandatoryFields || []) as string[];
+    
     setSubmitting(actionCode);
     setError(null);
 
     try {
       const fd = new FormData(formRef.current);
       const values: Record<string, any> = {};
-      fd.forEach((v, k) => { values[k] = v; });
+      const fileEntries: { key: string; file: File }[] = [];
+
+      fd.forEach((v, k) => {
+        if (v instanceof File && v.size > 0) {
+          fileEntries.push({ key: k, file: v });
+        } else if (v instanceof File) {
+          // Empty file input
+        } else {
+          values[k] = v;
+        }
+      });
+
+      // 2. Perform Validation
+      const missingLabels: string[] = [];
+
+      // Check for 'Specific Mandatory Fields'
+      mandatoryFields.forEach(fCode => {
+        const field = orderedFields.find(f => f.fieldCode === fCode);
+        if (!field) return; 
+        if (field.isReadonly || field.inputType === 'note' || field.inputType === 'info') return; 
+        
+        const val = values[fCode];
+        const isEmpty = !val || (typeof val === 'string' && val.trim() === '');
+        
+        if (isEmpty) {
+          missingLabels.push(field.label || fCode);
+        }
+      });
+
+      if (missingLabels.length > 0) {
+        setError(`The following are required to ${label}: ${missingLabels.join(', ')}`);
+        setSubmitting(null);
+        return;
+      }
+
+      // Upload files first, then replace with URLs
+      for (const entry of fileEntries) {
+        const uploadFd = new FormData();
+        uploadFd.append('file', entry.file);
+        uploadFd.append('submissionId', String(submissionId));
+        const uploadRes = await apiClient.post('/fb-dashboard/upload-supportive-doc', uploadFd, {
+          headers: { 'Content-Type': 'multipart/form-data' },
+        });
+        if (uploadRes.data?.success && uploadRes.data?.filename) {
+          values[entry.key] = `uploads/supportiveDocuments/${uploadRes.data.filename}`;
+        }
+      }
 
       const payload: any = {
         submissionId,
@@ -554,6 +605,7 @@ export default function FbOfficerForm({
 
       
       {/* ── Previous Snapshots (Cross-Role Visibility) ────────────────── */}
+      <style>{`.snapshot-readonly input, .snapshot-readonly select, .snapshot-readonly textarea { pointer-events: none; } .snapshot-readonly a { pointer-events: auto; cursor: pointer; }`}</style>
       {data.previousSnapshots && data.previousSnapshots.length > 0 && (
         <div className="mb-4 d-flex flex-column gap-3">
           {data.previousSnapshots.map((snap: any, idx: number) => {
@@ -571,7 +623,7 @@ export default function FbOfficerForm({
                      </div>
                    </div>
                  </div>
-                 <div className="p-4" style={{ pointerEvents: 'none', opacity: 0.9 }}>
+                 <div className="p-4 snapshot-readonly" style={{ opacity: 0.9 }}>
                    <div className="row g-3">
                      {snapFields.map((f: any) => renderField({ ...f, isReadonly: true }, snap.payload))}
                    </div>

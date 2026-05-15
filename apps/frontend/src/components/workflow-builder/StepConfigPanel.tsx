@@ -25,10 +25,13 @@ interface StepConfigPanelProps {
   departmentId?: number;
   onSave: (updatedData: any) => void;
   onDelete: () => void;
+  allNodes?: any[];
 }
 
-export default function StepConfigPanel({ open, onClose, nodeData, roles, formTypes = [], serviceId, departmentId, onSave, onDelete }: StepConfigPanelProps) {
+export default function StepConfigPanel({ open, onClose, nodeData, roles, formTypes = [], serviceId, departmentId, onSave, onDelete, allNodes = [] }: StepConfigPanelProps) {
   const [fields, setFields] = useState<any[]>([]);
+  const [processFields, setProcessFields] = useState<any[]>([]);
+  const [fetchingProcessFields, setFetchingProcessFields] = useState(false);
   const [formData, setFormData] = useState<any>({
     label: '',
     description: '',
@@ -42,9 +45,10 @@ export default function StepConfigPanel({ open, onClose, nodeData, roles, formTy
     canVerifyDocument: false,
     canRevertToApplicant: false,
     allowPaymentDemand: false,
-    showPreviousRoleForms: false,
+    showPreviousRoleForms: [],
     challanRules: [],
     actions: [],
+    fieldPermissions: [], // [{fieldId, permission}]
   });
 
   useEffect(() => {
@@ -70,15 +74,49 @@ export default function StepConfigPanel({ open, onClose, nodeData, roles, formTy
         canVerifyDocument: nodeData.canVerifyDocument || false,
         canRevertToApplicant: nodeData.canRevertToApplicant || false,
         allowPaymentDemand: nodeData.allowPaymentDemand || false,
-        showPreviousRoleForms: nodeData.showPreviousRoleForms || false,
+        showPreviousRoleForms: Array.isArray(nodeData.showPreviousRoleForms) 
+          ? nodeData.showPreviousRoleForms 
+          : (nodeData.showPreviousRoleForms === true ? allNodes.map(n => n.id).filter(id => id !== nodeData.id) : []),
         challanRules: nodeData.challanRules || [],
         actions: nodeData.actions || [{ actionCode: 'FORWARD', actionLabel: 'Forward' }],
+        fieldPermissions: nodeData.fieldPermissions || [],
       });
     }
   }, [nodeData]);
 
+  // Fetch process-specific fields when formTypeId + roleId + serviceId are all set
+  useEffect(() => {
+    const fmtId = formData.formTypeId;
+    const rlId = formData.roleId;
+    if (open && serviceId && fmtId && rlId) {
+      setFetchingProcessFields(true);
+      apiClient
+        .get('/workflow-builder/process-fields', { params: { serviceId, formTypeId: fmtId, roleId: rlId } })
+        .then((res: any) => setProcessFields(res.data || []))
+        .catch(() => setProcessFields([]))
+        .finally(() => setFetchingProcessFields(false));
+    } else {
+      setProcessFields([]);
+    }
+  }, [open, serviceId, formData.formTypeId, formData.roleId]);
+
   const handleChange = (key: string, value: any) => {
     setFormData((prev: any) => ({ ...prev, [key]: value }));
+  };
+
+  const updateFieldPermission = (fieldId: number, permission: string) => {
+    setFormData((prev: any) => {
+      const existing: any[] = prev.fieldPermissions || [];
+      const withoutThis = existing.filter((fp: any) => fp.fieldId !== fieldId);
+      // Only store non-EDITABLE entries (EDITABLE = default = show all)
+      if (permission === 'EDITABLE') return { ...prev, fieldPermissions: withoutThis };
+      return { ...prev, fieldPermissions: [...withoutThis, { fieldId, permission }] };
+    });
+  };
+
+  const getFieldPermission = (fieldId: number): string => {
+    const fp = (formData.fieldPermissions || []).find((p: any) => p.fieldId === fieldId);
+    return fp?.permission || 'EDITABLE';
   };
 
   const addAction = () => {
@@ -377,17 +415,117 @@ export default function StepConfigPanel({ open, onClose, nodeData, roles, formTy
                   />
                 </div>
               </div>
-              <div className="d-flex justify-content-between align-items-center mb-3">
-                <label style={{ fontSize: 13, color: '#333' }}>Show Previous Role's Form Submissions</label>
-                <div className="form-check form-switch">
-                  <input
-                    className="form-check-input"
-                    type="checkbox"
-                    checked={formData.showPreviousRoleForms}
-                    onChange={(e) => handleChange('showPreviousRoleForms', e.target.checked)}
-                  />
+              <div className="mb-3">
+                <label style={{ fontSize: 13, fontWeight: 600, color: '#333', marginBottom: 8, display: 'block' }}>
+                  Show Previous Role's Form Submissions
+                </label>
+                <div style={{ maxHeight: 150, overflowY: 'auto', border: '1px solid #dee2e6', borderRadius: 6, padding: '8px 12px', background: '#fff' }}>
+                  {allNodes.filter(n => n.id !== nodeData?.id && n.data?.label).map(n => (
+                    <div key={n.id} className="form-check mb-1">
+                      <input
+                        className="form-check-input"
+                        type="checkbox"
+                        id={`prev-role-${n.id}`}
+                        checked={Array.isArray(formData.showPreviousRoleForms) && formData.showPreviousRoleForms.includes(n.id)}
+                        onChange={(e) => {
+                          const current = Array.isArray(formData.showPreviousRoleForms) ? [...formData.showPreviousRoleForms] : [];
+                          if (e.target.checked) {
+                            handleChange('showPreviousRoleForms', [...current, n.id]);
+                          } else {
+                            handleChange('showPreviousRoleForms', current.filter(id => id !== n.id));
+                          }
+                        }}
+                      />
+                      <label className="form-check-label" htmlFor={`prev-role-${n.id}`} style={{ fontSize: 12, cursor: 'pointer' }}>
+                        {n.data.label} <small className="text-muted">({n.id})</small>
+                      </label>
+                    </div>
+                  ))}
+                  {allNodes.filter(n => n.id !== nodeData?.id && n.data?.label).length === 0 && (
+                    <small className="text-muted">No other steps available</small>
+                  )}
                 </div>
+                <small className="text-muted" style={{ fontSize: 10 }}>Select which steps' submitted data should be visible to this officer.</small>
               </div>
+
+              {/* ── Field Permissions ─────────────────────────────────── */}
+              {formData.formTypeId && formData.roleId && (
+                <div className="mb-4">
+                  <hr style={{ borderColor: '#e9ecef' }} />
+                  <div className="d-flex justify-content-between align-items-center mb-2">
+                    <p style={{ fontSize: 11, fontWeight: 700, color: '#888', textTransform: 'uppercase', letterSpacing: '0.6px', margin: 0 }}>
+                      Field Permissions
+                    </p>
+                    {formData.fieldPermissions?.length > 0 && (
+                      <span style={{ fontSize: 11, background: '#fef3c7', color: '#92400e', borderRadius: 4, padding: '2px 8px', fontWeight: 600 }}>
+                        {formData.fieldPermissions.length} customised
+                      </span>
+                    )}
+                  </div>
+                  <p style={{ fontSize: 11, color: '#94a3b8', marginBottom: 10 }}>
+                    <i className="bi bi-info-circle me-1"></i>
+                    Leave all as <strong>Editable</strong> to show the full form. Only non-Editable entries are saved.
+                  </p>
+
+                  {fetchingProcessFields ? (
+                    <div className="text-center py-3" style={{ fontSize: 12, color: '#94a3b8' }}>
+                      <i className="bi bi-arrow-clockwise me-1"></i> Loading fields...
+                    </div>
+                  ) : processFields.length === 0 ? (
+                    <div className="text-center py-3" style={{ fontSize: 12, color: '#94a3b8' }}>
+                      No fields found for this role + form type combination.
+                    </div>
+                  ) : (
+                    <div style={{ maxHeight: 260, overflowY: 'auto', border: '1px solid #e9ecef', borderRadius: 8 }}>
+                      <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
+                        <thead>
+                          <tr style={{ background: '#f8f9fa', borderBottom: '1px solid #e9ecef' }}>
+                            <th style={{ padding: '7px 10px', textAlign: 'left', fontWeight: 600, color: '#555', width: '55%' }}>Field</th>
+                            <th style={{ padding: '7px 10px', textAlign: 'left', fontWeight: 600, color: '#555' }}>Permission</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {processFields.map((pf: any, idx: number) => {
+                            const perm = getFieldPermission(pf.id);
+                            const rowBg =
+                              perm === 'HIDDEN' ? '#fef2f2' :
+                              perm === 'READ_ONLY' ? '#fffbeb' :
+                              idx % 2 === 0 ? '#fff' : '#fafbfc';
+                            return (
+                              <tr key={pf.id} style={{ borderBottom: '1px solid #f1f5f9', background: rowBg }}>
+                                <td style={{ padding: '6px 10px', color: '#333' }}>
+                                  <span style={{ fontWeight: perm !== 'EDITABLE' ? 600 : 400 }}>{pf.label}</span>
+                                  <span style={{ marginLeft: 6, fontSize: 10, color: '#94a3b8', fontFamily: 'monospace' }}>{pf.inputType}</span>
+                                </td>
+                                <td style={{ padding: '6px 10px' }}>
+                                  <select
+                                    className="form-select form-select-sm"
+                                    value={perm}
+                                    onChange={(e) => updateFieldPermission(pf.id, e.target.value)}
+                                    style={{
+                                      fontSize: 11,
+                                      borderRadius: 5,
+                                      padding: '3px 8px',
+                                      border: perm === 'HIDDEN' ? '1px solid #fca5a5' : perm === 'READ_ONLY' ? '1px solid #fcd34d' : '1px solid #d1fae5',
+                                      color: perm === 'HIDDEN' ? '#dc2626' : perm === 'READ_ONLY' ? '#92400e' : '#065f46',
+                                      background: perm === 'HIDDEN' ? '#fef2f2' : perm === 'READ_ONLY' ? '#fffbeb' : '#f0fdf4',
+                                      fontWeight: 600,
+                                    }}
+                                  >
+                                    <option value="EDITABLE">✓ Editable</option>
+                                    <option value="READ_ONLY">👁 Read Only</option>
+                                    <option value="HIDDEN">✕ Hidden</option>
+                                  </select>
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </div>
+              )}
 
               {/* Challan Rules Builder */}
               {formData.allowPaymentDemand && (
@@ -561,19 +699,41 @@ export default function StepConfigPanel({ open, onClose, nodeData, roles, formTy
                       <i className="bi bi-trash"></i>
                     </button>
                   </div>
-                  <div className="d-flex gap-3" style={{ fontSize: 11 }}>
-                    <label className="d-flex align-items-center gap-1" style={{ cursor: 'pointer' }}>
-                      <input type="checkbox" checked={act.requiresComment} onChange={(e) => updateAction(i, 'requiresComment', e.target.checked)} />
-                      Requires Comment
+                  {/* Mandatory Fields Selector */}
+                  <div className="mt-2 pt-2 border-top">
+                    <label style={{ fontSize: 10, fontWeight: 700, color: '#888', textTransform: 'uppercase', display: 'block', marginBottom: 5 }}>
+                      Specific Mandatory Fields
                     </label>
-                    <label className="d-flex align-items-center gap-1" style={{ cursor: 'pointer' }}>
-                      <input type="checkbox" checked={act.requiresDocument} onChange={(e) => updateAction(i, 'requiresDocument', e.target.checked)} />
-                      Requires Document
-                    </label>
-                    <label className="d-flex align-items-center gap-1" style={{ cursor: 'pointer' }}>
-                      <input type="checkbox" checked={act.requiresReason} onChange={(e) => updateAction(i, 'requiresReason', e.target.checked)} />
-                      Requires Reason
-                    </label>
+                    {!formData.formTypeId ? (
+                      <div className="text-muted" style={{ fontSize: 10 }}>Select an Attached Form first</div>
+                    ) : fetchingProcessFields ? (
+                      <div className="text-muted" style={{ fontSize: 10 }}>Loading fields...</div>
+                    ) : processFields.length === 0 ? (
+                      <div className="text-muted" style={{ fontSize: 10 }}>No fields found for this role</div>
+                    ) : (
+                      <div style={{ maxHeight: 100, overflowY: 'auto', padding: '4px 8px', background: '#fff', border: '1px solid #eee', borderRadius: 4 }}>
+                        {processFields.map((f: any) => (
+                          <div key={f.id} className="form-check" style={{ marginBottom: 2 }}>
+                            <input
+                              className="form-check-input"
+                              type="checkbox"
+                              style={{ transform: 'scale(0.8)' }}
+                              id={`act-${i}-f-${f.id}`}
+                              checked={(act.payload?.mandatoryFields || []).includes(f.formCheckId || f.fieldCode || String(f.id))}
+                              onChange={(e) => {
+                                const fieldCode = f.formCheckId || f.fieldCode || String(f.id);
+                                const current = act.payload?.mandatoryFields || [];
+                                const next = e.target.checked ? [...current, fieldCode] : current.filter((c: string) => c !== fieldCode);
+                                updateAction(i, 'payload', { ...act.payload, mandatoryFields: next });
+                              }}
+                            />
+                            <label className="form-check-label" htmlFor={`act-${i}-f-${f.id}`} style={{ fontSize: 11, cursor: 'pointer' }}>
+                              {f.label}
+                            </label>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 </div>
               ))}

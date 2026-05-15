@@ -20,10 +20,10 @@ import NodeProperties from './NodeProperties';
 import apiClient from '@/lib/api-client';
 
 const nodeTypes = {
-  startNode:   (props: any) => <WfeNode {...props} />,
-  taskNode:    (props: any) => <WfeNode {...props} />,
+  startNode: (props: any) => <WfeNode {...props} />,
+  taskNode: (props: any) => <WfeNode {...props} />,
   gatewayNode: (props: any) => <WfeNode {...props} />,
-  endNode:     (props: any) => <WfeNode {...props} />,
+  endNode: (props: any) => <WfeNode {...props} />,
 };
 
 const edgeTypes = {
@@ -31,13 +31,13 @@ const edgeTypes = {
 };
 
 const EDGE_COLORS: Record<string, string> = {
-  Submit:             '#555555',
-  Forward:            '#1565c0',
-  Approve:            '#2e7d32',
-  Reject:             '#c62828',
-  Revert:             '#e65100',
-  'Revert to Citizen':'#7b1fa2',
-  'Payment Request':  '#f57c00',
+  Submit: '#555555',
+  Forward: '#1565c0',
+  Approve: '#2e7d32',
+  Reject: '#c62828',
+  Revert: '#e65100',
+  'Revert to Citizen': '#7b1fa2',
+  'Payment Request': '#f57c00',
   'Document Pending': '#0277bd',
 };
 const edgeColor = (label: string) => EDGE_COLORS[label] || '#555555';
@@ -102,24 +102,25 @@ interface EdgeEdit {
 interface Props {
   initialNodes: any[];
   initialEdges: any[];
+  serviceId?: string;
   onChange: (data: { nodes: any[]; edges: any[] }) => void;
 }
 
-export default function WfeCanvas({ initialNodes, initialEdges, onChange }: Props) {
+export default function WfeCanvas({ initialNodes, initialEdges, serviceId, onChange }: Props) {
   const [nodes, setNodes, onNodesChange] = useNodesState(initialNodes);
   const [edges, setEdges, onEdgesChange] = useEdgesState(restyleEdges(initialEdges));
   const [selectedNode, setSelectedNode] = useState<Node | null>(null);
   const [roles, setRoles] = useState<any[]>([]);
 
   // new connection popup
-  const [pendingConn, setPendingConn]     = useState<PendingConn | null>(null);
+  const [pendingConn, setPendingConn] = useState<PendingConn | null>(null);
   const [selectedAction, setSelectedAction] = useState('');
-  const [customLabel, setCustomLabel]       = useState('');
+  const [customLabel, setCustomLabel] = useState('');
 
   // edge label edit popup
-  const [edgeEdit, setEdgeEdit]             = useState<EdgeEdit | null>(null);
-  const [editAction, setEditAction]         = useState('');
-  const [editCustom, setEditCustom]         = useState('');
+  const [edgeEdit, setEdgeEdit] = useState<EdgeEdit | null>(null);
+  const [editAction, setEditAction] = useState('');
+  const [editCustom, setEditCustom] = useState('');
 
   // ref so onConnect can read latest nodes without stale closure
   const nodesRef = useRef<Node[]>(nodes);
@@ -131,7 +132,7 @@ export default function WfeCanvas({ initialNodes, initialEdges, onChange }: Prop
   useEffect(() => {
     apiClient.get('/workflow-engine/definitions/roles')
       .then((r) => setRoles(r.data || []))
-      .catch(() => {});
+      .catch(() => { });
   }, []);
 
   useEffect(() => {
@@ -188,15 +189,15 @@ export default function WfeCanvas({ initialNodes, initialEdges, onChange }: Prop
       eds.map((e) =>
         e.id === edgeEdit.edge.id
           ? {
-              ...e,
-              type: 'wfeEdge',
-              label,
-              data: { action_label: label },
-              markerEnd: { type: MarkerType.ArrowClosed, color },
-              style: { stroke: color, strokeWidth: 2 },
-              labelStyle: undefined,
-              labelBgStyle: undefined,
-            }
+            ...e,
+            type: 'wfeEdge',
+            label,
+            data: { action_label: label },
+            markerEnd: { type: MarkerType.ArrowClosed, color },
+            style: { stroke: color, strokeWidth: 2 },
+            labelStyle: undefined,
+            labelBgStyle: undefined,
+          }
           : e,
       ),
     );
@@ -207,10 +208,10 @@ export default function WfeCanvas({ initialNodes, initialEdges, onChange }: Prop
   const addNode = (type: string) => {
     const id = newId();
     const defaults: Record<string, any> = {
-      startNode:   { name: 'Start',   actions: [] },
-      taskNode:    { name: 'Task',    actions: [], role_id: null, sla_hours: 0, permissions: {} },
+      startNode: { name: 'Start', actions: [] },
+      taskNode: { name: 'Task', actions: [], role_id: null, sla_hours: 0, permissions: {} },
       gatewayNode: { name: 'Gateway', actions: [] },
-      endNode:     { name: 'End',     actions: [] },
+      endNode: { name: 'End', actions: [] },
     };
     setNodes((nds) => [
       ...nds,
@@ -369,10 +370,10 @@ export default function WfeCanvas({ initialNodes, initialEdges, onChange }: Prop
         }}>
           <span style={{ fontSize: 11, fontWeight: 700, color: '#888', marginRight: 4 }}>ADD NODE:</span>
           {[
-            { type: 'startNode',   label: '● Start',   color: '#2e7d32' },
-            { type: 'taskNode',    label: '▬ Task',    color: '#1565c0' },
+            { type: 'startNode', label: '● Start', color: '#2e7d32' },
+            { type: 'taskNode', label: '▬ Task', color: '#1565c0' },
             { type: 'gatewayNode', label: '◇ Gateway', color: '#e65100' },
-            { type: 'endNode',     label: '● End',     color: '#c62828' },
+            { type: 'endNode', label: '● End', color: '#c62828' },
           ].map((t) => (
             <button key={t.type} onClick={() => addNode(t.type)} style={{
               fontSize: 11, fontWeight: 600, padding: '4px 12px', borderRadius: 6,
@@ -433,6 +434,7 @@ export default function WfeCanvas({ initialNodes, initialEdges, onChange }: Prop
         <NodeProperties
           node={selectedNode}
           roles={roles}
+          serviceId={serviceId}
           onUpdate={handleNodeUpdate}
           onClose={() => setSelectedNode(null)}
         />

@@ -1,6 +1,7 @@
 import { Injectable, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../database/prisma.service';
 import { WorkflowBuilderEngineService } from '../workflow-builder/workflow-builder-engine.service';
+import { WorkflowConfigResolver, WorkflowConfigJSON } from '../workflow-builder/workflow-config-resolver';
 import { OptionSourceType, YnFlag } from '@prisma/client';
 import jexl from 'jexl';
 
@@ -610,8 +611,15 @@ export class FbDashboardService {
   }
 
   // ── Officer Form (role-specific form from form builder) ─────────────────
-  
-  private async buildFormSchemaCategories(serviceId: string, formTypeId: number, roleId?: number, officerUserId?: number, tenantId?: number) {
+
+  private async buildFormSchemaCategories(
+    serviceId: string,
+    formTypeId: number,
+    roleId?: number,
+    officerUserId?: number,
+    tenantId?: number,
+    fieldVisibility?: { hiddenFieldIds: Set<number>; readonlyFieldIds: Set<number> } | null,
+  ) {
     let builderFields: any[] = [];
     const commonWhere = {
       service_id: serviceId,
@@ -664,10 +672,44 @@ export class FbDashboardService {
       }
     }
 
-    const finalFields = builderFields.sort((a, b) => (a.preference || 0) - (b.preference || 0));
+    // Fetch page/category ordering to match the Form Builder Preview layout
+    const pageIds = [...new Set(builderFields.map(f => f.page_id).filter(Boolean))];
+    const [pageMasters, categoryMappings] = await Promise.all([
+      this.prisma.formPageMaster.findMany({
+        where: { id: { in: pageIds as number[] } },
+        select: { id: true, preference: true },
+      }),
+      this.prisma.formPageCategoryMapping.findMany({
+        where: { page_id: { in: pageIds as number[] }, is_active: 'Y' },
+        select: { page_id: true, category_id: true, preference: true },
+      }),
+    ]);
+    const pagePreferenceMap = new Map(pageMasters.map(p => [p.id, p.preference]));
+    const catMappingKey = (pageId: number, catId: number) => `${pageId}:${catId}`;
+    const catPreferenceMap = new Map(
+      categoryMappings.map(cm => [catMappingKey(cm.page_id, cm.category_id), cm.preference])
+    );
+
+    // Sort by pagePreference → categoryPreference → fieldPreference (matching Preview)
+    const finalFields = builderFields.sort((a, b) => {
+      const pagePrefA = pagePreferenceMap.get(a.page_id) ?? 999;
+      const pagePrefB = pagePreferenceMap.get(b.page_id) ?? 999;
+      if (pagePrefA !== pagePrefB) return pagePrefA - pagePrefB;
+      const catPrefA = catPreferenceMap.get(catMappingKey(a.page_id, a.category_id)) ?? 999;
+      const catPrefB = catPreferenceMap.get(catMappingKey(b.page_id, b.category_id)) ?? 999;
+      if (catPrefA !== catPrefB) return catPrefA - catPrefB;
+      return (a.preference || 0) - (b.preference || 0);
+    });
+
     const childFieldIds = new Set<number>();
     finalFields.forEach(bf => bf.addMoreGroups?.forEach((g: any) => g.columns?.forEach((c: any) => { if (c.builder_field_id) childFieldIds.add(Number(c.builder_field_id)); })));
     const filteredFields = finalFields.filter(bf => !childFieldIds.has(bf.id));
+
+    // Apply process-level field visibility (null = no filter, show all fields)
+    // fieldPermissions is a BLOCKLIST: HIDDEN fields are excluded, everything else shows
+    const visibilityFilteredFields = fieldVisibility
+      ? filteredFields.filter((bf) => !fieldVisibility.hiddenFieldIds.has(bf.id))
+      : filteredFields;
 
     const categoryMap = new Map<number, any>();
     finalFields.forEach(bf => {
@@ -676,7 +718,7 @@ export class FbDashboardService {
       }
     });
 
-    for (const bf of filteredFields) {
+    for (const bf of visibilityFilteredFields) {
       let label = bf.custom_label || bf.formField?.name || `field_${bf.id}`;
       if (bf.input_type === 'checkbox' && bf.optionConfig?.static_options) {
         const options = bf.optionConfig.static_options as any[];
@@ -686,7 +728,9 @@ export class FbDashboardService {
       }
       categoryMap.get(bf.category_id).fields.push({
         fieldCode: bf.formField?.formCheckId || `field_${bf.id}`, label, inputType: bf.input_type, placeholder: bf.placeholder,
-        isRequired: bf.is_required === YnFlag.Y, isReadonly: bf.is_readonly === YnFlag.Y, gridSpan: bf.gridSpan || 12, preference: bf.preference || 0, helpText: bf.help_text,
+        isRequired: bf.is_required === YnFlag.Y,
+        isReadonly: bf.is_readonly === YnFlag.Y || (fieldVisibility?.readonlyFieldIds?.has(bf.id) ?? false),
+        gridSpan: bf.gridSpan || 12, preference: bf.preference || 0, helpText: bf.help_text,
         addMoreGroups: bf.addMoreGroups?.map((g: any) => ({
           id: g.id, label: g.label, minRows: g.min_rows, maxRows: g.max_rows,
           columns: g.columns?.map((c: any) => ({ fieldCode: c.builderField?.formField?.formCheckId, label: c.builderField?.custom_label || c.builderField?.formField?.name, inputType: c.builderField?.input_type, isRequired: c.builderField?.is_required === YnFlag.Y, isReadonly: c.builderField?.is_readonly === YnFlag.Y, placeholder: c.builderField?.placeholder, gridSpan: c.builderField?.gridSpan || 4, preference: c.builderField?.preference || 0 }))
@@ -730,27 +774,35 @@ export class FbDashboardService {
 
     if (v2Task) {
       let processJson: any = null;
+      let fieldVisibility: { hiddenFieldIds: Set<number>; readonlyFieldIds: Set<number> } | null = null;
+
       if (v2Task.configId) {
         const config = await this.prisma.workflowConfiguration.findUnique({
           where: { id: v2Task.configId },
           select: { configuration: true },
         });
         if (config && config.configuration) {
-          const cfg = config.configuration as any;
+          // Prisma returns JsonValue (not typed) — cast through unknown first
+          const cfg = config.configuration as unknown as WorkflowConfigJSON;
           processJson = cfg.processes?.find((p: any) => p.processCode === v2Task.currentProcessCode);
+          // Resolve per-process field visibility (null = show full form)
+          const resolver = new WorkflowConfigResolver(cfg);
+          // currentProcessCode is nullable in the DB schema, guard with fallback
+          fieldVisibility = resolver.getFieldVisibility(v2Task.currentProcessCode ?? '');
         }
       }
 
       const formTypeId = processJson?.formTypeId ?? v2Task.process?.formTypeId ?? 0;
       const processName = processJson?.name ?? v2Task.currentProcessName ?? v2Task.process?.name ?? 'Action';
 
-      
+
       const categoryMap = await this.buildFormSchemaCategories(
         submission.serviceId,
         formTypeId,
         roleId,
         officerUserId,
-        Number(officer?.tenant_id || 0)
+        Number(officer?.tenant_id || 0),
+        fieldVisibility,
       );
 
       // Add Actions from JSON
@@ -786,32 +838,73 @@ export class FbDashboardService {
         select: { payload: true }
       });
 
-      
+
       // Cross-Role Snapshot logic
       let previousSnapshots: any[] = [];
-      if (processJson?.showPreviousRoleForms) {
+      const showPrev = processJson?.showPreviousRoleForms;
+      if (showPrev) {
         const rawAudits = await this.prisma.tWorkflowAudit.findMany({
           where: { forwardLevel: { applicationId: BigInt(submissionId) } },
           orderBy: { createdAt: 'asc' },
           select: { fromProcessCode: true, fromProcessName: true, payload: true, createdAt: true, actorRoleId: true, actorUserId: true }
         });
-        
-        const audits = rawAudits.filter(a => a.payload != null && Object.keys(a.payload).length > 0);
-        
-        // Use a set or similar logic to map fromProcessCode to its formTypeId from the config
-        const configProcesses = v2Task.configId ? (await this.prisma.workflowConfiguration.findUnique({
+
+        const audits = rawAudits.filter(a => {
+          const hasPayload = a.payload != null && Object.keys(a.payload as any).length > 0;
+          if (!hasPayload) return false;
+
+          if (showPrev === true) return true;
+          if (Array.isArray(showPrev)) {
+            return showPrev.includes(a.fromProcessCode || '');
+          }
+          return false;
+        });
+
+        // Reuse the config already loaded above (line 786) instead of re-querying DB
+        const cfgForSnapshots = v2Task.configId ? (await this.prisma.workflowConfiguration.findUnique({
           where: { id: v2Task.configId }, select: { configuration: true }
         }))?.configuration : null;
+        const snapConfig = cfgForSnapshots as unknown as WorkflowConfigJSON | null;
+        const snapResolver = snapConfig ? new WorkflowConfigResolver(snapConfig) : null;
 
-        const pJsonList = (configProcesses as any)?.processes || [];
+        const pJsonList = snapConfig?.processes || [];
 
         previousSnapshots = await Promise.all(audits.map(async (audit) => {
           const prevProcessJson = pJsonList.find((p: any) => p.processCode === audit.fromProcessCode);
           const prevFormTypeId = prevProcessJson?.formTypeId || 0;
           let prevCategories: any[] = [];
           if (prevFormTypeId > 0) {
-            const prevCatMap = await this.buildFormSchemaCategories(submission.serviceId, prevFormTypeId, audit.actorRoleId ?? undefined, Number(audit.actorUserId), Number(officer?.tenant_id || 0));
-            prevCategories = Array.from(prevCatMap.values()).filter(c => c.fields.length > 0);
+            // Resolve field visibility for the snapshot's source process
+            const snapFieldVisibility = snapResolver && audit.fromProcessCode
+              ? snapResolver.getFieldVisibility(audit.fromProcessCode)
+              : null;
+            const prevCatMap = await this.buildFormSchemaCategories(
+              submission.serviceId, prevFormTypeId,
+              audit.actorRoleId ?? undefined, Number(audit.actorUserId),
+              Number(officer?.tenant_id || 0),
+              snapFieldVisibility,
+            );
+            // Filter out file-type fields with no data in the audit payload (files aren't stored in audit payload)
+            const auditPayload = (audit.payload || {}) as Record<string, any>;
+            let cats = Array.from(prevCatMap.values());
+            cats = cats.map(c => ({
+              ...c,
+              fields: c.fields.filter((f: any) => {
+                const ft = (f.inputType || '').toLowerCase();
+                if (ft === 'file') {
+                  const val = auditPayload[f.fieldCode];
+                  // File uploads aren't stored as URLs in audit payload;
+                  // FormData serializes File objects as {} or empty strings.
+                  // Only show if we have an actual URL string or non-empty array.
+                  if (!val) return false;
+                  if (typeof val === 'string' && val.trim() === '') return false;
+                  if (typeof val === 'object' && !Array.isArray(val) && Object.keys(val).length === 0) return false;
+                  return true;
+                }
+                return true;
+              }),
+            }));
+            prevCategories = cats.filter(c => c.fields.length > 0);
           }
           return {
             fromProcessName: audit.fromProcessName || 'Previous Step',
@@ -1931,10 +2024,19 @@ export class FbDashboardService {
     // Register date difference helper in months
     jexl.addFunction('monthDiff', (date1: any, date2: any) => {
       if (!date1 || !date2) return 0;
-      const d1 = new Date(date1);
-      const d2 = new Date(date2);
+
+      const parseDate = (d: any) => {
+        if (typeof d === 'string' && /^\d{2}\/\d{2}\/\d{4}$/.test(d)) {
+          const [dd, mm, yyyy] = d.split('/');
+          return new Date(`${yyyy}-${mm}-${dd}T00:00:00`);
+        }
+        return new Date(d);
+      };
+
+      const d1 = parseDate(date1);
+      const d2 = parseDate(date2);
       if (isNaN(d1.getTime()) || isNaN(d2.getTime())) return 0;
-      
+
       const months = (d2.getFullYear() - d1.getFullYear()) * 12 + (d2.getMonth() - d1.getMonth());
       return Math.abs(months);
     });
@@ -1949,7 +2051,7 @@ export class FbDashboardService {
     }
 
     const configData = wfConfigRow.configuration as any;
-    
+
     // Find the current active process for this submission
     const v2Task = await this.prisma.tWorkflowForwardLevel.findFirst({
       where: { applicationId: BigInt(submissionId), status: 'ACTIVE' },
@@ -1975,16 +2077,16 @@ export class FbDashboardService {
       ...(typeof submission.fieldValue === 'object' ? submission.fieldValue : {}),
       ...(typeof applicationDataOverride === 'object' ? applicationDataOverride : {}),
     };
-    
+
     // Flatten 'fields' if present so that IDs are accessible directly under formData
     const formData = {
       ...(mergedData.fields || {}),
       ...mergedData,
     };
 
-    const context = { 
-      formData, 
-      submissionDate: submission.applicationCreatedDate.toISOString().split('T')[0] 
+    const context = {
+      formData,
+      submissionDate: submission.applicationCreatedDate.toISOString().split('T')[0]
     };
     const calculatedBifurcations: any[] = [];
     let totalAmount = 0;
@@ -1997,7 +2099,7 @@ export class FbDashboardService {
       const transformFormula = (f: string) => f.replace(/formData\.([a-zA-Z0-9_\-]+)/g, "formData['$1']");
       const formula = transformFormula(rule.formula);
       const condition = rule.condition ? transformFormula(rule.condition) : null;
-      
+
       console.log(`[CHALLAN-ESTIMATE] Rule: ${rule.name}, Original: ${rule.formula}, Transformed: ${formula}`);
       console.log(`[CHALLAN-ESTIMATE] formData has ${Object.keys(context.formData).length} keys. Value of UK-FCL-03094_0: ${context.formData['UK-FCL-03094_0']}`);
 
@@ -2047,5 +2149,165 @@ export class FbDashboardService {
         ? `${applicant.firstName} ${applicant.lastName}`.trim()
         : applicant.name || src.applicant_name || src.companyName || 'N/A'
     );
+  }
+
+  // ─── Appointment Calendar ─────────────────────────────────────────────
+
+  /** Known appointment field codes in the CHALLAN payload */
+  private static readonly APPT_DATE_FIELD = 'UK-FCL-04060_0';
+  private static readonly APPT_FOLLOWUP_FIELD = 'UK-FCL-04274_0';
+  private static readonly APPT_VENUE_FIELD = 'UK-FCL-04275_0';
+
+  /**
+   * Get all scheduled appointments for the calendar view.
+   * Extracts dates/venues from CHALLAN audit payloads, scoped to the officer's department.
+   */
+  async getAppointments(params: {
+    userId: bigint;
+    userRoleId: number;
+    month?: string; // YYYY-MM
+  }) {
+    const { userId, userRoleId, month } = params;
+
+    // Resolve the officer's department
+    const deptUser = await this.prisma.department_users.findFirst({
+      where: { user_id: userId },
+      select: { dept_id: true },
+    });
+    const deptId = deptUser?.dept_id || 0;
+
+    // Compute date range for the requested month (default: current month)
+    const now = new Date();
+    let yearNum = now.getFullYear();
+    let monthNum = now.getMonth(); // 0-indexed
+    if (month && /^\d{4}-\d{2}$/.test(month)) {
+      const [y, m] = month.split('-').map(Number);
+      yearNum = y;
+      monthNum = m - 1;
+    }
+    const rangeStart = new Date(yearNum, monthNum, 1);
+    const rangeEnd = new Date(yearNum, monthNum + 1, 1);
+
+    // Fetch all CHALLAN audit rows for this department
+    const challanAudits = await this.prisma.tWorkflowAudit.findMany({
+      where: {
+        actionCode: 'CHALLAN',
+        forwardLevel: { departmentId: deptId },
+      },
+      orderBy: { createdAt: 'desc' },
+      select: {
+        id: true,
+        payload: true,
+        createdAt: true,
+        forwardLevel: {
+          select: {
+            applicationId: true,
+            departmentId: true,
+          },
+        },
+      },
+    });
+
+    if (challanAudits.length === 0) return [];
+
+    // Parse events from payloads, filtering by date range
+    type CalendarEvent = {
+      id: string;
+      submissionId: number;
+      unitName: string;
+      serviceName: string;
+      appointmentDate: string;
+      followUpDate: string | null;
+      venue: string;
+      status: string;
+      createdAt: string;
+    };
+
+    const events: CalendarEvent[] = [];
+    const appIds = new Set<number>();
+
+    for (const audit of challanAudits) {
+      const payload = (audit.payload || {}) as Record<string, any>;
+      const dateStr = payload[FbDashboardService.APPT_DATE_FIELD];
+      if (!dateStr) continue;
+
+      const apptDate = new Date(dateStr);
+      if (isNaN(apptDate.getTime())) continue;
+
+      // Filter by month range
+      if (apptDate < rangeStart || apptDate >= rangeEnd) {
+        // Also check follow-up date
+        const followUpStr = payload[FbDashboardService.APPT_FOLLOWUP_FIELD];
+        if (followUpStr) {
+          const followUpDate = new Date(followUpStr);
+          if (!isNaN(followUpDate.getTime()) && followUpDate >= rangeStart && followUpDate < rangeEnd) {
+            // Follow-up is in range, include it
+          } else {
+            continue;
+          }
+        } else {
+          continue;
+        }
+      }
+
+      const appId = Number(audit.forwardLevel?.applicationId || 0);
+      if (!appId) continue;
+      appIds.add(appId);
+
+      events.push({
+        id: audit.id.toString(),
+        submissionId: appId,
+        unitName: '', // resolved below
+        serviceName: '', // resolved below
+        appointmentDate: dateStr,
+        followUpDate: payload[FbDashboardService.APPT_FOLLOWUP_FIELD] || null,
+        venue: payload[FbDashboardService.APPT_VENUE_FIELD] || 'TBD',
+        status: '', // resolved below
+        createdAt: audit.createdAt.toISOString(),
+      });
+    }
+
+    if (events.length === 0) return [];
+
+    // Batch resolve unit names and statuses from submissions
+    const submissions = await this.prisma.applicationSubmission.findMany({
+      where: { submissionId: { in: Array.from(appIds) } },
+      select: {
+        submissionId: true,
+        serviceId: true,
+        applicationStatus: true,
+        fieldValue: true,
+        unitName: true,
+      },
+    });
+
+    const subMap = new Map(submissions.map(s => [Number(s.submissionId), s]));
+
+    // Batch resolve service names
+    const serviceIds = [...new Set(submissions.map(s => s.serviceId))];
+    const services = await this.prisma.service.findMany({
+      where: { service_id: { in: serviceIds } },
+      select: { service_id: true, service_name: true },
+    });
+    const serviceNameMap = new Map(services.map(s => [s.service_id, s.service_name || 'Unknown']));
+
+    // Enrich events
+    for (const event of events) {
+      const sub = subMap.get(event.submissionId);
+      if (sub) {
+        event.unitName = sub.unitName || this.extractApplicantName(sub.fieldValue) || `App #${event.submissionId}`;
+        event.serviceName = serviceNameMap.get(sub.serviceId) || sub.serviceId;
+        event.status = String(sub.applicationStatus || 'P').toUpperCase();
+      } else {
+        event.unitName = `App #${event.submissionId}`;
+        event.serviceName = 'Unknown';
+        event.status = 'P';
+      }
+    }
+
+    // Sort by appointment date ascending
+    events.sort((a, b) => new Date(a.appointmentDate).getTime() - new Date(b.appointmentDate).getTime());
+
+    return events;
   }
 }

@@ -106,6 +106,41 @@ export class PaymentService {
         select: { payload: true },
       });
 
+      // Resolve raw formCheckId keys → human-readable labels
+      const rawPayload = (challanAudit?.payload || {}) as Record<string, any>;
+      const fieldCodes = Object.keys(rawPayload).filter(k => k && !k.startsWith('_'));
+
+      let officerData: Record<string, any> = {};
+      if (fieldCodes.length > 0 && submission?.serviceId) {
+        // Fetch builder fields that match these formCheckIds for this service
+        const builderFields = await this.prisma.formBuilderField.findMany({
+          where: {
+            service_id: submission.serviceId,
+            formField: { formCheckId: { in: fieldCodes } },
+          },
+          select: {
+            custom_label: true,
+            formField: { select: { formCheckId: true, name: true } },
+          },
+        });
+
+        // Build lookup: formCheckId → label
+        const labelMap: Record<string, string> = {};
+        for (const bf of builderFields) {
+          const code = (bf.formField as any)?.formCheckId;
+          if (code) labelMap[code] = bf.custom_label || (bf.formField as any)?.name || code;
+        }
+
+        // Replace keys with labels (fall back to original key if not found)
+        for (const [key, value] of Object.entries(rawPayload)) {
+          if (key.startsWith('_') || key === 'officer_comment') continue;
+          const label = labelMap[key] || key;
+          officerData[label] = value;
+        }
+      } else {
+        officerData = rawPayload;
+      }
+
       return {
         ...payment,
         id: Number(payment.paymentId),
@@ -115,7 +150,7 @@ export class PaymentService {
         bifurcationDetails: (payment.bifurcationDetails as any) || [],
         serviceName: serviceName,
         applicationNumber: submission?.submissionId ? String(submission.submissionId) : String(applicationId),
-        officerData: challanAudit?.payload || {},
+        officerData,
       };
     }
     return null;

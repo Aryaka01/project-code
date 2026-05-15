@@ -192,6 +192,7 @@ export class WorkflowBuilderService {
     const config = def.configuration as any as WorkflowConfigJSON;
     return {
       ...def,
+      fieldPermissions: config.fieldPermissions || [],
       processes: config.processes.map(p => ({
         ...p,
         id: p.processCode, // Use code as ID for frontend compat
@@ -334,11 +335,9 @@ export class WorkflowBuilderService {
           return {
             actionCode: action.actionCode,
             actionLabel: action.actionLabel || action.actionCode,
-            requiresComment: action.requiresComment || false,
-            requiresDocument: action.requiresDocument || false,
-            requiresReason: action.requiresReason || false,
             displayOrder: index,
-            transitions: uniqueTransitions
+            transitions: uniqueTransitions,
+            payload: action.payload,
           };
         });
 
@@ -358,7 +357,7 @@ export class WorkflowBuilderService {
           canVerifyDocument: !!node.data?.canVerifyDocument,
           canRevertToApplicant: !!node.data?.canRevertToApplicant,
           allowPaymentDemand: !!node.data?.allowPaymentDemand,
-          showPreviousRoleForms: !!node.data?.showPreviousRoleForms,
+          showPreviousRoleForms: Array.isArray(node.data?.showPreviousRoleForms) ? node.data.showPreviousRoleForms : (node.data?.showPreviousRoleForms === true ? true : []),
           challanRules: node.data?.challanRules || [],
           positionX: Number(node.position?.x || 0),
           positionY: Number(node.position?.y || 0),
@@ -391,9 +390,24 @@ export class WorkflowBuilderService {
         }
       }
 
+      // Collect fieldPermissions from each node's data (set in StepConfigPanel UI)
+      const fieldPermissions: WorkflowConfigJSON['fieldPermissions'] = [];
+      for (const node of dto.nodes) {
+        const perms: any[] = node.data?.fieldPermissions || [];
+        for (const fp of perms) {
+          if (fp.fieldId && fp.permission && fp.permission !== 'EDITABLE') {
+            fieldPermissions.push({
+              processCode: node.data?.processCode || node.id,
+              fieldId: Number(fp.fieldId),
+              permission: fp.permission, // READ_ONLY or HIDDEN
+            });
+          }
+        }
+      }
+
       const configuration: WorkflowConfigJSON = {
         processes,
-        fieldPermissions: [], // TODO: Map permissions if available in DTO
+        fieldPermissions,
       };
 
       // 3. Validate Relational IDs (Role, FormType)
@@ -485,5 +499,33 @@ export class WorkflowBuilderService {
     }
 
     return { results };
+  }
+
+  /**
+   * Fetch form builder fields for a given service + formType + role.
+   * Used by the Workflow Builder UI to populate the Field Permissions panel.
+   */
+  async getProcessFields(serviceId: string, formTypeId: number, roleId: number) {
+    let fields = await this.prisma.formBuilderField.findMany({
+      where: { service_id: serviceId, form_id: formTypeId, role_id: roleId, is_active: 'Y' },
+      include: { formField: true },
+      orderBy: { preference: 'asc' },
+    });
+
+    // Fallback: if no role-specific fields, fetch generic (no role filter)
+    if (fields.length === 0) {
+      fields = await this.prisma.formBuilderField.findMany({
+        where: { service_id: serviceId, form_id: formTypeId, role_id: null, is_active: 'Y' },
+        include: { formField: true },
+        orderBy: { preference: 'asc' },
+      });
+    }
+
+    return fields.map((f) => ({
+      id: f.id,
+      fieldCode: (f.formField as any)?.formCheckId || `field_${f.id}`,
+      label: f.custom_label || (f.formField as any)?.name || `field_${f.id}`,
+      inputType: f.input_type,
+    }));
   }
 }

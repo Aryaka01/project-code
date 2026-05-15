@@ -105,6 +105,27 @@ export default function SimulatePaymentPage() {
     v && typeof v === 'string' && !k.startsWith('_') && k !== 'officer_comment'
   );
 
+  // Format ISO date strings → dd-mm-yyyy (or dd-mm-yyyy HH:MM for datetimes)
+  const formatValue = (value: string): string => {
+    const isoDate = /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})?/.exec(value);
+    if (isoDate) {
+      const d = new Date(value);
+      if (!isNaN(d.getTime())) {
+        const dd = String(d.getDate()).padStart(2, '0');
+        const mm = String(d.getMonth() + 1).padStart(2, '0');
+        const yyyy = d.getFullYear();
+        const hasTime = value.includes('T');
+        if (hasTime) {
+          const hh = String(d.getHours()).padStart(2, '0');
+          const min = String(d.getMinutes()).padStart(2, '0');
+          return `${dd}-${mm}-${yyyy} ${hh}:${min}`;
+        }
+        return `${dd}-${mm}-${yyyy}`;
+      }
+    }
+    return value;
+  };
+
   return (
     <div style={{ padding: '4rem 1rem', display: 'flex', justifyContent: 'center', minHeight: '80vh' }}>
       <Toast ref={toast} />
@@ -135,18 +156,12 @@ export default function SimulatePaymentPage() {
               <div style={{ background: '#f0f9ff', padding: '1.25rem', borderRadius: '12px', border: '1px solid #bae6fd', marginBottom: '1.5rem' }}>
                 <h3 style={{ fontSize: '0.85rem', fontWeight: 700, color: '#0369a1', textTransform: 'uppercase', marginBottom: '0.75rem', marginTop: 0 }}>Appointment Details</h3>
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
-                  {officerEntries.map(([key, value]) => {
-                    // Try to guess a nice label
-                    const label = key.toLowerCase().includes('date') ? 'Date' : 
-                                  key.toLowerCase().includes('venue') ? 'Venue' : 
-                                  key.toLowerCase().includes('slot') ? 'Slot' : key;
-                    return (
-                      <div key={key}>
-                        <span style={{ display: 'block', fontSize: '0.75rem', color: '#0ea5e9', fontWeight: 600 }}>{label}</span>
-                        <strong style={{ fontSize: '0.9rem', color: '#0f172a' }}>{value}</strong>
-                      </div>
-                    );
-                  })}
+                  {officerEntries.map(([key, value]) => (
+                    <div key={key}>
+                      <span style={{ display: 'block', fontSize: '0.75rem', color: '#0ea5e9', fontWeight: 600 }}>{key}</span>
+                      <strong style={{ fontSize: '0.9rem', color: '#0f172a' }}>{formatValue(value)}</strong>
+                    </div>
+                  ))}
                 </div>
               </div>
             )}

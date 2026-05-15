@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import apiClient from '@/lib/api-client';
 
 const ACTION_OPTIONS = [
   { label: 'Forward',           status_code: 'F'   },
@@ -15,55 +16,91 @@ const ACTION_OPTIONS = [
 interface Props {
   node: any;
   roles: any[];
+  serviceId?: string;
   onUpdate: (nodeId: string, data: any) => void;
   onClose: () => void;
 }
 
-export default function NodeProperties({ node, roles, onUpdate, onClose }: Props) {
+export default function NodeProperties({ node, roles, serviceId, onUpdate, onClose }: Props) {
   const [name, setName] = useState('');
   const [roleId, setRoleId] = useState<number | null>(null);
+  const [formTypeId, setFormTypeId] = useState<number | null>(null);
   const [slaHours, setSlaHours] = useState(0);
-  const [selectedActions, setSelectedActions] = useState<string[]>([]);
+  const [selectedActions, setSelectedActions] = useState<any[]>([]); // Array of { label, status_code, payload }
   const [canVerifyDocs, setCanVerifyDocs] = useState(false);
   const [canEditForm, setCanEditForm] = useState(false);
+  const [availableFields, setAvailableFields] = useState<any[]>([]);
+  const [loadingFields, setLoadingFields] = useState(false);
 
   useEffect(() => {
     if (!node) return;
     const d = node.data || {};
     setName(d.name || '');
     setRoleId(d.role_id || null);
+    setFormTypeId(d.formTypeId || null);
     setSlaHours(d.sla_hours || 0);
-    setSelectedActions((d.actions || []).map((a: any) => a.label));
+    setSelectedActions(d.actions || []);
     setCanVerifyDocs(d.permissions?.can_verify_docs || false);
     setCanEditForm(d.permissions?.can_edit_form || false);
   }, [node?.id]);
+
+  useEffect(() => {
+    if (serviceId && formTypeId) {
+      setLoadingFields(true);
+      apiClient.get(`/workflow-engine/form/${serviceId}/${formTypeId}`)
+        .then(res => {
+          const fields: any[] = [];
+          (res.data.pages || []).forEach((p: any) => {
+            (p.categories || []).forEach((c: any) => {
+              (c.fields || []).forEach((f: any) => {
+                fields.push({ code: f.fieldCode, label: f.label || f.fieldCode });
+              });
+            });
+          });
+          setAvailableFields(fields);
+        })
+        .catch(() => setAvailableFields([]))
+        .finally(() => setLoadingFields(false));
+    } else {
+      setAvailableFields([]);
+    }
+  }, [serviceId, formTypeId]);
 
   if (!node) return null;
 
   const isTask = node.type === 'taskNode';
   const roleName = roles.find((r) => r.id === roleId)?.name || '';
 
-  const toggleAction = (label: string) => {
-    setSelectedActions((prev) =>
-      prev.includes(label) ? prev.filter((a) => a !== label) : [...prev, label],
-    );
+  const toggleAction = (actionOpt: any) => {
+    const exists = selectedActions.find(a => a.label === actionOpt.label);
+    if (exists) {
+      setSelectedActions(selectedActions.filter(a => a.label !== actionOpt.label));
+    } else {
+      setSelectedActions([...selectedActions, { ...actionOpt, payload: { mandatoryFields: [] } }]);
+    }
+  };
+
+  const updateActionPayload = (label: string, mandatoryFields: string[]) => {
+    setSelectedActions(selectedActions.map(a => 
+      a.label === label ? { ...a, payload: { ...a.payload, mandatoryFields } } : a
+    ));
   };
 
   const handleApply = () => {
-    const actions = ACTION_OPTIONS.filter((a) => selectedActions.includes(a.label));
     onUpdate(node.id, {
       name,
       role_id: roleId,
       role_name: roleName,
+      formTypeId,
       sla_hours: slaHours,
-      actions,
+      actions: selectedActions,
       permissions: { can_verify_docs: canVerifyDocs, can_edit_form: canEditForm },
     });
   };
 
   return (
     <div style={{
-      width: 260, background: '#fff', borderLeft: '1px solid #e9ecef',
+      width: 320, background: '#fff', borderLeft: '1px solid #e9ecef',
       padding: 16, overflowY: 'auto', flexShrink: 0,
     }}>
       <div className="d-flex justify-content-between align-items-center mb-3">
@@ -100,6 +137,17 @@ export default function NodeProperties({ node, roles, onUpdate, onClose }: Props
           </div>
 
           <div className="mb-3">
+            <label className="form-label" style={{ fontSize: 11, fontWeight: 600, color: '#666' }}>Form Type ID</label>
+            <input
+              type="number"
+              className="form-control form-control-sm"
+              value={formTypeId || ''}
+              onChange={(e) => setFormTypeId(e.target.value ? Number(e.target.value) : null)}
+              placeholder="e.g. 1"
+            />
+          </div>
+
+          <div className="mb-3">
             <label className="form-label" style={{ fontSize: 11, fontWeight: 600, color: '#666' }}>SLA (hours)</label>
             <input
               type="number"
@@ -112,21 +160,54 @@ export default function NodeProperties({ node, roles, onUpdate, onClose }: Props
 
           <div className="mb-3">
             <label className="form-label" style={{ fontSize: 11, fontWeight: 600, color: '#666' }}>Actions</label>
-            {ACTION_OPTIONS.map((a) => (
-              <div key={a.label} className="form-check">
-                <input
-                  className="form-check-input"
-                  type="checkbox"
-                  id={`act-${a.label}`}
-                  checked={selectedActions.includes(a.label)}
-                  onChange={() => toggleAction(a.label)}
-                />
-                <label className="form-check-label" htmlFor={`act-${a.label}`} style={{ fontSize: 12 }}>
-                  {a.label}
-                  <span className="ms-1 text-muted" style={{ fontSize: 10 }}>({a.status_code})</span>
-                </label>
-              </div>
-            ))}
+            {ACTION_OPTIONS.map((a) => {
+              const selected = selectedActions.find(sa => sa.label === a.label);
+              return (
+                <div key={a.label} className="border rounded p-2 mb-2 bg-light">
+                  <div className="form-check">
+                    <input
+                      className="form-check-input"
+                      type="checkbox"
+                      id={`act-${a.label}`}
+                      checked={!!selected}
+                      onChange={() => toggleAction(a)}
+                    />
+                    <label className="form-check-label fw-bold" htmlFor={`act-${a.label}`} style={{ fontSize: 12 }}>
+                      {a.label}
+                    </label>
+                  </div>
+                  {selected && (
+                    <div className="mt-2 ps-3 border-start ms-2">
+                      <label className="d-block mb-1 text-muted" style={{ fontSize: 10, fontWeight: 700 }}>MANDATORY FIELDS</label>
+                      {!formTypeId ? (
+                        <div className="text-danger" style={{ fontSize: 10 }}>Set Form Type ID to select fields</div>
+                      ) : loadingFields ? (
+                        <div className="spinner-border spinner-border-sm" role="status"></div>
+                      ) : (
+                        <div style={{ maxHeight: 120, overflowY: 'auto' }}>
+                          {availableFields.map(f => (
+                            <div key={f.code} className="form-check">
+                              <input
+                                className="form-check-input"
+                                type="checkbox"
+                                style={{ transform: 'scale(0.8)' }}
+                                checked={(selected.payload?.mandatoryFields || []).includes(f.code)}
+                                onChange={(e) => {
+                                  const current = selected.payload?.mandatoryFields || [];
+                                  const next = e.target.checked ? [...current, f.code] : current.filter((c: string) => c !== f.code);
+                                  updateActionPayload(a.label, next);
+                                }}
+                              />
+                              <label className="form-check-label" style={{ fontSize: 11 }}>{f.label}</label>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
           </div>
 
           <div className="mb-3">
