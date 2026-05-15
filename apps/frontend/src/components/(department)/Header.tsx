@@ -40,10 +40,15 @@ export default function DepartmentHeader() {
     };
 
     return (
-        <header className="investor-bg investor-headerflex items-center justify-between shrink-0 d-flex flex-col">
-            <div className="flex items-center justify-between px-4 py-2 w-100">
+        <header className="investor-bg investor-header flex items-center justify-between shrink-0 d-flex flex-col position-fixed w-100 start-0 top-0 z-50 end-0 bg-white">
+            <div className="flex items-center justify-between px-4 py-2 pt-0 w-100">
+                <img
+                src="/img/logo-nmc.jpg"
+                alt="NMC"
+                className=""
+                />
                 {/* Left: Search */}
-                <div className="relative w-[320px] hidden md:block">
+                <div className="relative w-[320px] hidden md:block d-none">
                     <span className="absolute inset-y-0 left-4 flex items-center text-slate-400">
                         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor">
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
@@ -59,7 +64,7 @@ export default function DepartmentHeader() {
                 {/* Right: Actions */}
                 <div className="flex items-center gap-4">
                     <select
-                        className="h-10 rounded-full bg-white px-4 text-sm text-slate-600 border border-slate-200 focus:outline-none focus:ring-2 focus:ring-primary"
+                        className="d-none h-10 rounded-full bg-white px-4 text-sm text-slate-600 border border-slate-200 focus:outline-none focus:ring-2 focus:ring-primary"
                         value={locale}
                         onChange={(e) => changeLanguage(e.target.value)}
                     >
@@ -67,20 +72,20 @@ export default function DepartmentHeader() {
                         <option value="hi">Hin</option>
                     </select>
 
-                    <ThemeSelector
+                   {/* <ThemeSelector
                         tenantId={tenant?.id ?? user?.tenantId ?? null}
                         tenantSlug={tenant?.slug ?? user?.tenantSlug ?? null}
                         availableThemes={tenant?.availableThemes ?? user?.availableThemes}
-                    />
+                    />*/}
 
-                    <button className="header-icon-btn">
+                    <button className="header-icon-btn d-none">
                         <svg className="header-icon" width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
                         <path d="M4 5.33301C4 4.27214 4.42143 3.25473 5.17157 2.50458C5.92172 1.75444 6.93913 1.33301 8 1.33301C9.06087 1.33301 10.0783 1.75444 10.8284 2.50458C11.5786 3.25473 12 4.27214 12 5.33301C12 9.99967 14 11.333 14 11.333H2C2 11.333 4 9.99967 4 5.33301Z" stroke="#121212" strokeWidth="1.33333" strokeLinecap="round" strokeLinejoin="round"/>
                         <path d="M6.86719 14C6.97878 14.203 7.14282 14.3722 7.34218 14.4901C7.54154 14.608 7.76891 14.6702 8.00052 14.6702C8.23213 14.6702 8.4595 14.608 8.65886 14.4901C8.85822 14.3722 9.02227 14.203 9.13385 14" stroke="#121212" strokeWidth="1.33333" strokeLinecap="round" strokeLinejoin="round"/>
                         </svg>
                     </button>
 
-                    <div className="relative">
+                    <div className="relative d-none">
                         <button
                             onClick={() => { setShowNotifications(!showNotifications); setShowProfile(false); }}
                             className="header-icon-btn"
@@ -115,10 +120,10 @@ export default function DepartmentHeader() {
                         )}
                     </div>
 
-                    <div className="relative">
+                    <div className="relative border rounded-5 px-2">
                         <button
                             onClick={() => { setShowProfile(!showProfile); setShowNotifications(false); }}
-                            className="flex items-center gap-3 pl-3 border-l border-slate-200"
+                            className="flex items-center gap-3 pl-3"
                         >
                             <div className="w-10 h-10 rounded-full bg-white flex items-center justify-center text-slate-700 font-semibold">
                                 <img src="/img/icons/profile.svg" alt="Profile" />

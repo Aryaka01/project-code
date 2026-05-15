@@ -14,15 +14,16 @@ export default function Footer() {
       <div className="flex flex-col md:flex-row items-center justify-between gap-4 text-sm">
         <div className="flex items-center gap-3 text-slate-700">
           <div className="leading-tight">
-            <p className="text-primary" data-tenant-id={tenant?.id ?? user?.tenantId ?? ""}>
+            <p className="" data-tenant-id={tenant?.id ?? user?.tenantId ?? ""}>
               &copy; {year} Copyright | {tenantName} | All Rights Reserved
             </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-6 text-slate-500">
-          <a href="#" className="text-primary transition-colors">Terms & Conditions</a>
-          <a href="#" className="text-primary transition-colors">Privacy Policy</a>
+        <div className="d-flex justify-content-center align-items-center gap-3 text-slate-500">
+          <a href="#" className="transition-colors">Terms & Conditions</a>
+          <span className="separator">|</span>
+          <a href="#" className="transition-colors">Privacy Policy</a>
         </div>
       </div>
     </footer>

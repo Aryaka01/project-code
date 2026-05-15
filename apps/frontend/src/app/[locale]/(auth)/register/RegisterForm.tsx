@@ -4,8 +4,9 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Image from 'next/image';
 import { useRouter } from '@/navigation';
 import apiClient from '@/lib/api-client';
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { useSearchParams } from 'next/navigation';
+import { resolveNmcCitizenLoginUrl } from '@/lib/nmc-routing';
 import styles from './RegisterForm.module.css';
 
 const COMMON_DOMAINS = ['gmail.com', 'yahoo.com', 'outlook.com', 'hotmail.com', 'icloud.com'];
@@ -18,7 +19,6 @@ const USERNAME_MAX_LENGTH = 255;
 const MOBILE_LENGTH = 10;
 const MIN_NMC_AGE = 18;
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const NMC_LOGIN_HREF = 'https://dev-upyog.nmc.gov.in/upyog-ui/citizen/login';
 
 type TenantRegisterTheme = (typeof TENANT_REGISTER_THEMES)[number] | 'default';
 
@@ -72,6 +72,7 @@ const THEME_COPY: Record<TenantRegisterTheme, { badge: string; summary: string }
 
 export default function RegisterForm() {
     const router = useRouter();
+    const locale = useLocale();
     const searchParams = useSearchParams();
     const formRef = useRef<HTMLFormElement>(null);
     const feedbackRef = useRef<HTMLDivElement>(null);
@@ -373,8 +374,19 @@ export default function RegisterForm() {
     }, []);
     const activeStakeholder = stakeholderOptions.find((option) => option.key === registerAs) || stakeholderOptions[0];
     const themeCopy = THEME_COPY[tenantTheme];
+    const getCurrentNmcLoginHref = () =>
+        resolveNmcCitizenLoginUrl(
+            typeof window !== 'undefined'
+                ? {
+                    locale,
+                    origin: window.location.origin,
+                    pathname: window.location.pathname,
+                    tenant: 'nmc',
+                }
+                : { locale, tenant: 'nmc' },
+        );
     const loginHref = tenantTheme === 'nmc'
-        ? NMC_LOGIN_HREF
+        ? resolveNmcCitizenLoginUrl({ locale, tenant: 'nmc' })
         : tenantTheme === 'default'
             ? '/login'
             : `/login?tenant=${tenantTheme}`;
@@ -402,8 +414,18 @@ export default function RegisterForm() {
     };
 
     const buildLoginSuccessHref = () => {
-        const separator = loginHref.includes('?') ? '&' : '?';
-        return `${loginHref}${separator}registered=success`;
+        const resolvedLoginHref = tenantTheme === 'nmc'
+            ? getCurrentNmcLoginHref()
+            : loginHref;
+        const separator = resolvedLoginHref.includes('?') ? '&' : '?';
+        return `${resolvedLoginHref}${separator}registered=success`;
+    };
+
+    const handleLoginLinkClick = (event: React.MouseEvent<HTMLAnchorElement>) => {
+        if (tenantTheme === 'nmc' && typeof window !== 'undefined') {
+            event.preventDefault();
+            window.location.assign(getCurrentNmcLoginHref());
+        }
     };
 
     const resolveVerificationHref = (verificationUrl?: string) => {
@@ -1043,19 +1065,21 @@ export default function RegisterForm() {
                     )}
 
                     {/* Address */}
-                    <div className={isNmcTenant ? 'col-md-6' : 'col-md-8'}>
-                        <label className="form-label">{t("Address")}</label>
-                        <input
-                            type="text"
-                            className="form-control"
-                            name="address"
-                            value={formData.address}
-                            onChange={handleChange}
-                            placeholder="Enter your address"
-                            maxLength={ADDRESS_MAX_LENGTH}
-                            title={`Address must be ${ADDRESS_MAX_LENGTH} characters or fewer`}
-                        />
-                    </div>
+                    {!isNmcTenant && (
+                        <div className="col-md-8">
+                            <label className="form-label">{t("Address")}</label>
+                            <input
+                                type="text"
+                                className="form-control"
+                                name="address"
+                                value={formData.address}
+                                onChange={handleChange}
+                                placeholder="Enter your address"
+                                maxLength={ADDRESS_MAX_LENGTH}
+                                title={`Address must be ${ADDRESS_MAX_LENGTH} characters or fewer`}
+                            />
+                        </div>
+                    )}
 
                         {/* Email */}
                         <div className="col-md-6 position-relative">
@@ -1184,11 +1208,13 @@ export default function RegisterForm() {
                             </button>
                         </div>
 
-                        <div className="text-center mt-3">
-                            <p>
-                                {t("Already have an account")}? <a href={loginHref} className={styles.loginLink}>{t("Log In")}</a>
-                            </p>
-                        </div>
+                        {!isNmcTenant && (
+                            <div className="text-center mt-3">
+                                <p>
+                                    {t("Already have an account")}? <a href={loginHref} className={styles.loginLink} onClick={handleLoginLinkClick}>{t("Log In")}</a>
+                                </p>
+                            </div>
+                        )}
                     </div>
             </form>
 

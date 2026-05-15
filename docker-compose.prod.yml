@@ -1,0 +1,58 @@
+services:
+
+  backend:
+    image: nmc-backend:v1.0
+    container_name: nmc_backend
+    restart: unless-stopped
+    network_mode: host
+    environment:
+      DATABASE_URL: postgresql://postgres:P1stgr3sDB%402024@localhost:5432/bap
+      FRONTEND_URL: http://187.127.164.184:3000
+      APP_BASE_URL: http://187.127.164.184:3001
+      PORT: 3001
+      NODE_ENV: production
+      JWT_SECRET: your-super-secret-jwt-key-change-this
+      JWT_EXPIRATION: "3600"
+      AUTH_REQUIRE_EMAIL_VERIFICATION: "false"
+      SMTP_HOST: smtp.gmail.com
+      SMTP_PORT: "587"
+      SMTP_USER: ""
+      SMTP_PASS: ""
+      SMTP_FROM: "SWCS Portal <noreply@example.com>"
+    volumes:
+      - uploads_data:/app/uploads
+
+  frontend:
+    image: nmc-frontend:v1.0
+    container_name: nmc_frontend
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      NEXT_PUBLIC_API_URL: http://187.127.164.184:3001
+      NEXT_PUBLIC_APP_NAME: NMC Portal
+      NODE_ENV: production
+    depends_on:
+      - backend
+
+  python-form-service:
+    image: swcs_form_builder-python-form-service:latest
+    container_name: python-form-service
+    network_mode: host
+    env_file:
+      - ./python_service/.env
+    restart: unless-stopped
+
+  python-test-case-service:
+    image: swcs_form_builder-python-test-case-service:latest
+    container_name: python-test-case-service
+    network_mode: host
+    env_file:
+      - ./python_testCaseGeneration_Service/.env
+    restart: unless-stopped
+    volumes:
+      - ./python_testCaseGeneration_Service/uploads:/app/uploads
+      - ./python_testCaseGeneration_Service/outputs:/app/outputs
+
+volumes:
+  uploads_data:

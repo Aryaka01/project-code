@@ -883,7 +883,7 @@ export default function ApplicationFormPage() {
             )}
             {(!(isProjectFlow || isAgentRenewalFlow) || selectedProject) && (
                 <>
-                    <div className="mb-2 d-flex justify-content-between align-items-center">
+                    <div className="mb-2 d-flex justify-content-between align-items-start">
                         <div>
                             <h1 className="text-2xl font-bold text-primary">{pageTitle}</h1>
                             <p className="text-gray-500 mt-1">

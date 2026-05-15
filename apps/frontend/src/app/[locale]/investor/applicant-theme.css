@@ -1,9 +1,9 @@
 :root {
-  --primary-color: #2563eb;
+ /* --primary-color: #2563eb;
   --primary-light-color: #EFF6FF;
   --background-color: #ffffff;
   --text-color: #111827;
-  --border-color: #e5e7eb;
+  --border-color: #e5e7eb;*/
 }
 
 /* Default Theme */
@@ -18,9 +18,10 @@ body[data-tenant-theme="default"] {
 
 /* NMC Theme */
 html[data-theme="nmc"],
-html[data-theme="nmc"] body {
+html[data-theme="nmc"] body,
+body[data-tenant-theme="nmc"] {
   --primary-color: #7a1e1c;
-  --primary-light-color: #F6EDE9;
+  --primary-light-color:rgb(245, 230, 230);
   --font-family: 'Montserrat', sans-serif;
   --bg-pattern: url("/img/bg-pattern/nmc.png");
 }
@@ -37,7 +38,7 @@ body[data-tenant-theme="trera"] {
 
 /* CPCB Theme */
 html[data-theme="cpcb"],
-html[data-theme="cpcb"] body,
+html[data-theme="cpcb"] body
 body[data-tenant-theme="cpcb"] {
   --primary-color: #047857;
   --primary-light-color: #EFF6E7;
