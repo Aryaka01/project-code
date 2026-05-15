@@ -1,388 +1,1777 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>CPCB Waste AI — PoC</title>
-<style>
-  * { box-sizing: border-box; margin: 0; padding: 0; }
-  body { font-family: 'Segoe UI', sans-serif; background: #f0f4f8; min-height: 100vh; }
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CPCB Waste AI — PoC</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
 
-  .header {
-    background: linear-gradient(135deg, #1a6b3c, #2d9e5f);
-    color: white; padding: 16px 32px;
-    display: flex; align-items: center; gap: 12px;
-  }
-  .header h1 { font-size: 1.3rem; }
-  .header p  { font-size: 0.82rem; opacity: 0.85; }
+    body {
+      font-family: 'Segoe UI', sans-serif;
+      background: #f0f4f8;
+      min-height: 100vh;
+    }
 
-  .two-col {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 20px;
-    max-width: 1400px;
-    margin: 24px auto;
-    padding: 0 20px;
-  }
-  @media(max-width: 900px) { .two-col { grid-template-columns: 1fr; } }
+    .header {
+      background: linear-gradient(135deg, #1a6b3c, #2d9e5f);
+      color: white;
+      padding: 16px 32px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
 
-  .panel { background: white; border-radius: 12px; box-shadow: 0 2px 12px rgba(0,0,0,0.08); overflow: hidden; }
-  .panel-header { padding: 14px 20px; display: flex; align-items: center; gap: 10px; }
-  .panel-header.green { background: #1a6b3c; color: white; }
-  .panel-header.blue  { background: #1a6b3c; color: white; }
-  .panel-header h2 { font-size: 1rem; }
-  .panel-header span { font-size: 0.8rem; opacity: 0.85; }
-  .panel-body { padding: 20px; }
+    .header h1 {
+      font-size: 1.3rem;
+    }
 
-  .drop-zone {
-    border: 2px dashed #2d9e5f; border-radius: 10px;
-    padding: 36px 16px; cursor: pointer; text-align: center;
-    background: #f8fffe; transition: all 0.2s;
-  }
-  .drop-zone:hover, .drop-zone.dragover { background: #e8f8f0; border-color: #1a6b3c; }
-  .drop-zone .icon { font-size: 2.4rem; margin-bottom: 8px; }
-  .drop-zone p  { color: #555; font-size: 0.9rem; }
-  .drop-zone small { color: #999; font-size: 0.78rem; }
-  #fileInput { display: none; }
+    .header p {
+      font-size: 0.82rem;
+      opacity: 0.85;
+    }
 
-  #preview-section { margin-top: 14px; display: none; text-align: center; }
-  #preview-img { max-height: 220px; max-width: 100%; border-radius: 8px; border: 1px solid #e0e0e0; }
+    .two-col {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 20px;
+      max-width: 1400px;
+      margin: 24px auto;
+      padding: 0 20px;
+    }
 
-  .sat-form label { font-size: 0.8rem; color: #666; display: block; margin-bottom: 4px; margin-top: 12px; }
-  .sat-form input[type="number"] {
-    width: 100%; padding: 9px 12px; border: 1px solid #ddd;
-    border-radius: 7px; font-size: 0.95rem; outline: none; transition: border 0.2s;
-  }
-  .sat-form input[type="number"]:focus { border-color: #1a6b3c; }
-  .zoom-row { display: flex; align-items: center; gap: 10px; }
-  .zoom-row input[type="range"] { flex: 1; }
+    @media(max-width: 900px) {
+      .two-col {
+        grid-template-columns: 1fr;
+      }
+    }
 
-  .quick-locations { margin-top: 12px; }
-  .quick-locations p { font-size: 0.78rem; color: #888; margin-bottom: 6px; }
-  .loc-btns { display: flex; flex-wrap: wrap; gap: 6px; }
-  .loc-btn {
-    background: #e8f0fe; color: #1a6b3c; border: none;
-    border-radius: 6px; padding: 5px 10px; font-size: 0.78rem;
-    cursor: pointer; transition: background 0.2s;
-  }
-  .loc-btn:hover { background: #c5d8fc; }
+    .panel {
+      background: white;
+      border-radius: 12px;
+      box-shadow: 0 2px 12px rgba(0, 0, 0, 0.08);
+      overflow: hidden;
+    }
 
-  .btn-green {
-    background: #1a6b3c; color: white; border: none;
-    border-radius: 8px; padding: 11px 28px; font-size: 0.95rem;
-    cursor: pointer; margin-top: 14px; width: 100%; transition: background 0.2s;
-  }
-  .btn-green:hover { background: #145530; }
-  .btn-green:disabled { background: #aaa; cursor: not-allowed; }
+    .panel-header {
+      padding: 14px 20px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
 
-  .btn-blue {
-    background: #1a6b3c; color: white; border: none;
-    border-radius: 8px; padding: 11px 28px; font-size: 0.95rem;
-    cursor: pointer; margin-top: 14px; width: 100%; transition: background 0.2s;
-  }
-  .btn-blue:hover { background: #145530; }
-  .btn-blue:disabled { background: #aaa; cursor: not-allowed; }
+    .panel-header.green {
+      background: #1a6b3c;
+      color: white;
+    }
 
-  .loader {
-    display: none; margin: 20px auto;
-    border: 4px solid #e0e0e0; border-radius: 50%;
-    width: 44px; height: 44px; animation: spin 0.8s linear infinite;
-  }
-  .loader.green { border-top-color: #1a6b3c; }
-  .loader.blue  { border-top-color: #1a6b3c; }
-  @keyframes spin { to { transform: rotate(360deg); } }
+    .panel-header.blue {
+      background: #1a6b3c;
+      color: white;
+    }
 
-  .result-card { border-radius: 10px; overflow: hidden; margin-top: 18px; display: none; }
-  .result-head {
-    padding: 12px 18px; display: flex;
-    align-items: center; justify-content: space-between;
-  }
-  .result-head h3 { color: white; font-size: 0.95rem; }
-  .badge { background: rgba(255,255,255,0.25); color: white; padding: 3px 10px; border-radius: 14px; font-size: 0.75rem; font-weight: 600; }
-  .result-body { padding: 16px; background: white; border: 1px solid #e0e0e0; border-top: none; border-radius: 0 0 10px 10px; }
+    .panel-header h2 {
+      font-size: 1rem;
+    }
 
-  .risk-low      { background: #2e7d32; }
-  .risk-medium   { background: #f57c00; }
-  .risk-high     { background: #c62828; }
-  .risk-critical { background: #6a0080; }
-  .risk-none     { background: #2e7d32; }
+    .panel-header span {
+      font-size: 0.8rem;
+      opacity: 0.85;
+    }
 
-  .info-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
-  .info-item { background: #f8f9fa; border-radius: 7px; padding: 10px 12px; }
-  .info-item label { font-size: 0.7rem; color: #888; text-transform: uppercase; display: block; margin-bottom: 3px; }
-  .info-item span  { font-size: 0.88rem; font-weight: 600; color: #222; }
-  .full { grid-column: 1 / -1; }
+    .panel-body {
+      padding: 20px;
+    }
 
-  .obs-box { background: #fffde7; border-left: 4px solid #f9a825; border-radius: 0 7px 7px 0; padding: 10px 14px; margin-bottom: 10px; }
-  .act-box { background: #e8f5e9; border-left: 4px solid #2e7d32; border-radius: 0 7px 7px 0; padding: 10px 14px; }
-  .obs-box label, .act-box label { font-size: 0.7rem; color: #888; text-transform: uppercase; display: block; margin-bottom: 4px; }
-  .obs-box p { color: #555; font-size: 0.85rem; }
-  .act-box p { color: #1a5c28; font-size: 0.85rem; font-weight: 500; }
+    .drop-zone {
+      border: 2px dashed #2d9e5f;
+      border-radius: 10px;
+      padding: 36px 16px;
+      cursor: pointer;
+      text-align: center;
+      background: #f8fffe;
+      transition: all 0.2s;
+    }
 
-  .illegal-flag {
-    background: #ffebee; border: 1px solid #ef9a9a;
-    border-radius: 7px; padding: 8px 14px;
-    color: #c62828; font-weight: 600; font-size: 0.85rem;
-    margin-bottom: 10px; display: none;
-  }
+    .drop-zone:hover,
+    .drop-zone.dragover {
+      background: #e8f8f0;
+      border-color: #1a6b3c;
+    }
 
-  .sat-img-preview { width: 100%; border-radius: 8px; margin-bottom: 12px; border: 1px solid #e0e0e0; }
+    .drop-zone .icon {
+      font-size: 2.4rem;
+      margin-bottom: 8px;
+    }
 
-  .error-box { background: #ffebee; border-radius: 8px; padding: 12px; color: #c62828; display: none; margin-top: 12px; font-size: 0.88rem; }
+    .drop-zone p {
+      color: #555;
+      font-size: 0.9rem;
+    }
 
-  .reset-btn {
-    background: #f0f4f8; color: #333; border: 1px solid #ddd;
-    border-radius: 7px; padding: 8px 20px; font-size: 0.85rem;
-    cursor: pointer; margin-top: 12px;
-  }
-  .reset-btn:hover { background: #e0e8f0; }
-</style>
+    .drop-zone small {
+      color: #999;
+      font-size: 0.78rem;
+    }
+
+    #fileInput {
+      display: none;
+    }
+
+    #preview-section {
+      margin-top: 14px;
+      display: none;
+      text-align: center;
+    }
+
+    #preview-img {
+      max-height: 220px;
+      max-width: 100%;
+      border-radius: 8px;
+      border: 1px solid #e0e0e0;
+    }
+
+    .sat-form label {
+      font-size: 0.8rem;
+      color: #666;
+      display: block;
+      margin-bottom: 4px;
+      margin-top: 12px;
+    }
+
+    .sat-form input[type="number"] {
+      width: 100%;
+      padding: 9px 12px;
+      border: 1px solid #ddd;
+      border-radius: 7px;
+      font-size: 0.95rem;
+      outline: none;
+      transition: border 0.2s;
+    }
+
+    .sat-form input[type="number"]:focus {
+      border-color: #1a6b3c;
+    }
+
+    .zoom-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .zoom-row input[type="range"] {
+      flex: 1;
+    }
+
+    .quick-locations {
+      margin-top: 12px;
+    }
+
+    .quick-locations p {
+      font-size: 0.78rem;
+      color: #888;
+      margin-bottom: 6px;
+    }
+
+    .loc-btns {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .loc-btn {
+      background: #e8f0fe;
+      color: #1a6b3c;
+      border: none;
+      border-radius: 6px;
+      padding: 5px 10px;
+      font-size: 0.78rem;
+      cursor: pointer;
+      transition: background 0.2s;
+    }
+
+    .loc-btn:hover {
+      background: #c5d8fc;
+    }
+
+    .btn-green {
+      background: #1a6b3c;
+      color: white;
+      border: none;
+      border-radius: 8px;
+      padding: 11px 28px;
+      font-size: 0.95rem;
+      cursor: pointer;
+      margin-top: 14px;
+      width: 100%;
+      transition: background 0.2s;
+    }
+
+    .btn-green:hover {
+      background: #145530;
+    }
+
+    .btn-green:disabled {
+      background: #aaa;
+      cursor: not-allowed;
+    }
+
+    .btn-blue {
+      background: #1a6b3c;
+      color: white;
+      border: none;
+      border-radius: 8px;
+      padding: 11px 28px;
+      font-size: 0.95rem;
+      cursor: pointer;
+      margin-top: 14px;
+      width: 100%;
+      transition: background 0.2s;
+    }
+
+    .btn-blue:hover {
+      background: #145530;
+    }
+
+    .btn-blue:disabled {
+      background: #aaa;
+      cursor: not-allowed;
+    }
+
+    .loader {
+      display: none;
+      margin: 20px auto;
+      border: 4px solid #e0e0e0;
+      border-radius: 50%;
+      width: 44px;
+      height: 44px;
+      animation: spin 0.8s linear infinite;
+    }
+
+    .loader.green {
+      border-top-color: #1a6b3c;
+    }
+
+    .loader.blue {
+      border-top-color: #1a6b3c;
+    }
+
+    @keyframes spin {
+      to {
+        transform: rotate(360deg);
+      }
+    }
+
+    .result-card {
+      border-radius: 10px;
+      overflow: hidden;
+      margin-top: 18px;
+      display: none;
+    }
+
+    .result-head {
+      padding: 12px 18px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .result-head h3 {
+      color: white;
+      font-size: 0.95rem;
+    }
+
+    .badge {
+      background: rgba(255, 255, 255, 0.25);
+      color: white;
+      padding: 3px 10px;
+      border-radius: 14px;
+      font-size: 0.75rem;
+      font-weight: 600;
+    }
+
+    .result-body {
+      padding: 16px;
+      background: white;
+      border: 1px solid #e0e0e0;
+      border-top: none;
+      border-radius: 0 0 10px 10px;
+    }
+
+    .risk-low {
+      background: #2e7d32;
+    }
+
+    .risk-medium {
+      background: #f57c00;
+    }
+
+    .risk-high {
+      background: #c62828;
+    }
+
+    .risk-critical {
+      background: #6a0080;
+    }
+
+    .risk-none {
+      background: #2e7d32;
+    }
+
+    /* Waste type header colors */
+    .wt-plastic {
+      background: linear-gradient(135deg, #1565C0, #1976D2);
+    }
+
+    .wt-biomedical {
+      background: linear-gradient(135deg, #b71c1c, #c62828);
+    }
+
+    .wt-construction {
+      background: linear-gradient(135deg, #bf360c, #e64a19);
+    }
+
+    .wt-ewaste {
+      background: linear-gradient(135deg, #4a148c, #6a1b9a);
+    }
+
+    .wt-hazardous {
+      background: linear-gradient(135deg, #880E4F, #ad1457);
+    }
+
+    .wt-organic {
+      background: linear-gradient(135deg, #1b5e20, #2e7d32);
+    }
+
+    /* Categories bar */
+    .categories-bar {
+      background: #fff;
+      border-bottom: 1px solid #e0e0e0;
+      padding: 10px 32px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .categories-bar span.label {
+      font-size: 0.75rem;
+      color: #888;
+      font-weight: 600;
+      text-transform: uppercase;
+      white-space: nowrap;
+    }
+
+    .cat-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+    }
+
+    .cat-chip {
+      padding: 4px 12px;
+      border-radius: 20px;
+      font-size: 0.75rem;
+      font-weight: 600;
+      color: white;
+      white-space: nowrap;
+    }
+
+    .cat-chip.plastic {
+      background: #1565C0;
+    }
+
+    .cat-chip.biomedical {
+      background: #b71c1c;
+    }
+
+    .cat-chip.construction {
+      background: #bf360c;
+    }
+
+    .cat-chip.ewaste {
+      background: #4a148c;
+    }
+
+    .cat-chip.hazardous {
+      background: #880E4F;
+    }
+
+    .cat-chip.organic {
+      background: #1b5e20;
+    }
+
+    /* Risk badge inside result header */
+    .risk-badge {
+      padding: 3px 9px;
+      border-radius: 12px;
+      font-size: 0.72rem;
+      font-weight: 700;
+      color: white;
+      border: 1.5px solid rgba(255, 255, 255, 0.5);
+    }
+
+    .rb-low {
+      background: rgba(46, 125, 50, 0.7);
+    }
+
+    .rb-medium {
+      background: rgba(245, 124, 0, 0.8);
+    }
+
+    .rb-high {
+      background: rgba(198, 40, 40, 0.8);
+    }
+
+    .rb-critical {
+      background: rgba(106, 0, 128, 0.9);
+    }
+
+    /* Auto Rule Mapping Engine */
+    .rule-map-box {
+      margin-top: 14px;
+      border: 1.5px solid #1a3a5c;
+      border-radius: 10px;
+      overflow: hidden;
+    }
+
+    .primary-rule-banner {
+      background: #1a3a5c;
+      color: #fff;
+      padding: 10px 14px;
+      margin: -14px -16px 14px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      line-height: 1.4;
+      border-bottom: 2px solid #e53935;
+      letter-spacing: 0.1px;
+    }
+
+    .rule-map-header {
+      background: #1a3a5c;
+      padding: 10px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .rule-map-header span.rm-title {
+      color: white;
+      font-size: 0.88rem;
+      font-weight: 700;
+    }
+
+    .compliance-badge {
+      padding: 3px 12px;
+      border-radius: 14px;
+      font-size: 0.72rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+
+    .cb-compliant {
+      background: #e8f5e9;
+      color: #1b5e20;
+    }
+
+    .cb-noncompliant {
+      background: #ffebee;
+      color: #b71c1c;
+    }
+
+    .cb-suspected {
+      background: #fff3e0;
+      color: #e65100;
+    }
+
+    .rule-map-body {
+      padding: 14px 16px;
+      background: #f9fbff;
+    }
+
+    .violation-block {
+      background: #ffebee;
+      border-left: 4px solid #c62828;
+      border-radius: 0 7px 7px 0;
+      padding: 10px 14px;
+      margin-bottom: 12px;
+    }
+
+    .violation-block label {
+      font-size: 0.68rem;
+      color: #c62828;
+      text-transform: uppercase;
+      font-weight: 700;
+      display: block;
+      margin-bottom: 3px;
+    }
+
+    .violation-block .clause {
+      font-size: 0.9rem;
+      font-weight: 700;
+      color: #1a1a1a;
+    }
+
+    .violation-block .swm-clause {
+      font-size: 0.78rem;
+      color: #555;
+      margin-top: 4px;
+    }
+
+    .rule-meta-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+
+    .rule-meta-item {
+      background: white;
+      border: 1px solid #e0e0e0;
+      border-radius: 7px;
+      padding: 9px 12px;
+    }
+
+    .rule-meta-item label {
+      font-size: 0.67rem;
+      color: #888;
+      text-transform: uppercase;
+      display: block;
+      margin-bottom: 3px;
+    }
+
+    .rule-meta-item span {
+      font-size: 0.82rem;
+      font-weight: 600;
+      color: #222;
+    }
+
+    .rule-meta-item span.penalty {
+      color: #b71c1c;
+    }
+
+    .notice-bar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: white;
+      border: 1px solid #e0e0e0;
+      border-radius: 7px;
+      padding: 9px 14px;
+    }
+
+    .notice-bar label {
+      font-size: 0.67rem;
+      color: #888;
+      text-transform: uppercase;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    .notice-pill {
+      padding: 3px 12px;
+      border-radius: 14px;
+      font-size: 0.78rem;
+      font-weight: 700;
+    }
+
+    .np-none {
+      background: #e8f5e9;
+      color: #1b5e20;
+    }
+
+    .np-advisory {
+      background: #e3f2fd;
+      color: #0d47a1;
+    }
+
+    .np-spot {
+      background: #fff3e0;
+      color: #e65100;
+    }
+
+    .np-showcause {
+      background: #fce4ec;
+      color: #880E4F;
+    }
+
+    .np-closure {
+      background: #ffebee;
+      color: #b71c1c;
+      border: 1px solid #ef9a9a;
+    }
+
+    /* ── Inspection Report ─────────────────────────────── */
+    .insp-box {
+      margin-top: 14px;
+      border: 1.5px solid #37474f;
+      border-radius: 10px;
+      overflow: hidden;
+    }
+
+    .insp-header {
+      background: #263238;
+      padding: 10px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .insp-header .insp-title {
+      color: #fff;
+      font-size: 0.88rem;
+      font-weight: 700;
+    }
+
+    .risk-score-wrap {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .risk-score-num {
+      color: #fff;
+      font-size: 1rem;
+      font-weight: 800;
+      white-space: nowrap;
+    }
+
+    .risk-bar-track {
+      display: flex;
+      gap: 2px;
+    }
+
+    .risk-seg {
+      width: 14px;
+      height: 10px;
+      border-radius: 2px;
+      background: rgba(255, 255, 255, 0.15);
+      transition: background 0.3s;
+    }
+
+    .insp-body {
+      padding: 14px 16px;
+      background: #fafafa;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .insp-section label {
+      font-size: 0.68rem;
+      color: #888;
+      text-transform: uppercase;
+      font-weight: 700;
+      display: block;
+      margin-bottom: 5px;
+    }
+
+    .insp-note {
+      background: #e3f2fd;
+      border-left: 4px solid #1565C0;
+      border-radius: 0 7px 7px 0;
+      padding: 10px 14px;
+      color: #1a237e;
+      font-size: 0.85rem;
+      line-height: 1.55;
+      margin: 0;
+    }
+
+    .insp-list {
+      list-style: none;
+      padding: 0;
+      margin: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .insp-list.obs li::before {
+      content: "👁 ";
+    }
+
+    .insp-list.viol li::before {
+      content: "❌ ";
+    }
+
+    .insp-list.acts li::before {
+      content: "✅ ";
+    }
+
+    .insp-list li {
+      font-size: 0.83rem;
+      color: #333;
+      background: white;
+      border: 1px solid #e0e0e0;
+      border-radius: 6px;
+      padding: 7px 10px;
+      line-height: 1.45;
+    }
+
+    .insp-list.viol li {
+      border-left: 3px solid #c62828;
+      background: #fff8f8;
+    }
+
+    .insp-list.acts li {
+      border-left: 3px solid #2e7d32;
+      background: #f8fff8;
+    }
+
+    .insp-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+      padding-top: 4px;
+    }
+
+    .insp-footer small {
+      font-size: 0.75rem;
+      color: #888;
+      flex: 1;
+    }
+
+    .copy-btn {
+      background: #263238;
+      color: #fff;
+      border: none;
+      border-radius: 7px;
+      padding: 7px 16px;
+      font-size: 0.8rem;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.2s;
+    }
+
+    .copy-btn:hover {
+      background: #37474f;
+    }
+
+    .copy-btn.copied {
+      background: #2e7d32;
+    }
+
+    .share-btns {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .share-btn {
+      border: none;
+      border-radius: 7px;
+      padding: 7px 13px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: opacity 0.2s;
+    }
+
+    .share-btn:hover {
+      opacity: 0.85;
+    }
+
+    .btn-docx {
+      background: #1565C0;
+      color: #fff;
+    }
+
+    .btn-wa {
+      background: #25D366;
+      color: #fff;
+    }
+
+    .btn-mail {
+      background: #EA4335;
+      color: #fff;
+    }
+
+    /* Mixed waste display */
+    .mixed-flag {
+      background: #fff3e0;
+      border: 1px solid #ffcc02;
+      border-radius: 7px;
+      padding: 8px 14px;
+      color: #e65100;
+      font-weight: 600;
+      font-size: 0.85rem;
+      margin-bottom: 10px;
+      display: none;
+    }
+
+    .mixed-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 6px;
+    }
+
+    .mixed-chip {
+      padding: 3px 10px;
+      border-radius: 14px;
+      font-size: 0.75rem;
+      font-weight: 600;
+      color: white;
+    }
+
+    .info-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+
+    .info-item {
+      background: #f8f9fa;
+      border-radius: 7px;
+      padding: 10px 12px;
+    }
+
+    .info-item label {
+      font-size: 0.7rem;
+      color: #888;
+      text-transform: uppercase;
+      display: block;
+      margin-bottom: 3px;
+    }
+
+    .info-item span {
+      font-size: 0.88rem;
+      font-weight: 600;
+      color: #222;
+    }
+
+    .full {
+      grid-column: 1 / -1;
+    }
+
+    .obs-box {
+      background: #fffde7;
+      border-left: 4px solid #f9a825;
+      border-radius: 0 7px 7px 0;
+      padding: 10px 14px;
+      margin-bottom: 10px;
+    }
+
+    .act-box {
+      background: #e8f5e9;
+      border-left: 4px solid #2e7d32;
+      border-radius: 0 7px 7px 0;
+      padding: 10px 14px;
+    }
+
+    .obs-box label,
+    .act-box label {
+      font-size: 0.7rem;
+      color: #888;
+      text-transform: uppercase;
+      display: block;
+      margin-bottom: 4px;
+    }
+
+    .obs-box p {
+      color: #555;
+      font-size: 0.85rem;
+    }
+
+    .act-box p {
+      color: #1a5c28;
+      font-size: 0.85rem;
+      font-weight: 500;
+    }
+
+    .illegal-flag {
+      background: #ffebee;
+      border: 1px solid #ef9a9a;
+      border-radius: 7px;
+      padding: 8px 14px;
+      color: #c62828;
+      font-weight: 600;
+      font-size: 0.85rem;
+      margin-bottom: 10px;
+      display: none;
+    }
+
+    .sat-img-preview {
+      width: 100%;
+      border-radius: 8px;
+      margin-bottom: 12px;
+      border: 1px solid #e0e0e0;
+    }
+
+    .error-box {
+      background: #ffebee;
+      border-radius: 8px;
+      padding: 12px;
+      color: #c62828;
+      display: none;
+      margin-top: 12px;
+      font-size: 0.88rem;
+    }
+
+    .reset-btn {
+      background: #f0f4f8;
+      color: #333;
+      border: 1px solid #ddd;
+      border-radius: 7px;
+      padding: 8px 20px;
+      font-size: 0.85rem;
+      cursor: pointer;
+      margin-top: 12px;
+    }
+
+    .reset-btn:hover {
+      background: #e0e8f0;
+    }
+  </style>
 </head>
+
 <body>
 
-<div class="header">
-  <div>
-    <h1>CPCB Waste Classification — AI PoC</h1>
-    <p>Powered by Gemini 2.5 Flash &nbsp;|&nbsp; Site Inspection + Satellite Monitoring</p>
-  </div>
-</div>
-
-<div class="two-col">
-
-  <!-- LEFT: Image Classifier -->
-  <div class="panel">
-    <div class="panel-header green">
-      <div>
-        <h2>📸 Site Inspection Classifier</h2>
-        <span>Upload a waste photo — AI identifies type & risk</span>
-      </div>
+  <div class="header">
+    <div>
+      <h1>CPCB Waste Classification — AI PoC</h1>
+      <p>Powered by Gemini 2.5 Flash &nbsp;|&nbsp; Site Inspection + Satellite Monitoring</p>
     </div>
-    <div class="panel-body">
+  </div>
 
-      <div class="drop-zone" id="dropZone" onclick="document.getElementById('fileInput').click()">
-        <div class="icon">📷</div>
-        <p><strong>Click to upload</strong> or drag & drop</p>
-        <small>JPG, PNG, WEBP — Max 10MB</small>
-      </div>
-      <input type="file" id="fileInput" accept="image/*">
+  <div class="categories-bar">
+    <span class="label">AI Detects:</span>
+    <div class="cat-chips">
+      <span class="cat-chip plastic">🧴 Plastic Waste</span>
+      <span class="cat-chip biomedical">🏥 Biomedical Waste</span>
+      <span class="cat-chip construction">🧱 Construction Debris</span>
+      <span class="cat-chip ewaste">💻 E-Waste</span>
+      <span class="cat-chip hazardous">☢️ Hazardous Waste</span>
+      <span class="cat-chip organic">🌿 Organic Waste</span>
+    </div>
+  </div>
 
-      <div id="preview-section">
-        <img id="preview-img" src="" alt="Preview">
-        <button class="btn-green" id="analyzeBtn" onclick="classifyWaste()">Analyze Waste</button>
-      </div>
+  <div class="two-col">
 
-      <div class="loader green" id="classifyLoader"></div>
-      <div class="error-box" id="classifyError"></div>
-
-      <div class="result-card" id="classifyResult">
-        <div class="result-head" id="classifyHead">
-          <h3 id="wasteType"></h3>
-          <span class="badge" id="classifyConf"></span>
+    <!-- LEFT: Image Classifier -->
+    <div class="panel">
+      <div class="panel-header green">
+        <div>
+          <h2>📸 Site Inspection Classifier</h2>
+          <span>Upload a waste photo — AI identifies type & risk</span>
         </div>
-        <div class="result-body">
-          <div class="illegal-flag" id="illegalFlag">⚠️ Illegal Dumping Suspected</div>
-          <div class="info-grid">
-            <div class="info-item"><label>Sub Category</label><span id="subCat"></span></div>
-            <div class="info-item"><label>Risk Level</label><span id="riskLvl"></span></div>
-            <div class="info-item full"><label>Applicable Rule</label><span id="appRule"></span></div>
+      </div>
+      <div class="panel-body">
+
+        <div class="drop-zone" id="dropZone" onclick="document.getElementById('fileInput').click()">
+          <div class="icon">📷</div>
+          <p><strong>Click to upload</strong> or drag & drop</p>
+          <small>JPG, PNG, WEBP — Max 10MB</small>
+        </div>
+        <input type="file" id="fileInput" accept="image/*">
+
+        <div id="preview-section">
+          <img id="preview-img" src="" alt="Preview">
+          <button class="btn-green" id="analyzeBtn" onclick="classifyWaste()">Analyze Waste</button>
+        </div>
+
+        <div class="loader green" id="classifyLoader"></div>
+        <div class="error-box" id="classifyError"></div>
+
+        <div class="result-card" id="classifyResult">
+          <div class="result-head" id="classifyHead">
+            <h3 id="wasteType"></h3>
+            <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+              <span class="risk-badge" id="riskBadge"></span>
+              <span class="badge" id="classifyConf"></span>
+            </div>
           </div>
-          <div class="obs-box"><label>Observations</label><p id="obsText"></p></div>
-          <div class="act-box"><label>Recommended Action</label><p id="actText"></p></div>
-          <button class="reset-btn" onclick="resetClassify()">Analyze Another</button>
-        </div>
-      </div>
+          <div class="result-body">
+            <div class="illegal-flag" id="illegalFlag">⚠️ Illegal Dumping Suspected</div>
+            <div class="mixed-flag" id="mixedFlag">
+              ⚠️ Mixed Waste Detected — Segregation Required
+              <div class="mixed-chips" id="mixedChips"></div>
+            </div>
+            <div class="info-grid">
+              <div class="info-item"><label>Sub Category</label><span id="subCat"></span></div>
+              <div class="info-item"><label>Risk Level</label><span id="riskLvl"></span></div>
+              <div class="info-item full"><label>Applicable Rule</label><span id="appRule"></span></div>
+            </div>
+            <div class="obs-box"><label>Observations</label>
+              <p id="obsText"></p>
+            </div>
+            <div class="act-box"><label>Recommended Action</label>
+              <p id="actText"></p>
+            </div>
 
-    </div>
-  </div>
+            <!-- Auto Rule Mapping Engine -->
+            <div class="rule-map-box" id="ruleMapBox" style="display:none">
+              <div class="rule-map-header">
+                <span class="rm-title">⚖️ Auto Rule Mapping Engine</span>
+                <span class="compliance-badge" id="complianceBadge"></span>
+              </div>
+              <div class="rule-map-body">
+                <div class="primary-rule-banner" id="primaryRuleBanner"></div>
+                <div class="violation-block">
+                  <label>Violated Clause</label>
+                  <div class="clause" id="violatedClause"></div>
+                  <div class="swm-clause" id="swmClause"></div>
+                </div>
+                <div class="rule-meta-grid">
+                  <div class="rule-meta-item">
+                    <label>Penalty</label>
+                    <span class="penalty" id="penaltyRange"></span>
+                  </div>
+                  <div class="rule-meta-item">
+                    <label>EP Act Section</label>
+                    <span id="epActSection"></span>
+                  </div>
+                  <div class="rule-meta-item">
+                    <label>Issuing Authority</label>
+                    <span id="issuingAuth"></span>
+                  </div>
+                  <div class="rule-meta-item">
+                    <label>Compliance Status</label>
+                    <span id="complianceInline"></span>
+                  </div>
+                </div>
+                <div class="notice-bar">
+                  <label>Notice Type</label>
+                  <span class="notice-pill" id="noticePill"></span>
+                </div>
+              </div>
+            </div>
 
-  <!-- RIGHT: Satellite Monitor -->
-  <div class="panel">
-    <div class="panel-header blue">
-      <div>
-        <h2>🛰️ Satellite Dumping Monitor</h2>
-        <span>Enter coordinates — AI scans satellite imagery for illegal dumps</span>
-      </div>
-    </div>
-    <div class="panel-body">
+            <!-- Inspection Report — Image Classifier -->
+            <div class="insp-box" id="inspReport" style="display:none">
+              <div class="insp-header">
+                <span class="insp-title">📋 Auto Inspection Report</span>
+                <div class="risk-score-wrap">
+                  <span class="risk-score-num" id="inspRiskNum">—/10</span>
+                  <div class="risk-bar-track" id="inspRiskBar"></div>
+                </div>
+              </div>
+              <div class="insp-body">
+                <div class="insp-section">
+                  <label>Inspection Note</label>
+                  <p class="insp-note" id="inspNote"></p>
+                </div>
+                <div class="insp-section">
+                  <label>Observations</label>
+                  <ul class="insp-list obs" id="inspObs"></ul>
+                </div>
+                <div class="insp-section">
+                  <label>Violations</label>
+                  <ul class="insp-list viol" id="inspViol"></ul>
+                </div>
+                <div class="insp-section">
+                  <label>Recommended Actions</label>
+                  <ul class="insp-list acts" id="inspActs"></ul>
+                </div>
+                <div class="insp-footer">
+                  <small id="inspRiskNote"></small>
+                  <div class="share-btns">
+                    <button class="share-btn btn-docx" onclick="downloadDocx('classify')">⬇️ Download DOCX</button>
+                    <button class="share-btn btn-wa" onclick="shareWhatsApp('classify')">💬 WhatsApp</button>
+                    <button class="share-btn btn-mail" onclick="shareEmail('classify')">📧 Email</button>
+                    <button class="copy-btn" id="copyClassifyBtn" onclick="copyReport('classify')">📋 Copy</button>
+                  </div>
+                </div>
+              </div>
+            </div>
 
-      <div class="sat-form">
-        <label>Latitude</label>
-        <input type="number" id="lat" step="any" placeholder="e.g. 28.6139">
-        <label>Longitude</label>
-        <input type="number" id="lng" step="any" placeholder="e.g. 77.2090">
-        <label>Zoom Level &nbsp;<small style="color:#999">(14=wide area, 19=street level)</small></label>
-        <div class="zoom-row">
-          <input type="range" id="zoom" min="14" max="19" value="17" oninput="document.getElementById('zoomVal').textContent=this.value">
-          <span id="zoomVal" style="font-size:0.9rem;font-weight:600;color:#1a6b3c;min-width:20px">17</span>
-        </div>
-      </div>
-
-      <div class="quick-locations">
-        <p>Quick test locations:</p>
-        <div class="loc-btns">
-          <button class="loc-btn" onclick="setCoords(28.6139,77.2090)">Delhi</button>
-          <button class="loc-btn" onclick="setCoords(19.0760,72.8777)">Mumbai</button>
-          <button class="loc-btn" onclick="setCoords(13.0827,80.2707)">Chennai</button>
-          <button class="loc-btn" onclick="setCoords(22.5726,88.3639)">Kolkata</button>
-          <button class="loc-btn" onclick="setCoords(17.3850,78.4867)">Hyderabad</button>
-          <button class="loc-btn" onclick="setCoords(12.9716,77.5946)">Bangalore</button>
-        </div>
-      </div>
-
-      <button class="btn-blue" id="satBtn" onclick="analyzeSatellite()">Scan Satellite Imagery</button>
-
-      <div class="loader blue" id="satLoader"></div>
-      <div class="error-box" id="satError"></div>
-
-      <div class="result-card" id="satResult">
-        <div class="result-head" id="satHead">
-          <h3 id="alertType"></h3>
-          <span class="badge" id="satConf"></span>
-        </div>
-        <div class="result-body">
-          <img id="satImg" class="sat-img-preview" src="" alt="Satellite View">
-          <div class="info-grid">
-            <div class="info-item"><label>Dumping Detected</label><span id="dumpDetected"></span></div>
-            <div class="info-item"><label>Risk Level</label><span id="satRisk"></span></div>
-            <div class="info-item"><label>Affected Area</label><span id="affArea"></span></div>
-            <div class="info-item"><label>Near Water Body</label><span id="nearWater"></span></div>
+            <button class="reset-btn" onclick="resetClassify()">Analyze Another</button>
           </div>
-          <div class="obs-box"><label>Detected Features</label><p id="satObs"></p></div>
-          <div class="act-box"><label>Recommended Action</label><p id="satAct"></p></div>
-          <button class="reset-btn" onclick="resetSat()">Scan Another Location</button>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- RIGHT: Satellite Monitor -->
+    <div class="panel">
+      <div class="panel-header blue">
+        <div>
+          <h2>🛰️ Satellite Dumping Monitor</h2>
+          <span>Enter coordinates — AI scans satellite imagery for illegal dumps</span>
         </div>
       </div>
+      <div class="panel-body">
 
+        <div class="sat-form">
+          <label>Latitude</label>
+          <input type="number" id="lat" step="any" placeholder="e.g. 28.6139">
+          <label>Longitude</label>
+          <input type="number" id="lng" step="any" placeholder="e.g. 77.2090">
+          <label>Zoom Level &nbsp;<small style="color:#999">(14=wide area, 19=street level)</small></label>
+          <div class="zoom-row">
+            <input type="range" id="zoom" min="14" max="19" value="17"
+              oninput="document.getElementById('zoomVal').textContent=this.value">
+            <span id="zoomVal" style="font-size:0.9rem;font-weight:600;color:#1a6b3c;min-width:20px">17</span>
+          </div>
+        </div>
+
+        <div class="quick-locations">
+          <p>Quick test locations:</p>
+          <div class="loc-btns">
+            <button class="loc-btn" onclick="setCoords(28.6139,77.2090)">Delhi</button>
+            <button class="loc-btn" onclick="setCoords(19.0760,72.8777)">Mumbai</button>
+            <button class="loc-btn" onclick="setCoords(13.0827,80.2707)">Chennai</button>
+            <button class="loc-btn" onclick="setCoords(22.5726,88.3639)">Kolkata</button>
+            <button class="loc-btn" onclick="setCoords(17.3850,78.4867)">Hyderabad</button>
+            <button class="loc-btn" onclick="setCoords(12.9716,77.5946)">Bangalore</button>
+          </div>
+        </div>
+
+        <button class="btn-blue" id="satBtn" onclick="analyzeSatellite()">Scan Satellite Imagery</button>
+
+        <div class="loader blue" id="satLoader"></div>
+        <div class="error-box" id="satError"></div>
+
+        <div class="result-card" id="satResult">
+          <div class="result-head" id="satHead">
+            <h3 id="alertType"></h3>
+            <span class="badge" id="satConf"></span>
+          </div>
+          <div class="result-body">
+            <img id="satImg" class="sat-img-preview" src="" alt="Satellite View">
+            <div class="info-grid">
+              <div class="info-item"><label>Dumping Detected</label><span id="dumpDetected"></span></div>
+              <div class="info-item"><label>Risk Level</label><span id="satRisk"></span></div>
+              <div class="info-item"><label>Affected Area</label><span id="affArea"></span></div>
+              <div class="info-item"><label>Near Water Body</label><span id="nearWater"></span></div>
+            </div>
+            <div class="obs-box"><label>Detected Features</label>
+              <p id="satObs"></p>
+            </div>
+            <div class="act-box"><label>Recommended Action</label>
+              <p id="satAct"></p>
+            </div>
+
+            <!-- Auto Rule Mapping Engine — Satellite -->
+            <div class="rule-map-box" id="satRuleMapBox" style="display:none">
+              <div class="rule-map-header">
+                <span class="rm-title">⚖️ Auto Rule Mapping Engine</span>
+                <span class="compliance-badge" id="satComplianceBadge"></span>
+              </div>
+              <div class="rule-map-body">
+                <div class="primary-rule-banner" id="satPrimaryRuleBanner"></div>
+                <div class="violation-block">
+                  <label>Violated Clause</label>
+                  <div class="clause" id="satViolatedClause"></div>
+                  <div class="swm-clause" id="satSwmClause"></div>
+                </div>
+                <div class="rule-meta-grid">
+                  <div class="rule-meta-item">
+                    <label>Penalty</label>
+                    <span class="penalty" id="satPenaltyRange"></span>
+                  </div>
+                  <div class="rule-meta-item">
+                    <label>EP Act Section</label>
+                    <span id="satEpActSection"></span>
+                  </div>
+                  <div class="rule-meta-item">
+                    <label>Issuing Authority</label>
+                    <span id="satIssuingAuth"></span>
+                  </div>
+                  <div class="rule-meta-item">
+                    <label>Compliance Status</label>
+                    <span id="satComplianceInline"></span>
+                  </div>
+                </div>
+                <div class="notice-bar">
+                  <label>Notice Type</label>
+                  <span class="notice-pill" id="satNoticePill"></span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Inspection Report — Satellite -->
+            <div class="insp-box" id="satInspReport" style="display:none">
+              <div class="insp-header">
+                <span class="insp-title">📋 Auto Inspection Report</span>
+                <div class="risk-score-wrap">
+                  <span class="risk-score-num" id="satInspRiskNum">—/10</span>
+                  <div class="risk-bar-track" id="satInspRiskBar"></div>
+                </div>
+              </div>
+              <div class="insp-body">
+                <div class="insp-section">
+                  <label>Inspection Note</label>
+                  <p class="insp-note" id="satInspNote"></p>
+                </div>
+                <div class="insp-section">
+                  <label>Observations</label>
+                  <ul class="insp-list obs" id="satInspObs"></ul>
+                </div>
+                <div class="insp-section">
+                  <label>Violations</label>
+                  <ul class="insp-list viol" id="satInspViol"></ul>
+                </div>
+                <div class="insp-section">
+                  <label>Recommended Actions</label>
+                  <ul class="insp-list acts" id="satInspActs"></ul>
+                </div>
+                <div class="insp-footer">
+                  <small id="satInspRiskNote"></small>
+                  <div class="share-btns">
+                    <button class="share-btn btn-docx" onclick="downloadDocx('sat')">⬇️ Download DOCX</button>
+                    <button class="share-btn btn-wa" onclick="shareWhatsApp('sat')">💬 WhatsApp</button>
+                    <button class="share-btn btn-mail" onclick="shareEmail('sat')">📧 Email</button>
+                    <button class="copy-btn" id="copySatBtn" onclick="copyReport('sat')">📋 Copy</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <button class="reset-btn" onclick="resetSat()">Scan Another Location</button>
+          </div>
+        </div>
+
+      </div>
     </div>
+
   </div>
 
-</div>
+  <script>
+    const dropZone = document.getElementById('dropZone');
+    const fileInput = document.getElementById('fileInput');
+    let selectedFile = null;
+    let _lastClassifyData = null;   // stores last classify analysis
+    let _lastSatFullData = null;   // stores last satellite full response
 
-<script>
-  const dropZone = document.getElementById('dropZone');
-  const fileInput = document.getElementById('fileInput');
-  let selectedFile = null;
+    fileInput.addEventListener('change', e => handleFile(e.target.files[0]));
+    dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('dragover'); });
+    dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
+    dropZone.addEventListener('drop', e => { e.preventDefault(); dropZone.classList.remove('dragover'); handleFile(e.dataTransfer.files[0]); });
 
-  fileInput.addEventListener('change', e => handleFile(e.target.files[0]));
-  dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('dragover'); });
-  dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
-  dropZone.addEventListener('drop', e => { e.preventDefault(); dropZone.classList.remove('dragover'); handleFile(e.dataTransfer.files[0]); });
+    function handleFile(file) {
+      if (!file) return;
+      selectedFile = file;
+      const reader = new FileReader();
+      reader.onload = e => {
+        document.getElementById('preview-img').src = e.target.result;
+        document.getElementById('preview-section').style.display = 'block';
+        document.getElementById('classifyResult').style.display = 'none';
+        document.getElementById('classifyError').style.display = 'none';
+      };
+      reader.readAsDataURL(file);
+    }
 
-  function handleFile(file) {
-    if (!file) return;
-    selectedFile = file;
-    const reader = new FileReader();
-    reader.onload = e => {
-      document.getElementById('preview-img').src = e.target.result;
-      document.getElementById('preview-section').style.display = 'block';
+    async function classifyWaste() {
+      if (!selectedFile) return;
+      setLoading('classify', true);
+      const formData = new FormData();
+      formData.append('image', selectedFile);
+      try {
+        const res = await fetch('/api/waste/classify', { method: 'POST', body: formData });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Classification failed');
+        showClassifyResult(data.analysis);
+      } catch (err) {
+        showError('classifyError', err.message);
+      } finally {
+        setLoading('classify', false);
+      }
+    }
+
+    function showClassifyResult(a) {
+      _lastClassifyData = a;
+      document.getElementById('classifyHead').className = 'result-head ' + wasteTypeClass(a.waste_type);
+      document.getElementById('wasteType').textContent = wasteTypeIcon(a.waste_type) + ' ' + a.waste_type + (a.is_mixed ? ' (Primary)' : '');
+      document.getElementById('classifyConf').textContent = 'Confidence: ' + a.confidence;
+      const rb = document.getElementById('riskBadge');
+      rb.textContent = 'Risk: ' + a.risk_level;
+      rb.className = 'risk-badge rb-' + a.risk_level.toLowerCase();
+      document.getElementById('subCat').textContent = a.sub_category;
+      document.getElementById('riskLvl').textContent = a.risk_level;
+      document.getElementById('appRule').textContent = a.applicable_rule;
+      document.getElementById('obsText').textContent = a.observations;
+      document.getElementById('actText').textContent = a.recommended_action;
+      document.getElementById('illegalFlag').style.display = a.illegal_dumping_suspected ? 'block' : 'none';
+
+      const mixed = a.is_mixed && Array.isArray(a.mixed_types) && a.mixed_types.length > 0;
+      const mf = document.getElementById('mixedFlag');
+      mf.style.display = mixed ? 'block' : 'none';
+      if (mixed) {
+        const chipColors = {
+          'Plastic Waste': '#1565C0', 'Biomedical Waste': '#b71c1c',
+          'Construction Debris': '#bf360c', 'E-Waste': '#4a148c',
+          'Hazardous Waste': '#880E4F', 'Organic Waste': '#1b5e20'
+        };
+        document.getElementById('mixedChips').innerHTML =
+          a.mixed_types.map(t =>
+            `<span class="mixed-chip" style="background:${chipColors[t] || '#555'}">${wasteTypeIcon(t)} ${t}</span>`
+          ).join('');
+      }
+
+      // Rule Mapping Engine
+      const rm = a.rule_mapping;
+      if (rm) {
+        const cs = rm.compliance_status || '';
+
+        // Top banner — "Violation of SWM Rules 2026 – Rule X" style
+        const banner = document.getElementById('primaryRuleBanner');
+        if (cs === 'Compliant') {
+          banner.textContent = '✅ Compliant — ' + (rm.primary_rule || '');
+          banner.style.background = '#1b5e20';
+        } else {
+          banner.textContent = '⚠️ Violation of ' + (rm.primary_rule || 'applicable rules');
+          banner.style.background = '#b71c1c';
+        }
+
+        // Compliance badge in header
+        const cb = document.getElementById('complianceBadge');
+        cb.textContent = cs;
+        cb.className = 'compliance-badge ' + (
+          cs === 'Compliant' ? 'cb-compliant' :
+            cs === 'Non-Compliant' ? 'cb-noncompliant' : 'cb-suspected'
+        );
+
+        document.getElementById('violatedClause').textContent = rm.violated_clause || '—';
+        document.getElementById('swmClause').textContent = rm.swm_clause || '';
+        document.getElementById('penaltyRange').textContent = rm.penalty_range || '—';
+        document.getElementById('epActSection').textContent = rm.ep_act_section || '—';
+        document.getElementById('issuingAuth').textContent = rm.issuing_authority || '—';
+
+        // Inline compliance status
+        const ci = document.getElementById('complianceInline');
+        ci.textContent = cs;
+        ci.style.color = cs === 'Compliant' ? '#1b5e20' : cs === 'Non-Compliant' ? '#b71c1c' : '#e65100';
+        ci.style.fontWeight = '700';
+
+        const nt = rm.notice_type || '';
+        const np = document.getElementById('noticePill');
+        np.textContent = nt;
+        np.className = 'notice-pill ' + (
+          nt.includes('No Action') ? 'np-none' :
+            nt.includes('Advisory') ? 'np-advisory' :
+              nt.includes('Spot Fine') ? 'np-spot' :
+                nt.includes('Show Cause') ? 'np-showcause' :
+                  nt.includes('Closure') ? 'np-closure' : 'np-advisory'
+        );
+        document.getElementById('ruleMapBox').style.display = 'block';
+      }
+
+      // Inspection Report — classify
+      const ir = a.inspection_report;
+      if (ir) {
+        populateInspReport({
+          noteId: 'inspNote', obsId: 'inspObs',
+          violId: 'inspViol', actsId: 'inspActs',
+          scoreNumId: 'inspRiskNum', barId: 'inspRiskBar',
+          noteJustId: 'inspRiskNote', boxId: 'inspReport'
+        }, ir);
+      }
+
+      document.getElementById('classifyResult').style.display = 'block';
+    }
+
+    function resetClassify() {
+      selectedFile = null; fileInput.value = '';
+      document.getElementById('preview-section').style.display = 'none';
       document.getElementById('classifyResult').style.display = 'none';
       document.getElementById('classifyError').style.display = 'none';
-    };
-    reader.readAsDataURL(file);
-  }
-
-  async function classifyWaste() {
-    if (!selectedFile) return;
-    setLoading('classify', true);
-    const formData = new FormData();
-    formData.append('image', selectedFile);
-    try {
-      const res  = await fetch('/api/waste/classify', { method: 'POST', body: formData });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.detail || 'Classification failed');
-      showClassifyResult(data.analysis);
-    } catch(err) {
-      showError('classifyError', err.message);
-    } finally {
-      setLoading('classify', false);
+      document.getElementById('mixedFlag').style.display = 'none';
+      document.getElementById('ruleMapBox').style.display = 'none';
+      document.getElementById('inspReport').style.display = 'none';
     }
-  }
 
-  function showClassifyResult(a) {
-    document.getElementById('classifyHead').className    = 'result-head ' + riskClass(a.risk_level);
-    document.getElementById('wasteType').textContent     = a.waste_type;
-    document.getElementById('classifyConf').textContent  = 'Confidence: ' + a.confidence;
-    document.getElementById('subCat').textContent        = a.sub_category;
-    document.getElementById('riskLvl').textContent       = a.risk_level;
-    document.getElementById('appRule').textContent       = a.applicable_rule;
-    document.getElementById('obsText').textContent       = a.observations;
-    document.getElementById('actText').textContent       = a.recommended_action;
-    document.getElementById('illegalFlag').style.display = a.illegal_dumping_suspected ? 'block' : 'none';
-    document.getElementById('classifyResult').style.display = 'block';
-  }
+    function setCoords(lat, lng) {
+      document.getElementById('lat').value = lat;
+      document.getElementById('lng').value = lng;
+    }
 
-  function resetClassify() {
-    selectedFile = null; fileInput.value = '';
-    document.getElementById('preview-section').style.display  = 'none';
-    document.getElementById('classifyResult').style.display   = 'none';
-    document.getElementById('classifyError').style.display    = 'none';
-  }
+    async function analyzeSatellite() {
+      const lat = parseFloat(document.getElementById('lat').value);
+      const lng = parseFloat(document.getElementById('lng').value);
+      const zoom = parseInt(document.getElementById('zoom').value);
+      if (isNaN(lat) || isNaN(lng)) { showError('satError', 'Please enter valid latitude and longitude.'); return; }
+      setLoading('sat', true);
+      try {
+        const res = await fetch('/api/waste/satellite', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ lat, lng, zoom })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Satellite analysis failed');
+        showSatResult(data);
+      } catch (err) {
+        showError('satError', err.message);
+      } finally {
+        setLoading('sat', false);
+      }
+    }
 
-  function setCoords(lat, lng) {
-    document.getElementById('lat').value = lat;
-    document.getElementById('lng').value = lng;
-  }
+    function showSatResult(data) {
+      _lastSatFullData = data;
+      const a = data.analysis;
+      const rc = a.illegal_dumping_detected ? riskClass(a.risk_level) : 'risk-none';
+      document.getElementById('satHead').className = 'result-head ' + rc;
+      document.getElementById('alertType').textContent = a.alert_type;
+      document.getElementById('satConf').textContent = 'Confidence: ' + a.confidence;
+      document.getElementById('satImg').src = data.satellite_image_url;
+      document.getElementById('dumpDetected').textContent = a.illegal_dumping_detected ? '🚨 Yes' : '✅ No';
+      document.getElementById('satRisk').textContent = a.risk_level;
+      document.getElementById('affArea').textContent = a.affected_area_estimate;
+      document.getElementById('nearWater').textContent = a.nearby_water_body ? '⚠️ Yes' : 'No';
+      document.getElementById('satObs').textContent = a.detected_features;
+      document.getElementById('satAct').textContent = a.recommended_action;
 
-  async function analyzeSatellite() {
-    const lat  = parseFloat(document.getElementById('lat').value);
-    const lng  = parseFloat(document.getElementById('lng').value);
-    const zoom = parseInt(document.getElementById('zoom').value);
-    if (isNaN(lat) || isNaN(lng)) { showError('satError', 'Please enter valid latitude and longitude.'); return; }
-    setLoading('sat', true);
-    try {
-      const res  = await fetch('/api/waste/satellite', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ lat, lng, zoom })
+      // Satellite Rule Mapping Engine
+      const rm = a.rule_mapping;
+      if (rm) {
+        const cs = rm.compliance_status || '';
+
+        const banner = document.getElementById('satPrimaryRuleBanner');
+        if (cs === 'Compliant') {
+          banner.textContent = '✅ Compliant — ' + (rm.primary_rule || '');
+          banner.style.background = '#1b5e20';
+        } else {
+          banner.textContent = '⚠️ Violation of ' + (rm.primary_rule || 'applicable rules');
+          banner.style.background = '#b71c1c';
+        }
+
+        const cb = document.getElementById('satComplianceBadge');
+        cb.textContent = cs;
+        cb.className = 'compliance-badge ' + (
+          cs === 'Compliant' ? 'cb-compliant' :
+            cs === 'Non-Compliant' ? 'cb-noncompliant' : 'cb-suspected'
+        );
+
+        document.getElementById('satViolatedClause').textContent = rm.violated_clause || '—';
+        document.getElementById('satSwmClause').textContent = rm.swm_clause || '';
+        document.getElementById('satPenaltyRange').textContent = rm.penalty_range || '—';
+        document.getElementById('satEpActSection').textContent = rm.ep_act_section || '—';
+        document.getElementById('satIssuingAuth').textContent = rm.issuing_authority || '—';
+
+        const ci = document.getElementById('satComplianceInline');
+        ci.textContent = cs;
+        ci.style.color = cs === 'Compliant' ? '#1b5e20' : cs === 'Non-Compliant' ? '#b71c1c' : '#e65100';
+        ci.style.fontWeight = '700';
+
+        const nt = rm.notice_type || '';
+        const np = document.getElementById('satNoticePill');
+        np.textContent = nt;
+        np.className = 'notice-pill ' + (
+          nt.includes('No Action') ? 'np-none' :
+            nt.includes('Advisory') ? 'np-advisory' :
+              nt.includes('Spot Fine') ? 'np-spot' :
+                nt.includes('Show Cause') ? 'np-showcause' :
+                  nt.includes('Closure') ? 'np-closure' : 'np-advisory'
+        );
+        document.getElementById('satRuleMapBox').style.display = 'block';
+      }
+
+      // Inspection Report — satellite
+      const ir = a.inspection_report;
+      if (ir) {
+        populateInspReport({
+          noteId: 'satInspNote', obsId: 'satInspObs',
+          violId: 'satInspViol', actsId: 'satInspActs',
+          scoreNumId: 'satInspRiskNum', barId: 'satInspRiskBar',
+          noteJustId: 'satInspRiskNote', boxId: 'satInspReport'
+        }, ir);
+      }
+
+      document.getElementById('satResult').style.display = 'block';
+    }
+
+    function resetSat() {
+      document.getElementById('satResult').style.display = 'none';
+      document.getElementById('satError').style.display = 'none';
+      document.getElementById('satRuleMapBox').style.display = 'none';
+      document.getElementById('satInspReport').style.display = 'none';
+    }
+
+    // ── Inspection Report helpers ────────────────────────
+    function populateInspReport(ids, ir) {
+      document.getElementById(ids.noteId).textContent = ir.inspection_note || '—';
+
+      const toItems = (arr) =>
+        (Array.isArray(arr) ? arr : []).map(t => `<li>${t}</li>`).join('');
+      document.getElementById(ids.obsId).innerHTML = toItems(ir.observations);
+      document.getElementById(ids.violId).innerHTML = toItems(ir.violations);
+      document.getElementById(ids.actsId).innerHTML = toItems(ir.recommended_actions);
+
+      const score = parseInt(ir.risk_score) || 0;
+      document.getElementById(ids.scoreNumId).textContent = score + '/10';
+      document.getElementById(ids.noteJustId).textContent = ir.risk_score_justification || '';
+      buildRiskBar(ids.barId, score);
+      document.getElementById(ids.boxId).style.display = 'block';
+    }
+
+    function buildRiskBar(barId, score) {
+      const colors = ['#43a047', '#43a047', '#43a047',   // 1-3 green
+        '#fb8c00', '#fb8c00',               // 4-5 orange
+        '#e53935', '#e53935',               // 6-7 red
+        '#b71c1c', '#b71c1c', '#880E4F'];    // 8-10 dark
+      const bar = document.getElementById(barId);
+      bar.innerHTML = '';
+      for (let i = 1; i <= 10; i++) {
+        const seg = document.createElement('div');
+        seg.className = 'risk-seg';
+        seg.style.background = i <= score ? (colors[i - 1] || '#b71c1c') : 'rgba(255,255,255,0.15)';
+        bar.appendChild(seg);
+      }
+    }
+
+    // ── Shared report data builder ───────────────────────
+    function _buildReportData(panel) {
+      const isCl = panel === 'classify';
+      const a = isCl ? _lastClassifyData : (_lastSatFullData && _lastSatFullData.analysis);
+      if (!a) return null;
+      const ir = a.inspection_report || {};
+      const rm = a.rule_mapping || {};
+      const date = new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+      const meta = isCl
+        ? `Waste Type: ${a.waste_type}  |  Risk: ${a.risk_level}  |  Confidence: ${a.confidence}`
+        : `Alert: ${a.alert_type}  |  Risk: ${a.risk_level}  |  Dumping Detected: ${a.illegal_dumping_detected ? 'Yes' : 'No'}\nCoordinates: ${_lastSatFullData?.coordinates?.lat}, ${_lastSatFullData?.coordinates?.lng}`;
+      return {
+        a, ir, rm, date, meta,
+        type: isCl ? 'Site Inspection' : 'Satellite Monitoring'
+      };
+    }
+
+    function buildReportText(panel) {
+      const d = _buildReportData(panel);
+      if (!d) return '';
+      const li = (arr) => (arr || []).map((x, i) => `  ${i + 1}. ${x}`).join('\n');
+      return [
+        '═══════════════════════════════════════════════════',
+        '           CPCB INSPECTION REPORT                  ',
+        `  ${d.type}  |  Generated: ${d.date}              `,
+        '  Solid Waste Management Rules 2026                ',
+        '═══════════════════════════════════════════════════',
+        '', 'SUMMARY', d.meta,
+        '', 'INSPECTION NOTE', d.ir.inspection_note || '—',
+        '', 'OBSERVATIONS', li(d.ir.observations),
+        '', 'VIOLATIONS', li(d.ir.violations),
+        '', 'RECOMMENDED ACTIONS', li(d.ir.recommended_actions),
+        '', 'RULE MAPPING',
+        `  Primary Rule   : ${d.rm.primary_rule || '—'}`,
+        `  Violated Clause: ${d.rm.violated_clause || '—'}`,
+        `  Penalty        : ${d.rm.penalty_range || '—'}`,
+        `  Notice Type    : ${d.rm.notice_type || '—'}`,
+        `  Authority      : ${d.rm.issuing_authority || '—'}`,
+        '', `RISK SCORE: ${d.ir.risk_score || '—'}/10`,
+        d.ir.risk_score_justification || '',
+        '═══════════════════════════════════════════════════',
+        'Auto-generated by CPCB Waste AI PoC',
+      ].join('\n');
+    }
+
+    function buildReportHtml(panel) {
+      const d = _buildReportData(panel);
+      if (!d) return '';
+      const li = (arr, icon) => (arr || []).map(x =>
+        `<li style="margin-bottom:5pt;">${icon} ${x}</li>`).join('');
+      const metaRows = d.meta.split('\n').map(r =>
+        `<p style="margin:3pt 0;font-size:10pt;color:#444">${r}</p>`).join('');
+      return `
+<html xmlns:o='urn:schemas-microsoft-com:office:office'
+      xmlns:w='urn:schemas-microsoft-com:office:word'
+      xmlns='http://www.w3.org/TR/REC-html40'>
+<head><meta charset='utf-8'>
+<style>
+  body  { font-family:Calibri,sans-serif; font-size:11pt; margin:40pt; }
+  h1    { font-size:16pt; color:#1a3a5c; border-bottom:2pt solid #1a3a5c; padding-bottom:4pt; }
+  h2    { font-size:12pt; color:#263238; margin-top:14pt; margin-bottom:4pt; background:#f5f5f5;
+          padding:4pt 8pt; border-left:4pt solid #1565C0; }
+  p     { margin:4pt 0; line-height:1.5; }
+  ul    { margin:4pt 0 4pt 18pt; padding:0; }
+  li    { margin-bottom:4pt; }
+  .note { background:#e3f2fd; padding:8pt 12pt; border-left:4pt solid #1565C0;
+          font-size:10.5pt; color:#1a237e; }
+  .viol { color:#c62828; }
+  .acts { color:#1b5e20; }
+  table { width:100%; border-collapse:collapse; margin-top:6pt; }
+  td,th { border:0.5pt solid #ccc; padding:5pt 8pt; font-size:10pt; }
+  th    { background:#1a3a5c; color:white; font-weight:600; }
+  .footer{ margin-top:20pt; font-size:9pt; color:#999; border-top:0.5pt solid #ccc; padding-top:6pt; }
+  .score-box { display:inline-block; background:#263238; color:white; padding:4pt 12pt;
+               border-radius:4pt; font-size:13pt; font-weight:700; }
+</style></head>
+<body>
+<h1>CPCB Inspection Report</h1>
+<p style="font-size:9.5pt;color:#666">${d.type} &nbsp;|&nbsp; Generated: ${d.date} &nbsp;|&nbsp; SWM Rules 2026</p>
+${metaRows}
+
+<h2>Inspection Note</h2>
+<p class="note">${d.ir.inspection_note || '—'}</p>
+
+<h2>Observations</h2>
+<ul>${li(d.ir.observations, '👁')}</ul>
+
+<h2>Violations</h2>
+<ul class="viol">${li(d.ir.violations, '❌')}</ul>
+
+<h2>Recommended Actions</h2>
+<ul class="acts">${li(d.ir.recommended_actions, '✅')}</ul>
+
+<h2>Rule Mapping</h2>
+<table>
+  <tr><th>Field</th><th>Detail</th></tr>
+  <tr><td>Primary Rule</td><td>${d.rm.primary_rule || '—'}</td></tr>
+  <tr><td>Violated Clause</td><td>${d.rm.violated_clause || '—'}</td></tr>
+  <tr><td>SWM Clause</td><td>${d.rm.swm_clause || '—'}</td></tr>
+  <tr><td>Penalty</td><td><b>${d.rm.penalty_range || '—'}</b></td></tr>
+  <tr><td>EP Act Section</td><td>${d.rm.ep_act_section || '—'}</td></tr>
+  <tr><td>Issuing Authority</td><td>${d.rm.issuing_authority || '—'}</td></tr>
+  <tr><td>Notice Type</td><td><b>${d.rm.notice_type || '—'}</b></td></tr>
+  <tr><td>Compliance Status</td><td>${d.rm.compliance_status || '—'}</td></tr>
+</table>
+
+<h2>Risk Score</h2>
+<p><span class="score-box">${d.ir.risk_score || '—'} / 10</span>
+&nbsp;&nbsp;<span style="font-size:10pt;color:#555">${d.ir.risk_score_justification || ''}</span></p>
+
+<p class="footer">Auto-generated by CPCB Waste AI PoC &nbsp;|&nbsp; Do not use as substitute for official field inspection</p>
+</body></html>`;
+    }
+
+    // ── Download as .doc (Word-compatible HTML) ──────────
+    function downloadDocx(panel) {
+      const html = buildReportHtml(panel);
+      if (!html) return;
+      const d = _buildReportData(panel);
+      const name = `CPCB_Report_${d.type.replace(/\s/g, '_')}_${new Date().toISOString().slice(0, 10)}.doc`;
+      const blob = new Blob(['﻿', html], { type: 'application/msword' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = name; a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+    // ── Share on WhatsApp ─────────────────────────────────
+    function shareWhatsApp(panel) {
+      const d = _buildReportData(panel);
+      if (!d) return;
+      const ir = d.ir;
+      // Short summary for WhatsApp (avoid URL length limit)
+      const text = [
+        `🚨 *CPCB Inspection Report* — ${d.type}`,
+        `📅 ${d.date}`,
+        '',
+        `*Note:* ${ir.inspection_note || '—'}`,
+        '',
+        `*Top Violation:* ${(ir.violations || [])[0] || '—'}`,
+        '',
+        `*Immediate Action:* ${(ir.recommended_actions || [])[0] || '—'}`,
+        '',
+        `*Risk Score:* ${ir.risk_score || '—'}/10`,
+        `*Notice:* ${d.rm.notice_type || '—'}`,
+        `*Authority:* ${d.rm.issuing_authority || '—'}`,
+        '',
+        '_Auto-generated by CPCB Waste AI PoC_',
+      ].join('\n');
+      window.open('https://wa.me/?text=' + encodeURIComponent(text), '_blank');
+    }
+
+    // ── Share via Email ───────────────────────────────────
+    function shareEmail(panel) {
+      const d = _buildReportData(panel);
+      if (!d) return;
+      const subject = encodeURIComponent(`CPCB Inspection Report — ${d.type} | ${d.date}`);
+      const body = encodeURIComponent(buildReportText(panel));
+      window.location.href = `mailto:?subject=${subject}&body=${body}`;
+    }
+
+    // Gather report text and copy to clipboard
+    function copyReport(panel) {
+      const p = panel === 'classify';
+      const note = document.getElementById(p ? 'inspNote' : 'satInspNote').textContent;
+      const score = document.getElementById(p ? 'inspRiskNum' : 'satInspRiskNum').textContent;
+      const just = document.getElementById(p ? 'inspRiskNote' : 'satInspRiskNote').textContent;
+      const getList = id => [...document.getElementById(id).querySelectorAll('li')]
+        .map((li, i) => `  ${i + 1}. ${li.textContent}`).join('\n');
+      const obs = getList(p ? 'inspObs' : 'satInspObs');
+      const viol = getList(p ? 'inspViol' : 'satInspViol');
+      const acts = getList(p ? 'inspActs' : 'satInspActs');
+
+      const text = [
+        '═══════════════════════════════════════════',
+        '         CPCB INSPECTION REPORT            ',
+        '  Auto-generated | SWM Rules 2026          ',
+        '═══════════════════════════════════════════',
+        '',
+        'INSPECTION NOTE',
+        note,
+        '',
+        'OBSERVATIONS',
+        obs,
+        '',
+        'VIOLATIONS',
+        viol,
+        '',
+        'RECOMMENDED ACTIONS',
+        acts,
+        '',
+        `RISK SCORE: ${score}  |  ${just}`,
+        '═══════════════════════════════════════════',
+      ].join('\n');
+
+      navigator.clipboard.writeText(text).then(() => {
+        const btn = document.getElementById(p ? 'copyClassifyBtn' : 'copySatBtn');
+        btn.textContent = '✅ Copied!';
+        btn.classList.add('copied');
+        setTimeout(() => { btn.textContent = '📋 Copy Report'; btn.classList.remove('copied'); }, 2000);
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.detail || 'Satellite analysis failed');
-      showSatResult(data);
-    } catch(err) {
-      showError('satError', err.message);
-    } finally {
-      setLoading('sat', false);
     }
-  }
 
-  function showSatResult(data) {
-    const a  = data.analysis;
-    const rc = a.illegal_dumping_detected ? riskClass(a.risk_level) : 'risk-none';
-    document.getElementById('satHead').className         = 'result-head ' + rc;
-    document.getElementById('alertType').textContent     = a.alert_type;
-    document.getElementById('satConf').textContent       = 'Confidence: ' + a.confidence;
-    document.getElementById('satImg').src                = data.satellite_image_url;
-    document.getElementById('dumpDetected').textContent  = a.illegal_dumping_detected ? '🚨 Yes' : '✅ No';
-    document.getElementById('satRisk').textContent       = a.risk_level;
-    document.getElementById('affArea').textContent       = a.affected_area_estimate;
-    document.getElementById('nearWater').textContent     = a.nearby_water_body ? '⚠️ Yes' : 'No';
-    document.getElementById('satObs').textContent        = a.detected_features;
-    document.getElementById('satAct').textContent        = a.recommended_action;
-    document.getElementById('satResult').style.display   = 'block';
-  }
+    function riskClass(level) {
+      return { 'Low': 'risk-low', 'Medium': 'risk-medium', 'High': 'risk-high', 'Critical': 'risk-critical' }[level] || 'risk-medium';
+    }
 
-  function resetSat() {
-    document.getElementById('satResult').style.display = 'none';
-    document.getElementById('satError').style.display  = 'none';
-  }
+    function wasteTypeClass(wt) {
+      const map = {
+        'Plastic Waste': 'wt-plastic',
+        'Biomedical Waste': 'wt-biomedical',
+        'Construction Debris': 'wt-construction',
+        'E-Waste': 'wt-ewaste',
+        'Hazardous Waste': 'wt-hazardous',
+        'Organic Waste': 'wt-organic'
+      };
+      return map[wt] || 'wt-organic';
+    }
 
-  function riskClass(level) {
-    return { 'Low':'risk-low','Medium':'risk-medium','High':'risk-high','Critical':'risk-critical' }[level] || 'risk-medium';
-  }
+    function wasteTypeIcon(wt) {
+      const map = {
+        'Plastic Waste': '🧴',
+        'Biomedical Waste': '🏥',
+        'Construction Debris': '🧱',
+        'E-Waste': '💻',
+        'Hazardous Waste': '☢️',
+        'Organic Waste': '🌿'
+      };
+      return map[wt] || '🗑️';
+    }
 
-  function setLoading(panel, on) {
-    document.getElementById(panel + 'Loader').style.display = on ? 'block' : 'none';
-    document.getElementById(panel === 'classify' ? 'analyzeBtn' : 'satBtn').disabled = on;
-    document.getElementById(panel + 'Error').style.display = 'none';
-    if (panel === 'classify') document.getElementById('classifyResult').style.display = 'none';
-    if (panel === 'sat')      document.getElementById('satResult').style.display = 'none';
-  }
+    function setLoading(panel, on) {
+      document.getElementById(panel + 'Loader').style.display = on ? 'block' : 'none';
+      document.getElementById(panel === 'classify' ? 'analyzeBtn' : 'satBtn').disabled = on;
+      if (on) {
+        document.getElementById(panel + 'Error').style.display = 'none';
+        if (panel === 'classify') document.getElementById('classifyResult').style.display = 'none';
+        if (panel === 'sat') document.getElementById('satResult').style.display = 'none';
+      }
+    }
 
-  function showError(id, msg) {
-    const box = document.getElementById(id);
-    box.textContent = 'Error: ' + msg;
-    box.style.display = 'block';
-  }
-</script>
+    function showError(id, msg) {
+      const box = document.getElementById(id);
+      box.textContent = 'Error: ' + msg;
+      box.style.display = 'block';
+    }
+  </script>
 </body>
+
 </html>

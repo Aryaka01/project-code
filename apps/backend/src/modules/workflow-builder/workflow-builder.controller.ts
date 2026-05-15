@@ -111,4 +111,13 @@ export class WorkflowBuilderController {
   async getAuditTrail(@Param('instanceId') instanceId: string) {
     return this.engineService.getAuditTrail(BigInt(instanceId));
   }
+
+  @Get('process-fields')
+  async getProcessFields(
+    @Query('serviceId') serviceId: string,
+    @Query('formTypeId') formTypeId: string,
+    @Query('roleId') roleId: string,
+  ) {
+    return this.builderService.getProcessFields(serviceId, Number(formTypeId), Number(roleId));
+  }
 }

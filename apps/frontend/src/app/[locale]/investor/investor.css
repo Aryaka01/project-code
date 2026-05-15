@@ -25,6 +25,7 @@ body { font-family:var(--font-family);background-color:#FFFFFF;padding-top:0;}
 
 /* Header */
 .header-main {
+  z-index:2;
   .top-bar {
     background-color:var(--primary-light-color);color:var(--primary-color);
   }
@@ -83,7 +84,7 @@ body { font-family:var(--font-family);background-color:#FFFFFF;padding-top:0;}
 }
 
 .investor-main-content { 
-  margin-left: 272px !important;padding-top:83px;
+  margin-left: 0 !important;position:relative;
   &.sidebar-collapsed { margin-left: 80px !important;}
 }
 
@@ -112,7 +113,7 @@ body { font-family:var(--font-family);background-color:#FFFFFF;padding-top:0;}
 
 /* Sidebar (theme) */
 .investor-sidebar {
-  background-color:#FFFFFF;border-color:#e5e7eb;border-right:1px solid #C3C0C2;
+  background-color:#FFFFFF;border-color:#e5e7eb;border-right:1px solid #C3C0C2;z-index:1;height:100vh;
 
   &.w-64 { width: 270px;}
   &.w-20 { 
@@ -314,10 +315,10 @@ body { font-family:var(--font-family);background-color:#FFFFFF;padding-top:0;}
   background-size: var(--footer-illustration-size, 0 0), cover;
 }
 .inner-main-wrap {
-  padding-bottom: var(--footer-illustration-space, 0);
+  padding-bottom: var(--footer-illustration-space, 0);margin-left:270px;margin-top:100px;
 }
 .footer-main { 
-  background-color:var(--primary-light-color);
+  background-color:var(--primary-light-color);position:relative;z-index:2;
   p, a { font-size: 0.75rem;}
 }
 
@@ -342,5 +343,28 @@ body { font-family:var(--font-family);background-color:#FFFFFF;padding-top:0;}
   border-radius:12px;border-bottom:10px solid var(--primary-color);background:#f5f5f5;box-shadow:0 0 8px rgba(0, 0, 0, 0.1);
   svg {
     path { fill:var(--primary-color);}
+  }
+}
+
+.footer-main { 
+  background-color:var(--primary-color);
+  p { color:#FFFFFF;}
+  a { color:var(--primary-light-color);margin-top:3px;}
+  .separator { color:rgb(255, 160, 160);}
+}
+
+.investor-runtime-form {
+  .input-wrap-mica {
+    .p-dropdown.p-component.p-inputwrapper.p-dropdown-clearable,
+    .form-control {
+      border-bottom-right-radius: 6px !important;border-top-right-radius: 6px !important;
+      .p-icon.p-dropdown-clear-icon.p-clickable { 
+        background:#ff9191;padding:10px;width:35px;height:calc(100% + 2px);position:absolute;top:-1px;right:-1px;border-top-right-radius:5px;border-bottom-right-radius:5px;color:#a92020;
+      }
+    }
+    .field-input-holder .form-control { height:40px;border-bottom-right-radius: 6px !important;border-top-right-radius: 6px !important;}
+    .p-datepicker-trigger.p-button.p-component.p-button-icon-only {
+      border:1px solid #d9dee7;border-left:none;border-top-right-radius:8px;border-bottom-right-radius:8px;
+    }
   }
 }

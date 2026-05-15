@@ -1,0 +1,271 @@
+/* ── Page wrapper ── */
+.pageContainer {
+  background: #f2f2f2;
+  min-height: 100vh;
+  padding: 20px 0;
+}
+
+.downloadBar {
+  text-align: center;
+  margin-bottom: 16px;
+}
+
+.downloadBtn {
+  background: #7a1e1c;
+  color: #fff;
+  padding: 10px 24px;
+  border: none;
+  cursor: pointer;
+  border-radius: 4px;
+  font-weight: 700;
+  font-size: 14px;
+  transition: background 0.2s;
+}
+
+.downloadBtn:hover {
+  background: #5e1614;
+}
+
+.downloadBtn:disabled {
+  background: #9ca3af;
+  cursor: not-allowed;
+}
+
+/* ── The A4 sheet (pixel-perfect canvas: 595 × 842 px) ── */
+.sheet {
+  width: 595px;
+  height: 842px;
+  margin: 0 auto;
+  background: #fff;
+  position: relative;
+  box-sizing: border-box;
+  border: 3px solid #b77d7d;
+  padding: 6px 16px;
+  overflow: hidden;
+  font-family: "Noto Sans Devanagari", "Nirmala UI", Arial, sans-serif;
+}
+
+/* ── Background watermark ── */
+.watermark {
+  position: absolute;
+  left: 50%;
+  top: 54%;
+  transform: translate(-50%, -50%);
+  width: 470px;
+  height: auto;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 1;
+}
+
+/* ── Content above watermark ── */
+.content {
+  position: relative;
+  z-index: 2;
+}
+
+/* ── Top logo lockup ── */
+.topbar {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  margin-top: 0;
+}
+
+.logoLeft {
+  width: 80px;
+  height: 80px;
+  object-fit: contain;
+}
+
+.logoCenter {
+  width: 36px;
+  height: 36px;
+  object-fit: contain;
+  margin-top: 5px;
+}
+
+.logoRight {
+  width: 80px;
+  height: 80px;
+  object-fit: contain;
+}
+
+/* ── Headings ── */
+.hdr1 {
+  margin-top: 2px;
+  font-size: 13px;
+  text-align: center;
+  font-weight: 700;
+}
+
+.hdr2 {
+  margin-top: 1px;
+  font-size: 13px;
+  text-align: center;
+}
+
+.title {
+  margin-top: 2px;
+  font-size: 13px;
+  text-align: center;
+}
+
+.rule {
+  margin-top: 1px;
+  font-size: 12px;
+  text-align: center;
+}
+
+/* ── Red section title ── */
+.sectionTitle {
+  margin-top: 6px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #7a1f1f;
+  text-align: center;
+}
+
+/* ── People row (grid: photo + details × 2) ── */
+.peopleRow {
+  margin-top: 6px;
+  display: grid;
+  grid-template-columns: 86px 1fr 86px 1fr;
+  column-gap: 14px;
+  align-items: start;
+}
+
+.photoBox {
+  width: 86px;
+  height: 86px;
+  border: 1px solid #000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  overflow: hidden;
+  background: #fff;
+}
+
+.photoBox img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* ── Field (label + value) ── */
+.field {
+  margin-bottom: 6px;
+  font-size: 12px;
+}
+
+.fieldLabel {
+  color: #7a1f1f;
+  font-weight: 700;
+  margin-bottom: 2px;
+}
+
+.fieldValue {
+  border-bottom: 1px solid #777;
+  padding-bottom: 4px;
+  min-height: 16px;
+  color: #000;
+  font-weight: 500;
+}
+
+/* ── Address block ── */
+.addressBlock {
+  margin-top: 6px;
+}
+
+.addressBlock .field {
+  margin-bottom: 8px;
+}
+
+.addressValue {
+  border-bottom: 1px solid #777;
+  padding-bottom: 4px;
+  min-height: 16px;
+  color: #000;
+  font-weight: 500;
+  max-height: 48px;
+  overflow: hidden;
+  word-break: break-word;
+  line-height: 1.4;
+  font-size: 11.5px;
+}
+
+/* ── Marathi paragraph ── */
+.para {
+  margin-top: 8px;
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: #000;
+}
+
+/* ── English paragraph ── */
+.english {
+  margin-top: 6px;
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+
+/* ── Divider ── */
+.divider {
+  margin-top: 8px;
+  margin-bottom: 8px;
+  border: none;
+  border-top: 1px solid #777;
+  opacity: 0.6;
+}
+
+/* ── Footer: meta + QR ── */
+.footer {
+  margin-top: 6px;
+  display: grid;
+  grid-template-columns: 1fr 160px;
+  gap: 10px;
+  align-items: end;
+}
+
+.meta {
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.metaLabel {
+  color: #7a1f1f;
+  font-weight: 700;
+}
+
+.metaValue {
+  font-weight: 700;
+}
+
+.qrBox {
+  justify-self: end;
+  align-self: end;
+}
+
+.registrarLine {
+  margin-top: 25px;
+  font-size: 12px;
+  color: #000;
+}
+
+/* ── Print ── */
+@media print {
+  .pageContainer {
+    background: #fff;
+    padding: 0;
+  }
+
+  .downloadBar {
+    display: none;
+  }
+
+  .sheet {
+    margin: 0;
+    border: 3px solid #b77d7d;
+  }
+}

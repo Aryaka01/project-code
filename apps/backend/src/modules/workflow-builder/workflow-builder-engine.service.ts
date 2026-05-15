@@ -211,10 +211,9 @@ export class WorkflowBuilderEngineService {
 
     // ─── Standard transition ─────────────────────
     const demand = applicationData?._paymentDemand || applicationData?.paymentDemand;
-    const isChallanAction = actionCode.toUpperCase() === 'CHALLAN';
-    
-    // Force self-transition if payment demand exists, so it stays with the current role during PD status
-    const isSelfChallan = (isChallanAction && targetProcess.processCode === currentProcess.processCode) || !!demand;
+    // Only treat as self-transition if the target process is the same as current.
+    // If a transition is explicitly defined to another step (even with a payment demand), we should honor it.
+    const isSelfChallan = targetProcess.processCode === currentProcess.processCode;
     
     const newForwardLevel = isSelfChallan ? Number(instance.forwardLevel) : Number(instance.forwardLevel) + 1;
 
@@ -245,6 +244,7 @@ export class WorkflowBuilderEngineService {
         actorUserId,
         actorRoleId,
         remarks,
+        payload: applicationData || {},
         conditionMatched: conditionMatchedLabel || undefined,
         ipAddress,
         userAgent,

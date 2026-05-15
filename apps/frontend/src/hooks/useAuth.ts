@@ -8,9 +8,7 @@ import { useRouter } from '@/navigation';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { useLocale } from 'next-intl';
 import { ACTIVE_TENANT_SLUG_STORAGE_KEY } from './useTheme';
-
-const NMC_CITIZEN_LOGIN_URL =
-  'https://dev-upyog.nmc.gov.in/upyog-ui/citizen/login';
+import { resolveNmcCitizenLoginUrl, shouldUseNmcTenant } from '@/lib/nmc-routing';
 
 export function useAuth() {
   const router = useRouter();
@@ -19,6 +17,14 @@ export function useAuth() {
   const locale = useLocale();
   const queryClient = useQueryClient();
   const autoLogoutRef = useRef(false);
+  const currentOrigin =
+    typeof window !== 'undefined' ? window.location.origin : null;
+  const currentHost = typeof window !== 'undefined' ? window.location.host : null;
+  const isNmcTenantContext = shouldUseNmcTenant({
+    tenant: searchParams?.get('tenant'),
+    host: currentHost,
+    pathname,
+  });
 
   const {
     user,
@@ -104,25 +110,45 @@ export function useAuth() {
       return 'nmc';
     }
 
+    if (!normalizedTenantSlug && isNmcTenantContext) {
+      return 'nmc';
+    }
+
     return normalizedTenantSlug;
-  }, []);
+  }, [isNmcTenantContext]);
 
   const getTenantAwareLoginPath = useCallback((tenantSlug?: string | null) => {
     const normalizedTenantSlug = getLoginTenantParam(tenantSlug);
+    if (normalizedTenantSlug === 'nmc') {
+      return resolveNmcCitizenLoginUrl({
+        host: currentHost,
+        locale,
+        origin: currentOrigin,
+        pathname,
+        tenant: 'nmc',
+      });
+    }
+
     return normalizedTenantSlug
       ? `/${locale}/login?tenant=${encodeURIComponent(normalizedTenantSlug)}`
       : `/${locale}/login`;
-  }, [getLoginTenantParam, locale]);
+  }, [currentHost, currentOrigin, getLoginTenantParam, locale, pathname]);
 
   const getPostLogoutPath = useCallback((tenantSlug?: string | null) => {
     const normalizedTenantSlug = getLoginTenantParam(tenantSlug);
 
     if (normalizedTenantSlug === 'nmc') {
-      return NMC_CITIZEN_LOGIN_URL;
+      return resolveNmcCitizenLoginUrl({
+        host: currentHost,
+        locale,
+        origin: currentOrigin,
+        pathname,
+        tenant: 'nmc',
+      });
     }
 
     return getTenantAwareLoginPath(tenantSlug);
-  }, [getLoginTenantParam, getTenantAwareLoginPath]);
+  }, [currentHost, currentOrigin, getLoginTenantParam, getTenantAwareLoginPath, locale, pathname]);
 
   // Fetch Roles Query
   const { data: rolesData, refetch: fetchRolesQuery } = useQuery({
@@ -209,10 +235,6 @@ export function useAuth() {
       // Guard: if the store already has a user from a prior successful fetch,
       // do NOT clear state — trigger a refetch instead to re-verify.
       const existingUser = useAuthStore.getState().user;
-      const storedTenantSlug =
-        typeof window !== 'undefined'
-          ? localStorage.getItem(ACTIVE_TENANT_SLUG_STORAGE_KEY)
-          : null;
       if (existingUser) {
         queryClient.invalidateQueries({ queryKey: ['auth', 'profile'] });
         return;

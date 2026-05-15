@@ -1,23 +1,35 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, type MouseEvent } from "react";
+import { useLocale } from "next-intl";
 import "./header.css";
-import Image from "next/image";
 import SearchBar from "../SearchBar";
 import AccessibilityBar from "../AccessibilityBar";
+import {
+  resolveNmcCitizenLoginUrl,
+  resolveNmcDepartmentLoginUrl,
+} from "@/lib/nmc-routing";
 
 type HeaderProps = {
   tenantTheme?: string;
 };
 
-const NMC_LOGIN_HREF = "https://dev-upyog.nmc.gov.in/upyog-ui/citizen/login";
-
 export default function Header({ tenantTheme = "default" }: HeaderProps) {
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
+  const locale = useLocale();
   const dropdownRef = useRef<HTMLDivElement>(null);
   const normalizedTheme = String(tenantTheme || "default").toLowerCase();
-  const loginHref = normalizedTheme === "nmc"
-    ? NMC_LOGIN_HREF
+  const applicantLabel =
+    normalizedTheme === "nmc" ? "Citizen Login" : "Applicant";
+  const departmentLabel =
+    normalizedTheme === "nmc" ? "Department Login" : "Department";
+  const applicantLoginHref = normalizedTheme === "nmc"
+    ? resolveNmcCitizenLoginUrl({ locale, tenant: "nmc" })
+    : normalizedTheme === "default"
+      ? "/login"
+      : `/login?tenant=${normalizedTheme}`;
+  const departmentLoginHref = normalizedTheme === "nmc"
+    ? resolveNmcDepartmentLoginUrl({ locale, tenant: "nmc" })
     : normalizedTheme === "default"
       ? "/login"
       : `/login?tenant=${normalizedTheme}`;
@@ -30,8 +42,34 @@ export default function Header({ tenantTheme = "default" }: HeaderProps) {
     setIsDropdownOpen(false);
   };
 
+  const handleLoginClick = (
+    event: MouseEvent<HTMLAnchorElement>,
+    loginType: "citizen" | "department",
+  ) => {
+    closeDropdown();
+
+    if (normalizedTheme === "nmc" && typeof window !== "undefined") {
+      event.preventDefault();
+      window.location.assign(
+        loginType === "department"
+          ? resolveNmcDepartmentLoginUrl({
+              locale,
+              origin: window.location.origin,
+              pathname: window.location.pathname,
+              tenant: "nmc",
+            })
+          : resolveNmcCitizenLoginUrl({
+              locale,
+              origin: window.location.origin,
+              pathname: window.location.pathname,
+              tenant: "nmc",
+            }),
+      );
+    }
+  };
+
   useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
+    const handleClickOutside = (event: globalThis.MouseEvent) => {
       if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
         setIsDropdownOpen(false);
       }
@@ -77,8 +115,8 @@ export default function Header({ tenantTheme = "default" }: HeaderProps) {
               </button>
 
             <div className={`dropdown-menu ${isDropdownOpen ? "show" : ""}`}>
-              <a href={loginHref} className="dropdown-item" onClick={closeDropdown}>Applicant</a>
-              <a href={loginHref} className="dropdown-item" onClick={closeDropdown}>Department</a>
+              <a href={applicantLoginHref} className="dropdown-item" onClick={(event) => handleLoginClick(event, "citizen")}>{applicantLabel}</a>
+              <a href={departmentLoginHref} className="dropdown-item" onClick={(event) => handleLoginClick(event, "department")}>{departmentLabel}</a>
             </div>
           </div>
           <button 

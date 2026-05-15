@@ -96,6 +96,7 @@ export default function WfeEditPage() {
       <WfeCanvas
         initialNodes={canvasData.nodes}
         initialEdges={canvasData.edges}
+        serviceId={definition.service_id}
         onChange={setCanvasData}
       />
     </div>

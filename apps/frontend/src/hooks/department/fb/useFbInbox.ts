@@ -158,8 +158,11 @@ export type OfficerFormField = {
   helpText:    string | null;
   gridSpan:    number;
   preference:  number;
-  addMoreGroups?: unknown[];
-  payload?:    unknown;
+  addMoreGroups?: any[];
+  payload?:    any;
+  requiresComment?: boolean;
+  requiresDocument?: boolean;
+  requiresReason?:   boolean;
 };
 
 export type OfficerFormCategory = {
@@ -173,6 +176,7 @@ export type OfficerFormData = {
   formTypeId: number | null;
   step:       number | null;
   allowPaymentDemand?: boolean;
+  applicationData?: any;
   categories: OfficerFormCategory[];
   paymentDetails?: {
     paymentId: number;
@@ -182,6 +186,13 @@ export type OfficerFormData = {
     created: string;
     bifurcationDetails?: unknown[];
   } | null;
+  previousSnapshots?: {
+    fromProcessName: string;
+    createdAt: string;
+    payload: any;
+    schemaCategories: OfficerFormCategory[];
+    formTypeId: number;
+  }[];
 };
 
 export const useOfficerForm = (submissionId?: number) =>

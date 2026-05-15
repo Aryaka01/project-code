@@ -56,6 +56,14 @@ export default function WorkflowCanvas({ definition }: { definition: any }) {
   // Initialize from DB
   useEffect(() => {
     if (definition?.processes) {
+      // Build a per-process lookup from the root-level fieldPermissions array
+      // so StepConfigPanel can display saved permissions when the panel is reopened
+      const permsByProcess: Record<string, any[]> = {};
+      (definition.fieldPermissions || []).forEach((fp: any) => {
+        if (!permsByProcess[fp.processCode]) permsByProcess[fp.processCode] = [];
+        permsByProcess[fp.processCode].push({ fieldId: fp.fieldId, permission: fp.permission });
+      });
+
       const initialNodes = definition.processes.map((p: any) => {
         const nodeId = p.processCode || String(p.id);
         return {
@@ -66,6 +74,8 @@ export default function WorkflowCanvas({ definition }: { definition: any }) {
             ...p,
             label: p.name,
             roleName: p.roleName || p.role?.name,
+            // Inject saved field permissions back into the node so StepConfigPanel picks them up
+            fieldPermissions: permsByProcess[nodeId] || [],
           },
         };
       });
@@ -387,6 +397,7 @@ export default function WorkflowCanvas({ definition }: { definition: any }) {
         open={configOpen}
         onClose={() => setConfigOpen(false)}
         nodeData={selectedNode?.data}
+        allNodes={nodes}
         roles={roles}
         formTypes={formTypes}
         serviceId={definition?.serviceId || ''}
