@@ -2567,7 +2567,7 @@ export function FormRenderer({
                         </label>
                     </div>
                 )}
-                <div className="field-input-with-upload d-flex align-items-stretch flex-grow-1">
+                <div className="field-input-with-upload d-flex align-items-stretch flex-grow-1 input-wrap-mica">
                     <div className="field-input-holder flex-grow-1">
                         {renderInput(field)}
                     </div>

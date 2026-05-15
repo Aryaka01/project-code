@@ -42,6 +42,12 @@ export interface WorkflowProcessJSON {
   canVerifyDocument: boolean;
   canRevertToApplicant: boolean;
   allowPaymentDemand: boolean;
+  /**
+   * List of processCodes whose submitted form data should be shown to this step's officer.
+   * Empty array = don't show any previous forms. Each entry is a processCode (e.g. 'P_001').
+   * @backward-compat: boolean `true` treated as "show all" for old configs.
+   */
+  showPreviousRoleForms?: string[] | boolean;
   challanRules?: any[];
   positionX: number;
   positionY: number;
@@ -109,5 +115,30 @@ export class WorkflowConfigResolver {
    */
   getFieldPermissions(processCode: string): WorkflowFieldPermissionJSON[] {
     return this.config.fieldPermissions.filter((fp) => fp.processCode === processCode);
+  }
+
+  /**
+   * Get field visibility/readonly sets for a specific process.
+   * Returns null when no permissions are configured → show entire form (backward compatible).
+   *
+   * IMPORTANT: fieldPermissions is a BLOCKLIST (not allowlist).
+   * - HIDDEN fields are excluded. ALL other fields (including unlisted ones) are shown.
+   * - READ_ONLY fields are shown but disabled.
+   * - EDITABLE fields (and any unlisted field) are shown and editable.
+   */
+  getFieldVisibility(processCode: string): {
+    hiddenFieldIds: Set<number>;
+    readonlyFieldIds: Set<number>;
+  } | null {
+    const perms = this.getFieldPermissions(processCode);
+    if (perms.length === 0) return null;
+    return {
+      hiddenFieldIds: new Set(
+        perms.filter((fp) => fp.permission === 'HIDDEN').map((fp) => fp.fieldId),
+      ),
+      readonlyFieldIds: new Set(
+        perms.filter((fp) => fp.permission === 'READ_ONLY').map((fp) => fp.fieldId),
+      ),
+    };
   }
 }

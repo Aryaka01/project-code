@@ -240,4 +240,16 @@ export class FbDashboardController {
 
     return this.service.getCounts({ userId, userRoleId });
   }
+
+  @Get('appointments')
+  async getAppointments(
+    @Req() req: AuthReq,
+    @Query('month') month?: string,
+  ) {
+    const userId     = BigInt(req.user?.id || 0);
+    const userRoleId = Number(req.user?.roleId || req.user?.role?.id || 0);
+    if (!userId || !userRoleId) throw new BadRequestException('User not authenticated');
+
+    return this.service.getAppointments({ userId, userRoleId, month });
+  }
 }

@@ -36,6 +36,8 @@ export default function ViewApplicationPage() {
     const statusCode = String(data.status || '').toUpperCase();
     const canEdit    = EDITABLE_STATUSES.has(statusCode);
     const isEditMode = canEdit && editParam;
+    const appointmentInfo = data.appointmentInfo;
+    const isPendingPayment = statusCode === 'PD';
 
     const getStatusTag = (status: string) => {
         switch (status) {
@@ -49,6 +51,26 @@ export default function ViewApplicationPage() {
             case 'PD': return <Tag severity="warning"  value="Pending Docs"/>;
             default:   return <Tag severity="secondary" value={status}     />;
         }
+    };
+
+    // Format ISO date strings → dd-mm-yyyy (or dd-mm-yyyy HH:MM for datetimes)
+    const formatValue = (value: string): string => {
+        const isoDate = /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})?/.exec(value);
+        if (isoDate) {
+            const d = new Date(value);
+            if (!isNaN(d.getTime())) {
+                const dd = String(d.getDate()).padStart(2, '0');
+                const mm = String(d.getMonth() + 1).padStart(2, '0');
+                const yyyy = d.getFullYear();
+                if (value.includes('T')) {
+                    const hh = String(d.getHours()).padStart(2, '0');
+                    const min = String(d.getMinutes()).padStart(2, '0');
+                    return `${dd}-${mm}-${yyyy} ${hh}:${min}`;
+                }
+                return `${dd}-${mm}-${yyyy}`;
+            }
+        }
+        return value;
     };
 
     return (
@@ -78,6 +100,72 @@ export default function ViewApplicationPage() {
                     )}
                 </div>
             </div>
+
+            {/* Appointment Details Card */}
+            {appointmentInfo && (
+                <div style={{
+                    background: '#f0f9ff',
+                    padding: '1.25rem',
+                    borderRadius: '12px',
+                    border: '1px solid #bae6fd',
+                    marginBottom: '1.25rem',
+                }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 12 }}>
+                        <div style={{ flex: 1 }}>
+                            <h3 style={{
+                                fontSize: '0.9rem',
+                                fontWeight: 700,
+                                color: '#0369a1',
+                                textTransform: 'uppercase',
+                                marginBottom: '0.75rem',
+                                marginTop: 0,
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: 8,
+                            }}>
+                                <i className="pi pi-calendar" style={{ fontSize: '1rem' }} />
+                                Appointment Details
+                            </h3>
+                            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
+                                {Object.entries(appointmentInfo.fields).map(([label, value]) => (
+                                    <div key={label}>
+                                        <span style={{ display: 'block', fontSize: '0.75rem', color: '#0ea5e9', fontWeight: 600 }}>{label}</span>
+                                        <strong style={{ fontSize: '0.9rem', color: '#0f172a' }}>{formatValue(String(value))}</strong>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+                        {isPendingPayment && (
+                            <Button
+                                label="Proceed to Payment"
+                                icon="pi pi-wallet"
+                                severity="warning"
+                                style={{
+                                    fontWeight: 700,
+                                    borderRadius: '8px',
+                                    whiteSpace: 'nowrap',
+                                }}
+                                onClick={() => router.push(`/${params?.locale ?? 'en'}/investor/payment/${submissionId}`)}
+                            />
+                        )}
+                    </div>
+                    {isPendingPayment && (
+                        <div style={{
+                            marginTop: '0.75rem',
+                            background: '#fffbeb',
+                            borderLeft: '4px solid #f59e0b',
+                            padding: '0.65rem 0.75rem',
+                            borderRadius: '0 6px 6px 0',
+                            fontSize: '0.82rem',
+                            color: '#92400e',
+                            lineHeight: 1.5,
+                        }}>
+                            <i className="pi pi-exclamation-triangle" style={{ marginRight: 6 }} />
+                            <strong>Payment Pending:</strong> A payment demand has been generated. Please complete the payment to proceed with your application.
+                        </div>
+                    )}
+                </div>
+            )}
 
             <Card title={`${isEditMode ? '✏️ Edit — ' : ''}${data.config?.formName || `Application #${data.submissionId}`}`} className="shadow-sm">
                 {data.config ? (

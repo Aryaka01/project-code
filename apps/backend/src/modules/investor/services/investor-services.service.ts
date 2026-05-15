@@ -1764,6 +1764,116 @@ export class InvestorServicesService {
     };
   }
 
+  // ── Hardcoded fallback labels for known appointment fields (service 968.0) ──
+  private static readonly APPOINTMENT_FIELD_FALLBACKS: Record<string, string> = {
+    'UK-FCL-04060_0': 'Appointment Date & Time',
+    'UK-FCL-04274_0': 'Follow-up Date & Time',
+    'UK-FCL-04275_0': 'Appointment Venue',
+  };
+
+  // Keys to always exclude from appointment display
+  private static readonly APPOINTMENT_EXCLUDE_KEYS = new Set([
+    '_paymentDemand', 'PaymentDemand', 'officer_comment',
+    'UK-FCL-04270_0', // officer remark/comment field
+    'UK-FCL-04273_0', // supportive document upload path
+  ]);
+
+  /**
+   * Fetch appointment details from the CHALLAN workflow audit trail.
+   * Resolves raw field codes → human-readable labels using formBuilderField,
+   * with hardcoded fallbacks for known service 968.0 fields.
+   */
+  private async getAppointmentInfo(submissionId: number): Promise<{
+    hasAppointment: boolean;
+    fields: Record<string, string>;
+    summary: string | null;
+  }> {
+    const empty = { hasAppointment: false, fields: {}, summary: null };
+
+    // Find the submission to get serviceId
+    const submission = await this.prisma.applicationSubmission.findUnique({
+      where: { submissionId },
+      select: { serviceId: true },
+    });
+    if (!submission) return empty;
+
+    // Fetch latest CHALLAN audit entry for this application
+    const challanAudit = await this.prisma.tWorkflowAudit.findFirst({
+      where: {
+        forwardLevel: { applicationId: BigInt(submissionId) },
+        actionCode: 'CHALLAN',
+      },
+      orderBy: { createdAt: 'desc' },
+      select: { payload: true },
+    });
+
+    if (!challanAudit?.payload) return empty;
+
+    const rawPayload = (challanAudit.payload || {}) as Record<string, any>;
+    const fieldCodes = Object.keys(rawPayload).filter(k =>
+      k &&
+      !InvestorServicesService.APPOINTMENT_EXCLUDE_KEYS.has(k) &&
+      !k.startsWith('_') &&
+      typeof rawPayload[k] !== 'object' // exclude objects like PaymentDemand, file uploads
+    );
+    if (fieldCodes.length === 0) return empty;
+
+    // Resolve field codes to labels via formBuilderField
+    let labelMap: Record<string, string> = {};
+    try {
+      const builderFields = await this.prisma.formBuilderField.findMany({
+        where: {
+          service_id: submission.serviceId,
+          formField: { formCheckId: { in: fieldCodes } },
+        },
+        select: {
+          custom_label: true,
+          formField: { select: { formCheckId: true, name: true } },
+        },
+      });
+      for (const bf of builderFields) {
+        const code = (bf.formField as any)?.formCheckId;
+        if (code) labelMap[code] = bf.custom_label || (bf.formField as any)?.name || code;
+      }
+    } catch { /* ignore resolution failures */ }
+
+    // Build resolved fields with fallback labels — only include known appointment fields first
+    const resolvedFields: Record<string, string> = {};
+    // Prioritize known appointment fields for consistent ordering
+    for (const knownCode of Object.keys(InvestorServicesService.APPOINTMENT_FIELD_FALLBACKS)) {
+      const value = rawPayload[knownCode];
+      if (value !== null && value !== undefined && value !== '' && typeof value === 'string') {
+        const label = labelMap[knownCode]
+          || InvestorServicesService.APPOINTMENT_FIELD_FALLBACKS[knownCode]
+          || knownCode;
+        resolvedFields[label] = value;
+      }
+    }
+
+    // Then add any remaining non-excluded fields
+    for (const [key, value] of Object.entries(rawPayload)) {
+      if (InvestorServicesService.APPOINTMENT_EXCLUDE_KEYS.has(key)) continue;
+      if (key.startsWith('_')) continue;
+      if (value === null || value === undefined || value === '') continue;
+      if (typeof value === 'object') continue; // skip objects
+      if (Object.keys(InvestorServicesService.APPOINTMENT_FIELD_FALLBACKS).includes(key)) continue; // already added
+      const label = labelMap[key] || key;
+      resolvedFields[label] = String(value);
+    }
+
+    if (Object.keys(resolvedFields).length === 0) return empty;
+
+    // Build a short summary from appointment date/venue
+    const parts: string[] = [];
+    const dateVal = rawPayload['UK-FCL-04060_0'];
+    const venueVal = rawPayload['UK-FCL-04275_0'];
+    if (dateVal) parts.push(dateVal);
+    if (venueVal) parts.push(venueVal);
+    const summary = parts.length > 0 ? `Appointment: ${parts.join(' | ')}` : null;
+
+    return { hasAppointment: true, fields: resolvedFields, summary };
+  }
+
   async getUserSubmissions(userId: number) {
     if (!userId || isNaN(userId)) return [];
 
@@ -1797,6 +1907,34 @@ export class InvestorServicesService {
       }),
     ]);
 
+    // Batch-fetch CHALLAN audit entries for all submission IDs
+    const challanAudits = await this.prisma.tWorkflowAudit.findMany({
+      where: {
+        forwardLevel: { applicationId: { in: appIds.map(id => BigInt(id)) } },
+        actionCode: 'CHALLAN',
+      },
+      orderBy: { createdAt: 'desc' },
+      select: {
+        payload: true,
+        forwardLevel: { select: { applicationId: true } },
+      },
+    });
+
+    // Build a map: applicationId → first found summary
+    const appointmentSummaryMap = new Map<number, string>();
+    for (const audit of challanAudits) {
+      const appId = Number(audit.forwardLevel?.applicationId);
+      if (appointmentSummaryMap.has(appId)) continue; // already have latest
+      const payload = (audit.payload || {}) as Record<string, any>;
+      // Use appointment date (UK-FCL-04060_0) and venue (UK-FCL-04275_0)
+      const dateVal = payload['UK-FCL-04060_0'];
+      const venueVal = payload['UK-FCL-04275_0'];
+      const parts: string[] = [];
+      if (dateVal) parts.push(String(dateVal));
+      if (venueVal) parts.push(String(venueVal));
+      if (parts.length > 0) appointmentSummaryMap.set(appId, `📅 ${parts.join(' | ')}`);
+    }
+
     const serviceMap = new Map(
       services.map((s) => [
         s.service_id,
@@ -1820,6 +1958,7 @@ export class InvestorServicesService {
         statusLabel: actionLabelMap.get(statusCode) || statusCode,
         submittedOn: sub.applicationCreatedDate,
         pendingPayment: hasPendingPayment,
+        appointmentSummary: appointmentSummaryMap.get(Number(sub.submissionId)) || null,
       };
     });
   }
@@ -1836,17 +1975,18 @@ export class InvestorServicesService {
 
     if (!submission) throw new NotFoundException('Application submission not found');
 
-    let config: any = null;
-    if (submission.formId) {
-      config = await this.getFormConfig(submission.serviceId, submission.formId);
-    }
+    const [config, appointmentInfo] = await Promise.all([
+      submission.formId ? this.getFormConfig(submission.serviceId, submission.formId) : null,
+      this.getAppointmentInfo(submissionId),
+    ]);
 
     return {
       submissionId: submission.submissionId.toString(),
       status: submission.applicationStatus,
       submittedOn: submission.applicationCreatedDate,
       formData: submission.fieldValue,
-      config
+      config,
+      appointmentInfo: appointmentInfo.hasAppointment ? appointmentInfo : null,
     };
   }
 }
