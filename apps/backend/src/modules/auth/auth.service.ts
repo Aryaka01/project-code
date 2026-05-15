@@ -258,12 +258,12 @@ export class AuthService {
     );
     const activationDispatch = await this.dispatchActivationLink(user, 'register');
 
-    return {
-      accessToken: await this.generateToken(user),
-      user: this.mapUserResponse(user),
-      ...(isNmcRegistration
-        ? { redirectUrl: this.getNmcCitizenLoginUrl() }
-        : {}),
+      return {
+        accessToken: await this.generateToken(user),
+        user: await this.mapUserResponse(user),
+        ...(isNmcRegistration
+          ? { redirectUrl: this.getNmcCitizenLoginUrl() }
+          : {}),
       ...activationDispatch,
     };
   }
@@ -492,7 +492,7 @@ export class AuthService {
 
       return ResponseHelper.success('Login successful', {
         accessToken: await this.generateToken(user),
-        user: this.mapUserResponse(user),
+        user: await this.mapUserResponse(user),
         profile: this.mapProfile(user),
         resources,
       });
@@ -523,7 +523,7 @@ export class AuthService {
       : [];
 
     return {
-      user: this.mapUserResponse(user),
+      user: await this.mapUserResponse(user),
       profile: this.mapProfile(user),
       resources,
     };
@@ -774,7 +774,7 @@ export class AuthService {
 
     return {
       userRecord: user,
-      user: this.mapUserResponse(user),
+      user: await this.mapUserResponse(user),
       profile: this.mapProfile(user),
       resources,
     };
@@ -920,12 +920,17 @@ export class AuthService {
     return typeof value === 'string' ? value.trim() : '';
   }
 
-  private mapUserResponse(user: any) {
+  private async mapUserResponse(user: any) {
     const activeAssignment = Array.isArray(user.assignments) ? user.assignments[0] : null;
     const tenant = activeAssignment?.tenant ?? user.tenant ?? null;
     const tenantId = activeAssignment?.tenant_id ?? user.tenant_id ?? null;
     const projectId = activeAssignment?.project_id ?? user.project_id ?? null;
     const tenantSource = activeAssignment?.tenant_id ? 'assignment' : user.tenant_id ? 'user' : null;
+    const resolvedRoleId = typeof user.role_id === 'number' ? user.role_id : null;
+    const serviceIds =
+      tenantId && resolvedRoleId
+        ? await this.getServiceIdsForUserRole(Number(tenantId), resolvedRoleId)
+        : [];
 
     return {
       id: user.id.toString(),
@@ -946,6 +951,7 @@ export class AuthService {
       userProjectId: user.project_id ? Number(user.project_id) : null,
       assignmentTenantId: activeAssignment?.tenant_id ? Number(activeAssignment.tenant_id) : null,
       assignmentProjectId: activeAssignment?.project_id ? Number(activeAssignment.project_id) : null,
+      serviceIds,
     };
   }
 
@@ -2523,7 +2529,7 @@ export class AuthService {
       message: 'Email verified successfully',
       data: {
         accessToken: await this.generateToken(user),
-        user: this.mapUserResponse(user),
+        user: await this.mapUserResponse(user),
         profile: this.mapProfile(user),
         resources,
       },
@@ -2824,10 +2830,81 @@ export class AuthService {
     : [];
 
   return {
-    user: this.mapUserResponse(user),
+    user: await this.mapUserResponse(user),
     profile: this.mapProfile(user),
     resources,
   };
 }
+
+  private async getServiceIdsForUserRole(
+    tenantId: number,
+    userRoleId: number,
+  ): Promise<string[]> {
+    const configurations = await this.prisma.workflowConfiguration.findMany({
+      where: {
+        tenantId,
+        status: 'PUBLISHED',
+      },
+      select: {
+        serviceId: true,
+        configuration: true,
+      },
+    });
+
+    const serviceIds: string[] = [];
+
+    for (const config of configurations) {
+      try {
+        const configData =
+          typeof config.configuration === 'string'
+            ? JSON.parse(config.configuration)
+            : config.configuration;
+
+        if (
+          config.serviceId &&
+          !serviceIds.includes(config.serviceId) &&
+          this.workflowConfigContainsRoleId(configData, userRoleId)
+        ) {
+          serviceIds.push(config.serviceId);
+        }
+      } catch {
+        continue;
+      }
+    }
+
+    return serviceIds;
+  }
+
+  private workflowConfigContainsRoleId(obj: any, roleId: number): boolean {
+    if (Array.isArray(obj)) {
+      return obj.some((item) => this.workflowConfigContainsRoleId(item, roleId));
+    }
+
+    if (typeof obj === 'object' && obj !== null) {
+      if (Array.isArray(obj.processes)) {
+        for (const process of obj.processes) {
+          if (process?.roleId === roleId) {
+            return true;
+          }
+        }
+      }
+
+      for (const key in obj) {
+        if (Object.prototype.hasOwnProperty.call(obj, key)) {
+          if (key === 'roleId' && obj[key] === roleId) {
+            return true;
+          }
+
+          if (typeof obj[key] === 'object' && obj[key] !== null) {
+            if (this.workflowConfigContainsRoleId(obj[key], roleId)) {
+              return true;
+            }
+          }
+        }
+      }
+    }
+
+    return false;
+  }
 
 }

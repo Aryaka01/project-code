@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import apiClient from '@/lib/api-client';
 
 export type FbInboxItem = {
@@ -12,9 +12,23 @@ export type FbInboxItem = {
   receivedDate: string;
   status: string;
   statusLabel: string;
+  processName?: string | null;
   actionUrl: string;
   dueAt?: string | null;
   slaBreached?: boolean;
+  dynamicFields?: Record<string, unknown>;
+};
+
+export type FbDynamicColumn = {
+  fieldCode: string;
+  originalFieldLabel: string;
+  customDisplayLabel: string;
+  inputType?: string;
+};
+
+export type FbServiceOption = {
+  serviceId: string;
+  serviceName: string;
 };
 
 export type FbInboxData = {
@@ -23,6 +37,9 @@ export type FbInboxData = {
   page: number;
   limit: number;
   counts: { pending: number; total: number };
+  serviceOptions?: FbServiceOption[];
+  dynamicColumnsByService?: Record<string, FbDynamicColumn[]>;
+  staticColumnsByService?: Record<string, string[]>;
 };
 
 export type FbInboxParams = {
@@ -167,7 +184,7 @@ export type OfficerFormData = {
     statusCode: string;
     txnStatus: string;
     created: string;
-    bifurcationDetails?: any[];
+    bifurcationDetails?: unknown[];
   } | null;
   previousSnapshots?: {
     fromProcessName: string;
@@ -222,3 +239,58 @@ export const useFbCounts = (enabled = true) =>
       return res.data;
     },
   });
+
+export type UserDashboardPreference = {
+  id?: string;
+  tenantId?: number | null;
+  roleId?: number | null;
+  serviceId?: string | null;
+  dashboardKey: string;
+  columnOrder: string[];
+  visibleColumns: string[];
+  sortOrder: 'fifo' | 'lifo' | null;
+  createdAt: string | null;
+  updatedAt: string | null;
+};
+
+export type SaveUserDashboardPreferencePayload = {
+  dashboardKey?: string;
+  serviceId: string;
+  columnOrder: string[];
+  visibleColumns: string[];
+  sortOrder?: 'fifo' | 'lifo' | null;
+};
+
+export const useUserDashboardPreference = (
+  serviceId?: string,
+  dashboardKey = 'fb-dashboard',
+  enabled = true,
+) =>
+  useQuery<UserDashboardPreference>({
+    queryKey: ['user-dashboard-preference', dashboardKey, serviceId || ''],
+    enabled: enabled && !!serviceId,
+    queryFn: async () => {
+      const qs = new URLSearchParams();
+      qs.set('dashboardKey', dashboardKey);
+      qs.set('serviceId', String(serviceId || ''));
+      const res = await apiClient.get(`/fb-dashboard/user-dashboard-preference?${qs.toString()}`);
+      return res.data;
+    },
+  });
+
+export const useSaveUserDashboardPreference = () => {
+  const queryClient = useQueryClient();
+
+  return useMutation<UserDashboardPreference, Error, SaveUserDashboardPreferencePayload>({
+    mutationFn: async (payload) => {
+      const res = await apiClient.post('/fb-dashboard/user-dashboard-preference', payload);
+      return res.data;
+    },
+    onSuccess: (data) => {
+      queryClient.setQueryData(
+        ['user-dashboard-preference', data.dashboardKey, data.serviceId || ''],
+        data,
+      );
+    },
+  });
+};
