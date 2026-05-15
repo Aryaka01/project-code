@@ -212,7 +212,7 @@ export default function NmcDashboard() {
 
       {/* Appointment Calendar — Verifier only (role 260), collapsed by default */}
       {isVerifier && (
-        <div style={{ marginBottom: '1.5rem' }}>
+        <div style={{ marginBottom: '1.5rem', display: 'none' }}>
           <button
             onClick={() => setCalendarOpen(v => !v)}
             style={{
