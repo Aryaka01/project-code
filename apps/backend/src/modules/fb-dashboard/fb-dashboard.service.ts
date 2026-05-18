@@ -2821,6 +2821,11 @@ export class FbDashboardService {
       return array.reduce((sum, item) => sum + (Number(item[fieldKey]) || 0), 0);
     });
 
+    // Register custom JEXL function for ceiling value
+    jexl.addFunction('ceil', (value) => {
+      return Math.ceil(Number(value));
+    });
+
     const calculatedBifurcations: any[] = [];
     let totalAmount = 0;
 
