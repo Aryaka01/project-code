@@ -234,6 +234,59 @@ export default function ApplicationFormPage() {
     const isAgentRegistrationFlow = String(serviceId || '').startsWith(AGENT_REGISTRATION_SERVICE_PREFIX);
 
     const MARRIAGE_SERVICE_IDS = new Set(['968.0', '968']);
+    const WITNESS_AGE_FIELD_CODES = new Set(['UK-FCL-04295_0', 'UK-FCL-04296_0', 'UK-FCL-04297_0']);
+    const getMarriageFieldHelpText = (field: any, ancestorLabels: string[] = []) => {
+        const labels = [
+            field?.label,
+            field?.name,
+            field?.field_code,
+            field?.fieldCode,
+            ...ancestorLabels,
+        ].filter(Boolean).map((item) => String(item).trim());
+
+        const normalized = labels.join(' ').trim().toLowerCase();
+        if (!normalized) return undefined;
+
+        if (
+            WITNESS_AGE_FIELD_CODES.has(String(field?.field_code || '').trim()) ||
+            WITNESS_AGE_FIELD_CODES.has(String(field?.fieldCode || '').trim())
+        ) {
+            return 'Witness age should be above 21 at the time of marriage.';
+        }
+
+        const roleMatcher = /\b(bride|groom|witness|priest)\b/;
+        const hasMarriageRole = roleMatcher.test(normalized);
+        const hasMarriageContext = normalized.includes('marriage') || normalized.includes('marital');
+        const hasAgeToken = /\bage\b/.test(normalized);
+        const hasPhotoToken = normalized.includes('passport') && (normalized.includes('photograph') || normalized.includes('photo'));
+        const hasDobToken = normalized.includes('age at date of marriage') || normalized.includes('date of birth') || normalized.includes('dob');
+
+        const isBrideOrGroomPassportUpload = hasPhotoToken && (hasMarriageRole || hasMarriageContext) && (normalized.includes('groom') || normalized.includes('bride'));
+        const isMarriageAgeField = hasAgeToken && (hasMarriageRole || hasMarriageContext);
+        const isMarriageDateField = hasDobToken && (hasMarriageRole || hasMarriageContext);
+
+        if (isBrideOrGroomPassportUpload) {
+            return 'Upload the required passport-size photograph here. It will be attached to the Marriage Registration application.';
+        }
+
+        if (isMarriageAgeField || isMarriageDateField) {
+            if (normalized.includes('bride')) {
+                return 'Bride age should be above 18 at the time of marriage.';
+            }
+            if (normalized.includes('groom')) {
+                return 'Groom age should be above 21 at the time of marriage.';
+            }
+            if (normalized.includes('witness')) {
+                return 'Witness age should be above 21 at the time of marriage.';
+            }
+            if (normalized.includes('priest')) {
+                return 'Priest age should be above 21 at the time of marriage.';
+            }
+            return 'Applicant age should be above 18 at the time of marriage.';
+        }
+
+        return undefined;
+    };
     const marriageFallbackPopupConfig = useMemo<PopupConfig | null>(() => {
         if (!serviceId || !MARRIAGE_SERVICE_IDS.has(serviceId)) return null;
 
@@ -335,7 +388,12 @@ export default function ApplicationFormPage() {
                         'Self Declaration Letter of Bride & Groom (Attested copy)',
                         'Colored Photo of Marriage Ceremony',
                     ],
-                    spacing: 'mb-4',
+                    spacing: 'mb-2',
+                },
+                {
+                    type: 'paragraph',
+                    content: 'Note: Passport-size photographs uploaded here will be attached to the Marriage Registration application.',
+                    muted: true,
                 },
                 {
                     type: 'paragraph',
@@ -352,6 +410,7 @@ export default function ApplicationFormPage() {
                         '3. Make Online Payment - Pay scrutiny fees and get appointment date & time',
                         '4. Visit Office for Verification - Visit registrar office with original documents',
                         '5. Approval & Certificate Issued - Certificate issued after approval',
+                        '6. Physical visit with original documents is compulsory to complete the marriage registration process',
                     ],
                     spacing: 'mb-0',
                 },
@@ -366,9 +425,70 @@ export default function ApplicationFormPage() {
         [config?.popupData, marriageFallbackPopupConfig]
     );
 
+    const applyMarriageFieldLevelHelpText = (field: any, ancestorLabels: string[] = []) => {
+        if (!MARRIAGE_SERVICE_IDS.has(serviceId)) return field;
+        const existingHelpText = field?.help_text || field?.helpText;
+        const additionalHelpText = getMarriageFieldHelpText(field, ancestorLabels);
+        const helpTextValue = existingHelpText || additionalHelpText;
+
+        const transformedField = {
+            ...field,
+            help_text: helpTextValue,
+            helpText: field?.helpText ?? helpTextValue,
+        };
+
+        if (Array.isArray(field?.add_more_groups)) {
+            const currentAncestorLabels = [
+                ...ancestorLabels,
+                field?.label,
+                field?.name,
+                field?.field_code,
+                field?.fieldCode,
+            ].filter(Boolean).map((item) => String(item).trim());
+
+            transformedField.add_more_groups = field.add_more_groups.map((group: any) => {
+                const groupAncestorLabels = [
+                    ...currentAncestorLabels,
+                    group?.label,
+                    group?.name,
+                ].filter(Boolean).map((item) => String(item).trim());
+
+                return {
+                    ...group,
+                    columns: Array.isArray(group.columns)
+                        ? group.columns.map((col: any) => applyMarriageFieldLevelHelpText(col, groupAncestorLabels))
+                        : group.columns,
+                    fields: Array.isArray(group.fields)
+                        ? group.fields.map((nestedField: any) => applyMarriageFieldLevelHelpText(nestedField, groupAncestorLabels))
+                        : group.fields,
+                };
+            });
+        }
+
+        return transformedField;
+    };
+
+    const applyMarriageHelpTextToConfig = (configToTransform: any) => ({
+        ...configToTransform,
+        pages: Array.isArray(configToTransform.pages)
+            ? configToTransform.pages.map((page: any) => ({
+                ...page,
+                categories: Array.isArray(page.categories)
+                    ? page.categories.map((category: any) => ({
+                        ...category,
+                        fields: Array.isArray(category.fields)
+                            ? category.fields.map((field: any) => applyMarriageFieldLevelHelpText(field))
+                            : [],
+                    }))
+                    : [],
+            }))
+            : configToTransform.pages,
+    });
+
     const effectiveConfig = useMemo(() => {
         if (!config) return config;
-        if (!isAgentRegistrationFlow) return config;
+
+        if (!isAgentRegistrationFlow) return applyMarriageHelpTextToConfig(config);
 
         const approvedProjectOptions = approvedProjects.map((project) => {
             const label =
@@ -378,7 +498,7 @@ export default function ApplicationFormPage() {
             return { label, value };
         }).filter((option) => option.value);
 
-        return {
+        const transformedConfig = {
             ...config,
             pages: Array.isArray(config?.pages)
                 ? config.pages.map((page: any) => ({
@@ -392,8 +512,8 @@ export default function ApplicationFormPage() {
                                         const existingRules =
                                             typeof field?.validation_rule === 'string'
                                                 ? (() => {
-                                                    try { return JSON.parse(field.validation_rule); } catch { return {}; }
-                                                })()
+                                                      try { return JSON.parse(field.validation_rule); } catch { return {}; }
+                                                  })()
                                                 : (field?.validation_rule || {});
                                         return {
                                             ...field,
@@ -433,7 +553,9 @@ export default function ApplicationFormPage() {
                 }))
                 : config?.pages,
         };
-    }, [approvedProjects, config, initialData?.fields, isAgentRegistrationFlow]);
+
+        return applyMarriageHelpTextToConfig(transformedConfig);
+    }, [approvedProjects, config, initialData?.fields, isAgentRegistrationFlow, serviceId, MARRIAGE_SERVICE_IDS]);
 
     const pageTitle =
         effectiveConfig?.serviceName ||

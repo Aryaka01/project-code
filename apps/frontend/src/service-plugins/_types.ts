@@ -71,6 +71,15 @@ isCategoryVisible?: (
     values: Record<string, any>,
   ) => boolean | undefined;
 
+getFieldMeta?: (
+    fieldCode: string,
+    values: any
+  ) => {
+    helperText?: string;
+    helperTextStyle?: Record<string, any>;
+  };
+
+
   /**
    * Provide a default value for a field when the form initializes.
    * Return the default value, or undefined if no default should be set.
