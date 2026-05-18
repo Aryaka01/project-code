@@ -143,10 +143,8 @@ function TransactionHistoryModal({ isOpen, onClose, timeline, loading }: { isOpe
                       </div>
 
                       {/* Details Grid */}
-                      <div style={{
-                        display: 'grid',
-                        gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
-                        gap: '1rem'
+                      <div className="d-grid g-3" style={{
+                        gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))'
                       }}>
                         {/* Date */}
                         <div>
@@ -272,13 +270,13 @@ function TransactionHistoryModal({ isOpen, onClose, timeline, loading }: { isOpe
 function Accordion({ title, defaultOpen = false, children }: { title: string; defaultOpen?: boolean; children: React.ReactNode }) {
   const [open, setOpen] = useState(defaultOpen);
   return (
-    <div style={{ background: '#fff', border: '1px solid #e5e7eb', borderRadius: 10, marginBottom: '1.25rem', boxShadow: '0 1px 3px rgba(0,0,0,0.06)', overflow: 'hidden' }}>
+    <div className="rounded-4 bg-white overflow-hidden" style={{ border: '1px solid #e5e7eb', marginBottom: '1.25rem', boxShadow: '0 1px 3px rgba(0,0,0,0.06)' }}>
       <button
         onClick={() => setOpen((v) => !v)}
-        style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '1rem 1.5rem', background: 'none', border: 'none', cursor: 'pointer', textAlign: 'left' }}
+        className="w-100 d-flex align-items-center justify-content-between py-3 px-4 bg-transparent border-0 cursor-pointer text-start"
       >
         <span style={{ fontSize: '1rem', fontWeight: 700, color: '#111827' }}>{title}</span>
-        <span style={{ fontSize: '1.1rem', color: '#6b7280', transition: 'transform 0.2s', display: 'inline-block', transform: open ? 'rotate(180deg)' : 'rotate(0deg)' }}>▾</span>
+        <span className="d-inline-block" style={{ fontSize: '1.1rem', color: '#6b7280', transition: 'transform 0.2s', transform: open ? 'rotate(180deg)' : 'rotate(0deg)' }}>▾</span>
       </button>
       {open && (
         <div style={{ padding: '0 1.5rem 1.25rem', borderTop: '1px solid #f3f4f6' }}>
@@ -579,12 +577,12 @@ export default function FbApplicationViewPage() {
         }
       `}</style>
 
-      <main className="print-container" style={{ padding: '1.5rem', minHeight: '100vh' }}>
+      <main className="application-detail-wrap print-container">
 
         {/* Header */}
-        <div className="no-print mb-2 d-flex justify-content-between align-items-center" style={{ flexWrap: 'wrap', gap: 12, }}>
+        <div className="no-print mb-2 d-flex justify-content-between align-items-center flex-wrap g-3">
           <div>
-            <button onClick={() => router.back()} className="d-none" style={{ background: 'none', border: 'none', color: '#6b7280', cursor: 'pointer', fontSize: '0.875rem', padding: 0, marginBottom: 6 }}>
+            <button onClick={() => router.back()} className="d-none bg-transparent border-0 text-secondary fs-6 p-0 mb-1 cursor-pointer">
               ← Back
             </button>
             <small className="text-primary">NOC Issuance</small>
@@ -593,10 +591,11 @@ export default function FbApplicationViewPage() {
             </h2>
           </div>
           <img src="/img/line-art.png" alt="Logo" />
-          <div style={{ display: 'none', gap: 10 }}>
+          <div className="d-none g-2">
             <button
               onClick={() => window.open(`/en/department/fb-dashboard/application/${submissionId}/print`, '_blank')}
-              style={{ background: '#fff', color: '#374151', border: '1px solid #d1d5db', borderRadius: 7, padding: '9px 20px', fontWeight: 600, fontSize: '0.875rem', cursor: 'pointer' }}
+              className="bg-white rounded-3 py-2 px-4 fw-semibold cursor-pointer"
+              style={{ color: '#374151', border: '1px solid #d1d5db', fontSize: '0.875rem' }}
             >
               🖨️ Print / PDF
             </button>
@@ -604,56 +603,30 @@ export default function FbApplicationViewPage() {
         </div>
 
         {isLoading ? (
-          <div style={{ background: '#fff', borderRadius: 10, padding: '3rem', textAlign: 'center', color: '#9ca3af' }}>Loading…</div>
+          <div className="bg-white text-center rounded-4 p-5" style={{ color: '#9ca3af' }}>Loading…</div>
         ) : (
           <>
             {/* Meta card */}
-            <div className="task-status-wrap bg-white" style={{
-              border: '1px solid #BBC3C8',
-              borderRadius: 16,
-              padding: '1.75rem',
-              marginBottom: '1.5rem',
-              boxShadow: '0 4px 40px 0 rgba(122,30,28,0.15)',
-              position: 'relative',
-              overflow: 'hidden'
-            }}>
+            <div className="task-status-wrap bg-white positioo-relative rounded-4">
               <div className="d-flex justify-content-between align-items-center mb-4">
                 <h3>Task Status</h3>
                 <div className="d-flex justify-content-between gap-3 align-items-center">
                   <button
                       onClick={() => setShowHistoryModal(true)}
-                      className="text-primary me-2"
+                      className="btn-outline-primary me-2 rounded-3 py-2 px-3"
                       style={{
-                        color: '#fff',
-                        border: '1px solid var(--primary-color)',
-                        borderRadius: 8,
-                        backgroundColor: '#FFFFFF',
-                        padding: '6px 14px',
-                        fontSize: '0.75rem',
-                        fontWeight: 600,
-                        cursor: 'pointer',
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: 6,
-                      }}
-                      onMouseOver={(e) => {
-                        e.currentTarget.style.background = 'var(--primary-color)';
-                        e.currentTarget.style.color = '#FFFFFF';
-                      }}
-                      onMouseOut={(e) => {
-                        e.currentTarget.style.background = '#FFFFFF';
-                        e.currentTarget.style.color = 'var(--primary-color)';
+                        fontSize: '0.75rem'
                       }}
                     >
                       View History
                     </button>
-                    <span style={{ background:'#BBC3C8', width:1, height:24, display:'inline-block' }}></span>
+                    <span className="d-inline-block separator" style={{ background:'#BBC3C8', width:1, height:24 }}></span>
                     <a href="">                      
                       <svg width="19" height="17" viewBox="0 0 19 17" fill="none" xmlns="http://www.w3.org/2000/svg">
                         <path d="M5.51925 16.6923C5.02208 16.6923 4.5965 16.5153 4.2425 16.1613C3.8885 15.8073 3.7115 15.3817 3.7115 14.8845V12.6923H1.80775C1.31058 12.6923 0.885 12.5153 0.531 12.1613C0.177 11.8073 0 11.3817 0 10.8845V7C0 6.29167 0.242 5.69792 0.726 5.21875C1.21 4.73958 1.80133 4.5 2.5 4.5H15.923C16.6313 4.5 17.2251 4.73958 17.7043 5.21875C18.1834 5.69792 18.423 6.29167 18.423 7V10.8845C18.423 11.3817 18.246 11.8073 17.892 12.1613C17.538 12.5153 17.1124 12.6923 16.6153 12.6923H14.7115V14.8845C14.7115 15.3817 14.5345 15.8073 14.1805 16.1613C13.8265 16.5153 13.4009 16.6923 12.9038 16.6923H5.51925ZM1.80775 11.1923H3.7115C3.72433 10.7064 3.90583 10.2901 4.256 9.94325C4.60633 9.59642 5.02742 9.423 5.51925 9.423H12.9038C13.3956 9.423 13.8166 9.59642 14.1668 9.94325C14.5171 10.2901 14.6987 10.7064 14.7115 11.1923H16.6153C16.7051 11.1923 16.7788 11.1634 16.8365 11.1058C16.8942 11.0481 16.923 10.9743 16.923 10.8845V7C16.923 6.71667 16.8272 6.47917 16.6355 6.2875C16.4438 6.09583 16.2063 6 15.923 6H2.5C2.21667 6 1.97917 6.09583 1.7875 6.2875C1.59583 6.47917 1.5 6.71667 1.5 7V10.8845C1.5 10.9743 1.52883 11.0481 1.5865 11.1058C1.64417 11.1634 1.71792 11.1923 1.80775 11.1923ZM13.2115 4.5V1.80775C13.2115 1.71792 13.1827 1.64417 13.125 1.5865C13.0673 1.52883 12.9936 1.5 12.9038 1.5H5.51925C5.42942 1.5 5.35567 1.52883 5.298 1.5865C5.24033 1.64417 5.2115 1.71792 5.2115 1.80775V4.5H3.7115V1.80775C3.7115 1.31058 3.8885 0.885 4.2425 0.531C4.5965 0.177 5.02208 0 5.51925 0H12.9038C13.4009 0 13.8265 0.177 14.1805 0.531C14.5345 0.885 14.7115 1.31058 14.7115 1.80775V4.5H13.2115ZM15.0193 8.5C15.3026 8.5 15.5401 8.40417 15.7318 8.2125C15.9234 8.02083 16.0193 7.78333 16.0193 7.5C16.0193 7.21667 15.9234 6.97917 15.7318 6.7875C15.5401 6.59583 15.3026 6.5 15.0193 6.5C14.7359 6.5 14.4984 6.59583 14.3068 6.7875C14.1151 6.97917 14.0193 7.21667 14.0193 7.5C14.0193 7.78333 14.1151 8.02083 14.3068 8.2125C14.4984 8.40417 14.7359 8.5 15.0193 8.5ZM13.2115 14.8845V11.2308C13.2115 11.1409 13.1827 11.0672 13.125 11.0095C13.0673 10.9518 12.9936 10.923 12.9038 10.923H5.51925C5.42942 10.923 5.35567 10.9518 5.298 11.0095C5.24033 11.0672 5.2115 11.1409 5.2115 11.2308V14.8845C5.2115 14.9743 5.24033 15.0481 5.298 15.1058C5.35567 15.1634 5.42942 15.1923 5.51925 15.1923H12.9038C12.9936 15.1923 13.0673 15.1634 13.125 15.1058C13.1827 15.0481 13.2115 14.9743 13.2115 14.8845Z" fill="#E98B17"/>
                       </svg>
                     </a>
-                    <span style={{ background:'#BBC3C8', width:1, height:24, display:'inline-block' }}></span>
+                    <span className="d-inlin-block" style={{ background:'#BBC3C8', width:1, height:24 }}></span>
                     <a href="">                      
                       <svg width="15" height="19" viewBox="0 0 15 19" fill="none" xmlns="http://www.w3.org/2000/svg">
                         <path d="M8.25 11.15V7.5C8.25 7.28717 8.17817 7.109 8.0345 6.9655C7.891 6.82183 7.71283 6.75 7.5 6.75C7.28717 6.75 7.109 6.82183 6.9655 6.9655C6.82183 7.109 6.75 7.28717 6.75 7.5V11.15L5.427 9.8615C5.282 9.723 5.10892 9.65217 4.90775 9.649C4.70642 9.64583 4.52817 9.72183 4.373 9.877C4.22817 10.0218 4.15575 10.1974 4.15575 10.4038C4.15575 10.6103 4.22817 10.7859 4.373 10.9308L6.86725 13.425C7.04808 13.6057 7.259 13.696 7.5 13.696C7.741 13.696 7.95192 13.6057 8.13275 13.425L10.627 10.9308C10.7653 10.7923 10.8387 10.6208 10.847 10.4163C10.8553 10.2118 10.782 10.032 10.627 9.877C10.4885 9.7385 10.317 9.66667 10.1125 9.6615C9.908 9.65633 9.72817 9.723 9.573 9.8615L8.25 11.15ZM1.80775 19C1.30258 19 0.875 18.825 0.525 18.475C0.175 18.125 0 17.6974 0 17.1923V6.45975C0 6.21858 0.0468332 5.98683 0.1405 5.7645C0.234 5.542 0.362833 5.34875 0.527 5.18475L5.18475 0.527C5.34875 0.362834 5.542 0.234 5.7645 0.1405C5.98683 0.0468332 6.21858 0 6.45975 0H13.1923C13.6974 0 14.125 0.175 14.475 0.525C14.825 0.875 15 1.30258 15 1.80775V17.1923C15 17.6974 14.825 18.125 14.475 18.475C14.125 18.825 13.6974 19 13.1923 19H1.80775ZM1.80775 17.5H13.1923C13.2692 17.5 13.3398 17.4679 13.4038 17.4038C13.4679 17.3398 13.5 17.2693 13.5 17.1923V1.80775C13.5 1.73075 13.4679 1.66025 13.4038 1.59625C13.3398 1.53208 13.2692 1.5 13.1923 1.5H6.35L1.5 6.35V17.1923C1.5 17.2693 1.53208 17.3398 1.59625 17.4038C1.66025 17.4679 1.73075 17.5 1.80775 17.5ZM1.80775 17.5H1.5H13.5H1.80775Z" fill="#E98B17"/>
@@ -702,12 +675,12 @@ export default function FbApplicationViewPage() {
             {/* Merged Processing Form Accordion */}
             <Accordion title="Department processing form" defaultOpen={true}>
               {/* Application Details Section */}
-              <div className="ad-content" style={{ marginBottom: '2.5rem' }}>
+              <div className="ad-content">
 
                 {sections.length === 0 ? (
-                  <div style={{ color: '#9ca3af', fontSize: '0.875rem', paddingTop: '1rem' }}>No form data available.</div>
+                  <div className="pt-3" style={{ color: '#9ca3af', fontSize: '0.875rem' }}>No form data available.</div>
                 ) : (
-                  <div style={{ marginTop: '1rem' }}>
+                  <div className="mt-3">
                     {/* Group sections into pages (preserve order) */}
                     {(() => {
                       const pages = Array.from(
@@ -739,8 +712,7 @@ export default function FbApplicationViewPage() {
                                   <div className="ad-section-subtitle">{toTitleCase(section.subtitle)}</div>
                                 )}
 
-                                <div style={{
-                                  display: 'grid',
+                                <div className="d-grid" style={{
                                   gridTemplateColumns: 'repeat(auto-fill, minmax(400px, 1fr))',
                                   gap: '24px 48px',
                                   paddingBottom: '1.5rem',
@@ -754,12 +726,9 @@ export default function FbApplicationViewPage() {
                                     const displayValue = valueToString(f.value);
 
                                     return (
-                                      <div key={`${section.key}-${i}`} style={{
+                                      <div key={`${section.key}-${i}`} className="h-100 d-flex flex-column" style={{
                                         gridColumn,
-                                        display: 'flex',
-                                        flexDirection: 'column',
-                                        gap: 8,
-                                        height: '100%'
+                                        gap: 8
                                       }}>
                                         <label className="ad-input-label">
                                           {f.label}
@@ -792,17 +761,17 @@ export default function FbApplicationViewPage() {
                 {addMoreGroups.length > 0 && (
                   <div style={{ marginTop: '2rem' }}>
                     <div style={{ fontSize: '0.95rem', fontWeight: 600, color: '#374151', marginBottom: '1rem' }}>Additional Details Groups</div>
-                    <div style={{ marginTop: '1rem' }}>
+                    <div className="mt-3">
                       {addMoreGroups.map((group) => (
                         <div key={`addmore-${group.groupId}`} style={{ marginBottom: '1.25rem' }}>
                           <div style={{ fontWeight: 700, fontSize: '0.85rem', color: '#7c2d12', background: '#fff7ed', padding: '7px 14px', borderRadius: '6px 6px 0 0', borderBottom: '2px solid #fdba74' }}>
                             Additional Details Group {group.groupId}
                           </div>
-                          <div style={{ background: '#fff', border: '1px solid #e5e7eb', borderTop: 'none', borderRadius: '0 0 6px 6px', padding: '12px 14px', overflowX: 'auto' }}>
-                            <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 720 }}>
+                          <div className="bg-white border border-gray-300 border-t-0 rounded-b-lg p-3 overflow-x-auto">
+                            <table className="w-100" style={{ borderCollapse: 'collapse', minWidth: 720 }}>
                               <thead>
                                 <tr>
-                                  <th style={{ textAlign: 'left', padding: '8px 10px', borderBottom: '1px solid #e5e7eb', fontSize: '0.75rem', color: '#6b7280', textTransform: 'uppercase' }}>Row</th>
+                                  <th className="text-start" style={{ padding: '8px 10px', borderBottom: '1px solid #e5e7eb', fontSize: '0.75rem', color: '#6b7280', textTransform: 'uppercase' }}>Row</th>
                                   {group.columns.map((column) => (
                                     <th key={`${group.groupId}-${column.code}`} style={{ textAlign: 'left', padding: '8px 10px', borderBottom: '1px solid #e5e7eb', fontSize: '0.75rem', color: '#6b7280', textTransform: 'uppercase' }}>
                                       {column.label}
@@ -868,7 +837,7 @@ export default function FbApplicationViewPage() {
                   Department Action
                 </h3>
                 {loadingOfficerForm ? (
-                  <div style={{ padding: '2rem', textAlign: 'center', color: '#9ca3af', fontSize: '0.875rem' }}>Loading form configuration…</div>
+                  <div className="text-center" style={{ padding: '2rem', color: '#9ca3af', fontSize: '0.875rem' }}>Loading form configuration…</div>
                 ) : officerForm ? (
                   <FbOfficerForm
                     data={officerForm}
@@ -906,12 +875,12 @@ function RawFormData({ formData }: { formData: Record<string, unknown> }) {
 
   return (
     <div style={{ padding: '1rem 0' }}>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: '1rem' }}>
+      <div className="d-grid" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: '1rem' }}>
         {entries.map(([key, val]) => {
           const isObject = val && typeof val === 'object' && !Array.isArray(val);
 
           return (
-            <div key={key} style={{ padding: '12px', border: '1px solid #f3f4f6', borderRadius: 8, background: '#fff' }}>
+            <div key={key} className="p-3 border border-gray-300 rounded-lg bg-white">
               <div style={{ fontSize: '0.75rem', fontWeight: 700, color: '#6b7280', textTransform: 'uppercase', marginBottom: 6 }}>
                 {key.replace(/_/g, ' ')}
               </div>
