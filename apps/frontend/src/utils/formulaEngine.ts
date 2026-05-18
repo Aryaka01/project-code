@@ -32,9 +32,9 @@ export type FormulaConfig = {
 
 function _parseDate(val: string | number | null | undefined): Date | null {
   if (val === null || val === undefined || val === '') return null;
-  
+
   const valueStr = String(val).trim();
-  
+
   // Try ISO format first (2026-04-12 or 2026-04-12T...)
   if (valueStr.includes('-') && (valueStr.length === 10 || valueStr.includes('T'))) {
     try {
@@ -46,7 +46,7 @@ function _parseDate(val: string | number | null | undefined): Date | null {
       // Fall through to next format
     }
   }
-  
+
   // Try DD/MM/YYYY format (primary — changed from MM/DD/YYYY)
   try {
     const result = parse(valueStr, 'dd/MM/yyyy', new Date());
@@ -56,7 +56,7 @@ function _parseDate(val: string | number | null | undefined): Date | null {
   } catch (e) {
     // Fall through to next format
   }
-  
+
   // Try MM/DD/YYYY format (fallback for older data)
   try {
     const result = parse(valueStr, 'MM/dd/yyyy', new Date());
@@ -66,7 +66,7 @@ function _parseDate(val: string | number | null | undefined): Date | null {
   } catch (e) {
     // Fall through to next format
   }
-  
+
   // Fallback: try JavaScript's Date constructor
   try {
     const result = new Date(valueStr);
@@ -76,7 +76,7 @@ function _parseDate(val: string | number | null | undefined): Date | null {
   } catch (e) {
     // Do nothing
   }
-  
+
   return null;
 }
 
@@ -116,6 +116,36 @@ export function formulaHasDateFunctions(expression: string): boolean {
  *
  * Tokens can also be bare quoted strings, e.g. YEARS('2000-01-01', '2025-01-01')
  */
+function _parseNumeric(value: unknown): number {
+  if (value === null || value === undefined || value === '') return 0;
+  if (typeof value === 'number' && isFinite(value)) return value;
+  const str = String(value).replace(/,/g, '').trim();
+  const n = parseFloat(str);
+  return Number.isFinite(n) ? n : 0;
+}
+
+export function preprocessSumField(
+  expression: string,
+  fieldValues: Record<string, any>,
+): string {
+  return expression.replace(/sumField\s*\(\s*([A-Za-z0-9_]+)\s*,\s*(['"])([^'"]+)\2\s*\)/g, (
+    _,
+    groupName,
+    _quote,
+    fieldKey,
+  ) => {
+    const groupValue = fieldValues[groupName];
+    if (!Array.isArray(groupValue)) return '0';
+
+    const total = groupValue.reduce((acc: number, row: any) => {
+      if (!row || typeof row !== 'object') return acc;
+      return acc + _parseNumeric(row[fieldKey]);
+    }, 0);
+
+    return String(total);
+  });
+}
+
 export function preprocessDateFunctions(
   expression: string,
   fieldValues: Record<string, string | number>,
@@ -233,10 +263,13 @@ export async function evaluateFormula(
     // Dynamic import to avoid SSR issues and keep initial bundle light
     const { evaluate } = await import('mathjs');
 
-    // Step 1: resolve date functions (YEARS, MONTHS, DAYS, AGE) before mathjs sees them
-    const withDates = preprocessDateFunctions(expression, fieldValues);
+    // Step 1: resolve add-more helpers such as sumField
+    const withSum = preprocessSumField(expression, fieldValues);
 
-    // Step 2: replace remaining {{tokens}} (numeric fields) with safe var names
+    // Step 2: resolve date functions (YEARS, MONTHS, DAYS, AGE)
+    const withDates = preprocessDateFunctions(withSum, fieldValues);
+
+    // Step 3: replace remaining {{tokens}} (numeric fields) with safe var names
     const tokenMap = new Map<string, string>();
     const scope: Record<string, number> = {};
     let expr = withDates;
@@ -312,10 +345,13 @@ export function evaluateFormulaSync(
   }
 
   try {
-    // Step 1: resolve date functions (YEARS, MONTHS, DAYS, AGE) before mathjs sees them
-    const withDates = preprocessDateFunctions(expression, fieldValues);
+    // Step 1: resolve add-more helpers such as sumField
+    const withSum = preprocessSumField(expression, fieldValues);
 
-    // Step 2: replace remaining {{tokens}} (numeric fields) with safe var names
+    // Step 2: resolve date functions (YEARS, MONTHS, DAYS, AGE)
+    const withDates = preprocessDateFunctions(withSum, fieldValues);
+
+    // Step 3: replace remaining {{tokens}} (numeric fields) with safe var names
     const tokenMap = new Map<string, string>();
     const scope: Record<string, number> = {};
     let expr = withDates;

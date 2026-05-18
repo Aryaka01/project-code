@@ -102,9 +102,9 @@ function isEmptyValue(v: any) {
 // Helper to parse dates in multiple formats
 function parseDateValue(value: any): Date | null {
     if (!value) return null;
-    
+
     const valueStr = String(value).trim();
-    
+
     // Try ISO format first (2026-04-12)
     if (valueStr.includes('-') && valueStr.length === 10) {
         try {
@@ -116,21 +116,21 @@ function parseDateValue(value: any): Date | null {
             // Fall through to next format
         }
     }
-    
+
     // Try DD/MM/YYYY format
     try {
         return parse(valueStr, 'dd/MM/yyyy', new Date());
     } catch (e) {
         // Fall through to next format
     }
-    
+
     // Try MM/DD/YYYY format
     try {
         return parse(valueStr, 'MM/dd/yyyy', new Date());
     } catch (e) {
         // Fall through to next format
     }
-    
+
     // Fallback: try JavaScript's Date constructor
     try {
         const result = new Date(valueStr);
@@ -140,7 +140,7 @@ function parseDateValue(value: any): Date | null {
     } catch (e) {
         // Do nothing
     }
-    
+
     return null;
 }
 
@@ -850,7 +850,7 @@ export function FormRenderer({
     // When service/initialData changes, immediately apply plugin defaults to override old values
     useEffect(() => {
         if (!plugin?.getFieldDefaultValue || !allFields.length) return;
-        
+
         // When initialData changes (service changed), reapply defaults even if fields have values
         const serviceDefaults: Record<string, any> = {};
         let hasServiceDefaults = false;
@@ -1465,7 +1465,7 @@ export function FormRenderer({
             return rules.message || `${field.label || 'This field'} must be a valid Aadhaar number`;
         }
 
-        // Number field: digit-count based min/max + regex
+        // Number field: digit-count based min/max + regex + formula-based min/max
         if (inputType === 'number' && value !== null && value !== undefined && value !== '') {
             // Value may be stored as string (when max_length InputText mode) or as number
             const strVal = String(value).replace(/\D/g, ''); // keep only digits
@@ -1479,6 +1479,65 @@ export function FormRenderer({
             if (typeof max === 'number' && digitCount > max) {
                 return `${field.label || 'This field'} must be at most ${max} digit${max > 1 ? 's' : ''}`;
             }
+
+            // Formula-based min value validation
+            const minValueFormula = rules.min_value_formula || rules.minValueFormula;
+            if (minValueFormula && typeof minValueFormula === 'string') {
+                try {
+                    // Build formula context with formData and additionalDetailsGroup variables
+                    const formulaContext: any = {
+                        formData: { ...values },
+                    };
+                    // Add additionalDetailsGroup{id} from addMoreValues
+                    if (addMoreValues && typeof addMoreValues === 'object') {
+                        Object.keys(addMoreValues).forEach(groupId => {
+                            formulaContext[`additionalDetailsGroup${groupId}`] = addMoreValues[groupId];
+                        });
+                    }
+
+                    // console.log(`[validateField MIN] Field: ${field.field_code}, Formula: ${minValueFormula}, Context:`, formulaContext);
+                    const formulaResult = evaluateFormulaSync(minValueFormula, formulaContext);
+                    // console.log(`[validateField MIN] Result:`, formulaResult);
+
+                    if (formulaResult.error === null && typeof formulaResult.value === 'number') {
+                        const numericValue = Number(value);
+                        // console.log(`[validateField MIN] Checking: ${numericValue} < ${formulaResult.value}`);
+                        if (numericValue < formulaResult.value) {
+                            return `${field.label || 'This field'} must be at least ${formulaResult.value}`;
+                        }
+                    }
+                } catch (e) {
+                    console.warn(`Formula evaluation failed for min_value_formula on field ${field.field_code}:`, e);
+                }
+            }
+
+            // Formula-based max value validation
+            const maxValueFormula = rules.max_value_formula || rules.maxValueFormula;
+            if (maxValueFormula && typeof maxValueFormula === 'string') {
+                try {
+                    // Build formula context with formData and additionalDetailsGroup variables
+                    const formulaContext: any = {
+                        formData: { ...values },
+                    };
+                    // Add additionalDetailsGroup{id} from addMoreValues
+                    if (addMoreValues && typeof addMoreValues === 'object') {
+                        Object.keys(addMoreValues).forEach(groupId => {
+                            formulaContext[`additionalDetailsGroup${groupId}`] = addMoreValues[groupId];
+                        });
+                    }
+
+                    const formulaResult = evaluateFormulaSync(maxValueFormula, formulaContext);
+                    if (formulaResult.error === null && typeof formulaResult.value === 'number') {
+                        const numericValue = Number(value);
+                        if (numericValue > formulaResult.value) {
+                            return `${field.label || 'This field'} must be at most ${formulaResult.value}`;
+                        }
+                    }
+                } catch (e) {
+                    console.warn(`Formula evaluation failed for max_value_formula on field ${field.field_code}:`, e);
+                }
+            }
+
             const numPattern = rules.regex || rules.pattern || field.pattern;
             if (numPattern) {
                 try {
@@ -1544,7 +1603,7 @@ export function FormRenderer({
         }
 
         return '';
-    }, [plugin, values]);
+    }, [plugin, values, addMoreValues]);
 
     const validatePageAtIndex = useCallback((pageIndex: number) => {
         const targetPage = pages[pageIndex];
@@ -1582,8 +1641,17 @@ export function FormRenderer({
                 field.add_more_groups?.forEach((g: any) => {
                     const rows = addMoreValues[g.id] || [];
                     const groupIssues: string[] = [];
-                    if (rows.length < (g.min_rows || 0)) valid = false;
-                    if (typeof g.max_rows === 'number' && rows.length > Number(g.max_rows)) valid = false;
+                    const minRows = g.min_rows || 0;
+                    const maxRows = g.max_rows || null;
+
+                    if (minRows > 0 && rows.length < minRows) {
+                        valid = false;
+                        nextAddMoreGroupErrors[g.id] = `At least ${minRows} row(s) required.`;
+                    }
+                    if (maxRows && rows.length > maxRows) {
+                        valid = false;
+                        nextAddMoreGroupErrors[g.id] = `Maximum ${maxRows} row(s) allowed.`;
+                    }
 
                     const stage: 'page_save' | 'submit' = pageIndex === pages.length - 1 ? 'submit' : 'page_save';
                     const dynamic = getEffectiveAddMoreConstraint(g.id, stage);
@@ -1757,39 +1825,39 @@ export function FormRenderer({
             // But NOT if this is just a label-to-value conversion for the same selection
             const oldVal = p[code];
             const isLabelConversion =
-              typeof oldVal === 'string' &&
-              oldVal.length > 0 &&
-              typeof val === 'string' &&
-              val.length > 0 &&
-              oldVal !== val;
+                typeof oldVal === 'string' &&
+                oldVal.length > 0 &&
+                typeof val === 'string' &&
+                val.length > 0 &&
+                oldVal !== val;
 
             // If this might be a label-to-value conversion, check if the field is a dropdown
             let shouldSkipClearingChildren = false;
             if (isLabelConversion) {
-              const fieldMeta = allFields.find((f: any) => f.field_code === code);
-              if (fieldMeta && (fieldMeta.master_code || fieldMeta.option_config?.master_table_id)) {
-                // This is a dropdown field converting label to value, preserve cascading children
-                shouldSkipClearingChildren = true;
-              }
+                const fieldMeta = allFields.find((f: any) => f.field_code === code);
+                if (fieldMeta && (fieldMeta.master_code || fieldMeta.option_config?.master_table_id)) {
+                    // This is a dropdown field converting label to value, preserve cascading children
+                    shouldSkipClearingChildren = true;
+                }
             }
 
             if (!shouldSkipClearingChildren) {
-              const queue = [code];
-              const visited = new Set<string>();
-              while (queue.length) {
-                  const changedCode = queue.shift()!;
-                  if (visited.has(changedCode)) continue;
-                  visited.add(changedCode);
+                const queue = [code];
+                const visited = new Set<string>();
+                while (queue.length) {
+                    const changedCode = queue.shift()!;
+                    if (visited.has(changedCode)) continue;
+                    visited.add(changedCode);
 
-                  allFields.forEach((f: any) => {
-                      const pId = f?.option_config?.parent_builder_field_id;
-                      if (!pId) return;
-                      const pCode = fieldIdToCode.get(Number(pId));
-                      if (pCode !== changedCode) return;
-                      if (next[f.field_code] !== undefined) delete next[f.field_code];
-                      queue.push(f.field_code);
-                  });
-              }
+                    allFields.forEach((f: any) => {
+                        const pId = f?.option_config?.parent_builder_field_id;
+                        if (!pId) return;
+                        const pCode = fieldIdToCode.get(Number(pId));
+                        if (pCode !== changedCode) return;
+                        if (next[f.field_code] !== undefined) delete next[f.field_code];
+                        queue.push(f.field_code);
+                    });
+                }
             }
 
             return next;
@@ -2772,8 +2840,10 @@ export function FormRenderer({
                                                     <div
                                                         className="mt-2"
                                                     >
-                                                        <div style={{ fontWeight: 400,
-                                                            color: textColor, lineHeight: 1.25 }}>
+                                                        <div style={{
+                                                            fontWeight: 400,
+                                                            color: textColor, lineHeight: 1.25
+                                                        }}>
                                                             {p.name || `Page ${idx + 1}`}
                                                         </div>
                                                         <small className="d-none" style={{ color: labelColor, transition: 'color 0.2s ease' }}>Step {idx + 1}</small>
@@ -2819,7 +2889,7 @@ export function FormRenderer({
                             {activePage?.categories?.map((cat: any) => (
                                 <div key={cat.id} className="rounded-lg" style={{ borderColor: '#e5e7eb' }}>
                                     <div className="">
-                                        <h4 className="fw-semibold pb-3 mb-4" style={{ borderColor: '#e5e7eb', fontSize: '1rem', color:'#5E6B6D', fontWeight:'500' }}>{cat.name}</h4>
+                                        <h4 className="fw-semibold pb-3 mb-4" style={{ borderColor: '#e5e7eb', fontSize: '1rem', color: '#5E6B6D', fontWeight: '500' }}>{cat.name}</h4>
                                         <div className="row g-4">
                                             {cat.fields.map((field: any) => (
                                                 <div key={field.id} className={field.input_type === 'addmore' ? "col-12 mt-2" : `col-12 ${BOOTSTRAP_SPANS[field.grid_span || 12]}`}>
