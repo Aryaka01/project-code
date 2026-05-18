@@ -1490,8 +1490,8 @@ export function FormRenderer({
                     };
                     // Add additionalDetailsGroup{id} from addMoreValues
                     if (addMoreValues && typeof addMoreValues === 'object') {
-                        Object.keys(addMoreValues).forEach(groupId => {
-                            formulaContext[`additionalDetailsGroup${groupId}`] = addMoreValues[groupId];
+                        Object.entries(addMoreValues).forEach(([groupId, groupValue]) => {
+                            formulaContext[`additionalDetailsGroup${groupId}`] = groupValue;
                         });
                     }
 
@@ -1521,8 +1521,8 @@ export function FormRenderer({
                     };
                     // Add additionalDetailsGroup{id} from addMoreValues
                     if (addMoreValues && typeof addMoreValues === 'object') {
-                        Object.keys(addMoreValues).forEach(groupId => {
-                            formulaContext[`additionalDetailsGroup${groupId}`] = addMoreValues[groupId];
+                        Object.entries(addMoreValues).forEach(([groupId, groupValue]) => {
+                            formulaContext[`additionalDetailsGroup${groupId}`] = groupValue;
                         });
                     }
 
@@ -1674,10 +1674,8 @@ export function FormRenderer({
                     }
 
                     rows.forEach((row: any, rIdx: number) => {
-                        const isRowEmpty = g.columns.every((col: any) => isEmptyValue(row[col.field_code]));
-                        const isOptionalEmptyRow = !g.min_rows && isRowEmpty;
-                        if (isOptionalEmptyRow) return;
-
+                        // Always validate mandatory fields in each row, even if the row appears empty
+                        // This ensures users cannot skip required fields by adding a row without filling it
                         g.columns.forEach((col: any) => {
                             const val = row[col.field_code];
                             const fieldKey = `${g.id}_${rIdx}_${col.field_code}`;
