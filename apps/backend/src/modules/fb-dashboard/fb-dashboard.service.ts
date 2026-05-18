@@ -2806,6 +2806,21 @@ export class FbDashboardService {
       formData,
       submissionDate: submission.applicationCreatedDate.toISOString().split('T')[0]
     };
+
+    // Add additionalDetailsGroup variables from addMore data
+    // e.g., formData.addMore["13"] becomes additionalDetailsGroup13
+    if (formData.addMore) {
+      Object.keys(formData.addMore).forEach(groupId => {
+        context[`additionalDetailsGroup${groupId}`] = formData.addMore[groupId];
+      });
+    }
+
+    // Register custom JEXL function to sum fields in addMore arrays
+    jexl.addFunction('sumField', (array, fieldKey) => {
+      if (!Array.isArray(array)) return 0;
+      return array.reduce((sum, item) => sum + (Number(item[fieldKey]) || 0), 0);
+    });
+
     const calculatedBifurcations: any[] = [];
     let totalAmount = 0;
 
