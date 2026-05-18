@@ -2241,6 +2241,23 @@ export function FormRenderer({
         const err = validateField(col, value);
         const showErr = Boolean(err) && (touched.has(fieldKey) || touched.has('ALL_PAGE'));
         const css = `w-100 ${showErr ? 'p-invalid' : ''}`;
+        const pluginFieldMeta = plugin?.getFieldMeta?.(col.field_code, values) ?? {};
+        const columnHelpText = String(pluginFieldMeta.helperText ?? col?.help_text ?? col?.helpText ?? '').trim() || undefined;
+        const columnHelpTextStyle = pluginFieldMeta.helperTextStyle;
+        const helpTextClassName = columnHelpTextStyle ? 'd-block mt-1' : columnHelpText && /should be above/i.test(columnHelpText)
+            ? 'text-danger'
+            : 'text-muted';
+
+        const renderAddMoreFieldMeta = () => (
+            <>
+                {showErr ? <small className="text-danger d-block mt-1">{err}</small> : null}
+                {columnHelpText ? (
+                    <small className={`${helpTextClassName}`} style={{ fontSize: '0.82rem', ...(columnHelpTextStyle || {}) }}>
+                        {columnHelpText}
+                    </small>
+                ) : null}
+            </>
+        );
 
         const isCascading = !!col.option_config?.master_table_id;
         if (isCascading) {
@@ -2267,7 +2284,7 @@ export function FormRenderer({
                         appendTo={appendTo}
                         isMulti={isMulti}
                     />
-                    {showErr ? <small className="text-danger d-block mt-1">{err}</small> : null}
+                    {renderAddMoreFieldMeta()}
                 </div>
             );
         }
@@ -2293,7 +2310,7 @@ export function FormRenderer({
                         appendTo={appendTo}
                         isMulti={inputType === 'multiselect'}
                     />
-                    {showErr ? <small className="text-danger d-block mt-1">{err}</small> : null}
+                    {renderAddMoreFieldMeta()}
                 </div>
             );
         }
@@ -2302,7 +2319,7 @@ export function FormRenderer({
             case 'textarea': return (
                 <div>
                     <InputTextarea className={css} value={value ?? ''} onChange={e => onAddMoreCellChange(groupId, rowIndex, col, e.target.value, groupColumns)} disabled={disabled} placeholder={col.placeholder} rows={2} autoResize />
-                    {showErr ? <small className="text-danger d-block mt-1">{err}</small> : null}
+                    {renderAddMoreFieldMeta()}
                 </div>
             );
             case 'number': {
@@ -2323,14 +2340,14 @@ export function FormRenderer({
                                 placeholder={col.placeholder}
                                 inputMode="numeric"
                             />
-                            {showErr ? <small className="text-danger d-block mt-1">{err}</small> : null}
+                            {renderAddMoreFieldMeta()}
                         </div>
                     );
                 }
                 return (
                     <div>
                         <InputNumber className={css} value={value !== null && value !== undefined && value !== '' ? Number(value) : null} onValueChange={e => onAddMoreCellChange(groupId, rowIndex, col, e.value, groupColumns)} disabled={disabled} useGrouping={false} placeholder={col.placeholder} />
-                        {showErr ? <small className="text-danger d-block mt-1">{err}</small> : null}
+                        {renderAddMoreFieldMeta()}
                     </div>
                 );
             }
@@ -2340,7 +2357,7 @@ export function FormRenderer({
                 return (
                     <div>
                         <Calendar className={css} value={parseDateValue(value)} onChange={e => onAddMoreCellChange(groupId, rowIndex, col, e.value ? format(e.value, 'dd/MM/yyyy') : null, groupColumns)} disabled={disabled} showIcon placeholder={col.placeholder} minDate={minDate} maxDate={maxDate} dateFormat="dd/mm/yy" locale="en" />
-                        {showErr ? <small className="text-danger d-block mt-1">{err}</small> : null}
+                        {renderAddMoreFieldMeta()}
                     </div>
                 );
             }
@@ -2350,26 +2367,26 @@ export function FormRenderer({
                 return (
                     <div>
                         <Calendar className={css} value={parseDateValue(value)} onChange={e => onAddMoreCellChange(groupId, rowIndex, col, e.value ? format(e.value, 'dd/MM/yyyy HH:mm') : null, groupColumns)} disabled={disabled} showIcon showTime placeholder={col.placeholder} minDate={minDate} maxDate={maxDate} dateFormat="dd/mm/yy" locale="en" />
-                        {showErr ? <small className="text-danger d-block mt-1">{err}</small> : null}
+                        {renderAddMoreFieldMeta()}
                     </div>
                 );
             }
             case 'select': return (
                 <div>
                     <Dropdown className={css} value={value ? String(value) : null} options={opts} onChange={e => onAddMoreCellChange(groupId, rowIndex, col, e.value, groupColumns)} disabled={disabled} placeholder={col.placeholder || "Select"} filter appendTo={appendTo} showClear />
-                    {showErr ? <small className="text-danger d-block mt-1">{err}</small> : null}
+                    {renderAddMoreFieldMeta()}
                 </div>
             );
             case 'multiselect': return (
                 <div>
                     <MultiSelect className={css} value={value ?? []} options={opts} onChange={e => onAddMoreCellChange(groupId, rowIndex, col, e.value, groupColumns)} disabled={disabled} placeholder={col.placeholder || "Select"} filter display="chip" appendTo={appendTo} />
-                    {showErr ? <small className="text-danger d-block mt-1">{err}</small> : null}
+                    {renderAddMoreFieldMeta()}
                 </div>
             );
             case 'checkbox': return (
                 <div>
                     <Checkbox checked={Boolean(value)} onChange={e => onAddMoreCellChange(groupId, rowIndex, col, e.checked, groupColumns)} disabled={disabled} />
-                    {showErr ? <small className="text-danger d-block mt-1">{err}</small> : null}
+                    {renderAddMoreFieldMeta()}
                 </div>
             );
             case 'file': {
@@ -2389,7 +2406,7 @@ export function FormRenderer({
                             ) : (
                                 <small className="text-muted">No file uploaded</small>
                             )}
-                            {showErr ? <small className="text-danger d-block">{err}</small> : null}
+                            {renderAddMoreFieldMeta()}
                         </div>
                     );
                 }
@@ -2411,14 +2428,14 @@ export function FormRenderer({
                         )}
                         {!isUploading && !storedPath && value instanceof File && <small className="text-success fw-bold"><i className="pi pi-check-circle me-1" /> {value.name}</small>}
                         {!!uploadError && <small className="text-danger d-block">{uploadError}</small>}
-                        {showErr ? <small className="text-danger d-block">{err}</small> : null}
+                        {renderAddMoreFieldMeta()}
                     </div>
                 );
             }
             default: return (
                 <div>
                     <InputText className={css} value={value ?? ''} onChange={e => onAddMoreCellChange(groupId, rowIndex, col, e.target.value, groupColumns)} disabled={disabled} placeholder={col.placeholder} />
-                    {showErr ? <small className="text-danger d-block mt-1">{err}</small> : null}
+                    {renderAddMoreFieldMeta()}
                 </div>
             );
         }
@@ -2529,6 +2546,9 @@ export function FormRenderer({
             return null;
         }
         const visible = computedOverrides[field.field_code]?.visible ?? true;
+        const pluginFieldMeta = plugin?.getFieldMeta?.(field.field_code, values) ?? {};
+        const fieldHelpText = String(pluginFieldMeta.helperText ?? field.help_text ?? '').trim() || undefined;
+        const fieldHelpTextStyle = pluginFieldMeta.helperTextStyle;
         if (!visible) return null;
         if (field.input_type === 'addmore') {
             const groups = field.add_more_groups ?? [];
@@ -2558,9 +2578,9 @@ export function FormRenderer({
                         <label className="form-label fw-semibold text-secondary d-flex align-items-center m-0" style={{ fontSize: '0.95rem' }}>
                             <span className="me-1">{field.label}</span>
                             {required && !readOnly && <span className="text-danger me-2">*</span>}
-                            {field.help_text && (
+                            {fieldHelpText && (
                                 <>
-                                    <i className="pi pi-question-circle text-primary cursor-pointer ms-1" id={`tooltip_${field.id}`} data-pr-tooltip={field.help_text} data-pr-position="top" style={{ fontSize: '1.1rem' }} />
+                                    <i className="pi pi-question-circle text-primary cursor-pointer ms-1" id={`tooltip_${field.id}`} data-pr-tooltip={fieldHelpText} data-pr-position="top" style={{ fontSize: '1.1rem' }} />
                                     <Tooltip target={`#tooltip_${field.id}`} />
                                 </>
                             )}
@@ -2652,6 +2672,14 @@ export function FormRenderer({
                             );
                         })}
                     </div>
+                )}
+                {fieldHelpText && (
+                    <small
+                        className={fieldHelpTextStyle ? 'd-block mt-2' : /should be above|should be greater|must be above/i.test(String(fieldHelpText)) ? 'text-danger d-block mt-2' : 'text-muted d-block mt-2'}
+                        style={{ fontSize: '0.82rem', ...(fieldHelpTextStyle || {}) }}
+                    >
+                        {fieldHelpText}
+                    </small>
                 )}
                 {errors[field.field_code] && (touched.has(field.field_code) || touched.has('ALL_PAGE')) && (
                     <small className="text-danger d-block mt-2 fw-medium"><i className="pi pi-exclamation-circle me-1"></i>{errors[field.field_code]}</small>

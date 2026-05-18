@@ -24,6 +24,11 @@ const NIKAHNAMA_TRANSLATION = 'UK-FCL-04020_0';
 // Religion conversion
 const CONVERSION_CERTIFICATE = 'UK-FCL-04022_0';
 const ADDITIONAL_DOCUMENTS_CATEGORY = 'UK-CAT-525_0';
+const WITNESS_OCCUPATION = 'UK-FCL-03290_0';
+const WITNESS_AGE_FIELD_1 = 'UK-FCL-04295_0';
+const WITNESS_AGE_FIELD_2 = 'UK-FCL-04296_0';
+const WITNESS_AGE_FIELD_3 = 'UK-FCL-04297_0';
+const WITNESS_AGE_FIELDS = new Set([WITNESS_AGE_FIELD_1, WITNESS_AGE_FIELD_2, WITNESS_AGE_FIELD_3]);
 
 /* =========================
    MARRIAGE INVITATION
@@ -31,6 +36,7 @@ const ADDITIONAL_DOCUMENTS_CATEGORY = 'UK-CAT-525_0';
 const MARRIAGE_INVITATION_FIELD = 'UK-FCL-03018_0'; // Yes/No field
 const UPLOAD_INVITATION_CARD_FIELD = 'UK-FCL-03019_0'; // add field code later (Upload field)
 const UPLOAD_GENERAL_STAMP_PAPER_FIELD = 'UK-FCL-04077_0'; // add field code later (Upload field)
+const UPLOAD_MANDAL_VALIDITY_FIELD = 'UK-FCL-04034_0';
 const DEFAULT_INVITATION_YES_VALUE = '3048';
 const APPLICANT_NAME_FIELD = 'UK-FCL-04059_0';
 /**
@@ -342,8 +348,21 @@ function shouldShowStampPaperUpload(values: Record<string, any>): boolean {
   return getInvitationAnswer(values[MARRIAGE_INVITATION_FIELD]) === 'no';
 }
 
+function shouldShowMandalValidityUpload(values: Record<string, any>): boolean {
+  if (!MARRIAGE_INVITATION_FIELD) return false;
+  return getInvitationAnswer(values[MARRIAGE_INVITATION_FIELD]) === 'no';
+}
+
 function hasText(value: unknown): boolean {
   return String(value ?? '').trim().length > 0;
+}
+
+function parseWitnessAgeValue(value: unknown): number | undefined {
+  if (value === null || value === undefined) return undefined;
+  const candidate = String(value).trim();
+  if (!candidate) return undefined;
+  const numeric = parseFloat(candidate.replace(/[^0-9.+-]+/g, ''));
+  return Number.isFinite(numeric) ? numeric : undefined;
 }
 
 function shouldDefaultInvitationToYes(values: Record<string, any> | undefined): boolean {
@@ -445,13 +464,29 @@ const plugin: ServiceFormPlugin = {
     ) {
       return shouldShowStampPaperUpload(values);
     }
-
+    if (
+      MARRIAGE_INVITATION_FIELD &&
+      UPLOAD_MANDAL_VALIDITY_FIELD &&
+      fieldCode === UPLOAD_MANDAL_VALIDITY_FIELD
+    ) {
+      return shouldShowMandalValidityUpload(values);
+    }
 
     /* =========================
        Default
     ========================= */
 
     return true;
+  },
+
+  getFieldMeta(fieldCode, values) {
+    if (WITNESS_AGE_FIELDS.has(fieldCode)) {
+      return {
+        helperText: 'Witness age should be above 21 at the time of marriage.',
+        helperTextStyle: { color: '#dc2626' },
+      };
+    }
+    return undefined;
   },
 
   onFieldChange(fieldCode, value, allValues) {
@@ -483,14 +518,21 @@ const plugin: ServiceFormPlugin = {
       MARRIAGE_INVITATION_FIELD &&
       UPLOAD_INVITATION_CARD_FIELD &&
       UPLOAD_GENERAL_STAMP_PAPER_FIELD &&
+      UPLOAD_MANDAL_VALIDITY_FIELD &&
       fieldCode === MARRIAGE_INVITATION_FIELD
     ) {
       const invitationAnswer = getInvitationAnswer(value);
-      if (invitationAnswer === 'yes') updates[UPLOAD_GENERAL_STAMP_PAPER_FIELD] = null;
-      if (invitationAnswer === 'no') updates[UPLOAD_INVITATION_CARD_FIELD] = null;
+      if (invitationAnswer === 'yes') {
+        updates[UPLOAD_GENERAL_STAMP_PAPER_FIELD] = null;
+        updates[UPLOAD_MANDAL_VALIDITY_FIELD] = null;
+      }
+      if (invitationAnswer === 'no') {
+        updates[UPLOAD_INVITATION_CARD_FIELD] = null;
+      }
       if (invitationAnswer === 'unknown') {
         updates[UPLOAD_INVITATION_CARD_FIELD] = null;
         updates[UPLOAD_GENERAL_STAMP_PAPER_FIELD] = null;
+        updates[UPLOAD_MANDAL_VALIDITY_FIELD] = null;
       }
     }
 
@@ -554,8 +596,28 @@ const plugin: ServiceFormPlugin = {
     }
 
     if (
-      fieldCode === UPLOAD_GENERAL_STAMP_PAPER_FIELD && isInvitationNo(invitationStatus) && !value) {
+      fieldCode === UPLOAD_GENERAL_STAMP_PAPER_FIELD && isInvitationNo(invitationStatus) && !value
+    ) {
       return 'Upload General Stamp Paper is required';
+    }
+
+    if (
+      fieldCode === UPLOAD_MANDAL_VALIDITY_FIELD && isInvitationNo(invitationStatus) && !value
+    ) {
+      return 'Upload Mandal Validity is required';
+    }
+
+    if (WITNESS_AGE_FIELDS.has(fieldCode)) {
+      if (value === null || value === undefined || String(value).trim() === '') {
+        return undefined;
+      }
+      const age = parseWitnessAgeValue(value);
+      if (age === undefined) {
+        return 'Witness age must be a valid number.';
+      }
+      if (age < 21) {
+        return 'Witness age should be above 21 at the time of marriage.';
+      }
     }
 
     if (fieldCode === SOLEMNIZER_RELIGION) {
@@ -571,6 +633,12 @@ const plugin: ServiceFormPlugin = {
     }
     if (fieldCode === UPLOAD_GENERAL_STAMP_PAPER_FIELD) {
       return shouldShowStampPaperUpload(values);
+    }
+    if (fieldCode === UPLOAD_MANDAL_VALIDITY_FIELD) {
+      return shouldShowMandalValidityUpload(values);
+    }
+    if (fieldCode === WITNESS_AGE_FIELD_1 || fieldCode === WITNESS_AGE_FIELD_2 || fieldCode === WITNESS_AGE_FIELD_3) {
+      return undefined;
     }
 
     return undefined;
