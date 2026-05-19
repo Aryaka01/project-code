@@ -9,12 +9,16 @@ const GROOM_MARITAL_STATUS = 'UK-FCL-03039_0'; // select: Unmarried / Divorced /
 const GROOM_COURT_DECREE = 'UK-FCL-04017_0';
 const GROOM_DEATH_CERTIFICATE = 'UK-FCL-03245_0';
 const GROOM_RELIGION = 'UK-FCL-03027_0';
+const GROOM_DOB = 'UK-FCL-03021_0';
+const GROOM_AGE_DISPLAY = 'UK-FCL-03029_0'; // "Age At Date of Marriage" - Groom
 
 // Bride
 const BRIDE_MARITAL_STATUS = 'UK-FCL-04018_0'; // select: Unmarried / Divorced / Widower
 const BRIDE_COURT_DECREE = 'UK-FCL-03278_0';
 const BRIDE_DEATH_CERTIFICATE = 'UK-FCL-03338_0';
 const BRIDE_RELIGION = 'UK-FCL-03270_0';
+const BRIDE_DOB = 'UK-FCL-03269_0';
+const BRIDE_AGE_DISPLAY = 'UK-FCL-03273_0'; // "Age At Date of Marriage" - Bride
 
 // Nikahnama
 const SOLEMNIZER_RELIGION = 'UK-FCL-03045_0'; // select
@@ -24,7 +28,6 @@ const NIKAHNAMA_TRANSLATION = 'UK-FCL-04020_0';
 // Religion conversion
 const CONVERSION_CERTIFICATE = 'UK-FCL-04022_0';
 const ADDITIONAL_DOCUMENTS_CATEGORY = 'UK-CAT-525_0';
-const WITNESS_OCCUPATION = 'UK-FCL-03290_0';
 const WITNESS_AGE_FIELD_1 = 'UK-FCL-04295_0';
 const WITNESS_AGE_FIELD_2 = 'UK-FCL-04296_0';
 const WITNESS_AGE_FIELD_3 = 'UK-FCL-04297_0';
@@ -34,11 +37,12 @@ const WITNESS_AGE_FIELDS = new Set([WITNESS_AGE_FIELD_1, WITNESS_AGE_FIELD_2, WI
    MARRIAGE INVITATION
 ========================= */
 const MARRIAGE_INVITATION_FIELD = 'UK-FCL-03018_0'; // Yes/No field
-const UPLOAD_INVITATION_CARD_FIELD = 'UK-FCL-03019_0'; // add field code later (Upload field)
-const UPLOAD_GENERAL_STAMP_PAPER_FIELD = 'UK-FCL-04077_0'; // add field code later (Upload field)
+const UPLOAD_INVITATION_CARD_FIELD = 'UK-FCL-03019_0';
+const UPLOAD_GENERAL_STAMP_PAPER_FIELD = 'UK-FCL-04077_0';
 const UPLOAD_MANDAL_VALIDITY_FIELD = 'UK-FCL-04034_0';
 const DEFAULT_INVITATION_YES_VALUE = '3048';
 const APPLICANT_NAME_FIELD = 'UK-FCL-04059_0';
+
 /**
  * Normalize select / multiselect value
  */
@@ -56,11 +60,6 @@ function normalize(value: unknown): string {
   }
 
   return String(v).trim().toLowerCase();
-}
-
-function isOneOf(value: unknown, candidates: string[]): boolean {
-  const token = normalize(value);
-  return candidates.some((c) => token === String(c).trim().toLowerCase());
 }
 
 function normalizeMaritalStatus(value: unknown): 'unmarried' | 'divorced' | 'widowed' | '' {
@@ -108,7 +107,7 @@ function isMuslim(value: unknown): boolean {
   return tokens.includes('religion:muslim') || tokens.includes('religion:index:2');
 }
 
-function shouldShowNikahnama(values: Record<string, any>): boolean {
+function shouldShowNikahnama(values: Record<string, unknown>): boolean {
   const solemnizerReligion = values[SOLEMNIZER_RELIGION];
   const groomReligion = values[GROOM_RELIGION];
   const brideReligion = values[BRIDE_RELIGION];
@@ -118,14 +117,14 @@ function shouldShowNikahnama(values: Record<string, any>): boolean {
   return false;
 }
 
-function shouldShowConversionCertificate(values: Record<string, any>): boolean {
+function shouldShowConversionCertificate(values: Record<string, unknown>): boolean {
   const groomReligion = values[GROOM_RELIGION];
   const brideReligion = values[BRIDE_RELIGION];
   if (!groomReligion || !brideReligion) return false;
   return !areReligionsEquivalent(groomReligion, brideReligion);
 }
 
-function shouldShowAdditionalDocumentsCategory(values: Record<string, any>): boolean {
+function shouldShowAdditionalDocumentsCategory(values: Record<string, unknown>): boolean {
   return shouldShowNikahnama(values) || shouldShowConversionCertificate(values);
 }
 
@@ -133,7 +132,6 @@ function normalizeReligionAlias(token: string): string {
   const t = String(token || '').trim().toLowerCase().replace(/\s+/g, ' ');
   if (!t) return '';
 
-  // Canonical religion aliases (label-based + common coded values).
   if (t.includes('muslim') || t.includes('islam') || ['2', '13', '412876'].includes(t)) return 'religion:muslim';
   if (t.includes('hindu')) return 'religion:hindu';
   if (t.includes('christ')) return 'religion:christian';
@@ -155,9 +153,6 @@ function getReligionIndexAliases(token: string): string[] {
 
   const aliases = new Set<string>();
 
-  // Common code families observed in this service:
-  // family A: 1..20, family B: 12..31, family C: 412875..412930
-  // Example Muslim mapping: 2 <-> 13 <-> 412876 (all map to index 2).
   if (n >= 1 && n <= 20) aliases.add(`religion:index:${n}`);
   if (n >= 12 && n <= 31) aliases.add(`religion:index:${n - 11}`);
   if (n >= 412875 && n <= 412930) aliases.add(`religion:index:${n - 412874}`);
@@ -215,19 +210,9 @@ function areReligionsEquivalent(left: unknown, right: unknown): boolean {
   return hasAnyCommonToken(leftTokens, rightTokens);
 }
 
-function getAllowedSolemnizerReligionTokens(values: Record<string, any>): string[] {
-  const groomReligion = normalize(values?.[GROOM_RELIGION]);
-  const brideReligion = normalize(values?.[BRIDE_RELIGION]);
-
-  if (!groomReligion || !brideReligion) return [];
-  if (groomReligion === brideReligion) return [groomReligion];
-
-  return Array.from(new Set([groomReligion, brideReligion]));
-}
-
 function validateSolemnizerReligionSelection(
   solemnizerReligion: unknown,
-  values: Record<string, any>,
+  values: Record<string, unknown>,
 ): string | undefined {
   const solemnizerTokens = getReligionTokens(solemnizerReligion);
   if (solemnizerTokens.length === 0) return undefined;
@@ -272,7 +257,6 @@ function getInvitationTokens(value: unknown): string[] {
 
     if (typeof input === 'object') {
       const obj = input as Record<string, unknown>;
-      // Include both coded values and readable labels for robust matching.
       pushToken(obj.value);
       pushToken(obj.code);
       pushToken(obj.id);
@@ -292,13 +276,8 @@ function getInvitationAnswer(value: unknown): InvitationAnswer {
   const tokens = getInvitationTokens(value);
   if (tokens.length === 0) return 'unknown';
 
-  // Master-data ids from the live 968.0 form config:
-  // 3048 = Yes, I Have Invitation Card
-  // 3049 = No, I Do Not Have Invitation Card
   if (tokens.includes('3048')) return 'yes';
   if (tokens.includes('3049')) return 'no';
-
-  // Common generic master values.
   if (tokens.includes('1')) return 'yes';
   if (tokens.includes('2')) return 'no';
 
@@ -314,18 +293,14 @@ function getInvitationAnswer(value: unknown): InvitationAnswer {
     token.includes('do not have') ||
     token.includes('dont have')
   );
-  if (hasNoToken) {
-    return 'no';
-  }
+  if (hasNoToken) return 'no';
 
   const hasYesToken = tokens.some((token) =>
     ['yes', 'y', '1', 'true', 'on'].includes(token) ||
     token.startsWith('yes') ||
     ['available', 'invitation card available'].includes(token)
   );
-  if (hasYesToken) {
-    return 'yes';
-  }
+  if (hasYesToken) return 'yes';
 
   return 'unknown';
 }
@@ -338,17 +313,17 @@ function isInvitationNo(value: unknown): boolean {
   return getInvitationAnswer(value) === 'no';
 }
 
-function shouldShowInvitationUpload(values: Record<string, any>): boolean {
+function shouldShowInvitationUpload(values: Record<string, unknown>): boolean {
   if (!MARRIAGE_INVITATION_FIELD) return false;
   return getInvitationAnswer(values[MARRIAGE_INVITATION_FIELD]) === 'yes';
 }
 
-function shouldShowStampPaperUpload(values: Record<string, any>): boolean {
+function shouldShowStampPaperUpload(values: Record<string, unknown>): boolean {
   if (!MARRIAGE_INVITATION_FIELD) return false;
   return getInvitationAnswer(values[MARRIAGE_INVITATION_FIELD]) === 'no';
 }
 
-function shouldShowMandalValidityUpload(values: Record<string, any>): boolean {
+function shouldShowMandalValidityUpload(values: Record<string, unknown>): boolean {
   if (!MARRIAGE_INVITATION_FIELD) return false;
   return getInvitationAnswer(values[MARRIAGE_INVITATION_FIELD]) === 'no';
 }
@@ -365,7 +340,7 @@ function parseWitnessAgeValue(value: unknown): number | undefined {
   return Number.isFinite(numeric) ? numeric : undefined;
 }
 
-function shouldDefaultInvitationToYes(values: Record<string, any> | undefined): boolean {
+function shouldDefaultInvitationToYes(values: Record<string, unknown> | undefined): boolean {
   const invitationAnswer = getInvitationAnswer(values?.[MARRIAGE_INVITATION_FIELD]);
   if (invitationAnswer !== 'unknown') return false;
 
@@ -389,6 +364,61 @@ function getLoggedInApplicantName(): string {
   return String(user.email || '').trim();
 }
 
+/* =========================
+   AGE CALCULATION
+========================= */
+function parseDateField(value: unknown): Date | null {
+  if (!value) return null;
+  const str = String(value).trim();
+
+  // dd/mm/yyyy
+  const dmyMatch = str.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+  if (dmyMatch) {
+    const date = new Date(Number(dmyMatch[3]), Number(dmyMatch[2]) - 1, Number(dmyMatch[1]));
+    if (!isNaN(date.getTime())) return date;
+  }
+
+  // yyyy-mm-dd (ISO)
+  const isoMatch = str.match(/^(\d{4})[\/\-](\d{2})[\/\-](\d{2})/);
+  if (isoMatch) {
+    const date = new Date(Number(isoMatch[1]), Number(isoMatch[2]) - 1, Number(isoMatch[3]));
+    if (!isNaN(date.getTime())) return date;
+  }
+
+  return null;
+}
+
+function calcAgeDisplay(dobValue: unknown, refDate: Date): string {
+  const dob = parseDateField(dobValue);
+  if (!dob || refDate <= dob) return '';
+
+  let years = refDate.getFullYear() - dob.getFullYear();
+  let months = refDate.getMonth() - dob.getMonth();
+  let days = refDate.getDate() - dob.getDate();
+
+  if (days < 0) {
+    months--;
+    const prevMonthEnd = new Date(refDate.getFullYear(), refDate.getMonth(), 0);
+    days += prevMonthEnd.getDate();
+  }
+  if (months < 0) {
+    years--;
+    months += 12;
+  }
+
+  return `${years} years ${months} months ${days} days`;
+}
+
+function parseAgeYears(value: unknown): number {
+  const text = String(value ?? '').trim();
+  if (!text) return 0;
+
+  const match = text.match(/^(\d+)\s*Years?/i);
+  if (match) return Number(match[1]);
+
+  const fallback = parseInt(text.replace(/[^0-9+-]/g, ''), 10);
+  return Number.isFinite(fallback) ? fallback : 0;
+}
 
 const plugin: ServiceFormPlugin = {
   isFieldVisible(fieldCode, values) {
@@ -464,6 +494,7 @@ const plugin: ServiceFormPlugin = {
     ) {
       return shouldShowStampPaperUpload(values);
     }
+
     if (
       MARRIAGE_INVITATION_FIELD &&
       UPLOAD_MANDAL_VALIDITY_FIELD &&
@@ -480,17 +511,51 @@ const plugin: ServiceFormPlugin = {
   },
 
   getFieldMeta(fieldCode, values) {
-    if (WITNESS_AGE_FIELDS.has(fieldCode)) {
-      return {
-        helperText: 'Witness age should be above 21 at the time of marriage.',
-        helperTextStyle: { color: '#dc2626' },
-      };
+    // Display full age format as helper text
+    if (fieldCode === GROOM_AGE_DISPLAY) {
+      const groomDob = values?.[GROOM_DOB];
+      if (groomDob) {
+        const ageDisplay = calcAgeDisplay(groomDob, new Date());
+        if (ageDisplay) {
+          return {
+            helperText: `Age: ${ageDisplay}`,
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            helperTextStyle: { color: '#059669', fontSize: '0.875rem', fontWeight: 500 } as Record<string, any>,
+          };
+        }
+      }
     }
-    return undefined;
+
+    if (fieldCode === BRIDE_AGE_DISPLAY) {
+      const brideDob = values?.[BRIDE_DOB];
+      if (brideDob) {
+        const ageDisplay = calcAgeDisplay(brideDob, new Date());
+        if (ageDisplay) {
+          return {
+            helperText: `Age: ${ageDisplay}`,
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            helperTextStyle: { color: '#059669', fontSize: '0.875rem', fontWeight: 500 } as Record<string, any>,
+          };
+        }
+      }
+    }
+
+    return {};
   },
 
+// getFieldMeta(fieldCode) {
+//   if (WITNESS_AGE_FIELDS.has(fieldCode)) {
+//     return {
+//       helperText: 'Witness age should be above 21 at the time of marriage.',
+//       // eslint-disable-next-line @typescript-eslint/no-explicit-any
+//       helperTextStyle: { color: '#dc2626' } as Record<string, any>,
+//     };
+//   }
+//   return undefined;
+// },
+
   onFieldChange(fieldCode, value, allValues) {
-    const updates: Record<string, any> = {};
+    const updates: Record<string, unknown> = {};
     const nextValues = { ...(allValues || {}), [fieldCode]: value };
     const loginApplicantName = getLoggedInApplicantName();
     const applicantNameInForm = nextValues[APPLICANT_NAME_FIELD];
@@ -502,6 +567,21 @@ const plugin: ServiceFormPlugin = {
       if (loginApplicantName && !hasText(allValues?.[APPLICANT_NAME_FIELD])) {
         updates[APPLICANT_NAME_FIELD] = loginApplicantName;
       }
+      // ── Populate age on form load ──
+      const today = new Date();
+      const groomDob = allValues?.[GROOM_DOB];
+      if (groomDob) {
+        const ageStr = calcAgeDisplay(groomDob, today);
+        const groomYears = parseAgeYears(ageStr);
+        if (groomYears > 0) updates[GROOM_AGE_DISPLAY] = groomYears;
+      }
+      const brideDob = allValues?.[BRIDE_DOB];
+      if (brideDob) {
+        const ageStr = calcAgeDisplay(brideDob, today);
+        const brideYears = parseAgeYears(ageStr);
+        if (brideYears > 0) updates[BRIDE_AGE_DISPLAY] = brideYears;
+      }
+
       return Object.keys(updates).length ? updates : undefined;
     }
 
@@ -534,6 +614,19 @@ const plugin: ServiceFormPlugin = {
         updates[UPLOAD_GENERAL_STAMP_PAPER_FIELD] = null;
         updates[UPLOAD_MANDAL_VALIDITY_FIELD] = null;
       }
+    }
+
+    // ── Auto-calculate age when DOB is picked ──
+    if (fieldCode === GROOM_DOB) {
+      const ageStr = calcAgeDisplay(value, new Date());
+      const years = parseAgeYears(ageStr);
+      updates[GROOM_AGE_DISPLAY] = years > 0 ? years : null;
+    }
+
+    if (fieldCode === BRIDE_DOB) {
+      const ageStr = calcAgeDisplay(value, new Date());
+      const years = parseAgeYears(ageStr);
+      updates[BRIDE_AGE_DISPLAY] = years > 0 ? years : null;
     }
 
     const groomStatus = fieldCode === GROOM_MARITAL_STATUS ? value : undefined;
@@ -622,6 +715,17 @@ const plugin: ServiceFormPlugin = {
 
     if (fieldCode === SOLEMNIZER_RELIGION) {
       return validateSolemnizerReligionSelection(value, allValues || {});
+    }
+
+    // ── Age validation ──
+    if (fieldCode === GROOM_AGE_DISPLAY) {
+      const years = parseAgeYears(value);
+      if (years < 21) return 'Groom Age should be above 21 at the time of marriage';
+    }
+
+    if (fieldCode === BRIDE_AGE_DISPLAY) {
+      const years = parseAgeYears(value);
+      if (years < 18) return 'Bride Age should be above 18 at the time of marriage';
     }
 
     return undefined;
