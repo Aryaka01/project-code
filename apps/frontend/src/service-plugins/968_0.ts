@@ -39,7 +39,7 @@ const WITNESS_AGE_FIELDS = new Set([WITNESS_AGE_FIELD_1, WITNESS_AGE_FIELD_2, WI
 const MARRIAGE_INVITATION_FIELD = 'UK-FCL-03018_0'; // Yes/No field
 const UPLOAD_INVITATION_CARD_FIELD = 'UK-FCL-03019_0';
 const UPLOAD_GENERAL_STAMP_PAPER_FIELD = 'UK-FCL-04077_0';
-const UPLOAD_MANDAL_VALIDITY_FIELD = 'UK-FCL-04034_0';
+const UPLOAD_MANDAL_VALIDITY_FIELD = 'UK-FCL-04276_0';
 const DEFAULT_INVITATION_YES_VALUE = '3048';
 const APPLICANT_NAME_FIELD = 'UK-FCL-04059_0';
 
@@ -284,7 +284,6 @@ function getInvitationAnswer(value: unknown): InvitationAnswer {
   const hasNoToken = tokens.some((token) =>
     token === 'no' ||
     token === 'n' ||
-    token === '0' ||
     token === 'false' ||
     token === 'off' ||
     token.startsWith('no') ||
@@ -540,19 +539,16 @@ const plugin: ServiceFormPlugin = {
       }
     }
 
+    if (WITNESS_AGE_FIELDS.has(fieldCode)) {
+      return {
+        helperText: 'Witness age should be above 21 at the time of marriage.',
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        helperTextStyle: { color: '#dc2626' } as Record<string, any>,
+      };
+    }
+
     return {};
   },
-
-// getFieldMeta(fieldCode) {
-//   if (WITNESS_AGE_FIELDS.has(fieldCode)) {
-//     return {
-//       helperText: 'Witness age should be above 21 at the time of marriage.',
-//       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-//       helperTextStyle: { color: '#dc2626' } as Record<string, any>,
-//     };
-//   }
-//   return undefined;
-// },
 
   onFieldChange(fieldCode, value, allValues) {
     const updates: Record<string, unknown> = {};
