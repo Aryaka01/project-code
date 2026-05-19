@@ -236,6 +236,30 @@ function fallbackSections(
     const pageCategories = categoryOrder[pageKey] || [];
 
     for (const categoryKey of pageCategories) {
+      const fields = grouped[pageKey]?.[categoryKey as string] || [];
+      if (fields.length === 0) continue;
+
+      sections.push({
+        key: `${pageKey}-${categoryKey}`,
+        title: pageName,
+        subtitle: categoryKey !== 'General' ? categoryNames[categoryKey as string] : undefined,
+        fields: fields.sort((a, b) => (a.preference || 0) - (b.preference || 0)),
+      });
+    }
+  }
+
+  // 4. Merge small sections for better layout (optional - can be disabled if you want to keep all separate)
+  // For now, keeping sections separate to maintain page/category distinction clearly
+  return sections;
+  // 3. Build sections grouped by page and category
+  const sections: ApplicationDisplaySection[] = [];
+
+  for (const pageId of pageOrder) {
+    const pageKey = String(pageId);
+    const pageName = pageNames[pageKey] || 'General';
+    const pageCategories = categoryOrder[pageKey] || [];
+
+    for (const categoryKey of pageCategories) {
       const fields = grouped[pageKey]?.[categoryKey] || [];
       if (fields.length === 0) continue;
 
