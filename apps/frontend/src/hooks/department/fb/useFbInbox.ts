@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import apiClient from '@/lib/api-client';
 
 export type FbInboxItem = {
@@ -12,9 +12,23 @@ export type FbInboxItem = {
   receivedDate: string;
   status: string;
   statusLabel: string;
+  processName?: string | null;
   actionUrl: string;
   dueAt?: string | null;
   slaBreached?: boolean;
+  dynamicFields?: Record<string, unknown>;
+};
+
+export type FbDynamicColumn = {
+  fieldCode: string;
+  originalFieldLabel: string;
+  customDisplayLabel: string;
+  inputType?: string;
+};
+
+export type FbServiceOption = {
+  serviceId: string;
+  serviceName: string;
 };
 
 export type FbInboxData = {
@@ -23,6 +37,9 @@ export type FbInboxData = {
   page: number;
   limit: number;
   counts: { pending: number; total: number };
+  serviceOptions?: FbServiceOption[];
+  dynamicColumnsByService?: Record<string, FbDynamicColumn[]>;
+  staticColumnsByService?: Record<string, string[]>;
 };
 
 export type FbInboxParams = {
@@ -39,9 +56,9 @@ export const useFbInbox = (params?: FbInboxParams) =>
     enabled: params?.enabled ?? true,
     queryFn: async () => {
       const qs = new URLSearchParams();
-      if (params?.tab)       qs.set('tab',       String(params.tab));
+      if (params?.tab) qs.set('tab', String(params.tab));
       if (params?.serviceId) qs.set('serviceId', String(params.serviceId));
-      if (params?.page  && params.page  > 0) qs.set('page',  String(params.page));
+      if (params?.page && params.page > 0) qs.set('page', String(params.page));
       if (params?.limit && params.limit > 0) qs.set('limit', String(params.limit));
 
       const res = await apiClient.get(`/fb-dashboard/inbox?${qs.toString()}`);
@@ -50,52 +67,54 @@ export const useFbInbox = (params?: FbInboxParams) =>
         ...payload,
         items: Array.isArray(payload?.items)
           ? payload.items.map((item) => ({
-              ...item,
-              serviceId:    String(item.serviceId    || ''),
-              serviceName:  String(item.serviceName  || ''),
-              unitName:     String(item.unitName     || ''),
-              investorName: String(item.investorName || ''),
-              department:   String(item.department   || ''),
-              receivedDate: String(item.receivedDate || ''),
-              actionUrl:    String(item.actionUrl    || ''),
-            }))
+            ...item,
+            serviceId: String(item.serviceId || ''),
+            serviceName: String(item.serviceName || ''),
+            unitName: String(item.unitName || ''),
+            investorName: String(item.investorName || ''),
+            department: String(item.department || ''),
+            receivedDate: String(item.receivedDate || ''),
+            actionUrl: String(item.actionUrl || ''),
+          }))
           : [],
       };
     },
   });
 
 export type FbFieldSchema = {
-  fieldCode:    string;
-  label:        string;
+  fieldCode: string;
+  label: string;
   categoryCode: string | null;
   categoryName: string;
-  inputType:    string;
-  gridSpan?:     number;
-  preference?:   number;
+  inputType: string;
+  gridSpan?: number;
+  preference?: number;
+  pageId?: number;
+  pageName?: string;
 };
 
 export type FbApplicationView = {
   submissionId: number;
-  status:       string;
-  statusLabel:  string;
-  serviceId:    string;
-  serviceName:  string;
-  unitName:     string;
-  formData:     Record<string, unknown>;
-  fieldSchema:  FbFieldSchema[];
-  createdDate:  string | null;
-  updatedDate:  string | null;
+  status: string;
+  statusLabel: string;
+  serviceId: string;
+  serviceName: string;
+  unitName: string;
+  formData: Record<string, unknown>;
+  fieldSchema: FbFieldSchema[];
+  createdDate: string | null;
+  updatedDate: string | null;
 };
 
 export type FbTimelineRow = {
-  sequence:                         number;
-  actionTakenBy:                    string;
-  actionTakenOn:                    string;
-  actionType:                       string;
-  comments:                         string;
-  forwardedTo:                      string;
-  timeTakenByApplicantSeconds:      number;
-  timeTakenByDepartmentSeconds:     number;
+  sequence: number;
+  actionTakenBy: string;
+  actionTakenOn: string;
+  actionType: string;
+  comments: string;
+  forwardedTo: string;
+  timeTakenByApplicantSeconds: number;
+  timeTakenByDepartmentSeconds: number;
   timeTakenByLineDepartmentSeconds: number;
 };
 
@@ -132,32 +151,32 @@ export const useFbApplicationView = (submissionId?: number) =>
   });
 
 export type OfficerFormField = {
-  fieldCode:   string;
-  label:       string;
-  inputType:   string;
-  isRequired:  boolean;
-  isReadonly:  boolean;
+  fieldCode: string;
+  label: string;
+  inputType: string;
+  isRequired: boolean;
+  isReadonly: boolean;
   placeholder: string | null;
-  helpText:    string | null;
-  gridSpan:    number;
-  preference:  number;
+  helpText: string | null;
+  gridSpan: number;
+  preference: number;
   addMoreGroups?: any[];
-  payload?:    any;
+  payload?: any;
   requiresComment?: boolean;
   requiresDocument?: boolean;
-  requiresReason?:   boolean;
+  requiresReason?: boolean;
 };
 
 export type OfficerFormCategory = {
   categoryCode: string;
   categoryName: string;
-  fields:       OfficerFormField[];
+  fields: OfficerFormField[];
 };
 
 export type OfficerFormData = {
-  formName:   string | null;
+  formName: string | null;
   formTypeId: number | null;
-  step:       number | null;
+  step: number | null;
   allowPaymentDemand?: boolean;
   applicationData?: any;
   categories: OfficerFormCategory[];
@@ -167,7 +186,7 @@ export type OfficerFormData = {
     statusCode: string;
     txnStatus: string;
     created: string;
-    bifurcationDetails?: any[];
+    bifurcationDetails?: unknown[];
   } | null;
   previousSnapshots?: {
     fromProcessName: string;
@@ -189,17 +208,17 @@ export const useOfficerForm = (submissionId?: number) =>
   });
 
 export type DocVerificationItem = {
-  mappingId:    number;
+  mappingId: number;
   documentName: string;
-  fileName:     string;
-  status:       string;
-  statusLabel:  string;
-  comments:     string;
-  fileUrl:      string | null;
+  fileName: string;
+  status: string;
+  statusLabel: string;
+  comments: string;
+  fileUrl: string | null;
 };
 
 export type DocVerificationData = {
-  enabled:   boolean;
+  enabled: boolean;
   documents: DocVerificationItem[];
 };
 
@@ -222,3 +241,58 @@ export const useFbCounts = (enabled = true) =>
       return res.data;
     },
   });
+
+export type UserDashboardPreference = {
+  id?: string;
+  tenantId?: number | null;
+  roleId?: number | null;
+  serviceId?: string | null;
+  dashboardKey: string;
+  columnOrder: string[];
+  visibleColumns: string[];
+  sortOrder: 'fifo' | 'lifo' | null;
+  createdAt: string | null;
+  updatedAt: string | null;
+};
+
+export type SaveUserDashboardPreferencePayload = {
+  dashboardKey?: string;
+  serviceId: string;
+  columnOrder: string[];
+  visibleColumns: string[];
+  sortOrder?: 'fifo' | 'lifo' | null;
+};
+
+export const useUserDashboardPreference = (
+  serviceId?: string,
+  dashboardKey = 'fb-dashboard',
+  enabled = true,
+) =>
+  useQuery<UserDashboardPreference>({
+    queryKey: ['user-dashboard-preference', dashboardKey, serviceId || ''],
+    enabled: enabled && !!serviceId,
+    queryFn: async () => {
+      const qs = new URLSearchParams();
+      qs.set('dashboardKey', dashboardKey);
+      qs.set('serviceId', String(serviceId || ''));
+      const res = await apiClient.get(`/fb-dashboard/user-dashboard-preference?${qs.toString()}`);
+      return res.data;
+    },
+  });
+
+export const useSaveUserDashboardPreference = () => {
+  const queryClient = useQueryClient();
+
+  return useMutation<UserDashboardPreference, Error, SaveUserDashboardPreferencePayload>({
+    mutationFn: async (payload) => {
+      const res = await apiClient.post('/fb-dashboard/user-dashboard-preference', payload);
+      return res.data;
+    },
+    onSuccess: (data) => {
+      queryClient.setQueryData(
+        ['user-dashboard-preference', data.dashboardKey, data.serviceId || ''],
+        data,
+      );
+    },
+  });
+};

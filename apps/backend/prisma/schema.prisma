@@ -34,6 +34,8 @@ model users {
   masterDefinitionsCreated MasterDefinition[]   @relation("MasterDefinitionCreatedBy")
   thirdPartyInspector      ThirdPartyInspector?
   user_logs                user_logs[]
+  dashboardPreferences     UserDashboardPreference[]
+  userPreferences          UserPreference[]
   assignments              UserRoleAssignment[]
   external_auth_sessions   external_auth_sessions[]
   user_tokens              user_tokens[]
@@ -83,6 +85,44 @@ model user_logs {
   @@index([log_type], map: "idx_user_logs_log_type")
   @@index([created_at], map: "idx_user_logs_created_at")
   @@map("user_logs")
+}
+
+model UserDashboardPreference {
+  id             BigInt   @id @default(autoincrement())
+  userId         BigInt   @map("user_id")
+  tenantId       Int      @map("tenant_id")
+  roleId         Int      @map("role_id")
+  serviceId      String   @map("service_id") @db.VarChar(20)
+  dashboardKey   String   @default("fb-dashboard") @map("dashboard_key") @db.VarChar(100)
+  columnOrder    Json     @default("[]") @map("column_order")
+  visibleColumns Json     @default("[]") @map("visible_columns")
+  sortOrder      String?  @map("sort_order") @db.VarChar(20)
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  user           users    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, tenantId, roleId, serviceId, dashboardKey], map: "userdashboardpreference_user_context_dashboard_key")
+  @@index([userId], map: "idx_userdashboardpreference_user_id")
+  @@index([tenantId, roleId, serviceId], map: "idx_userdashboardpreference_context")
+  @@map("userdashboardpreference")
+}
+
+model UserPreference {
+  id               BigInt   @id @default(autoincrement())
+  userId           BigInt   @map("user_id")
+  tenantId         Int      @map("tenant_id")
+  roleId           Int      @map("role_id")
+  serviceId        String   @map("service_id") @db.VarChar(20)
+  fieldPreferences Json     @default("[]") @map("field_preferences")
+  staticPreferences Json?   @map("static_preferences")
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  user             users    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, serviceId], map: "userpreferences_user_service")
+  @@index([tenantId, roleId], map: "idx_userpreferences_tenant_role")
+  @@index([serviceId], map: "idx_userpreferences_service")
+  @@map("userPreferences")
 }
 
 model State {

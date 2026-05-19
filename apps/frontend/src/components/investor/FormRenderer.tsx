@@ -102,9 +102,9 @@ function isEmptyValue(v: any) {
 // Helper to parse dates in multiple formats
 function parseDateValue(value: any): Date | null {
     if (!value) return null;
-    
+
     const valueStr = String(value).trim();
-    
+
     // Try ISO format first (2026-04-12)
     if (valueStr.includes('-') && valueStr.length === 10) {
         try {
@@ -116,21 +116,21 @@ function parseDateValue(value: any): Date | null {
             // Fall through to next format
         }
     }
-    
+
     // Try DD/MM/YYYY format
     try {
         return parse(valueStr, 'dd/MM/yyyy', new Date());
     } catch (e) {
         // Fall through to next format
     }
-    
+
     // Try MM/DD/YYYY format
     try {
         return parse(valueStr, 'MM/dd/yyyy', new Date());
     } catch (e) {
         // Fall through to next format
     }
-    
+
     // Fallback: try JavaScript's Date constructor
     try {
         const result = new Date(valueStr);
@@ -140,7 +140,7 @@ function parseDateValue(value: any): Date | null {
     } catch (e) {
         // Do nothing
     }
-    
+
     return null;
 }
 
@@ -850,7 +850,7 @@ export function FormRenderer({
     // When service/initialData changes, immediately apply plugin defaults to override old values
     useEffect(() => {
         if (!plugin?.getFieldDefaultValue || !allFields.length) return;
-        
+
         // When initialData changes (service changed), reapply defaults even if fields have values
         const serviceDefaults: Record<string, any> = {};
         let hasServiceDefaults = false;
@@ -1465,7 +1465,7 @@ export function FormRenderer({
             return rules.message || `${field.label || 'This field'} must be a valid Aadhaar number`;
         }
 
-        // Number field: digit-count based min/max + regex
+        // Number field: digit-count based min/max + regex + formula-based min/max
         if (inputType === 'number' && value !== null && value !== undefined && value !== '') {
             // Value may be stored as string (when max_length InputText mode) or as number
             const strVal = String(value).replace(/\D/g, ''); // keep only digits
@@ -1479,6 +1479,65 @@ export function FormRenderer({
             if (typeof max === 'number' && digitCount > max) {
                 return `${field.label || 'This field'} must be at most ${max} digit${max > 1 ? 's' : ''}`;
             }
+
+            // Formula-based min value validation
+            const minValueFormula = rules.min_value_formula || rules.minValueFormula;
+            if (minValueFormula && typeof minValueFormula === 'string') {
+                try {
+                    // Build formula context with formData and additionalDetailsGroup variables
+                    const formulaContext: any = {
+                        formData: { ...values },
+                    };
+                    // Add additionalDetailsGroup{id} from addMoreValues
+                    if (addMoreValues && typeof addMoreValues === 'object') {
+                        Object.entries(addMoreValues).forEach(([groupId, groupValue]) => {
+                            formulaContext[`additionalDetailsGroup${groupId}`] = groupValue;
+                        });
+                    }
+
+                    // console.log(`[validateField MIN] Field: ${field.field_code}, Formula: ${minValueFormula}, Context:`, formulaContext);
+                    const formulaResult = evaluateFormulaSync(minValueFormula, formulaContext);
+                    // console.log(`[validateField MIN] Result:`, formulaResult);
+
+                    if (formulaResult.error === null && typeof formulaResult.value === 'number') {
+                        const numericValue = Number(value);
+                        // console.log(`[validateField MIN] Checking: ${numericValue} < ${formulaResult.value}`);
+                        if (numericValue < formulaResult.value) {
+                            return `${field.label || 'This field'} must be at least ${formulaResult.value}`;
+                        }
+                    }
+                } catch (e) {
+                    console.warn(`Formula evaluation failed for min_value_formula on field ${field.field_code}:`, e);
+                }
+            }
+
+            // Formula-based max value validation
+            const maxValueFormula = rules.max_value_formula || rules.maxValueFormula;
+            if (maxValueFormula && typeof maxValueFormula === 'string') {
+                try {
+                    // Build formula context with formData and additionalDetailsGroup variables
+                    const formulaContext: any = {
+                        formData: { ...values },
+                    };
+                    // Add additionalDetailsGroup{id} from addMoreValues
+                    if (addMoreValues && typeof addMoreValues === 'object') {
+                        Object.entries(addMoreValues).forEach(([groupId, groupValue]) => {
+                            formulaContext[`additionalDetailsGroup${groupId}`] = groupValue;
+                        });
+                    }
+
+                    const formulaResult = evaluateFormulaSync(maxValueFormula, formulaContext);
+                    if (formulaResult.error === null && typeof formulaResult.value === 'number') {
+                        const numericValue = Number(value);
+                        if (numericValue > formulaResult.value) {
+                            return `${field.label || 'This field'} must be at most ${formulaResult.value}`;
+                        }
+                    }
+                } catch (e) {
+                    console.warn(`Formula evaluation failed for max_value_formula on field ${field.field_code}:`, e);
+                }
+            }
+
             const numPattern = rules.regex || rules.pattern || field.pattern;
             if (numPattern) {
                 try {
@@ -1544,7 +1603,7 @@ export function FormRenderer({
         }
 
         return '';
-    }, [plugin, values]);
+    }, [plugin, values, addMoreValues]);
 
     const validatePageAtIndex = useCallback((pageIndex: number) => {
         const targetPage = pages[pageIndex];
@@ -1582,8 +1641,17 @@ export function FormRenderer({
                 field.add_more_groups?.forEach((g: any) => {
                     const rows = addMoreValues[g.id] || [];
                     const groupIssues: string[] = [];
-                    if (rows.length < (g.min_rows || 0)) valid = false;
-                    if (typeof g.max_rows === 'number' && rows.length > Number(g.max_rows)) valid = false;
+                    const minRows = g.min_rows || 0;
+                    const maxRows = g.max_rows || null;
+
+                    if (minRows > 0 && rows.length < minRows) {
+                        valid = false;
+                        nextAddMoreGroupErrors[g.id] = `At least ${minRows} row(s) required.`;
+                    }
+                    if (maxRows && rows.length > maxRows) {
+                        valid = false;
+                        nextAddMoreGroupErrors[g.id] = `Maximum ${maxRows} row(s) allowed.`;
+                    }
 
                     const stage: 'page_save' | 'submit' = pageIndex === pages.length - 1 ? 'submit' : 'page_save';
                     const dynamic = getEffectiveAddMoreConstraint(g.id, stage);
@@ -1606,10 +1674,8 @@ export function FormRenderer({
                     }
 
                     rows.forEach((row: any, rIdx: number) => {
-                        const isRowEmpty = g.columns.every((col: any) => isEmptyValue(row[col.field_code]));
-                        const isOptionalEmptyRow = !g.min_rows && isRowEmpty;
-                        if (isOptionalEmptyRow) return;
-
+                        // Always validate mandatory fields in each row, even if the row appears empty
+                        // This ensures users cannot skip required fields by adding a row without filling it
                         g.columns.forEach((col: any) => {
                             const val = row[col.field_code];
                             const fieldKey = `${g.id}_${rIdx}_${col.field_code}`;
@@ -1757,39 +1823,39 @@ export function FormRenderer({
             // But NOT if this is just a label-to-value conversion for the same selection
             const oldVal = p[code];
             const isLabelConversion =
-              typeof oldVal === 'string' &&
-              oldVal.length > 0 &&
-              typeof val === 'string' &&
-              val.length > 0 &&
-              oldVal !== val;
+                typeof oldVal === 'string' &&
+                oldVal.length > 0 &&
+                typeof val === 'string' &&
+                val.length > 0 &&
+                oldVal !== val;
 
             // If this might be a label-to-value conversion, check if the field is a dropdown
             let shouldSkipClearingChildren = false;
             if (isLabelConversion) {
-              const fieldMeta = allFields.find((f: any) => f.field_code === code);
-              if (fieldMeta && (fieldMeta.master_code || fieldMeta.option_config?.master_table_id)) {
-                // This is a dropdown field converting label to value, preserve cascading children
-                shouldSkipClearingChildren = true;
-              }
+                const fieldMeta = allFields.find((f: any) => f.field_code === code);
+                if (fieldMeta && (fieldMeta.master_code || fieldMeta.option_config?.master_table_id)) {
+                    // This is a dropdown field converting label to value, preserve cascading children
+                    shouldSkipClearingChildren = true;
+                }
             }
 
             if (!shouldSkipClearingChildren) {
-              const queue = [code];
-              const visited = new Set<string>();
-              while (queue.length) {
-                  const changedCode = queue.shift()!;
-                  if (visited.has(changedCode)) continue;
-                  visited.add(changedCode);
+                const queue = [code];
+                const visited = new Set<string>();
+                while (queue.length) {
+                    const changedCode = queue.shift()!;
+                    if (visited.has(changedCode)) continue;
+                    visited.add(changedCode);
 
-                  allFields.forEach((f: any) => {
-                      const pId = f?.option_config?.parent_builder_field_id;
-                      if (!pId) return;
-                      const pCode = fieldIdToCode.get(Number(pId));
-                      if (pCode !== changedCode) return;
-                      if (next[f.field_code] !== undefined) delete next[f.field_code];
-                      queue.push(f.field_code);
-                  });
-              }
+                    allFields.forEach((f: any) => {
+                        const pId = f?.option_config?.parent_builder_field_id;
+                        if (!pId) return;
+                        const pCode = fieldIdToCode.get(Number(pId));
+                        if (pCode !== changedCode) return;
+                        if (next[f.field_code] !== undefined) delete next[f.field_code];
+                        queue.push(f.field_code);
+                    });
+                }
             }
 
             return next;
@@ -2241,6 +2307,23 @@ export function FormRenderer({
         const err = validateField(col, value);
         const showErr = Boolean(err) && (touched.has(fieldKey) || touched.has('ALL_PAGE'));
         const css = `w-100 ${showErr ? 'p-invalid' : ''}`;
+        const pluginFieldMeta = plugin?.getFieldMeta?.(col.field_code, values) ?? {};
+        const columnHelpText = String(pluginFieldMeta.helperText ?? col?.help_text ?? col?.helpText ?? '').trim() || undefined;
+        const columnHelpTextStyle = pluginFieldMeta.helperTextStyle;
+        const helpTextClassName = columnHelpTextStyle ? 'd-block mt-1' : columnHelpText && /should be above/i.test(columnHelpText)
+            ? 'text-danger'
+            : 'text-muted';
+
+        const renderAddMoreFieldMeta = () => (
+            <>
+                {showErr ? <small className="text-danger d-block mt-1">{err}</small> : null}
+                {columnHelpText ? (
+                    <small className={`${helpTextClassName}`} style={{ fontSize: '0.82rem', ...(columnHelpTextStyle || {}) }}>
+                        {columnHelpText}
+                    </small>
+                ) : null}
+            </>
+        );
 
         const isCascading = !!col.option_config?.master_table_id;
         if (isCascading) {
@@ -2267,7 +2350,7 @@ export function FormRenderer({
                         appendTo={appendTo}
                         isMulti={isMulti}
                     />
-                    {showErr ? <small className="text-danger d-block mt-1">{err}</small> : null}
+                    {renderAddMoreFieldMeta()}
                 </div>
             );
         }
@@ -2293,7 +2376,7 @@ export function FormRenderer({
                         appendTo={appendTo}
                         isMulti={inputType === 'multiselect'}
                     />
-                    {showErr ? <small className="text-danger d-block mt-1">{err}</small> : null}
+                    {renderAddMoreFieldMeta()}
                 </div>
             );
         }
@@ -2302,7 +2385,7 @@ export function FormRenderer({
             case 'textarea': return (
                 <div>
                     <InputTextarea className={css} value={value ?? ''} onChange={e => onAddMoreCellChange(groupId, rowIndex, col, e.target.value, groupColumns)} disabled={disabled} placeholder={col.placeholder} rows={2} autoResize />
-                    {showErr ? <small className="text-danger d-block mt-1">{err}</small> : null}
+                    {renderAddMoreFieldMeta()}
                 </div>
             );
             case 'number': {
@@ -2323,14 +2406,14 @@ export function FormRenderer({
                                 placeholder={col.placeholder}
                                 inputMode="numeric"
                             />
-                            {showErr ? <small className="text-danger d-block mt-1">{err}</small> : null}
+                            {renderAddMoreFieldMeta()}
                         </div>
                     );
                 }
                 return (
                     <div>
                         <InputNumber className={css} value={value !== null && value !== undefined && value !== '' ? Number(value) : null} onValueChange={e => onAddMoreCellChange(groupId, rowIndex, col, e.value, groupColumns)} disabled={disabled} useGrouping={false} placeholder={col.placeholder} />
-                        {showErr ? <small className="text-danger d-block mt-1">{err}</small> : null}
+                        {renderAddMoreFieldMeta()}
                     </div>
                 );
             }
@@ -2340,7 +2423,7 @@ export function FormRenderer({
                 return (
                     <div>
                         <Calendar className={css} value={parseDateValue(value)} onChange={e => onAddMoreCellChange(groupId, rowIndex, col, e.value ? format(e.value, 'dd/MM/yyyy') : null, groupColumns)} disabled={disabled} showIcon placeholder={col.placeholder} minDate={minDate} maxDate={maxDate} dateFormat="dd/mm/yy" locale="en" />
-                        {showErr ? <small className="text-danger d-block mt-1">{err}</small> : null}
+                        {renderAddMoreFieldMeta()}
                     </div>
                 );
             }
@@ -2350,26 +2433,26 @@ export function FormRenderer({
                 return (
                     <div>
                         <Calendar className={css} value={parseDateValue(value)} onChange={e => onAddMoreCellChange(groupId, rowIndex, col, e.value ? format(e.value, 'dd/MM/yyyy HH:mm') : null, groupColumns)} disabled={disabled} showIcon showTime placeholder={col.placeholder} minDate={minDate} maxDate={maxDate} dateFormat="dd/mm/yy" locale="en" />
-                        {showErr ? <small className="text-danger d-block mt-1">{err}</small> : null}
+                        {renderAddMoreFieldMeta()}
                     </div>
                 );
             }
             case 'select': return (
                 <div>
                     <Dropdown className={css} value={value ? String(value) : null} options={opts} onChange={e => onAddMoreCellChange(groupId, rowIndex, col, e.value, groupColumns)} disabled={disabled} placeholder={col.placeholder || "Select"} filter appendTo={appendTo} showClear />
-                    {showErr ? <small className="text-danger d-block mt-1">{err}</small> : null}
+                    {renderAddMoreFieldMeta()}
                 </div>
             );
             case 'multiselect': return (
                 <div>
                     <MultiSelect className={css} value={value ?? []} options={opts} onChange={e => onAddMoreCellChange(groupId, rowIndex, col, e.value, groupColumns)} disabled={disabled} placeholder={col.placeholder || "Select"} filter display="chip" appendTo={appendTo} />
-                    {showErr ? <small className="text-danger d-block mt-1">{err}</small> : null}
+                    {renderAddMoreFieldMeta()}
                 </div>
             );
             case 'checkbox': return (
                 <div>
                     <Checkbox checked={Boolean(value)} onChange={e => onAddMoreCellChange(groupId, rowIndex, col, e.checked, groupColumns)} disabled={disabled} />
-                    {showErr ? <small className="text-danger d-block mt-1">{err}</small> : null}
+                    {renderAddMoreFieldMeta()}
                 </div>
             );
             case 'file': {
@@ -2389,7 +2472,7 @@ export function FormRenderer({
                             ) : (
                                 <small className="text-muted">No file uploaded</small>
                             )}
-                            {showErr ? <small className="text-danger d-block">{err}</small> : null}
+                            {renderAddMoreFieldMeta()}
                         </div>
                     );
                 }
@@ -2411,14 +2494,14 @@ export function FormRenderer({
                         )}
                         {!isUploading && !storedPath && value instanceof File && <small className="text-success fw-bold"><i className="pi pi-check-circle me-1" /> {value.name}</small>}
                         {!!uploadError && <small className="text-danger d-block">{uploadError}</small>}
-                        {showErr ? <small className="text-danger d-block">{err}</small> : null}
+                        {renderAddMoreFieldMeta()}
                     </div>
                 );
             }
             default: return (
                 <div>
                     <InputText className={css} value={value ?? ''} onChange={e => onAddMoreCellChange(groupId, rowIndex, col, e.target.value, groupColumns)} disabled={disabled} placeholder={col.placeholder} />
-                    {showErr ? <small className="text-danger d-block mt-1">{err}</small> : null}
+                    {renderAddMoreFieldMeta()}
                 </div>
             );
         }
@@ -2529,6 +2612,9 @@ export function FormRenderer({
             return null;
         }
         const visible = computedOverrides[field.field_code]?.visible ?? true;
+        const pluginFieldMeta = plugin?.getFieldMeta?.(field.field_code, values) ?? {};
+        const fieldHelpText = String(pluginFieldMeta.helperText ?? field.help_text ?? '').trim() || undefined;
+        const fieldHelpTextStyle = pluginFieldMeta.helperTextStyle;
         if (!visible) return null;
         if (field.input_type === 'addmore') {
             const groups = field.add_more_groups ?? [];
@@ -2558,9 +2644,9 @@ export function FormRenderer({
                         <label className="form-label fw-semibold text-secondary d-flex align-items-center m-0" style={{ fontSize: '0.95rem' }}>
                             <span className="me-1">{field.label}</span>
                             {required && !readOnly && <span className="text-danger me-2">*</span>}
-                            {field.help_text && (
+                            {fieldHelpText && (
                                 <>
-                                    <i className="pi pi-question-circle text-primary cursor-pointer ms-1" id={`tooltip_${field.id}`} data-pr-tooltip={field.help_text} data-pr-position="top" style={{ fontSize: '1.1rem' }} />
+                                    <i className="pi pi-question-circle text-primary cursor-pointer ms-1" id={`tooltip_${field.id}`} data-pr-tooltip={fieldHelpText} data-pr-position="top" style={{ fontSize: '1.1rem' }} />
                                     <Tooltip target={`#tooltip_${field.id}`} />
                                 </>
                             )}
@@ -2568,7 +2654,7 @@ export function FormRenderer({
                     </div>
                 )}
                 <div className="field-input-with-upload d-flex align-items-stretch flex-grow-1 input-wrap-mica">
-                    <div className="field-input-holder flex-grow-1">
+                    <div className="field-input-holder w-100">
                         {renderInput(field)}
                     </div>
                     {inlineDocs.length > 0 && (
@@ -2653,6 +2739,14 @@ export function FormRenderer({
                         })}
                     </div>
                 )}
+                {fieldHelpText && (
+                    <small
+                        className={fieldHelpTextStyle ? 'd-block mt-2' : /should be above|should be greater|must be above/i.test(String(fieldHelpText)) ? 'text-danger d-block mt-2' : 'text-muted d-block mt-2'}
+                        style={{ fontSize: '0.82rem', ...(fieldHelpTextStyle || {}) }}
+                    >
+                        {fieldHelpText}
+                    </small>
+                )}
                 {errors[field.field_code] && (touched.has(field.field_code) || touched.has('ALL_PAGE')) && (
                     <small className="text-danger d-block mt-2 fw-medium"><i className="pi pi-exclamation-circle me-1"></i>{errors[field.field_code]}</small>
                 )}
@@ -2670,7 +2764,7 @@ export function FormRenderer({
             <div className="row g-4">
                 <div className="col-12">
                     <div className="rounded-xl p-4 border shadow-sm bg-white">
-                        <div className="mb-3 d-flex justify-content-end">
+                        <div className="mb-3 d-flex justify-content-end d-none">
                             <div className="d-flex flex-column align-items-end gap-2 w-100">
                                 <span className="text-xs fw-semibold text-secondary">
                                     {completionPercent}% Completed
@@ -2687,24 +2781,24 @@ export function FormRenderer({
                                 </div>
                             </div>
                         </div>
-                        <div className="mb-2">
+                        <div className="mb-2 d-none">
                             <div className="fw-semibold text-dark">Application Pages</div>
                             <small className="text-muted">Select a page to navigate the form</small>
                         </div>
                         {pages.length === 0 ? (
                             <div className="p-3 text-muted bg-white rounded-3 border">No pages configured.</div>
                         ) : (
-                            <div className="d-flex justify-content-start align-items-top process-wrap mt-5">
+                            <div className="d-flex justify-content-start align-items-top process-wrap">
                                 {pages.map((p: any, idx: number) => {
                                     const isCurrent = idx === activePageIndex;
                                     const isCompleted = completedPages.has(idx);
                                     const isAccessible = canNavigateToPage(idx);
                                     // Colors
-                                    const circleBg = isCompleted ? '#2E7D32' : isCurrent ? '#E5E7EB' : '#FFFFFF';
-                                    const circleColor = isCompleted ? '#fff' : isCurrent ? '#374151' : '#BBC3C8';
-                                    const circleBorder = isCompleted ? '#2E7D32' : isCurrent ? '#9CA3AF' : '#BBC3C8';
+                                    const circleBg = isCompleted ? '#2E7D32' : isCurrent ? '#FFFFFF' : '#FFFFFF';
+                                    const circleColor = isCompleted ? '#fff' : isCurrent ? '#2E7D32' : '#BBC3C8';
+                                    const circleBorder = isCompleted ? '#2E7D32' : isCurrent ? '#2E7D32' : '#BBC3C8';
                                     const labelColor = isCompleted ? '#2E7D32' : isCurrent ? '#374151' : '#BBC3C8';
-                                    const textColor = isAccessible ? (isCurrent ? '#2E7D32' : '#BBC3C8') : '#9CA3AF';
+                                    const textColor = isAccessible ? (isCurrent ? '#2E7D32' : '#BBC3C8') : '#BBC3C8';
                                     const titleCursor = isAccessible ? 'pointer' : 'not-allowed';
                                     return (
                                         <React.Fragment key={`page-nav-wrap:${p.id ?? idx}`}>
@@ -2744,10 +2838,13 @@ export function FormRenderer({
                                                     <div
                                                         className="mt-2"
                                                     >
-                                                        <div className="fw-semibold" style={{ color: textColor, lineHeight: 1.25 }}>
+                                                        <div style={{
+                                                            fontWeight: 400,
+                                                            color: textColor, lineHeight: 1.25
+                                                        }}>
                                                             {p.name || `Page ${idx + 1}`}
                                                         </div>
-                                                        <small style={{ color: labelColor, transition: 'color 0.2s ease' }}>Step {idx + 1}</small>
+                                                        <small className="d-none" style={{ color: labelColor, transition: 'color 0.2s ease' }}>Step {idx + 1}</small>
                                                     </div>
                                                 </button>
                                             </div>
@@ -2765,17 +2862,17 @@ export function FormRenderer({
 
                 <div className="col-12">
                     <div className="border rounded-xl bg-white overflow-hidden" style={{ borderColor: '#e5e7eb' }}>
-                        <div className="px-4 py-3 border-bottom d-flex justify-content-between align-items-start flex-wrap gap-2" style={{ borderColor: '#e5e7eb' }}>
+                        <div className="px-4 pt-3 pb-0 d-flex justify-content-between align-items-start flex-wrap gap-2">
                             <div>
-                                <h3 className="m-0 fw-semibold text-dark" style={{ fontSize: '1.25rem' }}>
+                                <h3 className="m-0 fw-semibold text-primary" style={{ fontSize: '1.25rem' }}>
                                     {activePage?.name || 'Application Form'}
                                 </h3>
-                                <p className="m-0 mt-1 text-muted" style={{ fontSize: '0.92rem' }}>
+                                <p className="m-0 mt-1 text-muted d-none" style={{ fontSize: '0.92rem' }}>
                                     Step {pages.length ? activePageIndex + 1 : 0} of {pages.length}
                                 </p>
                             </div>
                             <span
-                                className="rounded-pill px-3 py-2 fw-semibold"
+                                className="rounded-pill px-3 py-2 fw-semibold d-none"
                                 style={{
                                     background: '#fee2e2',
                                     color: '#b91c1c',
@@ -2786,11 +2883,11 @@ export function FormRenderer({
                             </span>
                         </div>
 
-                        <div className="p-4 p-md-4 d-flex flex-column gap-4">
+                        <div className="p-4 pt-2 d-flex flex-column gap-4">
                             {activePage?.categories?.map((cat: any) => (
-                                <div key={cat.id} className="border rounded-lg" style={{ borderColor: '#e5e7eb' }}>
-                                    <div className="p-4">
-                                        <h4 className="fw-semibold text-dark border-bottom pb-3 mb-4" style={{ borderColor: '#e5e7eb', fontSize: '1rem' }}>{cat.name}</h4>
+                                <div key={cat.id} className="rounded-lg" style={{ borderColor: '#e5e7eb' }}>
+                                    <div className="">
+                                        <h4 className="fw-semibold pb-3 mb-4" style={{ borderColor: '#e5e7eb', fontSize: '1rem', color: '#5E6B6D', fontWeight: '500' }}>{cat.name}</h4>
                                         <div className="row g-4">
                                             {cat.fields.map((field: any) => (
                                                 <div key={field.id} className={field.input_type === 'addmore' ? "col-12 mt-2" : `col-12 ${BOOTSTRAP_SPANS[field.grid_span || 12]}`}>

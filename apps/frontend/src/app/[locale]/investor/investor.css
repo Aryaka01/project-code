@@ -368,3 +368,26 @@ body { font-family:var(--font-family);background-color:#FFFFFF;padding-top:0;}
     }
   }
 }
+
+.task-status-wrap {
+  h3 { font-size:18px;color:var(--primary-color);font-weight:500;}
+  .ts-view {
+    > div {
+      div {
+        &:first-of-type {
+          color:#2D2F33 !important;font-size:16px !important;text-transform:capitalize !important;font-weight:400 !important;
+        }
+        &:last-of-type {
+          color:var(--primary-color) !important;;
+        }
+      }
+    }
+  }
+}
+
+.ad-content {
+  .ad-section-title { font-size:18px;color:var(--primary-color);font-weight:500;margin-bottom:3px;}
+  .ad-section-subtitle { font-size:16px;color:#5E6B6D;font-weight:500;margin-bottom:16px;}
+  .ad-input-label { font-size:14px;color:#0A1A1A;font-weight:500;margin-bottom:5px;}
+  .ad-input { border:1px solid #233D4C;border-radius:4px;padding:7px 12px 10px 12px;background-color:#FFFFFF;color:#0A1A1A;font-size:16px;font-weight:400;height:44px;}
+}

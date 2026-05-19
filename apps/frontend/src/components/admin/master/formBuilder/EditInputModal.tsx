@@ -196,6 +196,8 @@ export function EditInputModal({
   const [isReadonly, setIsReadonly] = useState(false);
   const [minLength, setMinLength] = useState<number | null>(null);
   const [maxLength, setMaxLength] = useState<number | null>(null);
+  const [minValueFormula, setMinValueFormula] = useState('');
+  const [maxValueFormula, setMaxValueFormula] = useState('');
   const [regex, setRegex] = useState('');
   const [regexTestValue, setRegexTestValue] = useState('');
   const [enableAadhaarVerhoeff, setEnableAadhaarVerhoeff] = useState(false);
@@ -355,6 +357,8 @@ export function EditInputModal({
     const componentProps = safeParseJson(row.component_props);
     setMinLength(rules.min_length ?? null);
     setMaxLength(rules.max_length ?? null);
+    setMinValueFormula(String(rules.min_value_formula ?? rules.minValueFormula ?? ''));
+    setMaxValueFormula(String(rules.max_value_formula ?? rules.maxValueFormula ?? ''));
     setRegex(
       row.pattern !== undefined && row.pattern !== null
         ? String(row.pattern)
@@ -364,9 +368,9 @@ export function EditInputModal({
     setEnableAadhaarVerhoeff(
       parseBooleanRule(
         rules.aadhaar_verhoeff ??
-          rules.aadhaarVerhoeff ??
-          rules.enable_aadhaar_verhoeff ??
-          rules.enableAadhaarVerhoeff,
+        rules.aadhaarVerhoeff ??
+        rules.enable_aadhaar_verhoeff ??
+        rules.enableAadhaarVerhoeff,
         false,
       ),
     );
@@ -377,9 +381,9 @@ export function EditInputModal({
     setDefaultCurrentDate(
       parseBooleanRule(
         rules.default_current_date ??
-          rules.defaultCurrentDate ??
-          rules.default_to_current_date ??
-          rules.defaultToCurrentDate,
+        rules.defaultCurrentDate ??
+        rules.default_to_current_date ??
+        rules.defaultToCurrentDate,
         false,
       ),
     );
@@ -681,6 +685,14 @@ export function EditInputModal({
         validationRule.max_length = maxLength;
       }
 
+      if (minValueFormula.trim() !== '') {
+        validationRule.min_value_formula = minValueFormula.trim();
+      }
+
+      if (maxValueFormula.trim() !== '') {
+        validationRule.max_value_formula = maxValueFormula.trim();
+      }
+
       if (enableAadhaarVerhoeff && ['text', 'textarea', 'tel', 'number'].includes(inputType)) {
         validationRule.aadhaar_verhoeff = true;
       }
@@ -895,6 +907,7 @@ export function EditInputModal({
                 onValueChange={(e) => setMinLength(e.value ?? null)}
                 className="w-100"
               />
+              <small className="text-muted d-block mt-1">Min digit/character count</small>
             </div>
             <div className="col-6">
               <label className="form-label fw-bold small">Max Length</label>
@@ -903,7 +916,37 @@ export function EditInputModal({
                 onValueChange={(e) => setMaxLength(e.value ?? null)}
                 className="w-100"
               />
+              <small className="text-muted d-block mt-1">Max digit/character count</small>
             </div>
+
+            {inputType === 'number' && (
+              <>
+                <div className="col-6">
+                  <label className="form-label fw-bold small text-info">Min Value Formula</label>
+                  <InputText
+                    value={minValueFormula}
+                    onChange={(e) => setMinValueFormula(e.target.value)}
+                    className="w-100 font-monospace"
+                    placeholder="e.g. ceil(sumField(additionalDetailsGroup13, 'UK-FCL-04216_0') / 5) * 1"
+                  />
+                  <small className="text-muted d-block mt-1">
+                    Dynamic formula for minimum value. E.g.: <code>ceil(...) * 1</code>
+                  </small>
+                </div>
+                <div className="col-6">
+                  <label className="form-label fw-bold small text-info">Max Value Formula</label>
+                  <InputText
+                    value={maxValueFormula}
+                    onChange={(e) => setMaxValueFormula(e.target.value)}
+                    className="w-100 font-monospace"
+                    placeholder="e.g. ceil(sumField(additionalDetailsGroup13, 'UK-FCL-04216_0') / 5) * 3"
+                  />
+                  <small className="text-muted d-block mt-1">
+                    Dynamic formula for maximum value. E.g.: <code>ceil(...) * 3</code>
+                  </small>
+                </div>
+              </>
+            )}
             {isDateInputType(inputType) && (
               <>
                 <div className="col-12">
@@ -989,15 +1032,15 @@ export function EditInputModal({
               {/* Preset quick-pick buttons */}
               <div className="d-flex flex-wrap gap-1 mt-2">
                 {[
-                  { label: 'Numbers only',      pattern: '^[0-9]+$' },
-                  { label: 'Letters only',       pattern: '^[a-zA-Z]+$' },
-                  { label: 'Alphanumeric',       pattern: '^[a-zA-Z0-9]+$' },
+                  { label: 'Numbers only', pattern: '^[0-9]+$' },
+                  { label: 'Letters only', pattern: '^[a-zA-Z]+$' },
+                  { label: 'Alphanumeric', pattern: '^[a-zA-Z0-9]+$' },
                   { label: 'Mobile (10 digit)', pattern: '^[6-9][0-9]{9}$' },
-                  { label: 'Email',              pattern: '^[a-zA-Z0-9._%+\\-]+@[a-zA-Z0-9.\\-]+\\.[a-zA-Z]{2,}$' },
+                  { label: 'Email', pattern: '^[a-zA-Z0-9._%+\\-]+@[a-zA-Z0-9.\\-]+\\.[a-zA-Z]{2,}$' },
                   { label: 'PIN code (6 digit)', pattern: '^[1-9][0-9]{5}$' },
                   { label: 'Aadhaar (12 digit)', pattern: '^[2-9][0-9]{11}$' },
-                  { label: 'PAN',                pattern: '^[A-Z]{5}[0-9]{4}[A-Z]$' },
-                  { label: 'Clear',              pattern: '' },
+                  { label: 'PAN', pattern: '^[A-Z]{5}[0-9]{4}[A-Z]$' },
+                  { label: 'Clear', pattern: '' },
                 ].map(({ label, pattern }) => (
                   <button
                     key={label}
@@ -1050,9 +1093,9 @@ export function EditInputModal({
                         — Matches: <strong>
                           {regex === '^[0-9]+$' || regex === '^[0-9]*$' ? 'digits only (123 ✓, abc ✗)'
                             : regex === '^[a-zA-Z]+$' ? 'letters only (abc ✓, 123 ✗)'
-                            : regex === '^[a-zA-Z0-9]+$' ? 'letters & digits (abc123 ✓, @#$ ✗)'
-                            : regex.includes('[6-9]') && regex.includes('{9}') ? '10-digit mobile numbers'
-                            : 'custom pattern'}
+                              : regex === '^[a-zA-Z0-9]+$' ? 'letters & digits (abc123 ✓, @#$ ✗)'
+                                : regex.includes('[6-9]') && regex.includes('{9}') ? '10-digit mobile numbers'
+                                  : 'custom pattern'}
                         </strong>
                       </span>
                     </div>

@@ -211,7 +211,7 @@ export default function Header() {
                   <path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"></path>
                 </svg>
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
-                  <path d="M7 10l5 5 5-5" stroke="#6B7280" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"></path>
+                  <path d="M7 10l5 5 5-5" stroke="#6B7280" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"></path>
                 </svg>
               </div>
             </button>

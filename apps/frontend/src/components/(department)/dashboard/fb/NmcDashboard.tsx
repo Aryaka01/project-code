@@ -142,7 +142,7 @@ export default function NmcDashboard() {
     { key: 'reverted',  label: 'Sent Back by\nDO',      count: reverted,  icon: ICONS.reverted  },
     { key: 'rejected',  label: 'Rejected',               count: rejected,  icon: ICONS.rejected  },
     { key: 'approved',  label: 'Approved',               count: approved,  icon: ICONS.approved  },
-    { key: 'history',   label: 'Certificates\nIssued',  count: approved,   icon: ICONS.history   },
+    { key: 'history',   label: 'Certificates\nIssued',  count: history,    icon: ICONS.history   },
   ];
 
   if (authLoading && !roleId) {
@@ -182,7 +182,7 @@ export default function NmcDashboard() {
     <div style={{ padding: '1.5rem' }}>
 
       {/* Header */}
-      <div style={{ marginBottom: '1.5rem' }}>
+      <div style={{ display: 'none', marginBottom: '1.5rem' }}>
         <h2 style={{ fontSize: '1.4rem', fontWeight: 700, margin: '0 0 4px', color: '#111827' }}>
           Welcome to {user?.roleName || config.roleLabel} Dashboard
         </h2>
@@ -193,7 +193,7 @@ export default function NmcDashboard() {
 
       {/* Stat Cards — 3x2 grid */}
       <div style={{
-        display: 'grid',
+        display: 'none',
         gridTemplateColumns: 'repeat(3, 1fr)',
         gap: 16,
         marginBottom: '1.5rem',
@@ -212,7 +212,7 @@ export default function NmcDashboard() {
 
       {/* Appointment Calendar — Verifier only (role 260), collapsed by default */}
       {isVerifier && (
-        <div style={{ marginBottom: '1.5rem' }}>
+        <div style={{ marginBottom: '1.5rem', display: 'none' }}>
           <button
             onClick={() => setCalendarOpen(v => !v)}
             style={{
@@ -251,16 +251,12 @@ export default function NmcDashboard() {
       )}
 
       {/* Table — shown when a card is clicked */}
-      {activeTab && (
-        <MiddleSection
-          tabs={config.tabs}
-          visibleColumns={config.tableColumns}
-          enabled={!authLoading && roleId > 0}
-          initialTab={activeTab}
-          statusFilter={undefined}
-          key={activeTab}
-        />
-      )}
+      <MiddleSection
+        tabs={config.tabs}
+        visibleColumns={config.tableColumns}
+        enabled={!authLoading && roleId > 0}
+        statusFilter={undefined}
+      />
     </div>
   );
 }

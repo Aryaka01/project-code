@@ -154,7 +154,16 @@ export default function DashboardHeader() {
     }
   };
 
-  const navigationItems = [
+  type NavigationItem = {
+    id: string;
+    label: string;
+    icon: string;
+    href: string;
+    submenus: { label: string; href: string }[];
+    isDirect?: boolean;
+  };
+
+  const navigationItems: NavigationItem[] = [
     {
       id: "home",
       label: "Dashboard",
@@ -287,12 +296,27 @@ export default function DashboardHeader() {
         { label: "Execute Test Cases", href: "/admin/test-case-execution" },
       ],
     },
+    ...(user?.roleName === "TENANT_ADMIN"
+      ? [
+          {
+            id: "config",
+            label: "Column Configuration",
+            icon: "pi pi-cog",
+            href: "/admin/config",
+            submenus: [],
+            isDirect: true,
+          },
+        ]
+      : []),
   ];
 
   const pathname = usePathname();
 
   const isMenuActive = (item: (typeof navigationItems)[0]) => {
-    return item.submenus.some((s) => s.href && pathname.includes(s.href));
+    return (
+      (!!item.href && pathname.includes(item.href)) ||
+      item.submenus.some((s) => s.href && pathname.includes(s.href))
+    );
   };
 
   const isSubmenuItemActive = (href: string) =>
@@ -410,23 +434,37 @@ export default function DashboardHeader() {
       {/* Nav bar */}
       <div className="main-navbar">
         <div className="navbar-items d-flex align-items-center gap-1 px-3 py-1">
-          {navigationItems.map((item) => (
-            <button
-              key={item.id}
-              onClick={() => toggleSubmenu(item.id)}
-              className={`text-decoration-none d-flex align-items-center rounded nav-link border-0 ${activeSubmenu === item.id || isMenuActive(item) ? "active-nav-link" : ""}`}
-            >
-              <i
-                className={`${item.icon} me-1`}
-                style={{ fontSize: "12px" }}
-              ></i>
-              {item.label}
-              <i
-                className={`pi pi-chevron-${activeSubmenu === item.id ? "up" : "down"} ms-1`}
-                style={{ fontSize: "9px" }}
-              ></i>
-            </button>
-          ))}
+          {navigationItems.map((item) =>
+            item.isDirect ? (
+              <Link
+                key={item.id}
+                href={item.href}
+                className={`text-decoration-none d-flex align-items-center rounded nav-link border-0 ${isMenuActive(item) ? "active-nav-link" : ""}`}
+              >
+                <i
+                  className={`${item.icon} me-1`}
+                  style={{ fontSize: "12px" }}
+                ></i>
+                {item.label}
+              </Link>
+            ) : (
+              <button
+                key={item.id}
+                onClick={() => toggleSubmenu(item.id)}
+                className={`text-decoration-none d-flex align-items-center rounded nav-link border-0 ${activeSubmenu === item.id || isMenuActive(item) ? "active-nav-link" : ""}`}
+              >
+                <i
+                  className={`${item.icon} me-1`}
+                  style={{ fontSize: "12px" }}
+                ></i>
+                {item.label}
+                <i
+                  className={`pi pi-chevron-${activeSubmenu === item.id ? "up" : "down"} ms-1`}
+                  style={{ fontSize: "9px" }}
+                ></i>
+              </button>
+            ),
+          )}
         </div>
       </div>
 

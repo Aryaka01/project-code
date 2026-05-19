@@ -1372,10 +1372,10 @@ body {
 }
 
 .investor-runtime-form .form-label {
-    color: #5f6b7a !important;
-    font-weight: 600 !important;
+    color: #0A1A1A !important;
+    font-weight: 500 !important;
     font-size: 14px !important;
-    margin-bottom: 8px !important;
+    margin-bottom: 0px !important;
 }
 .investor-runtime-form .p-inputtext,
 .investor-runtime-form .p-inputtextarea,
