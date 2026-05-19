@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from '@/navigation';
@@ -107,7 +107,7 @@ function daysRemaining(value?: string | null) {
   return Math.ceil((target.getTime() - new Date().getTime()) / (1000 * 60 * 60 * 24));
 }
 
-function formatDynamicFieldValue(value: unknown) {
+function formatDynamicFieldValue(value: unknown): string {
   if (value === null || value === undefined || value === '') return '-';
   if (typeof value === 'object') {
     if (Array.isArray(value)) {

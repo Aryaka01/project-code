@@ -730,7 +730,7 @@ export default function FbOfficerForm({
               <div>
                 <div className="fw-bold mb-2" style={{ fontSize: '0.8rem', color: '#64748b', textTransform: 'uppercase' }}>Breakdown</div>
                 <div className="bg-light p-3 rounded-3">
-                  {data.paymentDetails.bifurcationDetails.map((b, i) => (
+                  {(data.paymentDetails.bifurcationDetails as any[]).map((b, i) => (
                     <div key={i} className="d-flex justify-content-between mb-2">
                       <span className="small">{b.name}</span>
                       <span className="small fw-bold">₹ {Number(b.amount).toLocaleString()}</span>

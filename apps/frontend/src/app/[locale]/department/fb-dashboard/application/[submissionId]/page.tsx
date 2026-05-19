@@ -456,7 +456,7 @@ function valueToString(val: unknown): string {
 function isDocumentValue(val: unknown): boolean {
   if (!val) return false;
   if (Array.isArray(val)) {
-    return val.length > 0 && typeof val[0] === 'object' && getFilePathFromValue(val[0]);
+    return val.length > 0 && typeof val[0] === 'object' && !!getFilePathFromValue(val[0]);
   }
   if (typeof val === 'string') {
     return /^(https?:\/\/|\/?uploads\/)/i.test(val.trim());

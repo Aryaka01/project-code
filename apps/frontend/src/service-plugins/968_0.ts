@@ -486,7 +486,7 @@ const plugin: ServiceFormPlugin = {
         helperTextStyle: { color: '#dc2626' },
       };
     }
-    return undefined;
+    return {};
   },
 
   onFieldChange(fieldCode, value, allValues) {

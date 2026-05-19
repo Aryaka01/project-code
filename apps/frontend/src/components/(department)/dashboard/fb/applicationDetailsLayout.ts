@@ -171,7 +171,7 @@ function fallbackSections(
   const flatData = flattenFormData(formData);
   const pageOrder: (number | string)[] = [];
   const pageNames: Record<string | number, string> = {};
-  const categoryOrder: Record<string | number, (string | null)[]> = {};
+  const categoryOrder: Record<string | number, string[]> = {};
   const categoryNames: Record<string, string> = {};
   const grouped: Record<string, Record<string, SectionField[]>> = {};
 
