@@ -167,9 +167,10 @@ export class InvestorServicesService {
     const next =
       formData && typeof formData === 'object'
         ? JSON.parse(JSON.stringify(formData))
-        : { fields: {}, addMore: {} };
+        : { fields: {}, addMore: {}, repeatablePages: {} };
     if (!next.fields || typeof next.fields !== 'object') next.fields = {};
     if (!next.addMore || typeof next.addMore !== 'object') next.addMore = {};
+    if (!next.repeatablePages || typeof next.repeatablePages !== 'object') next.repeatablePages = {};
     if (currentStep !== undefined) {
       const step = Number(currentStep);
       next.__currentStep = Number.isFinite(step) && step >= 0 ? step : 0;
@@ -981,7 +982,7 @@ export class InvestorServicesService {
       formTypeId: submission.formId,
       departmentId: submission.deptId,
       status,
-      formData: submission.fieldValue || { fields: {}, addMore: {} },
+      formData: submission.fieldValue || { fields: {}, addMore: {}, repeatablePages: {} },
       unitName: submission.unitName || '',
       applicationCreatedDate: submission.applicationCreatedDate,
       applicationUpdatedDateTime: submission.applicationUpdatedDateTime,
@@ -1576,6 +1577,93 @@ export class InvestorServicesService {
       include: { columns: { orderBy: { col_order: 'asc' }, include: { builderField: { include: { formField: true, optionConfig: true } } } } }
     });
 
+    const repeatablePages = await this.prisma.formRepeatablePage.findMany({
+      where: { service_id: { in: serviceIdCandidates }, form_id: formTypeId, page_id: { in: pageIds }, is_active: YnFlag.Y },
+      include: { categories: { orderBy: { display_order: 'asc' } } }
+    });
+
+    const repeatablePageMap = new Map<number, any>();
+    const repeatableCategoriesByPage = new Map<number, Set<number>>();
+    repeatablePages.forEach((rp) => {
+      repeatablePageMap.set(rp.trigger_builder_field_id, rp);
+      const catSet = repeatableCategoriesByPage.get(rp.page_id) || new Set<number>();
+      rp.categories.forEach((rc: any) => catSet.add(rc.category_id));
+      repeatableCategoriesByPage.set(rp.page_id, catSet);
+    });
+
+    // Map field IDs to their field codes for parent field lookups
+    const fieldIdToCode = new Map<number, string>();
+    fields.forEach((f: any) => {
+      fieldIdToCode.set(f.id, f.formField?.formCheckId || String(f.id));
+    });
+
+    const buildFieldOutput = async (f: any) => {
+      let options: any = [];
+      let masterCode: string | null = null;
+      let parentFieldCode: string | null = null;
+
+      if (f.optionConfig) {
+        if (f.optionConfig.source_type === OptionSourceType.STATIC && f.optionConfig.static_options) {
+          try {
+            const parsedOpts = typeof f.optionConfig.static_options === 'string'
+              ? JSON.parse(f.optionConfig.static_options)
+              : f.optionConfig.static_options;
+
+            options = Array.isArray(parsedOpts) ? parsedOpts.map((o: any) => ({
+              label: o.label || o.name || String(o.value),
+              value: String(o.value),
+            })) : [];
+          } catch {
+            options = [];
+          }
+        } else if (f.optionConfig.source_type === OptionSourceType.MASTER && f.optionConfig.master_table_id) {
+          if (!f.optionConfig.parent_builder_field_id) {
+            options = await this.loadMasterOptions(f.optionConfig.master_table_id);
+          }
+          masterCode = f.optionConfig.master_table_id ? String(f.optionConfig.master_table_id) : null;
+          parentFieldCode = f.optionConfig.parent_builder_field_id ? fieldIdToCode.get(Number(f.optionConfig.parent_builder_field_id)) ?? null : null;
+        }
+      }
+
+      return {
+        id: f.id,
+        field_code: f.formField?.formCheckId,
+        label: this.resolveFieldLabel(
+          normalizedLocale,
+          f.custom_label,
+          f.formField?.name,
+          f.formField?.nameInHindi,
+          f.component_props,
+        ),
+        help_text: this.pickLocalizedText(
+          f.component_props,
+          'help_text',
+          normalizedLocale,
+          f.help_text,
+        ),
+        input_type: f.input_type,
+        placeholder: this.pickLocalizedText(
+          f.component_props,
+          'placeholder',
+          normalizedLocale,
+          f.placeholder,
+        ),
+        is_required: f.is_required,
+        is_readonly: f.is_readonly,
+        grid_span: f.gridSpan,
+        validation_rule: f.validation_rule,
+        component_props: f.component_props,
+        options,
+        option_config: f.optionConfig ? {
+          source_type: f.optionConfig.source_type,
+          master_table_id: f.optionConfig.master_table_id,
+          parent_builder_field_id: f.optionConfig.parent_builder_field_id,
+        } : null,
+        master_code: masterCode,
+        parent_field_code: parentFieldCode,
+      };
+    };
+
     const rules = await this.prisma.formRule.findMany({
       where: {
         service_id: { in: serviceIdCandidates },
@@ -1597,38 +1685,16 @@ export class InvestorServicesService {
       const pCats = pageCats.filter(pc => pc.page_id === p.id);
       const catsOut: any[] = [];
 
+      const excludedCategories = repeatableCategoriesByPage.get(p.id) || new Set<number>();
       for (const pc of pCats) {
+        if (excludedCategories.has(pc.category_id)) {
+          continue;
+        }
+
         const cFields = fields.filter(f => f.page_id === p.id && f.category_id === pc.category_id);
         const fieldsOut: any[] = [];
 
         for (const f of cFields) {
-          let options: any = [];
-          let masterCode: string | null = null;
-          let parentFieldCode: string | null = null;
-
-          if (f.optionConfig) {
-            if (f.optionConfig.source_type === OptionSourceType.STATIC && f.optionConfig.static_options) {
-              try {
-                // Handle JSON safely (Prisma might return string or object)
-                const parsedOpts = typeof f.optionConfig.static_options === 'string'
-                  ? JSON.parse(f.optionConfig.static_options)
-                  : f.optionConfig.static_options;
-
-                options = Array.isArray(parsedOpts) ? parsedOpts.map((o: any) => ({
-                  label: o.label || o.name || String(o.value),
-                  value: String(o.value) // Ensure value is a string for Radio/Dropdown matching
-                })) : [];
-              } catch { options = []; }
-            } else if (f.optionConfig.source_type === OptionSourceType.MASTER && f.optionConfig.master_table_id) {
-              // master_table_id now stores master_definition.id
-              if (!f.optionConfig.parent_builder_field_id) {
-                // No cascading parent — preload all options
-                options = await this.loadMasterOptions(f.optionConfig.master_table_id);
-              }
-              // If cascading, options are fetched dynamically by the renderer via DynamicFieldDropdown
-            }
-          }
-
           const amGroups = await Promise.all(
             addMoreGroups
               .filter(g => g.trigger_builder_field_id === f.id)
@@ -1658,7 +1724,6 @@ export class InvestorServicesService {
                           : [];
                       } catch { colOptions = []; }
                     } else if (bf.optionConfig.source_type === OptionSourceType.MASTER && bf.optionConfig.master_table_id) {
-                      // master_table_id now stores master_definition.id
                       if (!bf.optionConfig.parent_builder_field_id) {
                         colOptions = await this.loadMasterOptions(bf.optionConfig.master_table_id);
                       }
@@ -1701,43 +1766,38 @@ export class InvestorServicesService {
               }))
           );
 
+          const baseField = await buildFieldOutput(f);
+          const repeatablePage = repeatablePageMap.get(f.id);
+          let repeatableConfig: any = null;
+          if (repeatablePage) {
+            const nestedCategories = await Promise.all(repeatablePage.categories.map(async (rc: any) => {
+              // Allow nested fields to be pulled from the selected category regardless of which page
+              // they were originally defined on — this ensures admin-selected categories render
+              // inside the repeatable section even when they live on a different page.
+              const nestedFields = fields
+                .filter(nf => nf.category_id === rc.category_id && nf.input_type !== 'repeatable_page');
+              const nestedFieldsOut = await Promise.all(nestedFields.map(async (nf) => buildFieldOutput(nf)));
+              return {
+                id: rc.category_id,
+                name: catMap.get(rc.category_id),
+                fields: nestedFieldsOut,
+              };
+            }));
+            repeatableConfig = {
+              id: repeatablePage.id,
+              label: repeatablePage.label,
+              min_rows: repeatablePage.min_rows,
+              max_rows: repeatablePage.max_rows,
+              min_rows_formula: repeatablePage.min_rows_formula,
+              max_rows_formula: repeatablePage.max_rows_formula,
+              categories: nestedCategories,
+            };
+          }
+
           fieldsOut.push({
-            id: f.id,
-            field_code: f.formField?.formCheckId,
-            label: this.resolveFieldLabel(
-              normalizedLocale,
-              f.custom_label,
-              f.formField?.name,
-              f.formField?.nameInHindi,
-              f.component_props,
-            ),
-            help_text: this.pickLocalizedText(
-              f.component_props,
-              'help_text',
-              normalizedLocale,
-              f.help_text,
-            ),
-            input_type: f.input_type,
-            placeholder: this.pickLocalizedText(
-              f.component_props,
-              'placeholder',
-              normalizedLocale,
-              f.placeholder,
-            ),
-            is_required: f.is_required,
-            is_readonly: f.is_readonly,
-            grid_span: f.gridSpan,
-            validation_rule: f.validation_rule,
-            component_props: f.component_props,
-            options,
-            option_config: f.optionConfig ? {
-              source_type: f.optionConfig.source_type,
-              master_table_id: f.optionConfig.master_table_id,
-              parent_builder_field_id: f.optionConfig.parent_builder_field_id,
-            } : null,
-            master_code: masterCode, // ✅ Pass for frontend hooks
-            parent_field_code: parentFieldCode, // ✅ Pass for frontend hooks
-            add_more_groups: amGroups
+            ...baseField,
+            add_more_groups: amGroups,
+            repeatable_page_config: repeatableConfig,
           });
         }
         catsOut.push({ id: pc.category_id, name: catMap.get(pc.category_id), fields: fieldsOut });

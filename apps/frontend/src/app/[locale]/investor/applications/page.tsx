@@ -15,12 +15,12 @@ import apiClient from '@/lib/api-client';
 
 type SubmissionRow = {
   submissionId: string;
-  serviceCode:  string;
-  serviceName:  string;
-  formId:       number | null;
-  status:       string;
-  statusLabel:  string;
-  submittedOn:  string;
+  serviceCode: string;
+  serviceName: string;
+  formId: number | null;
+  status: string;
+  statusLabel: string;
+  submittedOn: string;
   pendingPayment?: boolean;
   appointmentSummary?: string | null;
 };
@@ -37,9 +37,9 @@ const STATUS_OPTIONS = [
 ];
 
 const STATUS_MAP: Record<string, { label: string; bg: string; color: string }> = {
-  A: { label: 'Approved',   bg: '#dcfce7', color: '#15803d' },
-  R: { label: 'Rejected',   bg: '#fee2e2', color: '#b91c1c' },
-  P: { label: 'Pending',    bg: '#fef9c3', color: '#a16207' },
+  A: { label: 'Approved', bg: '#dcfce7', color: '#15803d' },
+  R: { label: 'Rejected', bg: '#fee2e2', color: '#b91c1c' },
+  P: { label: 'Pending', bg: '#fef9c3', color: '#a16207' },
   F: { label: 'Processing', bg: '#dbeafe', color: '#1d4ed8' },
 };
 
@@ -87,8 +87,8 @@ export default function TrackApplicationsPage() {
   });
 
   const statusBodyTemplate = (rowData: SubmissionRow) => {
-    const cfg       = STATUS_MAP[rowData.status] ?? { bg: '#f3f4f6', color: '#374151' };
-    const label     = rowData.statusLabel || rowData.status || 'Unknown';
+    const cfg = STATUS_MAP[rowData.status] ?? { bg: '#f3f4f6', color: '#374151' };
+    const label = rowData.statusLabel || rowData.status || 'Unknown';
     const isEditable = EDITABLE_STATUSES.has(rowData.status);
 
     const badge = (
@@ -188,6 +188,20 @@ export default function TrackApplicationsPage() {
             } catch {
               window.open(`/${params?.locale ?? 'en'}/investor/certificate_1?submissionId=${rowData.submissionId}`, '_blank');
             }
+          }}
+        />
+      )}
+      {rowData.status === 'A' && (String(rowData.serviceCode) === '12235.0' || String(rowData.serviceCode) === '12235') && (
+        <Button
+          icon="pi pi-download"
+          rounded
+          text
+          severity="success"
+          tooltip="Download Document"
+          tooltipOptions={{ position: 'top' }}
+          onClick={() => {
+            // TODO: Configure redirect destination for service 12235.0
+            console.log('Download for service 12235.0, submission:', rowData.submissionId);
           }}
         />
       )}

@@ -20,7 +20,8 @@ export type FieldType =
   | 'file'
   | 'hidden'
   | 'custom'
-  | 'addmore';
+  | 'addmore'
+  | 'repeatable_page';
 
 // Column configuration for Add More table
 export interface AddMoreColumnConfig {

@@ -16,7 +16,8 @@ export type InputType =
   | 'hidden'
   | 'custom'
   | 'multiselect'
-  | 'addmore';
+  | 'addmore'
+  | 'repeatable_page';
 
 export const INPUT_TYPE_OPTIONS: Array<{ label: string; value: InputType }> = [
   { label: 'Text', value: 'text' },
@@ -37,6 +38,7 @@ export const INPUT_TYPE_OPTIONS: Array<{ label: string; value: InputType }> = [
   { label: 'Hidden', value: 'hidden' },
   { label: 'Custom', value: 'custom' },
   { label: 'Add More (Repeatable)', value: 'addmore' },
+  { label: 'Repeatable Page (Sections)', value: 'repeatable_page' },
 ];
 
 export const OPTION_CAPABLE_TYPES: InputType[] = ['select', 'radio', 'checkbox', 'multiselect'];

@@ -6,6 +6,7 @@ import { useFormContext } from 'react-hook-form';
 import { FormSectionConfig } from './types';
 import FormField from './FormField';
 import AddMoreField from './AddMoreField';
+import RepeatablePageField from './RepeatablePageField';
 
 interface FormSectionProps {
   section: FormSectionConfig;
@@ -107,6 +108,18 @@ export default function FormSection({ section }: FormSectionProps) {
                     className={`col-span-${field.colSpan || section.columns}`}
                   >
                     <AddMoreField field={field} />
+                  </div>
+                );
+              }
+
+              // ✅ Repeatable Page field rendering
+              if (field.type === 'repeatable_page' && field.repeatablePageConfig) {
+                return (
+                  <div
+                    key={field.name}
+                    className={`col-span-${field.colSpan || section.columns}`}
+                  >
+                    <RepeatablePageField field={field} />
                   </div>
                 );
               }

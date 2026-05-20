@@ -8,30 +8,30 @@ datasource db {
 }
 
 model users {
-  id                       BigInt               @id @default(autoincrement())
-  uid                      String               @unique @default(uuid()) @db.VarChar(100)
-  email                    String               @db.VarChar(255)
-  password_hash            String?              @map("password_hash")
-  salt                     String?              @db.VarChar(255)
-  password_algo            String               @default("argon2") @db.VarChar(50)
-  user_type                user_type            @default(INVESTOR)
+  id                       BigInt                    @id @default(autoincrement())
+  uid                      String                    @unique @default(uuid()) @db.VarChar(100)
+  email                    String                    @db.VarChar(255)
+  password_hash            String?                   @map("password_hash")
+  salt                     String?                   @db.VarChar(255)
+  password_algo            String                    @default("argon2") @db.VarChar(50)
+  user_type                user_type                 @default(INVESTOR)
   role_id                  Int?
   tenant_id                Int?
   project_id               Int?
   department_id            BigInt?
   sub_department_id        BigInt?
-  is_email_verified        Int                  @default(0) @db.SmallInt
-  is_active                Boolean              @default(true)
-  last_login_at            DateTime?            @db.Timestamptz(6)
-  deleted_at               DateTime?            @db.Timestamptz(6)
-  created_at               DateTime             @default(now())
-  updated_at               DateTime             @updatedAt
+  is_email_verified        Int                       @default(0) @db.SmallInt
+  is_active                Boolean                   @default(true)
+  last_login_at            DateTime?                 @db.Timestamptz(6)
+  deleted_at               DateTime?                 @db.Timestamptz(6)
+  created_at               DateTime                  @default(now())
+  updated_at               DateTime                  @updatedAt
   investorDocuments        InvestorDocument[]
   department_user          department_users?
   investor_profile         investor_profiles?
-  masterDataCreated        MasterData[]         @relation("MasterDataCreatedBy")
-  masterDataUpdated        MasterData[]         @relation("MasterDataUpdatedBy")
-  masterDefinitionsCreated MasterDefinition[]   @relation("MasterDefinitionCreatedBy")
+  masterDataCreated        MasterData[]              @relation("MasterDataCreatedBy")
+  masterDataUpdated        MasterData[]              @relation("MasterDataUpdatedBy")
+  masterDefinitionsCreated MasterDefinition[]        @relation("MasterDefinitionCreatedBy")
   thirdPartyInspector      ThirdPartyInspector?
   user_logs                user_logs[]
   dashboardPreferences     UserDashboardPreference[]
@@ -39,12 +39,12 @@ model users {
   assignments              UserRoleAssignment[]
   external_auth_sessions   external_auth_sessions[]
   user_tokens              user_tokens[]
-  department               MasterData?          @relation("UserDepartment", fields: [department_id], references: [id])
-  project                  TenantProject?       @relation(fields: [project_id], references: [id])
-  role                     roles?               @relation(fields: [role_id], references: [id])
-  subDepartment            MasterData?          @relation("UserSubDepartment", fields: [sub_department_id], references: [id])
-  tenant                   Tenant?              @relation(fields: [tenant_id], references: [id])
-  workflowProcesses        WorkflowProcess[]    @relation("WfProcessUser")
+  department               MasterData?               @relation("UserDepartment", fields: [department_id], references: [id])
+  project                  TenantProject?            @relation(fields: [project_id], references: [id])
+  role                     roles?                    @relation(fields: [role_id], references: [id])
+  subDepartment            MasterData?               @relation("UserSubDepartment", fields: [sub_department_id], references: [id])
+  tenant                   Tenant?                   @relation(fields: [tenant_id], references: [id])
+  workflowProcesses        WorkflowProcess[]         @relation("WfProcessUser")
 
   @@map("users")
 }
@@ -108,16 +108,16 @@ model UserDashboardPreference {
 }
 
 model UserPreference {
-  id               BigInt   @id @default(autoincrement())
-  userId           BigInt   @map("user_id")
-  tenantId         Int      @map("tenant_id")
-  roleId           Int      @map("role_id")
-  serviceId        String   @map("service_id") @db.VarChar(20)
-  fieldPreferences Json     @default("[]") @map("field_preferences")
-  staticPreferences Json?   @map("static_preferences")
-  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt        DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
-  user             users    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id                BigInt   @id @default(autoincrement())
+  userId            BigInt   @map("user_id")
+  tenantId          Int      @map("tenant_id")
+  roleId            Int      @map("role_id")
+  serviceId         String   @map("service_id") @db.VarChar(20)
+  fieldPreferences  Json     @default("[]") @map("field_preferences")
+  staticPreferences Json?    @map("static_preferences")
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  user              users    @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([userId, serviceId], map: "userpreferences_user_service")
   @@index([tenantId, roleId], map: "idx_userpreferences_tenant_role")
@@ -294,23 +294,24 @@ model FormType {
 }
 
 model FormCategory {
-  id           Int            @id @default(autoincrement())
-  uid          String?        @unique @default(uuid()) @db.VarChar(100)
-  categoryName String         @map("category_name")
-  nameInHindi  String?        @map("name_in_hindi")
-  nameAlt      String?        @map("name")
-  parentId     Int            @default(0) @map("parent_id")
-  categoryCode String         @unique @map("category_code")
-  isActive     Boolean        @default(true) @map("is_active")
-  created      DateTime?      @map("created")
-  modified     DateTime?      @map("modified")
-  tenantId     Int?           @map("tenant_id")
-  projectId    Int?           @map("project_id")
-  createdAt    DateTime       @default(now())
-  updatedAt    DateTime       @updatedAt
-  project      TenantProject? @relation(fields: [projectId], references: [id])
-  tenant       Tenant?        @relation(fields: [tenantId], references: [id])
-  fields       FormField[]
+  id                       Int                          @id @default(autoincrement())
+  uid                      String?                      @unique @default(uuid()) @db.VarChar(100)
+  categoryName             String                       @map("category_name")
+  nameInHindi              String?                      @map("name_in_hindi")
+  nameAlt                  String?                      @map("name")
+  parentId                 Int                          @default(0) @map("parent_id")
+  categoryCode             String                       @unique @map("category_code")
+  isActive                 Boolean                      @default(true) @map("is_active")
+  created                  DateTime?                    @map("created")
+  modified                 DateTime?                    @map("modified")
+  tenantId                 Int?                         @map("tenant_id")
+  projectId                Int?                         @map("project_id")
+  createdAt                DateTime                     @default(now())
+  updatedAt                DateTime                     @updatedAt
+  project                  TenantProject?               @relation(fields: [projectId], references: [id])
+  tenant                   Tenant?                      @relation(fields: [tenantId], references: [id])
+  fields                   FormField[]
+  repeatablePageCategories FormRepeatablePageCategory[]
 
   @@index([parentId])
   @@index([tenantId])
@@ -435,6 +436,7 @@ model FormBuilderField {
   user_id               Int?
   formAddMoreColumns    FormAddMoreColumn[]
   addMoreGroups         FormAddMoreGroup[]        @relation("TriggerBuilderField")
+  repeatablePages       FormRepeatablePage[]      @relation("TriggerRepeatablePage")
   formField             FormField                 @relation(fields: [form_field_id], references: [id], onDelete: Cascade)
   project               TenantProject?            @relation(fields: [project_id], references: [id])
   role                  roles?                    @relation(fields: [role_id], references: [id])
@@ -510,6 +512,42 @@ model FormAddMoreColumn {
   @@unique([group_id, builder_field_id], map: "uniq_addmore_column")
   @@index([group_id])
   @@map("m_fb_addmore_columns")
+}
+
+model FormRepeatablePage {
+  id                       Int                          @id @default(autoincrement())
+  service_id               String
+  form_id                  Int
+  page_id                  Int
+  trigger_builder_field_id Int
+  label                    String?
+  min_rows                 Int?                         @default(1)
+  max_rows                 Int?
+  min_rows_formula         String?                      @map("min_rows_formula") @db.VarChar(500)
+  max_rows_formula         String?                      @map("max_rows_formula") @db.VarChar(500)
+  is_active                YnFlag                       @default(Y)
+  created                  DateTime                     @default(now())
+  modified                 DateTime?
+  categories               FormRepeatablePageCategory[]
+  triggerBuilderField      FormBuilderField             @relation("TriggerRepeatablePage", fields: [trigger_builder_field_id], references: [id], onDelete: Cascade)
+
+  @@unique([service_id, form_id, page_id, trigger_builder_field_id], map: "uniq_repeatable_page_scope")
+  @@index([service_id, form_id, page_id])
+  @@map("m_fb_repeatable_pages")
+}
+
+model FormRepeatablePageCategory {
+  id                 Int                @id @default(autoincrement())
+  repeatable_page_id Int
+  category_id        Int
+  display_order      Int                @default(1) @map("display_order")
+  category           FormCategory       @relation(fields: [category_id], references: [id], onDelete: Cascade)
+  repeatablePage     FormRepeatablePage @relation(fields: [repeatable_page_id], references: [id], onDelete: Cascade)
+
+  @@unique([repeatable_page_id, category_id], map: "uniq_repeatable_page_category")
+  @@index([repeatable_page_id])
+  @@index([category_id])
+  @@map("m_fb_repeatable_page_categories")
 }
 
 model FormRule {

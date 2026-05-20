@@ -25,6 +25,7 @@ import { useFormAddMoreGroups } from '@/hooks/master/useFormAddMore';
 import { AddInputModal } from './AddInputModal';
 import { FieldOptionsModal } from './FieldOptionsModal';
 import { AddMoreModal } from './AddMoreModal';
+import { RepeatablePageModal } from './RepeatablePageModal';
 import { EditInputModal } from './EditInputModal';
 import { LogicBuilderModal } from './LogicBuilderModal';
 import { OPTION_CAPABLE_TYPES } from './constants';
@@ -64,6 +65,8 @@ export function FormBuilderScreen({ serviceId, formTypeId }: Props) {
   const [optionsFieldId, setOptionsFieldId] = useState<number | null>(null);
   const [addMoreOpen, setAddMoreOpen] = useState(false);
   const [addMoreTriggerId, setAddMoreTriggerId] = useState<number | null>(null);
+  const [repeatablePageOpen, setRepeatablePageOpen] = useState(false);
+  const [repeatablePageTriggerId, setRepeatablePageTriggerId] = useState<number | null>(null);
   const [editOpen, setEditOpen] = useState(false);
   const [editRow, setEditRow] = useState<any | null>(null);
   const [logicOpen, setLogicOpen] = useState(false);
@@ -351,6 +354,7 @@ export function FormBuilderScreen({ serviceId, formTypeId }: Props) {
       body: (row: any) => {
         const canOptions = OPTION_CAPABLE_TYPES.includes(row.input_type);
         const isAddMore = row.input_type === 'addmore';
+        const isRepeatablePage = row.input_type === 'repeatable_page';
         const isLocked = fieldsUsedInAddMore.has(row.id);
         return (
           <div className="d-flex gap-1 flex-wrap">
@@ -364,7 +368,11 @@ export function FormBuilderScreen({ serviceId, formTypeId }: Props) {
               <Button icon="pi pi-table" rounded text severity="help" tooltip="Columns" tooltipOptions={{ position: 'top' }}
                 onClick={() => { setAddMoreTriggerId(row.id); setAddMoreOpen(true); }} />
             )}
-            {!isAddMore && (
+            {isRepeatablePage && (
+              <Button icon="pi pi-bars" rounded text severity="help" tooltip="Categories" tooltipOptions={{ position: 'top' }}
+                onClick={() => { setRepeatablePageTriggerId(row.id); setRepeatablePageOpen(true); }} />
+            )}
+            {!isAddMore && !isRepeatablePage && (
               <Button icon="pi pi-bolt" rounded severity="success" tooltip="Logic Rule" tooltipOptions={{ position: 'top' }}
                 style={{ width: 30, height: 30 }}
                 onClick={() => { setLogicField(row); setLogicOpen(true); }} />
@@ -510,6 +518,13 @@ export function FormBuilderScreen({ serviceId, formTypeId }: Props) {
           serviceId={serviceId} formTypeId={formTypeId}
           pageId={selectedPageId} categoryId={selectedCategoryId}
           triggerBuilderFieldId={addMoreTriggerId} onSaved={() => refetchAddMoreGroups()} />
+      )}
+
+      {selectedPageId && (
+        <RepeatablePageModal open={repeatablePageOpen} onClose={() => setRepeatablePageOpen(false)}
+          serviceId={serviceId} formTypeId={formTypeId}
+          pageId={selectedPageId}
+          triggerBuilderFieldId={repeatablePageTriggerId} onSaved={() => refetch()} />
       )}
 
       <LogicBuilderModal open={logicOpen}

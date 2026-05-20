@@ -23,6 +23,7 @@ const INPUT_TYPES = [
   { label: 'Checkbox', value: 'checkbox' },
   { label: 'Text Area', value: 'textarea' },
   { label: 'Add More (Repeating Group)', value: 'addmore' },
+  { label: 'Repeatable Page (Sections)', value: 'repeatable_page' },
   { label: 'Button', value: 'button' },
 ];
 

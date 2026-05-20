@@ -25,6 +25,10 @@ import { SaveFieldOptionsDto } from './dto/save-field-options.dto';
 import { CreateAddMoreGroupDto } from './dto/create-addmore-group.dto';
 import { ListAddMoreGroupsQueryDto } from './dto/list-addmore-groups.dto';
 import { SetAddMoreColumnsDto } from './dto/set-addmore-columns.dto';
+import { CreateRepeatablePageDto } from './dto/create-repeatable-page.dto';
+import { ListRepeatablePagesQueryDto } from './dto/list-repeatable-pages.dto';
+import { SetRepeatablePageCategoriesDto } from './dto/set-repeatable-page-categories.dto';
+import { UpdateRepeatablePageDto } from './dto/update-repeatable-page.dto';
 import { CreateRuleDto, UpdateRuleDto } from './dto/form-rule.dto';
 import { UpdateAddMoreGroupDto } from './dto/update-addmore-group.dto';
 
@@ -92,8 +96,8 @@ export class FormBuilderController {
     @Query('mappingId') mappingId?: string,
   ) {
     return this.service.getPages(
-      serviceId, 
-      formTypeId, 
+      serviceId,
+      formTypeId,
       tenantId ? Number(tenantId) : undefined,
       projectId ? Number(projectId) : undefined,
       roleId ? Number(roleId) : undefined,
@@ -252,6 +256,46 @@ export class FormBuilderController {
   }
 
   // =========================================================
+  // ✅ REPEATABLE PAGE ENDPOINTS
+  // =========================================================
+
+  @Post('repeatable-pages')
+  createRepeatablePage(@Body() dto: CreateRepeatablePageDto) {
+    return this.service.createRepeatablePage(dto);
+  }
+
+  @Get('repeatable-pages')
+  listRepeatablePages(@Query() q: ListRepeatablePagesQueryDto) {
+    return this.service.listRepeatablePages(q);
+  }
+
+  @Get('repeatable-pages/:pageId')
+  getRepeatablePageById(@Param('pageId', ParseIntPipe) pageId: number) {
+    return this.service.getRepeatablePageById(pageId);
+  }
+
+  @Put('repeatable-pages/:pageId/categories')
+  setRepeatablePageCategories(
+    @Param('pageId', ParseIntPipe) pageId: number,
+    @Body() dto: SetRepeatablePageCategoriesDto,
+  ) {
+    return this.service.setRepeatablePageCategories(pageId, dto);
+  }
+
+  @Patch('repeatable-pages/:pageId')
+  updateRepeatablePage(
+    @Param('pageId', ParseIntPipe) pageId: number,
+    @Body() dto: UpdateRepeatablePageDto,
+  ) {
+    return this.service.updateRepeatablePage(pageId, dto);
+  }
+
+  @Delete('repeatable-pages/:pageId')
+  deleteRepeatablePage(@Param('pageId', ParseIntPipe) pageId: number) {
+    return this.service.softDeleteRepeatablePage(pageId);
+  }
+
+  // =========================================================
   // ✅ LOGIC RULE ENDPOINTS
   // =========================================================
 
@@ -296,9 +340,9 @@ export class FormBuilderController {
   createRuleShort(@Body() body: any) {
     // LogicBuilderModal sends IDs in body, handle both snake_case and camelCase
     const service_id = body.service_id || body.serviceId;
-    const form_id    = body.form_id    || body.formId;
+    const form_id = body.form_id || body.formId;
     const { service_id: _, form_id: __, serviceId: ___, formId: ____, ...dto } = body;
-    
+
     return this.service.createRule(service_id, Number(form_id), dto as CreateRuleDto);
   }
 

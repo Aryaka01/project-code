@@ -11,6 +11,7 @@ import apiClient from '@/lib/api-client';
 type InitialFormData = {
     fields: Record<string, any>;
     addMore: Record<number, any[]>;
+    repeatablePages?: Record<number, any[]>;
 };
 
 type ApprovedProjectOption = {
@@ -512,8 +513,8 @@ export default function ApplicationFormPage() {
                                         const existingRules =
                                             typeof field?.validation_rule === 'string'
                                                 ? (() => {
-                                                      try { return JSON.parse(field.validation_rule); } catch { return {}; }
-                                                  })()
+                                                    try { return JSON.parse(field.validation_rule); } catch { return {}; }
+                                                })()
                                                 : (field?.validation_rule || {});
                                         return {
                                             ...field,
@@ -572,11 +573,11 @@ export default function ApplicationFormPage() {
         if (!popupConfig) return [];
         const splitIndex = Array.isArray(popupConfig.sections)
             ? popupConfig.sections.findIndex((section: any) => {
-                  if (section?.type !== 'paragraph') return false;
-                  const headingText = typeof section?.heading === 'string' ? section.heading.toLowerCase() : '';
-                  const contentText = typeof section?.content === 'string' ? section.content.toLowerCase() : '';
-                  return headingText.includes('process flow') || contentText.includes('process flow');
-              })
+                if (section?.type !== 'paragraph') return false;
+                const headingText = typeof section?.heading === 'string' ? section.heading.toLowerCase() : '';
+                const contentText = typeof section?.content === 'string' ? section.content.toLowerCase() : '';
+                return headingText.includes('process flow') || contentText.includes('process flow');
+            })
             : -1;
 
         if (splitIndex < 0 || !Array.isArray(popupConfig.sections)) {
@@ -633,7 +634,7 @@ export default function ApplicationFormPage() {
 
     useEffect(() => {
         if (!submissionId) {
-            setInitialData({ fields: {}, addMore: {} });
+            setInitialData({ fields: {}, addMore: {}, repeatablePages: {} });
             const pages = Array.isArray(config?.pages) ? config.pages : [];
             const pageIndexFromQuery =
                 requestedPageId && pages.length
@@ -653,6 +654,7 @@ export default function ApplicationFormPage() {
                 setInitialData({
                     fields: formData?.fields || {},
                     addMore: formData?.addMore || {},
+                    repeatablePages: formData?.repeatablePages || {},
                 });
                 const savedStep = Number(formData?.__currentStep || 0);
                 const pages = Array.isArray(config?.pages) ? config.pages : [];
@@ -667,7 +669,7 @@ export default function ApplicationFormPage() {
                 }
             })
             .catch(() => {
-                setInitialData({ fields: {}, addMore: {} });
+                setInitialData({ fields: {}, addMore: {}, repeatablePages: {} });
                 setInitialPageIndex(0);
             })
             .finally(() => setDraftLoaded(true));
@@ -731,8 +733,8 @@ export default function ApplicationFormPage() {
 
     const loadingDraft = useMemo(() => !draftLoaded, [draftLoaded]);
 
-    const saveProgress = async (values: any, addMoreValues: any, currentStep: number) => {
-        const formData = { fields: values, addMore: addMoreValues };
+    const saveProgress = async (values: any, addMoreValues: any, repeatablePageValues: any, currentStep: number) => {
+        const formData = { fields: values, addMore: addMoreValues, repeatablePages: repeatablePageValues };
         const res = await apiClient.post('/investor/services/save-progress', {
             serviceId,
             formTypeId: Number(formTypeId),
@@ -748,10 +750,10 @@ export default function ApplicationFormPage() {
         return res?.data;
     };
 
-    const handleSaveNext = async ({ values, addMoreValues, nextPageIndex }: any) => {
+    const handleSaveNext = async ({ values, addMoreValues, repeatablePageValues, nextPageIndex }: any) => {
         setIsSubmitting(true);
         try {
-            await saveProgress(values, addMoreValues, nextPageIndex);
+            await saveProgress(values, addMoreValues, repeatablePageValues, nextPageIndex);
             return true;
         } catch (e: any) {
             toast.current?.show({
@@ -765,16 +767,16 @@ export default function ApplicationFormPage() {
         }
     };
 
-    const handleEnsureSubmissionId = async ({ values, addMoreValues, currentPageIndex }: any) => {
-        const saveResult = await saveProgress(values, addMoreValues, currentPageIndex);
+    const handleEnsureSubmissionId = async ({ values, addMoreValues, repeatablePageValues, currentPageIndex }: any) => {
+        const saveResult = await saveProgress(values, addMoreValues, repeatablePageValues, currentPageIndex);
         return Number(saveResult?.submissionId || 0) || null;
     };
 
-    const handleSubmit = async (values: any, addMoreValues: any) => {
+    const handleSubmit = async (values: any, addMoreValues: any, repeatablePageValues: any) => {
         setIsSubmitting(true);
         try {
             const finalStepIndex = Array.isArray(effectiveConfig?.pages) && effectiveConfig.pages.length > 0 ? effectiveConfig.pages.length - 1 : 0;
-            const saveResult = await saveProgress(values, addMoreValues, finalStepIndex);
+            const saveResult = await saveProgress(values, addMoreValues, repeatablePageValues, finalStepIndex);
             const nextSubmissionId = Number(saveResult?.submissionId || submissionId || 0);
             if (!nextSubmissionId) {
                 throw new Error('Unable to resolve submission id.');
@@ -919,40 +921,40 @@ export default function ApplicationFormPage() {
                                         Back
                                     </button>
                                 )}
-                                
-                                <div className='d-flex w-100 justify-content-end'>
-                                <button
-                                    type="button"
-                                    className="btn btn-outline-secondary me-3"
-                                    onClick={() => {
-                                        setShowPopup(false);
-                                        setPopupDismissed(true);
-                                    }}
-                                >
-                                    Cancel
-                                </button>
-                                <button
-                                    type="button"
-                                    className="btn btn-primary"
-                                    style={{
-                                        backgroundColor: 'rgb(122, 30, 28)',
-                                        borderColor: 'rgb(122, 30, 28)',
-                                        color: '#ffffff',
-                                    }}
-                                    disabled={popupStage === 1 && !MARRIAGE_SERVICE_IDS.has(serviceId) && currentPopupStageConfig.requiresAcknowledgement && !popupAcknowledged}
-                                    onClick={() => {
-                                        if (hasPopupStages && popupStage === 1) {
-                                            setPopupStage(2);
-                                            return;
-                                        }
 
-                                        setShowPopup(false);
-                                        setPopupDismissed(true);
-                                    }}
-                                >
-                                    {hasPopupStages && popupStage === 1 ? 'Proceed' : 'Proceed'}
-                                </button>
-                                
+                                <div className='d-flex w-100 justify-content-end'>
+                                    <button
+                                        type="button"
+                                        className="btn btn-outline-secondary me-3"
+                                        onClick={() => {
+                                            setShowPopup(false);
+                                            setPopupDismissed(true);
+                                        }}
+                                    >
+                                        Cancel
+                                    </button>
+                                    <button
+                                        type="button"
+                                        className="btn btn-primary"
+                                        style={{
+                                            backgroundColor: 'rgb(122, 30, 28)',
+                                            borderColor: 'rgb(122, 30, 28)',
+                                            color: '#ffffff',
+                                        }}
+                                        disabled={popupStage === 1 && !MARRIAGE_SERVICE_IDS.has(serviceId) && currentPopupStageConfig.requiresAcknowledgement && !popupAcknowledged}
+                                        onClick={() => {
+                                            if (hasPopupStages && popupStage === 1) {
+                                                setPopupStage(2);
+                                                return;
+                                            }
+
+                                            setShowPopup(false);
+                                            setPopupDismissed(true);
+                                        }}
+                                    >
+                                        {hasPopupStages && popupStage === 1 ? 'Proceed' : 'Proceed'}
+                                    </button>
+
                                 </div>
                             </div>
                         </div>

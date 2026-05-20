@@ -9,4 +9,8 @@ export * from './save-field-options.dto';
 export * from './create-addmore-group.dto';
 export * from './list-addmore-groups.dto';
 export * from './set-addmore-columns.dto';
+export * from './create-repeatable-page.dto';
+export * from './list-repeatable-pages.dto';
+export * from './set-repeatable-page-categories.dto';
+export * from './update-repeatable-page.dto';
 export * from './form-rule.dto';

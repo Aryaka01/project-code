@@ -8,6 +8,10 @@ import { SaveFieldOptionsDto } from './dto/save-field-options.dto';
 import { CreateAddMoreGroupDto } from './dto/create-addmore-group.dto';
 import { ListAddMoreGroupsQueryDto } from './dto/list-addmore-groups.dto';
 import { SetAddMoreColumnsDto } from './dto/set-addmore-columns.dto';
+import { CreateRepeatablePageDto } from './dto/create-repeatable-page.dto';
+import { ListRepeatablePagesQueryDto } from './dto/list-repeatable-pages.dto';
+import { SetRepeatablePageCategoriesDto } from './dto/set-repeatable-page-categories.dto';
+import { UpdateRepeatablePageDto } from './dto/update-repeatable-page.dto';
 import { CreateRuleDto, UpdateRuleDto } from './dto/form-rule.dto';
 import { UpdateAddMoreGroupDto } from './dto/update-addmore-group.dto';
 
@@ -254,7 +258,7 @@ export class FormBuilderService {
   async getInvestorApplyServices(tenantId?: number | null, projectId?: number | null) {
     console.log(`[SERVICE] getInvestorApplyServices called with tenantId=${tenantId}, projectId=${projectId}`);
     this.logger.debug(`[getInvestorApplyServices] Called with tenantId=${tenantId}, projectId=${projectId}`);
-    
+
     const requestedTenantId =
       typeof tenantId === 'number' && Number.isFinite(tenantId) && tenantId > 0
         ? tenantId
@@ -263,7 +267,7 @@ export class FormBuilderService {
       typeof projectId === 'number' && Number.isFinite(projectId) && projectId > 0
         ? projectId
         : null;
-    
+
     console.log(`[SERVICE] Resolved: requestedTenantId=${requestedTenantId}, requestedProjectId=${requestedProjectId}`);
     this.logger.debug(`[getInvestorApplyServices] Resolved: requestedTenantId=${requestedTenantId}, requestedProjectId=${requestedProjectId}`);
 
@@ -1599,6 +1603,140 @@ export class FormBuilderService {
       this.prisma.formAddMoreColumn.deleteMany({ where: { group_id: groupId } }),
       this.prisma.formAddMoreGroup.update({
         where: { id: groupId },
+        data: { is_active: YnFlag.N, modified: new Date() },
+      }),
+    ]);
+
+    return { success: true };
+  }
+
+  // ===== REPEATABLE PAGE METHODS =====
+
+  async createRepeatablePage(dto: CreateRepeatablePageDto) {
+    const trigger = await this.prisma.formBuilderField.findUnique({
+      where: { id: dto.triggerBuilderFieldId },
+    });
+    if (!trigger) throw new NotFoundException('Trigger builder field not found.');
+    if (trigger.input_type !== 'repeatable_page')
+      throw new BadRequestException('Trigger field must be input_type=repeatable_page.');
+
+    // Verify categories exist
+    const categories = await this.prisma.formCategory.findMany({
+      where: {
+        id: { in: dto.categoryIds },
+        isActive: true,
+      },
+    });
+
+    if (categories.length !== dto.categoryIds.length) {
+      throw new BadRequestException('Some categories are not valid or inactive.');
+    }
+
+    return this.prisma.formRepeatablePage.create({
+      data: {
+        service_id: dto.serviceId,
+        form_id: dto.formTypeId,
+        page_id: dto.pageId,
+        trigger_builder_field_id: dto.triggerBuilderFieldId,
+        label: dto.label ?? null,
+        min_rows: dto.minRows ?? 1,
+        max_rows: dto.maxRows ?? null,
+        min_rows_formula: dto.minRowsFormula ?? null,
+        max_rows_formula: dto.maxRowsFormula ?? null,
+        is_active: YnFlag.Y,
+        created: new Date(),
+        categories: {
+          create: dto.categoryIds.map((categoryId, idx) => ({
+            category_id: categoryId,
+            display_order: idx + 1,
+          })),
+        },
+      },
+      include: { categories: { orderBy: { display_order: 'asc' } } },
+    });
+  }
+
+  async listRepeatablePages(q: ListRepeatablePagesQueryDto) {
+    return this.prisma.formRepeatablePage.findMany({
+      where: {
+        service_id: q.serviceId,
+        form_id: q.formTypeId,
+        page_id: q.pageId,
+        is_active: YnFlag.Y,
+        ...(q.triggerBuilderFieldId ? { trigger_builder_field_id: q.triggerBuilderFieldId } : {}),
+      },
+      include: { categories: { orderBy: { display_order: 'asc' } } },
+      orderBy: { id: 'desc' },
+    });
+  }
+
+  async getRepeatablePageById(pageId: number) {
+    const page = await this.prisma.formRepeatablePage.findUnique({
+      where: { id: pageId },
+      include: { categories: { orderBy: { display_order: 'asc' } } },
+    });
+    if (!page) throw new NotFoundException('Repeatable page not found.');
+    return page;
+  }
+
+  async setRepeatablePageCategories(pageId: number, dto: SetRepeatablePageCategoriesDto) {
+    const page = await this.prisma.formRepeatablePage.findUnique({ where: { id: pageId } });
+    if (!page) throw new NotFoundException('Repeatable page not found.');
+
+    // Verify all categories exist and are active
+    const categories = await this.prisma.formCategory.findMany({
+      where: {
+        id: { in: dto.categoryIds },
+        isActive: true,
+      },
+    });
+
+    if (categories.length !== dto.categoryIds.length) {
+      throw new BadRequestException('Some categories are not valid or inactive.');
+    }
+
+    await this.prisma.$transaction([
+      this.prisma.formRepeatablePageCategory.deleteMany({ where: { repeatable_page_id: pageId } }),
+      ...dto.categoryIds.map((categoryId, idx) =>
+        this.prisma.formRepeatablePageCategory.create({
+          data: {
+            repeatable_page_id: pageId,
+            category_id: categoryId,
+            display_order: idx + 1,
+          },
+        }),
+      ),
+    ]);
+
+    return { success: true };
+  }
+
+  async updateRepeatablePage(pageId: number, dto: UpdateRepeatablePageDto) {
+    const page = await this.prisma.formRepeatablePage.findUnique({ where: { id: pageId } });
+    if (!page) throw new NotFoundException('Repeatable page not found.');
+
+    return this.prisma.formRepeatablePage.update({
+      where: { id: pageId },
+      data: {
+        label: dto.label ?? undefined,
+        min_rows: dto.minRows ?? undefined,
+        max_rows: dto.maxRows ?? undefined,
+        min_rows_formula: dto.minRowsFormula ?? undefined,
+        max_rows_formula: dto.maxRowsFormula ?? undefined,
+        modified: new Date(),
+      },
+      include: { categories: { orderBy: { display_order: 'asc' } } },
+    });
+  }
+
+  async softDeleteRepeatablePage(pageId: number) {
+    const page = await this.prisma.formRepeatablePage.findUnique({ where: { id: pageId } });
+    if (!page) throw new NotFoundException('Repeatable page not found.');
+
+    await this.prisma.$transaction([
+      this.prisma.formRepeatablePageCategory.deleteMany({ where: { repeatable_page_id: pageId } }),
+      this.prisma.formRepeatablePage.update({
+        where: { id: pageId },
         data: { is_active: YnFlag.N, modified: new Date() },
       }),
     ]);
