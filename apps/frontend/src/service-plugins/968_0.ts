@@ -33,6 +33,8 @@ const WITNESS_AGE_FIELD_2 = 'UK-FCL-04296_0';
 const WITNESS_AGE_FIELD_3 = 'UK-FCL-04297_0';
 const WITNESS_AGE_FIELDS = new Set([WITNESS_AGE_FIELD_1, WITNESS_AGE_FIELD_2, WITNESS_AGE_FIELD_3]);
 
+
+
 /* =========================
    MARRIAGE INVITATION
 ========================= */
@@ -284,7 +286,6 @@ function getInvitationAnswer(value: unknown): InvitationAnswer {
   const hasNoToken = tokens.some((token) =>
     token === 'no' ||
     token === 'n' ||
-    token === '0' ||
     token === 'false' ||
     token === 'off' ||
     token.startsWith('no') ||
@@ -540,19 +541,16 @@ const plugin: ServiceFormPlugin = {
       }
     }
 
+    if (WITNESS_AGE_FIELDS.has(fieldCode)) {
+      return {
+        helperText: 'Witness age should be above 21 at the time of marriage.',
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        helperTextStyle: { color: '#dc2626' } as Record<string, any>,
+      };
+    }
+
     return {};
   },
-
-// getFieldMeta(fieldCode) {
-//   if (WITNESS_AGE_FIELDS.has(fieldCode)) {
-//     return {
-//       helperText: 'Witness age should be above 21 at the time of marriage.',
-//       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-//       helperTextStyle: { color: '#dc2626' } as Record<string, any>,
-//     };
-//   }
-//   return undefined;
-// },
 
   onFieldChange(fieldCode, value, allValues) {
     const updates: Record<string, unknown> = {};
@@ -581,6 +579,7 @@ const plugin: ServiceFormPlugin = {
         const brideYears = parseAgeYears(ageStr);
         if (brideYears > 0) updates[BRIDE_AGE_DISPLAY] = brideYears;
       }
+
 
       return Object.keys(updates).length ? updates : undefined;
     }
@@ -628,6 +627,8 @@ const plugin: ServiceFormPlugin = {
       const years = parseAgeYears(ageStr);
       updates[BRIDE_AGE_DISPLAY] = years > 0 ? years : null;
     }
+
+    
 
     const groomStatus = fieldCode === GROOM_MARITAL_STATUS ? value : undefined;
     const brideStatus = fieldCode === BRIDE_MARITAL_STATUS ? value : undefined;
