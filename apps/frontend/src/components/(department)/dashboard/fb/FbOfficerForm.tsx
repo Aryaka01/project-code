@@ -519,20 +519,17 @@ export default function FbOfficerForm({
 
       {/* Payment Demand */}
       {paymentDemandAllowed && !isPaid && !doneAction && (
-        <div className="bg-white border rounded-3 p-4 mb-4 shadow-sm">
+        <div className="bg-white border rounded-3 p-4 mb-4 shadow-sm challan-wrap">
           <div className="d-flex align-items-center justify-content-between mb-3">
             <div className="d-flex align-items-center gap-2">
-              <div style={{ background: '#eff6ff', padding: 10, borderRadius: 8, color: '#2563eb', display: 'flex' }}>
-                <CreditCard size={20} />
-              </div>
-              <h3 className="m-0 fw-bold" style={{ fontSize: '1rem', color: '#111827' }}>Challan / Demand Generation</h3>
+              <h3 className="m-0 fw-bold text-primary" style={{ fontSize: '1rem' }}>Payment Details</h3>
             </div>
             {isFetchingEstimate && (
               <span className="spinner-border spinner-border-sm text-primary" role="status" aria-hidden="true"></span>
             )}
             <button
               type="button"
-              className="btn btn-sm bg-white"
+              className="btn btn-sm btn-outline-primary rounded-3"
               onClick={() => {
                 if (!formRef.current) return;
                 const fd = new FormData(formRef.current);
@@ -549,14 +546,13 @@ export default function FbOfficerForm({
                   .finally(() => setIsFetchingEstimate(false));
               }}
               disabled={isFetchingEstimate}
-              style={{ border: '1px solid #7f1d1d', color: '#7f1d1d', fontWeight: 600, padding: '6px 16px', borderRadius: 6 }}
             >
               Recalculate Fees
             </button>
           </div>
-          <div className="p-3 rounded-3" style={{ background: '#f8fafc', border: '1px dashed #cbd5e1' }}>
+          <div className="p-3 rounded-3 border">
             <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-              <thead>
+              <thead className="d-none">
                 <tr>
                   <th style={{ textAlign: 'left', fontSize: '0.75rem', color: '#64748b', paddingBottom: 10, textTransform: 'uppercase', letterSpacing: '0.03em', fontWeight: 700 }}>Fee Component</th>
                   <th style={{ textAlign: 'center', fontSize: '0.75rem', color: '#64748b', paddingBottom: 10, width: 160, textTransform: 'uppercase', letterSpacing: '0.03em', fontWeight: 700 }}>Amount (₹)</th>
@@ -566,20 +562,19 @@ export default function FbOfficerForm({
               <tbody>
                 {bifurcations.map((b, idx) => (
                   <tr key={idx}>
-                    <td style={{ padding: '5px 0' }}>
-                      <input type="text" placeholder="e.g. Processing Fee" value={b.name}
+                    <td>
+                      <input type="text" className="form-control ps-0" placeholder="e.g. Processing Fee" value={b.name}
                         onChange={e => { const n = [...bifurcations]; n[idx].name = e.target.value; setBifurcations(n); }}
-                        style={{ ...INPUT_STYLE, padding: '10px 14px' }} />
+                       />
                     </td>
-                    <td style={{ padding: '5px 0 5px 12px' }}>
-                      <input type="number" placeholder="0.00" value={b.amount || ''}
+                    <td width="80">
+                      <input type="number" className="form-control text-end pe-0" placeholder="0.00" value={b.amount || ''}
                         onChange={e => { const n = [...bifurcations]; n[idx].amount = Number(e.target.value); setBifurcations(n); }}
-                        style={{ ...INPUT_STYLE, padding: '10px 14px', textAlign: 'center', fontWeight: 500 }} />
+                       />
                     </td>
-                    <td style={{ textAlign: 'right', paddingLeft: 8 }}>
+                    <td width="50" className="text-center">
                       {bifurcations.length > 1 && (
-                        <button type="button" onClick={() => setBifurcations(bifurcations.filter((_, i) => i !== idx))}
-                          style={{ background: 'none', border: 'none', color: '#94a3b8', cursor: 'pointer', padding: 4 }}>
+                        <button type="button" onClick={() => setBifurcations(bifurcations.filter((_, i) => i !== idx))} className="border-0 bg-transparent text-muted cursor-pointer p-1">
                           <Trash2 size={16} />
                         </button>
                       )}
@@ -587,17 +582,24 @@ export default function FbOfficerForm({
                   </tr>
                 ))}
               </tbody>
+              <tfoot>
+                <tr>
+                  <td className="border-bottom py-3">
+                    <span className="text-primary fw-semibold small">Total Amount Due</span>
+                  </td>
+                  <td className="text-end border-bottom py-2">
+                    <span className="text-primary fw-semibold small me-3">₹ {totalAmount.toLocaleString()}</span>
+                  </td>
+                  <td></td>
+                </tr>
+              </tfoot>
             </table>
-            <div className="d-flex justify-content-between align-items-center mt-3 pt-3" style={{ borderTop: '1px dashed #e2e8f0' }}>
+            <div className="d-flex justify-content-between align-items-center mt-3 pt-3">
               <button type="button" onClick={() => setBifurcations([...bifurcations, { name: '', amount: 0 }])}
-                className="border bg-white rounded-2 px-3 py-2 fw-semibold"
-                style={{ borderColor: '#e2e8f0', color: '#2563eb', fontSize: '0.8rem', cursor: 'pointer' }}>
-                <Plus size={14} className="me-1" /> Add Component
+                className="border bg-white rounded-2 px-3 py-2 fw-semibold cursor-pointer d-flex align-items-center gap-1"
+                style={{ borderColor: '#e2e8f0', color: '#2563eb', fontSize: '0.8rem' }}>
+                <Plus size={14} /> Add Component
               </button>
-              <div className="d-flex align-items-center gap-2">
-                <span style={{ fontSize: '0.8rem', fontWeight: 600, color: '#64748b' }}>TOTAL:</span>
-                <span style={{ fontSize: '1.25rem', fontWeight: 800, color: '#111827' }}>₹ {totalAmount.toLocaleString()}</span>
-              </div>
             </div>
           </div>
         </div>

@@ -394,11 +394,16 @@ body { font-family:var(--font-family);background-color:#FFFFFF;padding-top:0;}
       }
     }
   }
+  
   .ad-content {
     margin-bottom:2.5rem;
     .ad-section-title { font-size:18px;color:var(--primary-color);font-weight:500;margin-bottom:3px;}
     .ad-section-subtitle { font-size:16px;color:#5E6B6D;font-weight:500;margin-bottom:16px;}
     .ad-input-label { font-size:14px;color:#0A1A1A;font-weight:500;margin-bottom:5px;}
     .ad-input { border:1px solid #233D4C;border-radius:4px;padding:7px 12px 10px 12px;background-color:#FFFFFF;color:#0A1A1A;font-size:16px;font-weight:400;height:44px;}
+  }
+
+  .challan-wrap {
+    .form-control { border:none;border-bottom:1px solid #999999;border-radius:0;}
   }
 }

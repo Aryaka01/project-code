@@ -15,59 +15,29 @@ function TransactionHistoryModal({ isOpen, onClose, timeline, loading }: { isOpe
   const dataRows = timeline.filter((r) => r.actionType !== 'TOTAL');
 
   return (
-    <div style={{
-      position: 'fixed',
-      top: 0,
-      left: 0,
-      right: 0,
-      bottom: 0,
-      background: 'rgba(0, 0, 0, 0.6)',
-      display: 'flex',
-      alignItems: 'center',
-      justifyContent: 'center',
-      zIndex: 1000,
-      padding: '1rem'
-    }}>
-      <div style={{
-        background: '#fff',
-        borderRadius: 12,
-        boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.1)',
-        width: '100%',
-        maxWidth: '900px',
-        maxHeight: '85vh',
-        display: 'flex',
-        flexDirection: 'column',
-        overflow: 'hidden'
+    <div className="position-fixed top-0 start-0 w-100 h-100 bg-dark bg-opacity-50 d-flex align-items-center justify-content-center p-4" style={{ zIndex: 100 }}>
+      <div className="bg-white rounded-3 shadow-lg w-100 d-flex flex-column overflow-hidden" style={{
+        maxWidth: '1050px',
+        maxHeight: '75vh',
+        backgroundImage: 'url(/img/history-bg.png)',
+        backgroundPosition: 'top left',
+        backgroundSize: '100%',
       }}>
         {/* Header */}
-        <div style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          padding: '1.5rem',
-          borderBottom: '1px solid #e5e7eb',
-          background: '#f8fafc'
-        }}>
-          <h3 style={{
+        <div className="d-flex align-items-center justify-content-between px-4 py-2">
+          <h3 className="m-0 text-primary" style={{
             fontSize: '1.1rem',
-            fontWeight: 700,
-            color: '#111827',
-            margin: 0
+            fontWeight: 700
           }}>
             Task Status
           </h3>
           <button
             onClick={onClose}
+            className="btn p-0 d-flex align-items-center justify-content-center"
             style={{
-              background: 'none',
-              border: 'none',
-              fontSize: '1.5rem',
-              cursor: 'pointer',
+              fontSize: '1rem',
               color: '#6b7280',
               padding: '0 4px',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center'
             }}
           >
             ✕
@@ -75,94 +45,68 @@ function TransactionHistoryModal({ isOpen, onClose, timeline, loading }: { isOpe
         </div>
 
         {/* Body */}
-        <div style={{
+        <div className="p-4 pt-1" style={{
           flex: 1,
-          overflow: 'auto',
-          padding: '2rem'
+          overflow: 'auto'
         }}>
           {loading ? (
-            <div style={{ color: '#9ca3af', padding: '2rem', textAlign: 'center' }}>Loading history…</div>
+            <div className="text-center" style={{ color: '#9ca3af', padding: '2rem' }}>Loading history…</div>
           ) : dataRows.length === 0 ? (
-            <div style={{ color: '#9ca3af', padding: '2rem', textAlign: 'center' }}>No history records found.</div>
+            <div className="text-center" style={{ color: '#9ca3af', padding: '2rem' }}>No history records found.</div>
           ) : (
-            <div style={{ position: 'relative' }}>
+            <div className="position-relative">
               {/* Vertical connecting line */}
-              <div style={{
-                position: 'absolute',
+              <div className="position-absolute bottom-0" style={{
                 left: '19px',
                 top: '40px',
-                bottom: 0,
                 width: '2px',
-                background: '#e5e7eb'
+                background: '#2E7D32'
               }}></div>
 
               {/* Timeline cards */}
-              <div style={{ position: 'relative', zIndex: 1 }}>
+              <div className="position-relative" style={{ zIndex: 1 }}>
                 {dataRows.map((row, idx) => (
-                  <div key={row.sequence} style={{ marginBottom: '2rem', paddingLeft: '60px', position: 'relative' }}>
+                  <div className="position-relative" key={row.sequence} style={{ marginBottom: '2rem', paddingLeft: '60px' }}>
                     {/* Circle number */}
-                    <div style={{
-                      position: 'absolute',
-                      left: 0,
-                      top: 0,
+                    <div className="position-absolute start-0 top-0 text-white d-flex justify-content-center align-items-center" style={{
                       width: '40px',
                       height: '40px',
                       borderRadius: '50%',
-                      background: idx % 2 === 0 ? '#2563eb' : '#7c3aed',
-                      color: '#fff',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
+                      background: idx % 2 === 0 ? '#2E7D32' : '#2E7D32',
                       fontWeight: 700,
                       fontSize: '0.9rem',
-                      border: '3px solid #fff',
-                      boxShadow: '0 2px 8px rgba(0, 0, 0, 0.1)',
                       zIndex: 2
                     }}>
                       {row.sequence}
                     </div>
 
                     {/* Card */}
-                    <div style={{
-                      background: '#fff',
+                    <div className="bg-white" style={{
                       border: '1px solid #e5e7eb',
                       borderRadius: '10px',
                       padding: '1.25rem',
                       boxShadow: '0 1px 3px rgba(0, 0, 0, 0.08)'
                     }}>
                       {/* Status/Title */}
-                      <div style={{
+                      <div className="text-primary mb-3 pb-2" style={{
                         fontSize: '1rem',
-                        fontWeight: 700,
-                        color: '#1f2937',
-                        marginBottom: '1rem',
-                        paddingBottom: '0.75rem',
-                        borderBottom: '1px solid #f3f4f6'
+                        fontWeight: 700
                       }}>
                         {row.actionType || '—'}
                       </div>
 
                       {/* Details Grid */}
-                      <div className="d-grid g-3" style={{
-                        gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))'
-                      }}>
+                      <div className="d-flex g-3">
                         {/* Date */}
-                        <div>
-                          <div style={{
+                        <div className="col">
+                          <div className="fw-semibold mb-1 text-uppercase" style={{
                             fontSize: '0.7rem',
                             color: '#6b7280',
-                            fontWeight: 600,
-                            textTransform: 'uppercase',
                             letterSpacing: '0.05em',
-                            marginBottom: '0.4rem'
                           }}>
                             Date
                           </div>
-                          <div style={{
-                            fontSize: '0.9rem',
-                            color: '#1f2937',
-                            fontWeight: 600
-                          }}>
+                          <div className="text-primary fw-bold small">
                             {row.actionTakenOn && new Date(row.actionTakenOn).getTime() > 0
                               ? new Date(row.actionTakenOn).toLocaleDateString('en-IN', { day: '2-digit', month: '2-digit', year: 'numeric' })
                               : '—'}
@@ -170,87 +114,57 @@ function TransactionHistoryModal({ isOpen, onClose, timeline, loading }: { isOpe
                         </div>
 
                         {/* Updated By */}
-                        <div>
-                          <div style={{
+                        <div className="col">
+                          <div className="fw-semibold mb-1 text-uppercase" style={{
                             fontSize: '0.7rem',
                             color: '#6b7280',
-                            fontWeight: 600,
-                            textTransform: 'uppercase',
                             letterSpacing: '0.05em',
-                            marginBottom: '0.4rem'
                           }}>
                             Updated By
                           </div>
-                          <div style={{
-                            fontSize: '0.9rem',
-                            color: '#1e40af',
-                            fontWeight: 600
-                          }}>
+                          <div className="text-primary fw-bold small">
                             {row.actionTakenBy || '—'}
                           </div>
                         </div>
 
                         {/* Status */}
-                        <div>
-                          <div style={{
+                        <div className="col">
+                          <div className="fw-semibold mb-1 text-uppercase" style={{
                             fontSize: '0.7rem',
                             color: '#6b7280',
-                            fontWeight: 600,
-                            textTransform: 'uppercase',
-                            letterSpacing: '0.05em',
-                            marginBottom: '0.4rem'
+                            letterSpacing: '0.05em'
                           }}>
                             Status
                           </div>
-                          <div style={{
-                            fontSize: '0.9rem',
-                            color: '#b91c1c',
-                            fontWeight: 600
-                          }}>
+                          <div className="text-primary fw-bold small">
                             {row.actionType || '—'}
                           </div>
                         </div>
 
                         {/* Current Owner */}
-                        <div>
-                          <div style={{
+                        <div className="col">
+                          <div className="fw-semibold mb-1 text-uppercase" style={{
                             fontSize: '0.7rem',
                             color: '#6b7280',
-                            fontWeight: 600,
-                            textTransform: 'uppercase',
-                            letterSpacing: '0.05em',
-                            marginBottom: '0.4rem'
+                            letterSpacing: '0.05em'
                           }}>
                             Current Owner
                           </div>
-                          <div style={{
-                            fontSize: '0.9rem',
-                            color: '#1f2937',
-                            fontWeight: 500
-                          }}>
+                          <div className="text-primary fw-bold small">
                             {row.forwardedTo || 'NA'}
                           </div>
                         </div>
 
                         {/* Comment */}
-                        <div style={{ gridColumn: '1 / -1' }}>
-                          <div style={{
+                        <div  className="col">
+                          <div className="fw-semibold mb-1 text-uppercase" style={{
                             fontSize: '0.7rem',
                             color: '#6b7280',
-                            fontWeight: 600,
-                            textTransform: 'uppercase',
-                            letterSpacing: '0.05em',
-                            marginBottom: '0.4rem'
+                            letterSpacing: '0.05em'
                           }}>
                             Comment
                           </div>
-                          <div style={{
-                            fontSize: '0.9rem',
-                            color: '#4b5563',
-                            fontWeight: 500,
-                            lineHeight: '1.5',
-                            wordBreak: 'break-word'
-                          }}>
+                          <div className="text-primary fw-bold small">
                             {row.comments || '—'}
                           </div>
                         </div>
