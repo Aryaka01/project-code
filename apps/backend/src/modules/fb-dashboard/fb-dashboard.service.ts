@@ -1030,6 +1030,19 @@ export class FbDashboardService {
 
   // ── Officer Form (role-specific form from form builder) ─────────────────
 
+  private async loadMasterOptionsForOfficerForm(masterDefinitionId: number): Promise<Array<{ label: string; value: string }>> {
+    const records = await this.prisma.masterData.findMany({
+      where: { master_id: masterDefinitionId, is_active: true },
+      select: { id: true, data: true },
+      take: 5000,
+      orderBy: { id: 'asc' },
+    });
+    return records.map((r) => ({
+      label: (r.data as any)?.name ?? String(r.id),
+      value: String(r.id),
+    }));
+  }
+
   private async buildFormSchemaCategories(
     serviceId: string,
     formTypeId: number,
@@ -1144,15 +1157,68 @@ export class FbDashboardService {
           if (options[0].label.length > label.length || label.toLowerCase() === 'declaration') label = options[0].label;
         }
       }
+
+      // Resolve options for select/radio/dropdown fields
+      let fieldOptions: Array<{ label: string; value: string }> | undefined;
+      const inputTypeLower = (bf.input_type || '').toLowerCase();
+      if (['select', 'radio', 'dropdown'].includes(inputTypeLower) && bf.optionConfig) {
+        const srcType = String(bf.optionConfig.source_type || '').trim().toUpperCase();
+        if (srcType === OptionSourceType.STATIC && bf.optionConfig.static_options) {
+          try {
+            const parsed = typeof bf.optionConfig.static_options === 'string'
+              ? JSON.parse(bf.optionConfig.static_options)
+              : bf.optionConfig.static_options;
+            fieldOptions = Array.isArray(parsed)
+              ? parsed.map((o: any) => ({ label: o.label || o.name || String(o.value), value: String(o.value) }))
+              : [];
+          } catch { fieldOptions = []; }
+        } else if (srcType === OptionSourceType.MASTER && Number(bf.optionConfig.master_table_id || 0) > 0) {
+          fieldOptions = await this.loadMasterOptionsForOfficerForm(Number(bf.optionConfig.master_table_id));
+        }
+      }
+
       categoryMap.get(bf.category_id).fields.push({
         fieldCode: bf.formField?.formCheckId || `field_${bf.id}`, label, inputType: bf.input_type, placeholder: bf.placeholder,
         isRequired: bf.is_required === YnFlag.Y,
         isReadonly: bf.is_readonly === YnFlag.Y || (fieldVisibility?.readonlyFieldIds?.has(bf.id) ?? false),
         gridSpan: bf.gridSpan || 12, preference: bf.preference || 0, helpText: bf.help_text,
-        addMoreGroups: bf.addMoreGroups?.map((g: any) => ({
+        ...(fieldOptions ? { options: fieldOptions } : {}),
+        addMoreGroups: await Promise.all((bf.addMoreGroups || []).map(async (g: any) => ({
           id: g.id, label: g.label, minRows: g.min_rows, maxRows: g.max_rows,
-          columns: g.columns?.map((c: any) => ({ fieldCode: c.builderField?.formField?.formCheckId, label: c.builderField?.custom_label || c.builderField?.formField?.name, inputType: c.builderField?.input_type, isRequired: c.builderField?.is_required === YnFlag.Y, isReadonly: c.builderField?.is_readonly === YnFlag.Y, placeholder: c.builderField?.placeholder, gridSpan: c.builderField?.gridSpan || 4, preference: c.builderField?.preference || 0 }))
-        }))
+          columns: await Promise.all((g.columns || []).map(async (c: any) => {
+            let colOptions: any[] | undefined;
+            const cBf = c.builderField;
+            if (cBf?.optionConfig) {
+              const cSrcType = String(cBf.optionConfig.source_type || '').trim().toUpperCase();
+              const cInputTypeLower = (cBf.input_type || '').toLowerCase();
+              if (['select', 'radio', 'dropdown'].includes(cInputTypeLower)) {
+                if (cSrcType === OptionSourceType.STATIC && cBf.optionConfig.static_options) {
+                  try {
+                    const parsed = typeof cBf.optionConfig.static_options === 'string'
+                      ? JSON.parse(cBf.optionConfig.static_options)
+                      : cBf.optionConfig.static_options;
+                    colOptions = Array.isArray(parsed)
+                      ? parsed.map((o: any) => ({ label: o.label || o.name || String(o.value), value: String(o.value) }))
+                      : [];
+                  } catch { colOptions = []; }
+                } else if (cSrcType === OptionSourceType.MASTER && Number(cBf.optionConfig.master_table_id || 0) > 0) {
+                  colOptions = await this.loadMasterOptionsForOfficerForm(Number(cBf.optionConfig.master_table_id));
+                }
+              }
+            }
+            return {
+              fieldCode: cBf?.formField?.formCheckId,
+              label: cBf?.custom_label || cBf?.formField?.name,
+              inputType: cBf?.input_type,
+              isRequired: cBf?.is_required === YnFlag.Y,
+              isReadonly: cBf?.is_readonly === YnFlag.Y,
+              placeholder: cBf?.placeholder,
+              gridSpan: cBf?.gridSpan || 4,
+              preference: cBf?.preference || 0,
+              ...(colOptions ? { options: colOptions } : {})
+            };
+          }))
+        })))
       });
     }
     return categoryMap;
@@ -1338,11 +1404,41 @@ export class FbDashboardService {
         }));
       }
 
+      // Appointment scheduling
+      const requiresAppointment = !!processJson?.requiresAppointment;
+      let existingAppointment: any = null;
+      if (requiresAppointment) {
+        const appt = await this.prisma.appointment.findFirst({
+          where: {
+            submissionId: BigInt(submissionId),
+            processCode: processJson?.processCode || undefined,
+            status: { in: ['BOOKED', 'ACCEPTED', 'RESCHEDULE_REQUESTED'] },
+          },
+          orderBy: { bookedAt: 'desc' },
+        });
+        if (appt) {
+          existingAppointment = {
+            id: appt.id,
+            appointmentDate: appt.appointmentDate.toISOString().split('T')[0],
+            startTime: appt.startTime,
+            endTime: appt.endTime,
+            venue: appt.venue,
+            remarks: appt.remarks,
+            status: appt.status,
+          };
+        }
+      }
+
       return {
         formName: processName,
         formTypeId,
         step: v2Task.forwardLevel,
         allowPaymentDemand: !!processJson?.allowPaymentDemand,
+        requiresAppointment,
+        appointmentConfig: requiresAppointment ? (processJson?.appointmentConfig || null) : null,
+        existingAppointment,
+        serviceId: submission.serviceId,
+        processCode: processJson?.processCode || null,
         applicationData: lastAudit?.payload || {},
         categories: Array.from(categoryMap.values()).filter(c => c.fields.length > 0),
         previousSnapshots,
@@ -1618,9 +1714,6 @@ export class FbDashboardService {
       where: { sno: BigInt(spApp.sno) },
       orderBy: { createdOn: 'asc' },
     });
-
-    if (!docs.length) return { enabled, documents: [] };
-
     // 5. Resolve uploaded investor documents first. `documentsId` stores InvestorDocument.id,
     // not DocumentMaster.id, so joining directly to document master gives wrong names.
     const investorDocIds = [
@@ -1792,29 +1885,48 @@ export class FbDashboardService {
       }
     });
 
+    const latestAudit = await this.prisma.tWorkflowAudit.findFirst({
+      where: { 
+        forwardLevel: { applicationId: BigInt(submissionId) },
+      },
+      orderBy: { id: 'desc' },
+      select: { payload: true }
+    });
+    const auditPayload = (latestAudit?.payload as any) || {};
+    const docVerifications = auditPayload.documentVerification || {};
+
     const formDocs: any[] = [];
-    const visit = (node: any) => {
+    const visit = (node: any, path: string = '') => {
       if (!node || typeof node !== 'object') return;
       if (Array.isArray(node)) {
-        node.forEach(visit);
+        node.forEach((item, index) => visit(item, `${path}[${index}]`));
         return;
       }
       // If node has filePath, it's a file object from form-builder
       if (node.filePath && (node.fileName || node.originalName)) {
-        const code = node.fieldCode || '';
+        let code = node.fieldCode || '';
+        if (!code) {
+          const parts = path.split('.');
+          code = parts[parts.length - 1] || 'Unknown';
+        }
+
+        const vData = docVerifications[code] || {};
+        const vStatus = vData.status || 'U';
+
         formDocs.push({
           mappingId: 0,
+          fieldCode: code,
           documentName:
             labelLookup.get(code) || node.label || code || 'Form Attachment',
           fileName: node.fileName || node.originalName,
-          status: 'U',
-          statusLabel: 'Form Attachment',
-          comments: '',
+          status: vStatus,
+          statusLabel: vStatus === 'V' ? 'Verified' : vStatus === 'R' ? 'Rejected' : 'Un-Verified',
+          comments: vData.comments || '',
           fileUrl: `/${String(node.filePath).replace(/^\/+/, '')}`,
         });
         return;
       }
-      Object.values(node).forEach(visit);
+      Object.entries(node).forEach(([key, val]) => visit(val, path ? `${path}.${key}` : key));
     };
     visit(submission.fieldValue || {});
 

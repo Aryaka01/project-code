@@ -45,6 +45,15 @@ export default function StepConfigPanel({ open, onClose, nodeData, roles, formTy
     canVerifyDocument: false,
     canRevertToApplicant: false,
     allowPaymentDemand: false,
+    requiresAppointment: false,
+    appointmentConfig: {
+      startTime: '09:00',
+      endTime: '17:00',
+      slotDurationMinutes: 30,
+      maxPerSlot: 3,
+      workingDays: [1, 2, 3, 4, 5],
+      defaultVenue: '',
+    },
     showPreviousRoleForms: [],
     challanRules: [],
     actions: [],
@@ -74,6 +83,15 @@ export default function StepConfigPanel({ open, onClose, nodeData, roles, formTy
         canVerifyDocument: nodeData.canVerifyDocument || false,
         canRevertToApplicant: nodeData.canRevertToApplicant || false,
         allowPaymentDemand: nodeData.allowPaymentDemand || false,
+        requiresAppointment: nodeData.requiresAppointment || false,
+        appointmentConfig: nodeData.appointmentConfig || {
+          startTime: '09:00',
+          endTime: '17:00',
+          slotDurationMinutes: 30,
+          maxPerSlot: 3,
+          workingDays: [1, 2, 3, 4, 5],
+          defaultVenue: '',
+        },
         showPreviousRoleForms: Array.isArray(nodeData.showPreviousRoleForms) 
           ? nodeData.showPreviousRoleForms 
           : (nodeData.showPreviousRoleForms === true ? allNodes.map(n => n.id).filter(id => id !== nodeData.id) : []),
@@ -404,7 +422,7 @@ export default function StepConfigPanel({ open, onClose, nodeData, roles, formTy
                   />
                 </div>
               </div>
-              <div className="d-flex justify-content-between align-items-center mb-3">
+              <div className="d-flex justify-content-between align-items-center mb-2">
                 <label style={{ fontSize: 13, color: '#333' }}>Allow Payment Demand (Challan)</label>
                 <div className="form-check form-switch">
                   <input
@@ -415,6 +433,161 @@ export default function StepConfigPanel({ open, onClose, nodeData, roles, formTy
                   />
                 </div>
               </div>
+              <div className="d-flex justify-content-between align-items-center mb-2">
+                <label style={{ fontSize: 13, color: '#333' }}>Requires Appointment Scheduling</label>
+                <div className="form-check form-switch">
+                  <input
+                    className="form-check-input"
+                    type="checkbox"
+                    checked={formData.requiresAppointment}
+                    onChange={(e) => handleChange('requiresAppointment', e.target.checked)}
+                  />
+                </div>
+              </div>
+
+              {/* Appointment Config (shown when toggle is ON) */}
+              {formData.requiresAppointment && (
+                <div className="mb-3 p-3 rounded-3" style={{ background: '#f0fdf4', border: '1px solid #bbf7d0' }}>
+                  <p style={{ fontSize: 11, fontWeight: 700, color: '#15803d', textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: 12 }}>
+                    📅 Appointment Configuration
+                  </p>
+                  <div className="row mb-2">
+                    <div className="col-6">
+                      <label style={{ fontSize: 11, fontWeight: 600, color: '#555', marginBottom: 4, display: 'block' }}>Start Time</label>
+                      <input
+                        type="time"
+                        className="form-control form-control-sm"
+                        value={formData.appointmentConfig?.startTime || '09:00'}
+                        onChange={(e) => handleChange('appointmentConfig', { ...formData.appointmentConfig, startTime: e.target.value })}
+                        style={{ borderRadius: 6, fontSize: 12 }}
+                      />
+                    </div>
+                    <div className="col-6">
+                      <label style={{ fontSize: 11, fontWeight: 600, color: '#555', marginBottom: 4, display: 'block' }}>End Time</label>
+                      <input
+                        type="time"
+                        className="form-control form-control-sm"
+                        value={formData.appointmentConfig?.endTime || '17:00'}
+                        onChange={(e) => handleChange('appointmentConfig', { ...formData.appointmentConfig, endTime: e.target.value })}
+                        style={{ borderRadius: 6, fontSize: 12 }}
+                      />
+                    </div>
+                  </div>
+                  <div className="row mb-2">
+                    <div className="col-6">
+                      <label style={{ fontSize: 11, fontWeight: 600, color: '#555', marginBottom: 4, display: 'block' }}>Slot Duration (min)</label>
+                      <input
+                        type="number"
+                        className="form-control form-control-sm"
+                        min={5}
+                        max={120}
+                        value={formData.appointmentConfig?.slotDurationMinutes || 30}
+                        onChange={(e) => handleChange('appointmentConfig', { ...formData.appointmentConfig, slotDurationMinutes: Number(e.target.value) })}
+                        style={{ borderRadius: 6, fontSize: 12 }}
+                      />
+                    </div>
+                    <div className="col-6">
+                      <label style={{ fontSize: 11, fontWeight: 600, color: '#555', marginBottom: 4, display: 'block' }}>Max Per Slot</label>
+                      <input
+                        type="number"
+                        className="form-control form-control-sm"
+                        min={1}
+                        max={100}
+                        value={formData.appointmentConfig?.maxPerSlot || 3}
+                        onChange={(e) => handleChange('appointmentConfig', { ...formData.appointmentConfig, maxPerSlot: Number(e.target.value) })}
+                        style={{ borderRadius: 6, fontSize: 12 }}
+                      />
+                    </div>
+                  </div>
+                  <div className="mb-2">
+                    <label style={{ fontSize: 11, fontWeight: 600, color: '#555', marginBottom: 4, display: 'block' }}>Working Days</label>
+                    <div className="d-flex flex-wrap gap-1">
+                      {[{ d: 1, l: 'Mon' }, { d: 2, l: 'Tue' }, { d: 3, l: 'Wed' }, { d: 4, l: 'Thu' }, { d: 5, l: 'Fri' }, { d: 6, l: 'Sat' }, { d: 7, l: 'Sun' }].map(({ d, l }) => {
+                        const days: number[] = formData.appointmentConfig?.workingDays || [1, 2, 3, 4, 5];
+                        const active = days.includes(d);
+                        return (
+                          <button
+                            key={d}
+                            type="button"
+                            onClick={() => {
+                              const next = active ? days.filter(x => x !== d) : [...days, d].sort();
+                              handleChange('appointmentConfig', { ...formData.appointmentConfig, workingDays: next });
+                            }}
+                            style={{
+                              padding: '4px 10px', borderRadius: 6, fontSize: 11, fontWeight: 600,
+                              border: active ? '2px solid #16a34a' : '1px solid #d1d5db',
+                              background: active ? '#dcfce7' : '#fff',
+                              color: active ? '#15803d' : '#6b7280',
+                              cursor: 'pointer',
+                            }}
+                          >
+                            {l}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                  <div className="mb-2">
+                    <label style={{ fontSize: 11, fontWeight: 600, color: '#555', marginBottom: 4, display: 'block' }}>Fields to Show in Appointment</label>
+                    <p style={{ fontSize: 10, color: '#94a3b8', marginBottom: 8 }}>
+                      Select which form fields the officer should fill when scheduling the appointment (e.g., Venue, Remarks, Purpose).
+                    </p>
+                    {!formData.formTypeId || !formData.roleId ? (
+                      <div className="text-muted" style={{ fontSize: 10 }}>Select an Attached Form and Role first to see fields.</div>
+                    ) : fetchingProcessFields ? (
+                      <div className="text-muted" style={{ fontSize: 10 }}>Loading fields...</div>
+                    ) : processFields.length === 0 ? (
+                      <div className="text-muted" style={{ fontSize: 10 }}>No fields found for this form + role combination.</div>
+                    ) : (
+                      <div style={{ maxHeight: 180, overflowY: 'auto', border: '1px solid #e9ecef', borderRadius: 6, padding: '6px 10px', background: '#fff' }}>
+                        {processFields.map((f: any) => {
+                          const code = f.formCheckId || f.fieldCode || String(f.id);
+                          const selected: string[] = formData.appointmentConfig?.appointmentFields || [];
+                          const isChecked = selected.includes(code);
+                          return (
+                            <div key={f.id} className="form-check mb-1">
+                              <input
+                                className="form-check-input"
+                                type="checkbox"
+                                id={`appt-field-${f.id}`}
+                                checked={isChecked}
+                                onChange={(e) => {
+                                  const next = e.target.checked
+                                    ? [...selected, code]
+                                    : selected.filter(c => c !== code);
+                                  handleChange('appointmentConfig', { ...formData.appointmentConfig, appointmentFields: next });
+                                }}
+                              />
+                              <label className="form-check-label" htmlFor={`appt-field-${f.id}`} style={{ fontSize: 11, cursor: 'pointer' }}>
+                                {f.label} <span style={{ color: '#94a3b8', fontFamily: 'monospace', fontSize: 10 }}>{f.inputType}</span>
+                              </label>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                    {(formData.appointmentConfig?.appointmentFields || []).length > 0 && (
+                      <div style={{ marginTop: 6, fontSize: 10, color: '#15803d', fontWeight: 600 }}>
+                        {formData.appointmentConfig.appointmentFields.length} field(s) selected
+                      </div>
+                    )}
+                  </div>
+                  <div>
+                    <label style={{ fontSize: 11, fontWeight: 600, color: '#555', marginBottom: 4, display: 'block' }}>Popup Message for Applicant</label>
+                    <textarea
+                      className="form-control form-control-sm"
+                      value={formData.appointmentConfig?.popupMessage || ''}
+                      onChange={(e) => handleChange('appointmentConfig', { ...formData.appointmentConfig, popupMessage: e.target.value })}
+                      placeholder="e.g., You are required to physically visit the office with original documents for verification."
+                      rows={3}
+                      style={{ borderRadius: 6, fontSize: 12 }}
+                    />
+                    <small style={{ fontSize: 10, color: '#94a3b8' }}>
+                      This message will be shown to the applicant in the appointment details popup.
+                    </small>
+                  </div>
+                </div>
+              )}
               <div className="mb-3">
                 <label style={{ fontSize: 13, fontWeight: 600, color: '#333', marginBottom: 8, display: 'block' }}>
                   Show Previous Role's Form Submissions

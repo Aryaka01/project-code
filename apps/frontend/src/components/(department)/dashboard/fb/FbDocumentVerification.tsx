@@ -37,11 +37,13 @@ function DocRow({
   idx,
   canVerify,
   onUpdated,
+  onLocalVerificationChange,
 }: {
   doc: DocVerificationItem;
   idx: number;
   canVerify: boolean;
   onUpdated: () => void;
+  onLocalVerificationChange?: (fieldCode: string, status: string, comments: string) => void;
 }) {
   const [comment, setComment] = useState(doc.comments || '');
   const [saving, setSaving] = useState(false);
@@ -59,14 +61,22 @@ function DocRow({
 
     setSaving(true);
     try {
-      await apiClient.post('/fb-dashboard/verify-document', {
-        mappingId: doc.mappingId,
-        status,
-        comments: payloadComment,
-      });
-      if (status === 'V' && !comment.trim()) setComment('Verified');
-      setTouched(false);
-      onUpdated();
+      if (doc.mappingId === 0 && doc.fieldCode && onLocalVerificationChange) {
+        // Form Builder document: store verification in local state
+        onLocalVerificationChange(doc.fieldCode, status, payloadComment);
+        if (status === 'V' && !comment.trim()) setComment('Verified');
+        setTouched(false);
+      } else {
+        // Legacy DMS document: save via API immediately
+        await apiClient.post('/fb-dashboard/verify-document', {
+          mappingId: doc.mappingId,
+          status,
+          comments: payloadComment,
+        });
+        if (status === 'V' && !comment.trim()) setComment('Verified');
+        setTouched(false);
+        onUpdated();
+      }
     } finally {
       setSaving(false);
     }
@@ -105,13 +115,13 @@ function DocRow({
         <StatusBadge status={doc.status} />
       </td>
 
-      {canVerify && doc.mappingId === 0 && (
+      {canVerify && doc.mappingId === 0 && !doc.fieldCode && (
         <td colSpan={2} style={{ ...TD, color: '#6b7280', fontStyle: 'italic', textAlign: 'center' }}>
           Form Attachment (Read-only)
         </td>
       )}
 
-      {canVerify && doc.mappingId !== 0 && (
+      {canVerify && (doc.mappingId !== 0 || doc.fieldCode) && (
         <>
           <td style={{ ...TD }}>
             <textarea
@@ -184,10 +194,14 @@ export default function FbDocumentVerification({
   data,
   loading,
   submissionId,
+  onLocalVerificationChange,
+  localVerifications = {},
 }: {
   data: DocVerificationData | undefined;
   loading: boolean;
   submissionId: number;
+  onLocalVerificationChange?: (fieldCode: string, status: string, comments: string) => void;
+  localVerifications?: Record<string, { status: string; comments: string }>;
 }) {
   const queryClient = useQueryClient();
   const refetch = () => queryClient.invalidateQueries({ queryKey: ['doc-verification', submissionId] });
@@ -200,14 +214,26 @@ export default function FbDocumentVerification({
   }
 
   const canVerify = data.enabled;
-  const verified = data.documents.filter((d) => d.status === 'V').length;
-  const total = data.documents.length;
+
+  const mergedDocuments = data.documents.map((d) => {
+    if (d.mappingId === 0 && d.fieldCode && localVerifications[d.fieldCode]) {
+      return {
+        ...d,
+        status: localVerifications[d.fieldCode].status,
+        comments: localVerifications[d.fieldCode].comments,
+      };
+    }
+    return d;
+  });
+
+  const verified = mergedDocuments.filter((d) => d.status === 'V').length;
+  const total = mergedDocuments.length;
 
   return (
     <div>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 12, flexWrap: 'wrap' }}>
         {(['U', 'V', 'R'] as const).map((s) => {
-          const cnt = data.documents.filter((d) => d.status === s).length;
+          const cnt = mergedDocuments.filter((d) => d.status === s).length;
           const st = STATUS_STYLE[s];
           return (
             <span
@@ -267,8 +293,15 @@ export default function FbDocumentVerification({
             </tr>
           </thead>
           <tbody>
-            {data.documents.map((doc, idx) => (
-              <DocRow key={doc.mappingId} doc={doc} idx={idx} canVerify={canVerify} onUpdated={refetch} />
+            {mergedDocuments.map((doc, idx) => (
+              <DocRow 
+                key={doc.fieldCode || doc.mappingId || idx} 
+                doc={doc} 
+                idx={idx} 
+                canVerify={canVerify} 
+                onUpdated={refetch} 
+                onLocalVerificationChange={onLocalVerificationChange}
+              />
             ))}
           </tbody>
         </table>

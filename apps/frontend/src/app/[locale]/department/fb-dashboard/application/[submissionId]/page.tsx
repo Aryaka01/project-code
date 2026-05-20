@@ -518,6 +518,7 @@ export default function FbApplicationViewPage() {
   const router = useRouter();
   const submissionId = Number((params as any)?.submissionId);
   const [showHistoryModal, setShowHistoryModal] = useState(false);
+  const [localDocumentVerifications, setLocalDocumentVerifications] = useState<Record<string, { status: string; comments: string }>>({});
 
   const { data: appView, isLoading } = useFbApplicationView(submissionId > 0 ? submissionId : undefined);
   const { data: timeline = [], isLoading: loadingTimeline } = useFbTimeline(submissionId > 0 ? submissionId : undefined);
@@ -853,6 +854,13 @@ export default function FbApplicationViewPage() {
                     data={docVerification}
                     loading={loadingDocVerification}
                     submissionId={submissionId}
+                    localVerifications={localDocumentVerifications}
+                    onLocalVerificationChange={(fieldCode, status, comments) => {
+                      setLocalDocumentVerifications((prev) => ({
+                        ...prev,
+                        [fieldCode]: { status, comments },
+                      }));
+                    }}
                   />
                 </div>
               )}
@@ -871,7 +879,16 @@ export default function FbApplicationViewPage() {
                   <div style={{ padding: '2rem', textAlign: 'center', color: '#9ca3af', fontSize: '0.875rem' }}>Loading form configuration…</div>
                 ) : officerForm ? (
                   <FbOfficerForm
-                    data={officerForm}
+                    data={{
+                      ...officerForm,
+                      applicationData: {
+                        ...(officerForm.applicationData || {}),
+                        documentVerification: {
+                          ...(officerForm.applicationData?.documentVerification || {}),
+                          ...localDocumentVerifications,
+                        },
+                      },
+                    }}
                     submissionId={submissionId}
                     applicationStatus={statusCode}
                   />
