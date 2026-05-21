@@ -5,8 +5,6 @@ type FieldSchemaLike = {
   categoryName?: string | null;
   gridSpan?: number;
   preference?: number;
-  pageId?: number;
-  pageName?: string;
 };
 
 type DocumentLike = {
@@ -28,7 +26,6 @@ type SectionField = {
 export type ApplicationDisplaySection = {
   key: string;
   title: string;
-  subtitle?: string;
   fields: SectionField[];
 };
 
@@ -153,7 +150,7 @@ function flattenFormData(formData: Record<string, unknown>): Record<string, unkn
       if (value !== undefined && value !== null) {
         flat[key] = value;
       }
-
+      
       if (value && typeof value === 'object' && !Array.isArray(value)) {
         visit(value, depth + 1);
       }
@@ -169,48 +166,29 @@ function fallbackSections(
   formData: Record<string, unknown>,
 ): ApplicationDisplaySection[] {
   const flatData = flattenFormData(formData);
-  const pageOrder: (number | string)[] = [];
-  const pageNames: Record<string | number, string> = {};
-  const categoryOrder: Record<string | number, string[]> = {};
+  const categoryOrder: string[] = [];
   const categoryNames: Record<string, string> = {};
-  const grouped: Record<string, Record<string, SectionField[]>> = {};
+  const grouped: Record<string, SectionField[]> = {};
 
-  // 1. Identify pages, categories, and their order
+  // 1. Identify categories and their order
   for (const f of fieldSchema) {
-    const pageId = f.pageId || 'no-page';
-    const pageKey = String(pageId);
-    const categoryKey = String(f.categoryCode || f.categoryName || 'General');
-
-    // Track page order
-    if (!pageOrder.includes(pageId)) {
-      pageOrder.push(pageId);
-      pageNames[pageKey] = String(f.pageName || 'General');
+    const key = String(f.categoryCode || f.categoryName || 'General');
+    if (!categoryOrder.includes(key)) {
+      categoryOrder.push(key);
+      categoryNames[key] = String(f.categoryName || 'General');
     }
-
-    // Track category order per page
-    if (!categoryOrder[pageKey]) categoryOrder[pageKey] = [];
-    if (!categoryOrder[pageKey].includes(categoryKey)) {
-      categoryOrder[pageKey].push(categoryKey);
-      categoryNames[categoryKey] = String(f.categoryName || 'General');
-    }
-
-    // Initialize grouped structure
-    if (!grouped[pageKey]) grouped[pageKey] = {};
-    if (!grouped[pageKey][categoryKey]) grouped[pageKey][categoryKey] = [];
   }
 
-  // 2. Group fields by page and then by category
+  // 2. Group fields by category
   for (const f of fieldSchema) {
-    const pageId = f.pageId || 'no-page';
-    const pageKey = String(pageId);
     const categoryKey = String(f.categoryCode || f.categoryName || 'General');
-
+    
     // Check in flatData (case-insensitive for robustness)
     let value = flatData[f.fieldCode];
     if (value === undefined || value === null || value === '') {
       value = flatData[f.fieldCode.toLowerCase()];
     }
-
+    
     // If still not found, check if it's inside a 'fields' object directly (backend fallback)
     if ((value === undefined || value === null || value === '') && formData.fields) {
       value = (formData.fields as any)[f.fieldCode] || (formData.fields as any)[f.fieldCode.toLowerCase()];
@@ -218,7 +196,8 @@ function fallbackSections(
 
     if (value === undefined || value === null || value === '') continue;
 
-    grouped[pageKey][categoryKey].push({
+    if (!grouped[categoryKey]) grouped[categoryKey] = [];
+    grouped[categoryKey].push({
       label: f.label,
       value,
       fieldCode: f.fieldCode,
@@ -227,32 +206,36 @@ function fallbackSections(
     });
   }
 
-  // 3. Build sections grouped by page and category
-  const sections: ApplicationDisplaySection[] = [];
+  // 3. Build initial sections
+  const initialSections = categoryOrder
+    .filter((key) => (grouped[key]?.length || 0) > 0)
+    .map((key) => ({
+      key,
+      title: categoryNames[key] || 'General',
+      fields: grouped[key].sort((a, b) => (a.preference || 0) - (b.preference || 0)),
+    }));
 
-  for (const pageId of pageOrder) {
-    const pageKey = String(pageId);
-    const pageName = pageNames[pageKey] || 'General';
-    const pageCategories = categoryOrder[pageKey] || [];
+  // 4. Merge small sections for better layout
+  const mergedSections: ApplicationDisplaySection[] = [];
+  let current: ApplicationDisplaySection | null = null;
 
-    for (const categoryKey of pageCategories) {
-      const fields = grouped[pageKey]?.[categoryKey as string] || [];
-      if (fields.length === 0) continue;
-
-      sections.push({
-        key: `${pageKey}-${categoryKey}`,
-        title: pageName,
-        subtitle: categoryKey !== 'General' ? categoryNames[categoryKey as string] : undefined,
-        fields: fields.sort((a, b) => (a.preference || 0) - (b.preference || 0)),
-      });
+  for (const section of initialSections) {
+    if (!current) {
+      current = { ...section };
+    } else if (current.fields.length < 3 || section.fields.length < 3) {
+      current.fields = [...current.fields, ...section.fields];
+      if (current.title !== section.title && current.title.length < 40) {
+        current.title = `${current.title} & ${section.title}`;
+      }
+    } else {
+      mergedSections.push(current);
+      current = { ...section };
     }
   }
+  if (current) mergedSections.push(current);
 
-  // 4. Merge small sections for better layout (optional - can be disabled if you want to keep all separate)
-  // For now, keeping sections separate to maintain page/category distinction clearly
-  return sections;
+  return mergedSections;
 }
-
 
 function isEmptyValue(value: unknown): boolean {
   return value === null || value === undefined || value === '';
