@@ -2052,6 +2052,7 @@ export class FbDashboardService {
     // Find the workflow forward level for this application
     const forwardLevel = await this.prisma.tWorkflowForwardLevel.findFirst({
       where: { applicationId: BigInt(submissionId) },
+      orderBy: { id: 'desc' },
       select: { id: true },
     });
 

@@ -8,6 +8,7 @@ import { Dialog } from 'primereact/dialog';
 import { CheckCircle, Info, ReceiptText } from 'lucide-react';
 import type { OfficerFormData, OfficerFormField } from '@/hooks/department/fb/useFbInbox';
 import AppointmentSlotPicker from './AppointmentSlotPicker';
+import Swal from 'sweetalert2';
 
 /* ─── Bootstrap-like span map (col-md-X) ──────────────────────────────── */
 const BS_SPAN: Record<number, string> = {
@@ -332,6 +333,21 @@ export default function FbOfficerForm({
   /* ── Actions ─────────────────────────────────────────────────────── */
   const handleAction = useCallback(async (label: string) => {
     if (!formRef.current) return;
+
+    const result = await Swal.fire({
+      title: `Are you sure you want to ${label}?`,
+      icon: 'warning',
+      showCancelButton: true,
+      confirmButtonColor: '#16a34a',
+      cancelButtonColor: '#dc2626',
+      confirmButtonText: 'Yes',
+      cancelButtonText: 'No'
+    });
+
+    if (!result.isConfirmed) {
+      return;
+    }
+
     const actionCode = getActionCode(label);
     
     // 1. Find Action Metadata for Mandatory Field Validation
@@ -612,12 +628,7 @@ export default function FbOfficerForm({
                 ))}
               </tbody>
             </table>
-            <div className="d-flex justify-content-between align-items-center mt-3 pt-3" style={{ borderTop: '1px dashed #e2e8f0' }}>
-              <button type="button" onClick={() => setBifurcations([...bifurcations, { name: '', amount: 0 }])}
-                className="border bg-white rounded-2 px-3 py-2 fw-semibold"
-                style={{ borderColor: '#e2e8f0', color: '#2563eb', fontSize: '0.8rem', cursor: 'pointer' }}>
-                <Plus size={14} className="me-1" /> Add Component
-              </button>
+            <div className="d-flex justify-content-end align-items-center mt-3 pt-3" style={{ borderTop: '1px dashed #e2e8f0' }}>
               <div className="d-flex align-items-center gap-2">
                 <span style={{ fontSize: '0.8rem', fontWeight: 600, color: '#64748b' }}>TOTAL:</span>
                 <span style={{ fontSize: '1.25rem', fontWeight: 800, color: '#111827' }}>₹ {totalAmount.toLocaleString()}</span>

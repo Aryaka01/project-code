@@ -53,11 +53,11 @@ const englishToMarathi = async (text: string, signal?: AbortSignal): Promise<str
   const url = `https://inputtools.google.com/request?text=${encodeURIComponent(
     text
   )}&itc=mr-t-i0-und&num=1`;
- 
+
   try {
     const response = await fetch(url, { signal });
     const data = await response.json();
- 
+
     if (data[0] === "SUCCESS") {
       return data[1][0][1][0];
     }
@@ -72,6 +72,7 @@ const MARATHI_TRANSLATION_MAP: Record<string, string> = {
   'UK-FCL-03285_0': 'UK-FCL-04330_0', // Full Name -> Name in Marathi
   'UK-FCL-03050_0': 'UK-FCL-04332_0', // Residential Address -> Residential Address in Marathi
   'UK-FCL-03281_0': 'UK-FCL-04333_0', // Residential Address -> Residential Address in Marathi
+  'UK-FCL-03265_0': 'UK-FCL-04331_0', // Permanent Address -> Permanent Address in Marathi
 };
 
 /**

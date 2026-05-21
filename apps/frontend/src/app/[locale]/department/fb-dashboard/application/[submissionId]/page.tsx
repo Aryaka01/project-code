@@ -416,6 +416,16 @@ function renderValue(val: unknown, baseApiUrl: string): ReactNode {
 
   if (typeof val === 'string') {
     const trimmed = val.trim();
+    // Catch corrupted verification stringified objects
+    if (trimmed.startsWith('{') && trimmed.includes('"status"') && trimmed.includes('"comments"')) {
+      try {
+        const parsed = JSON.parse(trimmed);
+        if (parsed.status && parsed.comments) {
+          return <span style={{ color: '#b91c1c', fontStyle: 'italic', fontSize: '0.85rem' }}>File URL was overwritten by verification status. (Status: {parsed.status === 'V' ? 'Verified' : parsed.status})</span>;
+        }
+      } catch (e) {}
+    }
+    
     if (/^\d{4}-\d{2}-\d{2}(T.*)?$/.test(trimmed)) {
       const parsed = new Date(trimmed);
       if (!Number.isNaN(parsed.getTime())) {
@@ -425,7 +435,13 @@ function renderValue(val: unknown, baseApiUrl: string): ReactNode {
     return trimmed;
   }
 
-  if (typeof val === 'object') return JSON.stringify(val);
+  if (typeof val === 'object') {
+    const doc = val as any;
+    if (doc.status && doc.comments) {
+      return <span style={{ color: '#b91c1c', fontStyle: 'italic', fontSize: '0.85rem' }}>File URL was overwritten by verification status. (Status: {doc.status === 'V' ? 'Verified' : doc.status})</span>;
+    }
+    return JSON.stringify(val);
+  }
   return String(val);
 }
 
@@ -440,6 +456,15 @@ function valueToString(val: unknown): string {
   }
   if (typeof val === 'string') {
     const trimmed = val.trim();
+    
+    // Catch corrupted stringified JSON
+    if (trimmed.startsWith('{') && trimmed.includes('"status"') && trimmed.includes('"comments"')) {
+      try {
+        const parsed = JSON.parse(trimmed);
+        if (parsed.status && parsed.comments) return ''; // Let renderValue handle it
+      } catch (e) {}
+    }
+    
     if (/^\d{4}-\d{2}-\d{2}(T.*)?$/.test(trimmed)) {
       const parsed = new Date(trimmed);
       if (!Number.isNaN(parsed.getTime())) {
@@ -448,7 +473,12 @@ function valueToString(val: unknown): string {
     }
     return trimmed;
   }
-  if (typeof val === 'object') return JSON.stringify(val);
+
+  if (typeof val === 'object') {
+    const doc = val as any;
+    if (doc.status && doc.comments) return ''; // Let renderValue handle it
+    return JSON.stringify(val);
+  }
   return String(val);
 }
 
@@ -458,12 +488,25 @@ function isDocumentValue(val: unknown): boolean {
   if (Array.isArray(val)) {
     return val.length > 0 && typeof val[0] === 'object' && !!getFilePathFromValue(val[0]);
   }
+  
   if (typeof val === 'string') {
-    return /^(https?:\/\/|\/?uploads\/)/i.test(val.trim());
+    const trimmed = val.trim();
+    // Also treat corrupted verification strings as documents so they get rendered by renderValue
+    if (trimmed.startsWith('{') && trimmed.includes('"status"') && trimmed.includes('"comments"')) {
+      try {
+        const parsed = JSON.parse(trimmed);
+        if (parsed.status && parsed.comments) return true;
+      } catch (e) {}
+    }
+    return /^(https?:\/\/|\/?uploads\/)/i.test(trimmed);
   }
+  
   if (typeof val === 'object') {
-    // Check if it looks like a document object by checking for file-related properties
     const doc = val as Record<string, unknown>;
+    // Corrupted verification objects
+    if (doc.status && doc.comments) return true;
+    
+    // Check if it looks like a document object by checking for file-related properties
     return !!(doc.filePath || doc.file_path || doc.path || doc.fileName || doc.file_name ||
       doc.originalName || doc.original_name || doc.url || (doc.size && doc.fileName));
   }
