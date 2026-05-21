@@ -48,6 +48,15 @@ export interface AddMoreConfig {
   defaultRow?: Record<string, any>;  // Default values for new rows
 }
 
+// Repeatable Page field configuration
+export interface RepeatablePageConfig {
+  categories: any[];                 // Category definitions for repeatable pages
+  minRows?: number;                  // Minimum number of rows (default: 1)
+  maxRows?: number;                  // Maximum number of rows (optional)
+  addButtonText?: string;            // Custom text for add button
+  defaultRow?: Record<string, any>;  // Default values for new rows
+}
+
 export interface ValidationRule {
   required?: boolean | string;
   minLength?: { value: number; message: string };
@@ -99,6 +108,9 @@ export interface FormFieldConfig {
 
   // NEW: configuration for 'addmore' type
   addMoreConfig?: AddMoreConfig;
+
+  // NEW: configuration for 'repeatable_page' type
+  repeatablePageConfig?: RepeatablePageConfig;
 }
 
 export interface FormSectionConfig {

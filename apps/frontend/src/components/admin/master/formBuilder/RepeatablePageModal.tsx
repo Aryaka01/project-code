@@ -82,7 +82,7 @@ export function RepeatablePageModal({
     const { data: pages = [] } = useFormRepeatablePages(
         triggerBuilderFieldId ? { serviceId, formTypeId, pageId, triggerBuilderFieldId } : undefined,
     );
-    const { data: allCategories = [] } = useFormCategories(serviceId, formTypeId, pageId);
+    const { data: allCategories = [] } = useFormCategories();
 
     const createPage = useCreateFormRepeatablePage();
     const updatePage = useUpdateFormRepeatablePage();
