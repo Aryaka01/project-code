@@ -436,6 +436,13 @@ export class FbDashboardService {
         select: {
           service_id: true,
           input_type: true,
+          optionConfig: {
+            select: {
+              source_type: true,
+              master_table_id: true,
+              static_options: true,
+            },
+          },
           formField: {
             select: {
               formCheckId: true,
@@ -444,27 +451,36 @@ export class FbDashboardService {
         },
       });
 
-      const inputTypeByServiceAndCode = new Map<string, string>();
-      formBuilderFields.forEach((field) => {
+      const fieldDataByServiceAndCode = new Map<string, { inputType: string; options?: any }>();
+      for (const field of formBuilderFields) {
         const fieldCode = String(field.formField?.formCheckId || '').trim();
-        if (!fieldCode) return;
+        if (!fieldCode) continue;
 
-        inputTypeByServiceAndCode.set(
+        let options = field.optionConfig?.static_options || undefined;
+        if (field.optionConfig?.source_type === OptionSourceType.MASTER && Number(field.optionConfig.master_table_id || 0) > 0) {
+          options = await this.loadMasterOptionsForOfficerForm(Number(field.optionConfig.master_table_id));
+        }
+
+        fieldDataByServiceAndCode.set(
           `${field.service_id}::${fieldCode}`,
-          String(field.input_type || '').toLowerCase(),
+          {
+            inputType: String(field.input_type || '').toLowerCase(),
+            options,
+          }
         );
-      });
+      }
 
       dynamicColumnsByService.forEach((columns, serviceId) => {
         dynamicColumnsByService.set(
           serviceId,
-          columns.map((column) => ({
-            ...column,
-            inputType:
-              inputTypeByServiceAndCode.get(
-                `${serviceId}::${column.fieldCode}`,
-              ) || '',
-          })),
+          columns.map((column) => {
+            const data = fieldDataByServiceAndCode.get(`${serviceId}::${column.fieldCode}`);
+            return {
+              ...column,
+              inputType: data?.inputType || '',
+              options: data?.options || undefined,
+            };
+          }),
         );
       });
     }
@@ -815,8 +831,21 @@ export class FbDashboardService {
       select: { service_name: true },
     });
 
+    // Load latest workflow payload to overlay officer comments and workflow data dynamically
+    const latestAudit = await this.prisma.tWorkflowAudit.findFirst({
+      where: { forwardLevel: { applicationId: BigInt(submissionId) } },
+      orderBy: { id: 'desc' },
+      select: { payload: true },
+    });
+    const workflowPayload = latestAudit?.payload ? (latestAudit.payload as Record<string, unknown>) : {};
+    
+    const mergedFieldValue = {
+      ...((submission.fieldValue || {}) as Record<string, unknown>),
+      ...workflowPayload
+    };
+
     const resolvedFormData = await this.resolveDisplayFormData(
-      (submission.fieldValue || {}) as Record<string, unknown>,
+      mergedFieldValue,
       builderFields,
     );
 
@@ -1660,6 +1689,7 @@ export class FbDashboardService {
         gridSpan: bf.gridSpan || 12,
         preference: bf.preference || 0,
         helpText: bf.help_text,
+        options: bf.optionConfig?.static_options || undefined,
         addMoreGroups: bf.addMoreGroups?.map((g: any) => ({
           id: g.id,
           label: g.label,
@@ -1675,6 +1705,7 @@ export class FbDashboardService {
             placeholder: c.builderField?.placeholder,
             gridSpan: c.builderField?.gridSpan || 4,
             preference: c.builderField?.preference || 0,
+            options: c.builderField?.optionConfig?.static_options || undefined,
           })),
         })),
       });
@@ -1965,6 +1996,69 @@ export class FbDashboardService {
         createdTime: new Date(),
       },
     });
+
+    return { success: true };
+  }
+
+  // ── Dynamic (Form Builder) Document Verification ──────────────────────────
+  async verifyDynamicDocument(options: {
+    submissionId: number;
+    fieldCode: string;
+    status: string;
+    comments: string;
+    deptUserId: number;
+  }) {
+    const { submissionId, fieldCode, status, comments } = options;
+
+    // Find the workflow forward level for this application
+    const forwardLevel = await this.prisma.tWorkflowForwardLevel.findFirst({
+      where: { applicationId: BigInt(submissionId) },
+      select: { id: true },
+    });
+
+    if (!forwardLevel) {
+      throw new Error('No workflow instance found for this submission');
+    }
+
+    // Find the latest audit record for this workflow instance
+    const latestAudit = await this.prisma.tWorkflowAudit.findFirst({
+      where: { forwardLevelId: forwardLevel.id },
+      orderBy: { id: 'desc' },
+      select: { id: true, payload: true },
+    });
+
+    const existingPayload = (latestAudit?.payload as any) || {};
+    const docVerification = existingPayload.documentVerification || {};
+
+    // Merge the new verification status
+    docVerification[fieldCode] = { status, comments };
+
+    const updatedPayload = {
+      ...existingPayload,
+      documentVerification: docVerification,
+    };
+
+    if (latestAudit) {
+      // Update the existing audit record's payload
+      await this.prisma.tWorkflowAudit.update({
+        where: { id: latestAudit.id },
+        data: { payload: updatedPayload },
+      });
+    } else {
+      // No audit yet — create a minimal one to store the verification
+      await this.prisma.tWorkflowAudit.create({
+        data: {
+          forwardLevelId: forwardLevel.id,
+          fromProcessCode: 'SYSTEM',
+          fromProcessName: 'Document Verification',
+          toProcessCode: 'SYSTEM',
+          toProcessName: 'Document Verification',
+          actionCode: 'DOC_VERIFY',
+          actorUserId: BigInt(options.deptUserId),
+          payload: updatedPayload,
+        },
+      });
+    }
 
     return { success: true };
   }

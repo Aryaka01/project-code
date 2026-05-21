@@ -179,7 +179,7 @@ function AddMoreTable({ field, defaultData }: { field: OfficerFormField, default
                             isRequired={col.isRequired || false}
                             isReadonly={col.isReadonly || false}
                             placeholder={col.placeholder || ''}
-                            defaultValue={defaultData ? defaultData[`${field.fieldCode}_g${group.id}_r${rIdx}_${col.fieldCode || 'c'+ci}`] : ''}
+                            defaultValue={col.isReadonly ? (defaultData ? defaultData[`${field.fieldCode}_g${group.id}_r${rIdx}_${col.fieldCode || 'c'+ci}`] : '') : ''}
                             options={col.options}
                           />
                         </td>
@@ -262,10 +262,11 @@ function btnStyle(label: string, disabled: boolean): React.CSSProperties {
 /*  MAIN COMPONENT                                                       */
 /* ═══════════════════════════════════════════════════════════════════════ */
 export default function FbOfficerForm({
-  data, submissionId, applicationStatus, onSuccess,
+  data, submissionId, applicationStatus, onSuccess, allDocumentsVerified = true,
 }: {
   data: OfficerFormData; submissionId: number;
   applicationStatus?: string; onSuccess?: () => void;
+  allDocumentsVerified?: boolean;
 }) {
   const router = useRouter();
   const formRef = useRef<HTMLFormElement>(null);
@@ -484,7 +485,7 @@ export default function FbOfficerForm({
             isReadonly={f.isReadonly}
             placeholder={f.placeholder}
             label={f.label}
-            defaultValue={defaultData ? defaultData[f.fieldCode] : ''}
+            defaultValue={f.isReadonly ? (defaultData ? defaultData[f.fieldCode] : '') : ''}
             options={f.options}
           />
         </div>
@@ -711,19 +712,34 @@ export default function FbOfficerForm({
           borderRadius: '0 0 10px 10px', marginBottom: '1.5rem',
         }}>
           {actionButtons.map((f, i) => {
+            const isChallan = getActionCode(f.label) === 'CHALLAN';
             const isForward = getActionCode(f.label) === 'FORWARD';
+            const isRevert = getActionCode(f.label) === 'REVERT';
             const isAppointmentPending = data.requiresAppointment && currentApptStatus !== 'COMPLETED';
-            const disabled = Boolean(!!submitting || !!doneAction || isPaymentPending || (isForward && isAppointmentPending));
+            const isChallanBlocked = isChallan && !allDocumentsVerified;
+            const isRevertBlocked = isRevert && allDocumentsVerified;
+            const disabled = Boolean(!!submitting || !!doneAction || isPaymentPending || (isForward && isAppointmentPending) || isChallanBlocked || isRevertBlocked);
             return (
-              <button
-                key={f.fieldCode || i}
-                type="button"
-                onClick={() => handleAction(f.label)}
-                disabled={disabled}
-                style={btnStyle(f.label, disabled)}
-              >
-                {submitting === getActionCode(f.label) ? '…' : f.label}
-              </button>
+              <div key={f.fieldCode || i} style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                <button
+                  type="button"
+                  onClick={() => handleAction(f.label)}
+                  disabled={disabled}
+                  style={btnStyle(f.label, disabled)}
+                >
+                  {submitting === getActionCode(f.label) ? '…' : f.label}
+                </button>
+                {isChallanBlocked && (
+                  <div style={{ fontSize: '0.75rem', color: '#dc2626', fontWeight: 600, marginTop: 4 }}>
+                    ⚠️ Verify documents first
+                  </div>
+                )}
+                {isRevertBlocked && (
+                  <div style={{ fontSize: '0.75rem', color: '#6b7280', fontWeight: 600, marginTop: 4 }}>
+                    ✓ Not required
+                  </div>
+                )}
+              </div>
             );
           })}
           {doneAction && (

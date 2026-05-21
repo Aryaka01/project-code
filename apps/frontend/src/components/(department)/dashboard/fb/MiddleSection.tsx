@@ -59,6 +59,7 @@ type OrderedColumnDescriptor =
       label: string;
       kind: 'dynamic';
       fieldCode: string;
+      options?: Array<{ label: string; value: string }>;
     };
 
 function TimelineModal({ submissionId, onClose }: { submissionId: number; onClose: () => void }) {
@@ -107,16 +108,22 @@ function daysRemaining(value?: string | null) {
   return Math.ceil((target.getTime() - new Date().getTime()) / (1000 * 60 * 60 * 24));
 }
 
-function formatDynamicFieldValue(value: unknown): string {
+function formatDynamicFieldValue(value: unknown, options?: Array<{ label: string; value: string }>): string {
   if (value === null || value === undefined || value === '') return '-';
   if (typeof value === 'object') {
     if (Array.isArray(value)) {
-      return value.length ? value.map((item) => formatDynamicFieldValue(item)).join(', ') : '-';
+      return value.length ? value.map((item) => formatDynamicFieldValue(item, options)).join(', ') : '-';
     }
     const maybeFile = value as { fileName?: string };
     return maybeFile.fileName || '-';
   }
-  return String(value);
+  
+  const stringValue = String(value);
+  if (options && options.length > 0) {
+    const matchedOption = options.find((opt) => String(opt.value) === stringValue);
+    if (matchedOption) return matchedOption.label;
+  }
+  return stringValue;
 }
 
 function getFileDownloadMeta(value: unknown): { url: string; fileName: string } | null {
@@ -440,6 +447,7 @@ export function MiddleSection({ tabs, initialTab, enabled }: MiddleSectionProps)
             label: column.customDisplayLabel || column.originalFieldLabel,
             kind: 'dynamic' as const,
             fieldCode: column.fieldCode,
+            options: column.options,
           }))
         : []),
     ],
@@ -1205,7 +1213,10 @@ export function MiddleSection({ tabs, initialTab, enabled }: MiddleSectionProps)
                                 })()
                               ) : (
                                 <div style={{ fontSize: '0.92rem', fontWeight: 600, color: '#111827' }}>
-                                  {formatDynamicFieldValue(item.dynamicFields?.[column.fieldCode])}
+                                  {formatDynamicFieldValue(
+                                    item.dynamicFields?.[column.fieldCode],
+                                    column.kind === 'dynamic' ? column.options : undefined
+                                  )}
                                 </div>
                               )}
                             </td>

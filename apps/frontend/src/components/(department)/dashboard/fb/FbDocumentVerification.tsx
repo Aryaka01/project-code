@@ -38,12 +38,14 @@ function DocRow({
   canVerify,
   onUpdated,
   onLocalVerificationChange,
+  submissionId,
 }: {
   doc: DocVerificationItem;
   idx: number;
   canVerify: boolean;
   onUpdated: () => void;
   onLocalVerificationChange?: (fieldCode: string, status: string, comments: string) => void;
+  submissionId: number;
 }) {
   const [comment, setComment] = useState(doc.comments || '');
   const [saving, setSaving] = useState(false);
@@ -61,11 +63,21 @@ function DocRow({
 
     setSaving(true);
     try {
-      if (doc.mappingId === 0 && doc.fieldCode && onLocalVerificationChange) {
-        // Form Builder document: store verification in local state
-        onLocalVerificationChange(doc.fieldCode, status, payloadComment);
+      if (doc.mappingId === 0 && doc.fieldCode) {
+        // Form Builder document: persist via API using fieldCode + submissionId
+        await apiClient.post('/fb-dashboard/verify-document', {
+          fieldCode: doc.fieldCode,
+          submissionId,
+          status,
+          comments: payloadComment,
+        });
+        // Also update local state so the UI reflects immediately
+        if (onLocalVerificationChange) {
+          onLocalVerificationChange(doc.fieldCode, status, payloadComment);
+        }
         if (status === 'V' && !comment.trim()) setComment('Verified');
         setTouched(false);
+        onUpdated();
       } else {
         // Legacy DMS document: save via API immediately
         await apiClient.post('/fb-dashboard/verify-document', {
@@ -301,6 +313,7 @@ export default function FbDocumentVerification({
                 canVerify={canVerify} 
                 onUpdated={refetch} 
                 onLocalVerificationChange={onLocalVerificationChange}
+                submissionId={submissionId}
               />
             ))}
           </tbody>

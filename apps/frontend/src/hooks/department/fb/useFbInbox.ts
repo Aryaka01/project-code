@@ -24,6 +24,7 @@ export type FbDynamicColumn = {
   originalFieldLabel: string;
   customDisplayLabel: string;
   inputType?: string;
+  options?: Array<{ label: string; value: string }>;
 };
 
 export type FbServiceOption = {

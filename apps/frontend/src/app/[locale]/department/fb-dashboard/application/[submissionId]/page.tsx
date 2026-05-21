@@ -585,12 +585,12 @@ export default function FbApplicationViewPage() {
         {/* Header */}
         <div className="no-print mb-2 d-flex justify-content-between align-items-center" style={{ flexWrap: 'wrap', gap: 12, }}>
           <div>
-            <button onClick={() => router.back()} className="d-none" style={{ background: 'none', border: 'none', color: '#6b7280', cursor: 'pointer', fontSize: '0.875rem', padding: 0, marginBottom: 6 }}>
+            <button onClick={() => router.back()} style={{ background: 'none', border: 'none', color: '#6b7280', cursor: 'pointer', fontSize: '0.875rem', padding: 0, marginBottom: 6, display: 'flex', alignItems: 'center', gap: 4 }}>
               ← Back
             </button>
-            <small className="text-primary">NOC Issuance</small>
+            <small className="text-primary">{appView?.serviceName || 'Application Details'}</small>
             <h2 className="text-primary" style={{ fontSize: '1.3rem', fontWeight: 700, }}>
-              Application Details
+              Application #{submissionId}
             </h2>
           </div>
           <img src="/img/line-art.png" alt="Logo" />
@@ -663,11 +663,11 @@ export default function FbApplicationViewPage() {
                 </div>
               </div>
               <div className="d-flex justify-content-between ts-view">
-                <MetaField label="Date" value="17/04/2026" icon="" />
-                <MetaField label="Updated" value="Harry" icon="" />
-                <MetaField label="Status" value="Citizen Action Required" icon="" />
-                <MetaField label="Current Owner" value="Harry" icon="" />
-                <MetaField label="Comment" value="-" icon="" />
+                <MetaField label="Date" value={appView?.createdDate ? new Date(appView.createdDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '-'} icon="" />
+                <MetaField label="Updated" value={appView?.updatedDate ? new Date(appView.updatedDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '-'} icon="" />
+                <MetaField label="Status" value={appView?.statusLabel || statusCode || '-'} icon="" />
+                <MetaField label="Current Owner" value={timeline.filter((r) => r.actionType !== 'TOTAL').pop()?.forwardedTo || '-'} icon="" />
+                <MetaField label="Comment" value={timeline.filter((r) => r.actionType !== 'TOTAL').pop()?.comments || '-'} icon="" />
                 
                 {/*
                 <MetaField label="Application ID" value={`#${submissionId}`} icon="🆔" />
@@ -877,22 +877,27 @@ export default function FbApplicationViewPage() {
                 </h3>
                 {loadingOfficerForm ? (
                   <div style={{ padding: '2rem', textAlign: 'center', color: '#9ca3af', fontSize: '0.875rem' }}>Loading form configuration…</div>
-                ) : officerForm ? (
-                  <FbOfficerForm
-                    data={{
-                      ...officerForm,
-                      applicationData: {
-                        ...(officerForm.applicationData || {}),
-                        documentVerification: {
-                          ...(officerForm.applicationData?.documentVerification || {}),
-                          ...localDocumentVerifications,
+                ) : officerForm ? (() => {
+                  const mergedVerifications = {
+                    ...(officerForm.applicationData?.documentVerification || {}),
+                    ...localDocumentVerifications
+                  };
+                  const allDocsVerified = !docVerification?.documents || docVerification.documents.every((d: any) => mergedVerifications[d.fieldCode]?.status === 'V');
+                  return (
+                    <FbOfficerForm
+                      data={{
+                        ...officerForm,
+                        applicationData: {
+                          ...(officerForm.applicationData || {}),
+                          documentVerification: mergedVerifications,
                         },
-                      },
-                    }}
-                    submissionId={submissionId}
-                    applicationStatus={statusCode}
-                  />
-                ) : (
+                      }}
+                      submissionId={submissionId}
+                      applicationStatus={statusCode}
+                      allDocumentsVerified={allDocsVerified}
+                    />
+                  );
+                })() : (
                   <div style={{ padding: '1rem', color: '#9ca3af', fontSize: '0.875rem' }}>No action form configured.</div>
                 )}
               </div>
