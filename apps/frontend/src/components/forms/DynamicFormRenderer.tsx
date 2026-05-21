@@ -1619,7 +1619,13 @@ export const useDynamicForm = (
         const next = { ...prev, [fieldCode]: value };
         if (plugin?.onFieldChange) {
           const pluginUpdates = plugin.onFieldChange(fieldCode, value, next);
-          if (pluginUpdates && typeof pluginUpdates === "object") {
+          if (pluginUpdates instanceof Promise) {
+            pluginUpdates.then((asyncResult) => {
+              if (asyncResult && typeof asyncResult === "object") {
+                setValues((current) => ({ ...current, ...asyncResult }));
+              }
+            }).catch(err => console.error("Plugin onFieldChange async error:", err));
+          } else if (pluginUpdates && typeof pluginUpdates === "object") {
             Object.assign(next, pluginUpdates);
           }
         }

@@ -167,6 +167,7 @@ export type OfficerFormField = {
   requiresDocument?: boolean;
   requiresReason?: boolean;
   options?: Array<{ label: string; value: string }>;
+  isAppointmentOnly?: boolean;
 };
 
 export type OfficerFormCategory = {

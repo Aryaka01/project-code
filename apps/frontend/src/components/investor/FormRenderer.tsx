@@ -1814,7 +1814,13 @@ export function FormRenderer({
             // ── Apply plugin field changes (e.g., auto-copy address fields) ─────────
             if (plugin?.onFieldChange) {
                 const pluginResult = plugin.onFieldChange(code, val, next);
-                if (pluginResult && typeof pluginResult === 'object') {
+                if (pluginResult instanceof Promise) {
+                    pluginResult.then((asyncResult) => {
+                        if (asyncResult && typeof asyncResult === 'object') {
+                            setValues((currentValues) => ({ ...currentValues, ...asyncResult }));
+                        }
+                    }).catch(err => console.error("Plugin onFieldChange error:", err));
+                } else if (pluginResult && typeof pluginResult === 'object') {
                     Object.assign(next, pluginResult);
                 }
             }

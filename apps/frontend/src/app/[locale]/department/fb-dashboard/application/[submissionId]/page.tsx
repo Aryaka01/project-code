@@ -840,7 +840,7 @@ export default function FbApplicationViewPage() {
               </div>
 
               {/* Document Verification Section */}
-              {(loadingDocVerification || (docVerification?.documents?.length ?? 0) > 0) && (
+              {docVerification?.enabled !== false && (loadingDocVerification || (docVerification?.documents?.length ?? 0) > 0) && (
                 <div style={{ marginBottom: '2.5rem', paddingTop: '2rem', borderTop: '2px solid #e5e7eb' }}>
                   <h3 style={{
                     fontSize: '1rem',

@@ -147,7 +147,35 @@ export default function AppointmentSlotPicker({
     setBooking(true);
     setBookingError(null);
     setBookingResult(null);
+
     try {
+      // Try to find the venue field specifically
+      const venueField = appointmentFields.find(f => 
+        f.label.toLowerCase().includes('venue') || 
+        f.label.toLowerCase().includes('location') ||
+        f.inputType === 'select' || 
+        f.inputType === 'dropdown'
+      );
+
+      const getFieldLabel = (fieldCode: string, val: string) => {
+        const field = appointmentFields.find(f => f.fieldCode === fieldCode);
+        if (field && (field.inputType === 'select' || field.inputType === 'dropdown' || field.inputType === 'radio')) {
+          const opt = field.options?.find(o => o.value === val);
+          if (opt) return opt.label;
+        }
+        return val;
+      };
+
+      let venueStr = '';
+      if (venueField && fieldValues[venueField.fieldCode]) {
+        venueStr = getFieldLabel(venueField.fieldCode, fieldValues[venueField.fieldCode]);
+      } else if (fieldValues['venue']) {
+        venueStr = getFieldLabel('venue', fieldValues['venue']);
+      } else {
+        const resolvedValues = Object.keys(fieldValues).map(k => getFieldLabel(k, fieldValues[k])).filter(Boolean);
+        venueStr = resolvedValues.join(', ');
+      }
+
       const res = await apiClient.post('/appointment/book', {
         submissionId,
         serviceId,
@@ -155,20 +183,22 @@ export default function AppointmentSlotPicker({
         appointmentDate: selectedDate,
         startTime: selectedSlot,
         endTime: slotInfo?.endTime || '',
-        venue: fieldValues['venue'] || Object.values(fieldValues).join(', ') || '',
+        venue: venueStr,
         remarks: JSON.stringify(fieldValues),
         maxPerSlot: config.maxPerSlot || 5,
       });
+
       setBookingResult('Appointment scheduled successfully!');
       setCurrentAppointment({
         id: res.data?.appointment?.id || 0,
         appointmentDate: selectedDate,
         startTime: selectedSlot,
         endTime: slotInfo?.endTime || '',
-        venue: fieldValues['venue'] || null,
+        venue: venueStr,
         remarks: JSON.stringify(fieldValues),
         status: 'BOOKED',
       });
+
       if (onBooked) onBooked(res.data?.appointment);
       fetchSlots(selectedDate);
     } catch (err: any) {
@@ -263,6 +293,39 @@ export default function AppointmentSlotPicker({
             onChange={(e) => handleFieldChange(field.fieldCode, e.target.value)}
             style={inputStyle}
           />
+        ) : field.inputType === 'file' ? (
+          <div>
+            {value && typeof value === 'string' && value.startsWith('uploads') && (
+              <div style={{ marginBottom: 6, fontSize: '0.8rem' }}>
+                <a href={`${process.env.NEXT_PUBLIC_API_BASE_URL?.replace('/api', '') || 'http://localhost:4002'}/${value}`} target="_blank" rel="noreferrer" style={{ color: '#2563eb', textDecoration: 'underline' }}>
+                  View Current File
+                </a>
+              </div>
+            )}
+            <input
+              type="file"
+              name={field.fieldCode}
+              onChange={async (e) => {
+                const file = e.target.files?.[0];
+                if (!file) return;
+                try {
+                  const fd = new FormData();
+                  fd.append('file', file);
+                  fd.append('submissionId', String(submissionId));
+                  const res = await apiClient.post('/fb-dashboard/upload-supportive-doc', fd, {
+                    headers: { 'Content-Type': 'multipart/form-data' },
+                  });
+                  if (res.data?.success && res.data?.filename) {
+                    handleFieldChange(field.fieldCode, `uploads/supportiveDocuments/${res.data.filename}`);
+                  }
+                } catch (err) {
+                  console.error('File upload failed', err);
+                  alert('File upload failed. Please try again.');
+                }
+              }}
+              style={{ ...inputStyle, padding: '6px 12px' }}
+            />
+          </div>
         ) : (
           <input
             type="text"

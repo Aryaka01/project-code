@@ -135,67 +135,75 @@ function DocRow({
 
       {canVerify && (doc.mappingId !== 0 || doc.fieldCode) && (
         <>
-          <td style={{ ...TD }}>
-            <textarea
-              value={comment}
-              onChange={(e) => {
-                setComment(e.target.value);
-                setTouched(true);
-              }}
-              placeholder="Add comment (required for reject)..."
-              rows={2}
-              style={{
-                width: '100%',
-                borderRadius: 5,
-                border: `1px solid ${commentError ? '#ef4444' : '#d1d5db'}`,
-                padding: '4px 8px',
-                fontSize: '0.78rem',
-                resize: 'vertical',
-                outline: 'none',
-                boxSizing: 'border-box',
-              }}
-            />
-            {commentError && <span style={{ color: '#ef4444', fontSize: '0.72rem' }}>Comment is required for Reject</span>}
-          </td>
+          {doc.status === 'V' ? (
+            <td colSpan={2} style={{ ...TD, color: '#15803d', fontStyle: 'italic', textAlign: 'center', fontSize: '0.85rem' }}>
+              <i className="pi pi-check-circle" style={{ marginRight: 6 }} /> Already Verified
+            </td>
+          ) : (
+            <>
+              <td style={{ ...TD }}>
+                <textarea
+                  value={comment}
+                  onChange={(e) => {
+                    setComment(e.target.value);
+                    setTouched(true);
+                  }}
+                  placeholder="Add comment (required for reject)..."
+                  rows={2}
+                  style={{
+                    width: '100%',
+                    borderRadius: 5,
+                    border: `1px solid ${commentError ? '#ef4444' : '#d1d5db'}`,
+                    padding: '4px 8px',
+                    fontSize: '0.78rem',
+                    resize: 'vertical',
+                    outline: 'none',
+                    boxSizing: 'border-box',
+                  }}
+                />
+                {commentError && <span style={{ color: '#ef4444', fontSize: '0.72rem' }}>Comment is required for Reject</span>}
+              </td>
 
-          <td style={{ ...TD }}>
-            <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-              <button
-                onClick={() => handleSubmit('V')}
-                disabled={saving}
-                style={{
-                  background: saving ? '#e5e7eb' : '#16a34a',
-                  color: saving ? '#9ca3af' : '#fff',
-                  border: 'none',
-                  borderRadius: 5,
-                  padding: '5px 12px',
-                  fontSize: '0.78rem',
-                  fontWeight: 600,
-                  cursor: saving ? 'not-allowed' : 'pointer',
-                  whiteSpace: 'nowrap',
-                }}
-              >
-                {saving ? '...' : 'Verify'}
-              </button>
-              <button
-                onClick={() => handleSubmit('R')}
-                disabled={saving}
-                style={{
-                  background: saving ? '#e5e7eb' : '#dc2626',
-                  color: saving ? '#9ca3af' : '#fff',
-                  border: 'none',
-                  borderRadius: 5,
-                  padding: '5px 12px',
-                  fontSize: '0.78rem',
-                  fontWeight: 600,
-                  cursor: saving ? 'not-allowed' : 'pointer',
-                  whiteSpace: 'nowrap',
-                }}
-              >
-                {saving ? '...' : 'Reject'}
-              </button>
-            </div>
-          </td>
+              <td style={{ ...TD }}>
+                <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                  <button
+                    onClick={() => handleSubmit('V')}
+                    disabled={saving}
+                    style={{
+                      background: saving ? '#e5e7eb' : '#16a34a',
+                      color: saving ? '#9ca3af' : '#fff',
+                      border: 'none',
+                      borderRadius: 5,
+                      padding: '5px 12px',
+                      fontSize: '0.78rem',
+                      fontWeight: 600,
+                      cursor: saving ? 'not-allowed' : 'pointer',
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
+                    {saving ? '...' : 'Verify'}
+                  </button>
+                  <button
+                    onClick={() => handleSubmit('R')}
+                    disabled={saving}
+                    style={{
+                      background: saving ? '#e5e7eb' : '#dc2626',
+                      color: saving ? '#9ca3af' : '#fff',
+                      border: 'none',
+                      borderRadius: 5,
+                      padding: '5px 12px',
+                      fontSize: '0.78rem',
+                      fontWeight: 600,
+                      cursor: saving ? 'not-allowed' : 'pointer',
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
+                    {saving ? '...' : 'Reject'}
+                  </button>
+                </div>
+              </td>
+            </>
+          )}
         </>
       )}
     </tr>

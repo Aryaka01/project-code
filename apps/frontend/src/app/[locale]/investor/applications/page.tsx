@@ -38,7 +38,7 @@ type SubmissionRow = {
 };
 
 // Statuses where applicant can edit & resubmit
-const EDITABLE_STATUSES = new Set(['I', 'DP', 'H', 'PD']);
+const EDITABLE_STATUSES = new Set(['I', 'DP', 'H']);
 
 const STATUS_OPTIONS = [
   { label: 'All Status', value: 'ALL' },
@@ -308,61 +308,66 @@ export default function TrackApplicationsPage() {
         resizable={false}
       >
         {popupData && (
-          <div>
+          <div style={{ padding: '0.5rem 0' }}>
             {/* Appointment Info Card */}
             <div style={{
-              background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 10,
-              padding: '1rem 1.25rem', marginBottom: '1rem',
+              background: '#fdfdfd', border: '1px solid #d1d5db', borderRadius: 8,
+              padding: '1.5rem', marginBottom: '1.5rem', boxShadow: '0 2px 4px rgba(0,0,0,0.02)'
             }}>
-              <div style={{ display: 'grid', gridTemplateColumns: '100px 1fr', gap: '10px 16px', fontSize: '0.88rem' }}>
-                <span style={{ fontWeight: 600, color: '#64748b' }}>Date</span>
-                <span style={{ fontWeight: 700, color: '#1e293b' }}>{formatDate(popupData.appointmentDate)}</span>
-
-                <span style={{ fontWeight: 600, color: '#64748b' }}>Time</span>
-                <span style={{ fontWeight: 700, color: '#1e293b' }}>{popupData.startTime} – {popupData.endTime}</span>
-
-                {popupData.venue && (
-                  <>
-                    <span style={{ fontWeight: 600, color: '#64748b' }}>Venue</span>
-                    <span style={{ fontWeight: 600, color: '#1e293b' }}>{popupData.venue}</span>
-                  </>
-                )}
-
-                <span style={{ fontWeight: 600, color: '#64748b' }}>Status</span>
-                <span>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid #e5e7eb', paddingBottom: '0.75rem' }}>
+                  <span style={{ fontSize: '0.9rem', color: '#6b7280', fontWeight: 500 }}>Status</span>
                   <span style={{
-                    display: 'inline-block',
-                    padding: '2px 10px',
-                    borderRadius: 999,
-                    fontSize: '0.75rem',
+                    padding: '4px 12px',
+                    borderRadius: 4,
+                    fontSize: '0.8rem',
                     fontWeight: 700,
+                    textTransform: 'uppercase',
                     background: APPT_STATUS_CONFIG[popupData.status]?.bg || '#f3f4f6',
                     color: APPT_STATUS_CONFIG[popupData.status]?.color || '#374151',
+                    border: `1px solid ${APPT_STATUS_CONFIG[popupData.status]?.color || '#9ca3af'}40`
                   }}>
-                    {APPT_STATUS_CONFIG[popupData.status]?.icon || '•'}{' '}
-                    {APPT_STATUS_CONFIG[popupData.status]?.label || popupData.status}
+                    {APPT_STATUS_CONFIG[popupData.status]?.icon || '•'} {APPT_STATUS_CONFIG[popupData.status]?.label || popupData.status}
                   </span>
-                </span>
+                </div>
+
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
+                  <div>
+                    <div style={{ fontSize: '0.85rem', color: '#6b7280', marginBottom: '4px' }}>Date</div>
+                    <div style={{ fontSize: '1.05rem', fontWeight: 700, color: '#7f1d1d' }}>{formatDate(popupData.appointmentDate)}</div>
+                  </div>
+                  <div>
+                    <div style={{ fontSize: '0.85rem', color: '#6b7280', marginBottom: '4px' }}>Time</div>
+                    <div style={{ fontSize: '1.05rem', fontWeight: 700, color: '#7f1d1d' }}>{popupData.startTime} – {popupData.endTime}</div>
+                  </div>
+                </div>
+
+                {popupData.venue && (
+                  <div style={{ paddingTop: '0.5rem' }}>
+                    <div style={{ fontSize: '0.85rem', color: '#6b7280', marginBottom: '4px' }}>Venue</div>
+                    <div style={{ fontSize: '1rem', fontWeight: 600, color: '#1f2937', lineHeight: 1.4 }}>{popupData.venue}</div>
+                  </div>
+                )}
               </div>
             </div>
 
             {/* Popup Message */}
             {popupData.popupMessage && (
               <div style={{
-                background: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: 8,
-                padding: '0.75rem 1rem', marginBottom: '1rem', fontSize: '0.85rem',
-                color: '#1e40af', display: 'flex', gap: 8, alignItems: 'flex-start',
+                background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 6,
+                padding: '1rem', marginBottom: '1.5rem', fontSize: '0.9rem',
+                color: '#991b1b', display: 'flex', gap: 10, alignItems: 'flex-start',
               }}>
-                <i className="pi pi-info-circle" style={{ marginTop: 2, flexShrink: 0 }} />
-                <span>{popupData.popupMessage}</span>
+                <i className="pi pi-info-circle" style={{ marginTop: 2, flexShrink: 0, fontSize: '1.1rem' }} />
+                <span style={{ lineHeight: 1.4 }}>{popupData.popupMessage}</span>
               </div>
             )}
 
             {/* Reschedule Reason Input (conditionally shown) */}
             {rescheduleMode && (
-              <div style={{ marginBottom: '1rem' }}>
-                <label style={{ fontSize: '0.85rem', fontWeight: 600, color: '#374151', marginBottom: 6, display: 'block' }}>
-                  Reason for Reschedule
+              <div style={{ marginBottom: '1.5rem', background: '#f9fafb', padding: '1rem', borderRadius: 8, border: '1px solid #e5e7eb' }}>
+                <label style={{ fontSize: '0.9rem', fontWeight: 600, color: '#374151', marginBottom: 8, display: 'block' }}>
+                  Reason for Reschedule <span style={{ color: '#ef4444' }}>*</span>
                 </label>
                 <textarea
                   value={rescheduleReason}
@@ -370,29 +375,32 @@ export default function TrackApplicationsPage() {
                   placeholder="e.g., I am unable to attend on this date due to..."
                   rows={3}
                   style={{
-                    width: '100%', padding: '9px 12px', border: '1px solid #d1d5db',
-                    borderRadius: 8, fontSize: '0.875rem', outline: 'none', resize: 'vertical',
+                    width: '100%', padding: '10px 12px', border: '1px solid #d1d5db',
+                    borderRadius: 6, fontSize: '0.9rem', outline: 'none', resize: 'vertical',
+                    fontFamily: 'inherit'
                   }}
                 />
               </div>
             )}
 
             {/* Action Buttons */}
-            <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', paddingTop: '0.5rem', borderTop: '1px solid #e5e7eb' }}>
+            <div style={{ display: 'flex', gap: 12, justifyContent: 'flex-end', paddingTop: '1rem', borderTop: '1px solid #e5e7eb' }}>
               {popupData.status === 'RESCHEDULE_REQUESTED' ? (
                 <div style={{
-                  fontSize: '0.85rem', color: '#a16207', fontWeight: 600,
-                  display: 'flex', alignItems: 'center', gap: 6, width: '100%',
+                  fontSize: '0.9rem', color: '#a16207', fontWeight: 600,
+                  display: 'flex', alignItems: 'center', gap: 8, width: '100%',
+                  background: '#fef9c3', padding: '0.75rem 1rem', borderRadius: 6, border: '1px solid #fde047'
                 }}>
-                  <i className="pi pi-clock" />
-                  Reschedule request has been sent. Waiting for department to reschedule.
+                  <i className="pi pi-clock" style={{ fontSize: '1.1rem' }} />
+                  Reschedule request has been sent. Waiting for department.
                 </div>
               ) : popupData.status === 'ACCEPTED' ? (
                 <div style={{
-                  fontSize: '0.85rem', color: '#15803d', fontWeight: 600,
-                  display: 'flex', alignItems: 'center', gap: 6, width: '100%',
+                  fontSize: '0.9rem', color: '#15803d', fontWeight: 600,
+                  display: 'flex', alignItems: 'center', gap: 8, width: '100%',
+                  background: '#dcfce7', padding: '0.75rem 1rem', borderRadius: 6, border: '1px solid #bbf7d0'
                 }}>
-                  <i className="pi pi-check-circle" />
+                  <i className="pi pi-check-circle" style={{ fontSize: '1.1rem' }} />
                   You have accepted this appointment.
                 </div>
               ) : (
@@ -400,20 +408,17 @@ export default function TrackApplicationsPage() {
                   {!rescheduleMode ? (
                     <>
                       <Button
-                        label="Accept"
-                        icon="pi pi-check"
-                        severity="success"
-                        size="small"
-                        loading={actionLoading}
-                        onClick={handleAccept}
-                      />
-                      <Button
                         label="Request Reschedule"
                         icon="pi pi-refresh"
-                        severity="warning"
-                        size="small"
-                        outlined
+                        style={{ color: '#4b5563', borderColor: '#d1d5db', background: '#fff' }}
                         onClick={() => setRescheduleMode(true)}
+                      />
+                      <Button
+                        label="Accept Appointment"
+                        icon="pi pi-check"
+                        style={{ background: '#7f1d1d', borderColor: '#7f1d1d', color: '#fff' }}
+                        loading={actionLoading}
+                        onClick={handleAccept}
                       />
                     </>
                   ) : (
@@ -421,16 +426,14 @@ export default function TrackApplicationsPage() {
                       <Button
                         label="Cancel"
                         icon="pi pi-times"
-                        severity="secondary"
-                        size="small"
-                        text
+                        className="p-button-text"
+                        style={{ color: '#6b7280' }}
                         onClick={() => { setRescheduleMode(false); setRescheduleReason(''); }}
                       />
                       <Button
-                        label="Submit Reschedule Request"
+                        label="Submit Request"
                         icon="pi pi-send"
-                        severity="warning"
-                        size="small"
+                        style={{ background: '#7f1d1d', borderColor: '#7f1d1d', color: '#fff' }}
                         loading={actionLoading}
                         onClick={handleRequestReschedule}
                       />

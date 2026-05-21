@@ -318,6 +318,8 @@ export default function FbOfficerForm({
           if (isPaid && getActionCode(f.label) === 'CHALLAN') continue;
           buttons.push(f);
         } else {
+          // If the field was marked hidden but forced visible for appointment, skip main form rendering
+          if (f.isAppointmentOnly) continue;
           fields.push(f);
         }
       }
@@ -363,8 +365,14 @@ export default function FbOfficerForm({
         if (!field) return; 
         if (field.isReadonly || field.inputType === 'note' || field.inputType === 'info') return; 
         
-        const val = values[fCode];
-        const isEmpty = !val || (typeof val === 'string' && val.trim() === '');
+        let val = values[fCode];
+        const hasFileQueue = fileEntries.some(e => e.key === fCode);
+        const hasExistingData = data.applicationData?.[fCode] && typeof data.applicationData[fCode] === 'string' && data.applicationData[fCode].trim() !== '';
+
+        const isFileInput = field.inputType === 'file';
+        const isEmpty = isFileInput 
+          ? !hasFileQueue 
+          : !hasExistingData && (!val || (typeof val === 'string' && val.trim() === ''));
         
         if (isEmpty) {
           missingLabels.push(field.label || fCode);
@@ -395,6 +403,7 @@ export default function FbOfficerForm({
         action: actionCode,
         comment: values['officer_comment'] || values['comment'] || '',
         applicationData: {
+          ...(data.applicationData || {}),
           ...values,
           documentVerification: data.applicationData?.documentVerification || undefined,
         },

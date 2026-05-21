@@ -46,6 +46,35 @@ const DEFAULT_INVITATION_YES_VALUE = '3048';
 const APPLICANT_NAME_FIELD = 'UK-FCL-04059_0';
 
 /**
+ * English to Marathi Translation
+ */
+const englishToMarathi = async (text: string, signal?: AbortSignal): Promise<string> => {
+  if (!text) return "";
+  const url = `https://inputtools.google.com/request?text=${encodeURIComponent(
+    text
+  )}&itc=mr-t-i0-und&num=1`;
+ 
+  try {
+    const response = await fetch(url, { signal });
+    const data = await response.json();
+ 
+    if (data[0] === "SUCCESS") {
+      return data[1][0][1][0];
+    }
+    return text;
+  } catch (err: any) {
+    if (err.name === "AbortError") return "";
+    return text;
+  }
+};
+
+const MARATHI_TRANSLATION_MAP: Record<string, string> = {
+  'UK-FCL-03285_0': 'UK-FCL-04330_0', // Full Name -> Name in Marathi
+  'UK-FCL-03050_0': 'UK-FCL-04332_0', // Residential Address -> Residential Address in Marathi
+  'UK-FCL-03281_0': 'UK-FCL-04333_0', // Residential Address -> Residential Address in Marathi
+};
+
+/**
  * Normalize select / multiselect value
  */
 function normalize(value: unknown): string {
@@ -542,6 +571,33 @@ const plugin: ServiceFormPlugin = {
     }
 
     if (WITNESS_AGE_FIELDS.has(fieldCode)) {
+      const val = values?.[fieldCode];
+
+      // If a full date is provided, show full years/months/days
+      const fullAge = calcAgeDisplay(val, new Date());
+      if (fullAge) {
+        const years = parseAgeYears(fullAge);
+        const style = years >= 21
+          ? { color: '#059669', fontSize: '0.875rem', fontWeight: 500 } as Record<string, any>
+          : { color: '#dc2626' } as Record<string, any>;
+        return {
+          helperText: `Age: ${fullAge}`,
+          helperTextStyle: style,
+        };
+      }
+
+      // If user entered a numeric age (e.g. "30"), show it as "XX years 0 months 0 days"
+      const numericYears = parseWitnessAgeValue(val);
+      if (typeof numericYears === 'number' && Number.isFinite(numericYears)) {
+        const style = numericYears >= 21
+          ? { color: '#059669', fontSize: '0.875rem', fontWeight: 500 } as Record<string, any>
+          : { color: '#dc2626' } as Record<string, any>;
+        return {
+          helperText: `Age: ${numericYears} years 0 months 0 days`,
+          helperTextStyle: style,
+        };
+      }
+
       return {
         helperText: 'Witness age should be above 21 at the time of marriage.',
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -552,11 +608,27 @@ const plugin: ServiceFormPlugin = {
     return {};
   },
 
-  onFieldChange(fieldCode, value, allValues) {
+  async onFieldChange(fieldCode, value, allValues) {
     const updates: Record<string, unknown> = {};
     const nextValues = { ...(allValues || {}), [fieldCode]: value };
     const loginApplicantName = getLoggedInApplicantName();
     const applicantNameInForm = nextValues[APPLICANT_NAME_FIELD];
+
+    // ── English to Marathi Translation ──
+    if (MARATHI_TRANSLATION_MAP[fieldCode]) {
+      if (typeof value === 'string' && value.trim().length > 0) {
+        try {
+          const translated = await englishToMarathi(value);
+          if (translated) {
+            updates[MARATHI_TRANSLATION_MAP[fieldCode]] = translated;
+          }
+        } catch (err) {
+          console.error("Translation failed for", fieldCode, err);
+        }
+      } else {
+        updates[MARATHI_TRANSLATION_MAP[fieldCode]] = "";
+      }
+    }
 
     if (fieldCode === '__INIT__') {
       if (shouldDefaultInvitationToYes(allValues)) {
@@ -628,7 +700,7 @@ const plugin: ServiceFormPlugin = {
       updates[BRIDE_AGE_DISPLAY] = years > 0 ? years : null;
     }
 
-    
+
 
     const groomStatus = fieldCode === GROOM_MARITAL_STATUS ? value : undefined;
     const brideStatus = fieldCode === BRIDE_MARITAL_STATUS ? value : undefined;

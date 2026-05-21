@@ -1079,6 +1079,7 @@ export class FbDashboardService {
     officerUserId?: number,
     tenantId?: number,
     fieldVisibility?: { hiddenFieldIds: Set<number>; readonlyFieldIds: Set<number> } | null,
+    forceVisibleFieldCodes?: string[],
   ) {
     let builderFields: any[] = [];
     const commonWhere = {
@@ -1165,10 +1166,13 @@ export class FbDashboardService {
     finalFields.forEach(bf => bf.addMoreGroups?.forEach((g: any) => g.columns?.forEach((c: any) => { if (c.builder_field_id) childFieldIds.add(Number(c.builder_field_id)); })));
     const filteredFields = finalFields.filter(bf => !childFieldIds.has(bf.id));
 
-    // Apply process-level field visibility (null = no filter, show all fields)
     // fieldPermissions is a BLOCKLIST: HIDDEN fields are excluded, everything else shows
     const visibilityFilteredFields = fieldVisibility
-      ? filteredFields.filter((bf) => !fieldVisibility.hiddenFieldIds.has(bf.id))
+      ? filteredFields.filter((bf) => {
+          const fieldCode = bf.formField?.formCheckId || '';
+          if (forceVisibleFieldCodes?.includes(fieldCode)) return true;
+          return !fieldVisibility.hiddenFieldIds.has(bf.id);
+        })
       : filteredFields;
 
     const categoryMap = new Map<number, any>();
@@ -1206,11 +1210,14 @@ export class FbDashboardService {
         }
       }
 
+      const isAppointmentOnly = fieldVisibility?.hiddenFieldIds.has(bf.id) && forceVisibleFieldCodes?.includes(bf.formField?.formCheckId || '');
+
       categoryMap.get(bf.category_id).fields.push({
         fieldCode: bf.formField?.formCheckId || `field_${bf.id}`, label, inputType: bf.input_type, placeholder: bf.placeholder,
         isRequired: bf.is_required === YnFlag.Y,
         isReadonly: bf.is_readonly === YnFlag.Y || (fieldVisibility?.readonlyFieldIds?.has(bf.id) ?? false),
         gridSpan: bf.gridSpan || 12, preference: bf.preference || 0, helpText: bf.help_text,
+        isAppointmentOnly,
         ...(fieldOptions ? { options: fieldOptions } : {}),
         addMoreGroups: await Promise.all((bf.addMoreGroups || []).map(async (g: any) => ({
           id: g.id, label: g.label, minRows: g.min_rows, maxRows: g.max_rows,
@@ -1309,6 +1316,7 @@ export class FbDashboardService {
       const processName = processJson?.name ?? v2Task.currentProcessName ?? v2Task.process?.name ?? 'Action';
 
 
+      const forceVisibleFieldCodes = processJson?.appointmentConfig?.appointmentFields || [];
       const categoryMap = await this.buildFormSchemaCategories(
         submission.serviceId,
         formTypeId,
@@ -1316,6 +1324,7 @@ export class FbDashboardService {
         officerUserId,
         Number(officer?.tenant_id || 0),
         fieldVisibility,
+        forceVisibleFieldCodes
       );
 
       // Add Actions from JSON
@@ -1729,8 +1738,29 @@ export class FbDashboardService {
     });
     if (!submission) throw new Error('Submission not found');
 
-    // Keep document verify/reject controls enabled in checklist rows.
-    const enabled = true;
+    // Resolve if document verification is enabled from the workflow configuration
+    let enabled = true;
+    const v2Task = await this.prisma.tWorkflowForwardLevel.findFirst({
+      where: {
+        applicationId: BigInt(submissionId),
+        currentRoleId: roleId,
+        status: 'ACTIVE',
+      },
+    });
+
+    if (v2Task?.configId) {
+      const config = await this.prisma.workflowConfiguration.findUnique({
+        where: { id: v2Task.configId },
+        select: { configuration: true },
+      });
+      if (config?.configuration) {
+        const cfg = config.configuration as unknown as WorkflowConfigJSON;
+        const processJson = cfg.processes?.find((p: any) => p.processCode === v2Task.currentProcessCode);
+        if (processJson && processJson.canVerifyDocument !== undefined) {
+          enabled = processJson.canVerifyDocument === true;
+        }
+      }
+    }
 
     // 3. Get sno from t_sp_applications via app_id
     const spApp = await this.prisma.spApplication.findFirst({
@@ -1916,15 +1946,24 @@ export class FbDashboardService {
       }
     });
 
-    const latestAudit = await this.prisma.tWorkflowAudit.findFirst({
+    const allAudits = await this.prisma.tWorkflowAudit.findMany({
       where: { 
         forwardLevel: { applicationId: BigInt(submissionId) },
       },
-      orderBy: { id: 'desc' },
+      orderBy: { id: 'asc' }, // oldest to newest
       select: { payload: true }
     });
-    const auditPayload = (latestAudit?.payload as any) || {};
-    const docVerifications = auditPayload.documentVerification || {};
+    
+    // Accumulate document verification statuses across all audits
+    // so verified statuses are not lost if a subsequent audit (e.g. applicant resubmission) lacks them.
+    const docVerifications: Record<string, any> = {};
+    for (const audit of allAudits) {
+      const payload = (audit?.payload as any) || {};
+      const dv = payload.documentVerification || {};
+      if (typeof dv === 'object' && Object.keys(dv).length > 0) {
+        Object.assign(docVerifications, dv);
+      }
+    }
 
     const formDocs: any[] = [];
     const visit = (node: any, path: string = '') => {
