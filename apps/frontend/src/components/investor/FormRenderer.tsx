@@ -1794,8 +1794,6 @@ export function FormRenderer({
                     }
 
                     rows.forEach((row: any, rIdx: number) => {
-                        const isRequiredRow = rIdx < minRows; // Rows 0 to minRows-1 are required
-
                         (config.categories || []).forEach((cat: any) => {
                             (cat.fields || []).forEach((catField: any) => {
                                 const fieldCode = String(catField.field_code || catField.id || '');
@@ -1804,22 +1802,11 @@ export function FormRenderer({
                                 const val = row[fieldCode];
                                 const fieldKey = `rep_${config.id}_${rIdx}_${fieldCode}`;
 
-                                // Validate required fields in required rows, OR in optional rows if they have values
-                                if (catField.is_required === 'Y') {
-                                    if (isRequiredRow && isEmptyValue(val)) {
-                                        // Required field in a required row - must be filled
-                                        valid = false;
-                                        newErrors[fieldKey] = `${catField.label || 'This field'} is required`;
-                                        newTouched.add(fieldKey);
-                                    } else if (!isRequiredRow) {
-                                        // Optional row - only validate if it has been started (has any values)
-                                        const rowHasAnyValues = Object.values(row).some((v) => !isEmptyValue(v));
-                                        if (rowHasAnyValues && isEmptyValue(val)) {
-                                            valid = false;
-                                            newErrors[fieldKey] = `${catField.label || 'This field'} is required`;
-                                            newTouched.add(fieldKey);
-                                        }
-                                    }
+                                // Validate required fields in ALL rows (consistent with AddMore validation)
+                                if (catField.is_required === 'Y' && isEmptyValue(val)) {
+                                    valid = false;
+                                    newErrors[fieldKey] = `${catField.label || 'This field'} is required`;
+                                    newTouched.add(fieldKey);
                                 }
 
                                 // Validate field format only if value is not empty
