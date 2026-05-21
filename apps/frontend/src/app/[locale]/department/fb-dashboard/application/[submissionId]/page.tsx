@@ -108,7 +108,7 @@ function TransactionHistoryModal({ isOpen, onClose, timeline, loading }: { isOpe
                       width: '40px',
                       height: '40px',
                       borderRadius: '50%',
-                      background: idx % 2 === 0 ? '#2563eb' : '#7c3aed',
+                      background: 'var(--primary-color, #881337)',
                       color: '#fff',
                       display: 'flex',
                       alignItems: 'center',

@@ -370,6 +370,41 @@ function parseWitnessAgeValue(value: unknown): number | undefined {
   return Number.isFinite(numeric) ? numeric : undefined;
 }
 
+function getFieldCodeParts(fieldCode: unknown) {
+  const raw = String(fieldCode || '').trim();
+  const match = raw.match(/^(.+?-)(\d+)(_0)$/);
+  if (!match) return null;
+  return {
+    prefix: match[1],
+    number: Number(match[2]),
+    suffix: match[3],
+    digits: match[2].length,
+  };
+}
+
+function getAdjacentFieldCodes(fieldCode: unknown, offsets: number[]) {
+  const parts = getFieldCodeParts(fieldCode);
+  if (!parts) return [];
+  return offsets
+    .map((offset) => {
+      const nextNumber = parts.number + offset;
+      if (nextNumber <= 0) return null;
+      return `${parts.prefix}${String(nextNumber).padStart(parts.digits, '0')}${parts.suffix}`;
+    })
+    .filter((code): code is string => Boolean(code));
+}
+
+function findNearbyDateValue(fieldCode: unknown, values: Record<string, unknown>): unknown | undefined {
+  const candidates = [String(fieldCode || '')].concat(getAdjacentFieldCodes(fieldCode, [-1, -2, -3, 1, 2, 3]));
+  for (const code of candidates) {
+    const value = values?.[code];
+    if (parseDateField(value)) {
+      return value;
+    }
+  }
+  return undefined;
+}
+
 function shouldDefaultInvitationToYes(values: Record<string, unknown> | undefined): boolean {
   const invitationAnswer = getInvitationAnswer(values?.[MARRIAGE_INVITATION_FIELD]);
   if (invitationAnswer !== 'unknown') return false;
@@ -572,29 +607,32 @@ const plugin: ServiceFormPlugin = {
 
     if (WITNESS_AGE_FIELDS.has(fieldCode)) {
       const val = values?.[fieldCode];
+      const dateValue = findNearbyDateValue(fieldCode, values) ?? val;
+      const fullAge = calcAgeDisplay(dateValue, new Date());
 
-      // If a full date is provided, show full years/months/days
-      const fullAge = calcAgeDisplay(val, new Date());
       if (fullAge) {
         const years = parseAgeYears(fullAge);
-        const style = years >= 21
-          ? { color: '#059669', fontSize: '0.875rem', fontWeight: 500 } as Record<string, any>
-          : { color: '#dc2626' } as Record<string, any>;
+        const helperText = years >= 21
+          ? `Age: ${fullAge}`
+          : `Age: ${fullAge}. Witness age should be above 21 at the time of marriage.`;
+
         return {
-          helperText: `Age: ${fullAge}`,
-          helperTextStyle: style,
+          helperText,
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          helperTextStyle: { color: years >= 21 ? '#059669' : '#dc2626', fontSize: '0.875rem', fontWeight: 500 } as Record<string, any>,
         };
       }
 
-      // If user entered a numeric age (e.g. "30"), show it as "XX years 0 months 0 days"
       const numericYears = parseWitnessAgeValue(val);
       if (typeof numericYears === 'number' && Number.isFinite(numericYears)) {
-        const style = numericYears >= 21
-          ? { color: '#059669', fontSize: '0.875rem', fontWeight: 500 } as Record<string, any>
-          : { color: '#dc2626' } as Record<string, any>;
+        const helperText = numericYears >= 21
+          ? `Age: ${numericYears} years 0 months 0 days`
+          : `Age: ${numericYears} years 0 months 0 days. Witness age should be above 21 at the time of marriage.`;
+
         return {
-          helperText: `Age: ${numericYears} years 0 months 0 days`,
-          helperTextStyle: style,
+          helperText,
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          helperTextStyle: { color: numericYears >= 21 ? '#059669' : '#dc2626', fontSize: '0.875rem', fontWeight: 500 } as Record<string, any>,
         };
       }
 
@@ -777,6 +815,18 @@ const plugin: ServiceFormPlugin = {
       if (value === null || value === undefined || String(value).trim() === '') {
         return undefined;
       }
+
+      const allValuesWithCurrent = { ...(allValues || {}), [fieldCode]: value };
+      const dobValue = findNearbyDateValue(fieldCode, allValuesWithCurrent);
+      if (dobValue) {
+        const ageStr = calcAgeDisplay(dobValue, new Date());
+        const years = parseAgeYears(ageStr);
+        if (years < 21) {
+          return 'Witness age should be above 21 at the time of marriage.';
+        }
+        return undefined;
+      }
+
       const age = parseWitnessAgeValue(value);
       if (age === undefined) {
         return 'Witness age must be a valid number.';
