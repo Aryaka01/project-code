@@ -1793,30 +1793,70 @@ export class FbDashboardService {
     });
 
     const formDocs: any[] = [];
-    const visit = (node: any) => {
+    const visit = (
+      node: any,
+      context: { isFromRepeatablePage: boolean; rowIndex?: number } = {
+        isFromRepeatablePage: false,
+      },
+    ) => {
       if (!node || typeof node !== 'object') return;
       if (Array.isArray(node)) {
-        node.forEach(visit);
+        // If we're in a repeatablePages section, track the row index
+        node.forEach((item, idx) =>
+          visit(item, { ...context, rowIndex: idx }),
+        );
         return;
       }
       // If node has filePath, it's a file object from form-builder
       if (node.filePath && (node.fileName || node.originalName)) {
         const code = node.fieldCode || '';
-        formDocs.push({
+        let documentName =
+          labelLookup.get(code) || node.label || code || 'Form Attachment';
+
+        // Append row number for repeatable page documents (1-indexed)
+        if (
+          context.isFromRepeatablePage &&
+          context.rowIndex !== undefined &&
+          context.rowIndex >= 0
+        ) {
+          documentName = `${documentName} (Row ${context.rowIndex + 1})`;
+        }
+
+        const docEntry = {
           mappingId: 0,
-          documentName:
-            labelLookup.get(code) || node.label || code || 'Form Attachment',
+          documentName,
           fileName: node.fileName || node.originalName,
           status: 'U',
           statusLabel: 'Form Attachment',
           comments: '',
           fileUrl: `/${String(node.filePath).replace(/^\/+/, '')}`,
+          isRepeatablePage: context.isFromRepeatablePage, // Flag to indicate if from repeatable page
+        };
+        console.log('[DEBUG] Form document found:', {
+          fieldCode: code,
+          fileName: node.fileName || node.originalName,
+          isRepeatablePage: context.isFromRepeatablePage,
+          rowIndex: context.rowIndex,
+          displayName: documentName,
         });
+        formDocs.push(docEntry);
         return;
       }
-      Object.values(node).forEach(visit);
+      Object.entries(node).forEach(([key, value]) => {
+        // Mark all documents within repeatablePages section as from repeatable pages
+        // fieldValue structure: { fields: {...}, addMore: {...}, repeatablePages: {...} }
+        const isRepeatableKey = key === 'repeatablePages';
+        if (isRepeatableKey) {
+          console.log('[DEBUG] Found repeatablePages section');
+        }
+        visit(value, {
+          ...context,
+          isFromRepeatablePage: context.isFromRepeatablePage || isRepeatableKey,
+        });
+      });
     };
     visit(submission.fieldValue || {});
+    console.log('[DEBUG] Total form documents extracted:', formDocs.length);
 
     // Filter out formDocs that are already in dmsDocs to avoid duplication
     const existingUrls = new Set(dmsDocs.map((d) => d.fileUrl).filter(Boolean));

@@ -32,6 +32,27 @@ function StatusBadge({ status }: { status: string }) {
   );
 }
 
+// Helper to detect if a document is from a repeatable page
+// Priority: Use backend flag if available, fallback to filename pattern detection
+function isRepeatablePageDocument(doc: DocVerificationItem): boolean {
+  // If backend explicitly marked it, use that
+  if ('isRepeatablePage' in doc && doc.isRepeatablePage) {
+    return true;
+  }
+  // Fallback: Try pattern detection from filename
+  // Repeatable page filenames follow pattern: fieldCode-groupId-rowIndex-timestamp.ext
+  // where groupId and rowIndex are numbers
+  const fileName = doc.fileName || '';
+  if (!fileName) return false;
+  const parts = fileName.split('-');
+  // Need at least 4 parts before file extension
+  if (parts.length < 4) return false;
+  // Check if 2nd and 3rd parts are numbers (groupId and rowIndex)
+  const groupId = parts[1];
+  const rowIndex = parts[2];
+  return !isNaN(Number(groupId)) && !isNaN(Number(rowIndex)) && groupId !== '' && rowIndex !== '';
+}
+
 function DocRow({
   doc,
   idx,
@@ -48,6 +69,7 @@ function DocRow({
   const [touched, setTouched] = useState(false);
 
   const commentError = touched && !comment.trim();
+  const isRepeatablePage = isRepeatablePageDocument(doc);
 
   const handleSubmit = async (status: 'V' | 'R') => {
     if (status === 'R' && !comment.trim()) {
@@ -105,13 +127,13 @@ function DocRow({
         <StatusBadge status={doc.status} />
       </td>
 
-      {canVerify && doc.mappingId === 0 && (
+      {canVerify && doc.mappingId === 0 && !isRepeatablePage && (
         <td colSpan={2} style={{ ...TD, color: '#6b7280', fontStyle: 'italic', textAlign: 'center' }}>
           Form Attachment (Read-only)
         </td>
       )}
 
-      {canVerify && doc.mappingId !== 0 && (
+      {canVerify && (doc.mappingId !== 0 || isRepeatablePage) && (
         <>
           <td style={{ ...TD }}>
             <textarea
@@ -203,6 +225,17 @@ export default function FbDocumentVerification({
   const verified = data.documents.filter((d) => d.status === 'V').length;
   const total = data.documents.length;
 
+  // Debug: Log document flags
+  if (data.documents.length > 0) {
+    console.log('[DEBUG] Documents received by FbDocumentVerification:', data.documents.map(d => ({
+      name: d.documentName,
+      fileName: d.fileName,
+      mappingId: d.mappingId,
+      isRepeatablePage: d.isRepeatablePage,
+      wouldShowVerify: d.mappingId !== 0 || !!d.isRepeatablePage
+    })));
+  }
+
   return (
     <div>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 12, flexWrap: 'wrap' }}>
@@ -268,7 +301,7 @@ export default function FbDocumentVerification({
           </thead>
           <tbody>
             {data.documents.map((doc, idx) => (
-              <DocRow key={doc.mappingId} doc={doc} idx={idx} canVerify={canVerify} onUpdated={refetch} />
+              <DocRow key={`${doc.mappingId}-${doc.fileName}-${idx}`} doc={doc} idx={idx} canVerify={canVerify} onUpdated={refetch} />
             ))}
           </tbody>
         </table>

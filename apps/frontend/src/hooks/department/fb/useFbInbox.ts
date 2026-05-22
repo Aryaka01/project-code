@@ -215,6 +215,7 @@ export type DocVerificationItem = {
   statusLabel: string;
   comments: string;
   fileUrl: string | null;
+  isRepeatablePage?: boolean; // Flag from backend indicating document is from a repeatable page
 };
 
 export type DocVerificationData = {

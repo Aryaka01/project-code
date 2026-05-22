@@ -1638,7 +1638,7 @@ export function FormRenderer({
             }
         }
 
-        if (value instanceof File || (value && typeof value === 'object' && value.name)) {
+        if (value instanceof File || (value && typeof value === 'object' && (value.name || value.filePath || value.file_path))) {
             const maxSizeMbRaw = rules.max_size_mb ?? rules.maxSizeMb ?? rules.max_size ?? rules.maxSize;
             const maxSizeMb = Number(maxSizeMbRaw);
             if (Number.isFinite(maxSizeMb) && maxSizeMb > 0) {
@@ -1650,9 +1650,10 @@ export function FormRenderer({
 
             const accept = rules.accept;
             if (accept) {
-                const fileExt = '.' + value.name.split('.').pop()?.toLowerCase();
+                const fileName = value.name || value.fileName || value.file_name || getStoredFileName(value);
+                const fileExt = '.' + fileName.split('.').pop()?.toLowerCase();
                 const acceptedTypes = accept.split(',').map((t: string) => t.trim().toLowerCase());
-                if (!acceptedTypes.includes(fileExt) && !acceptedTypes.includes(value.type)) {
+                if (!acceptedTypes.includes(fileExt) && !acceptedTypes.includes((value as any)?.type || '')) {
                     return `Invalid file type. Allowed: ${accept}`;
                 }
             }
@@ -2066,6 +2067,14 @@ export function FormRenderer({
             }
         };
 
+        const handleFileUpload = async (file: File | null | undefined) => {
+            if (readOnly || !file) return;
+            const stateKey = String(field?.field_code || '');
+            const uploaded = await uploadFormBuilderFile(field, file, stateKey);
+            if (!uploaded) return;
+            handleFieldValueChange(uploaded);
+        };
+
         // Check plugin's isFieldReadonly override
         if (plugin?.isFieldReadonly) {
             const pluginReadonly = plugin.isFieldReadonly(field.field_code, values);
@@ -2261,7 +2270,7 @@ export function FormRenderer({
                             type="file"
                             className={`form-control ${css}`}
                             accept={rules.accept || '*'}
-                            onChange={(e) => handleFileFieldUpload(field, e.target.files?.[0] || null)}
+                            onChange={(e) => handleFileUpload(e.target.files?.[0] || null)}
                             disabled={disabled || isUploading}
                         />
                         {isUploading && <small className="text-muted"><i className="pi pi-spin pi-spinner me-1" /> Uploading...</small>}
