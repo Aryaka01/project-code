@@ -779,8 +779,8 @@ export default function FbApplicationViewPage() {
                             {/* Categories inside page */}
                             {pageSections.map((section, categoryIndex) => (
                               <div key={section.key} style={{ marginBottom: 0 }}>
-                                {section.subtitle && (
-                                  <div className="ad-section-subtitle">{toTitleCase(section.subtitle)}</div>
+                                {(section as any).subtitle && (
+                                  <div className="ad-section-subtitle">{toTitleCase((section as any).subtitle)}</div>
                                 )}
 
                                 <div style={{

@@ -56,9 +56,9 @@ const STATUS_MAP: Record<string, { label: string; bg: string; color: string }> =
 };
 
 const APPT_STATUS_CONFIG: Record<string, { label: string; bg: string; color: string; icon: string }> = {
-  BOOKED: { label: 'Scheduled', bg: '#dbeafe', color: '#1d4ed8', icon: '📅' },
-  ACCEPTED: { label: 'Accepted', bg: '#dcfce7', color: '#15803d', icon: '✓' },
-  RESCHEDULE_REQUESTED: { label: 'Reschedule Requested', bg: '#fef9c3', color: '#a16207', icon: '↻' },
+  BOOKED: { label: 'Scheduled', bg: '#dbeafe', color: '#1d4ed8', icon: 'pi pi-calendar' },
+  ACCEPTED: { label: 'Accepted', bg: '#dcfce7', color: '#15803d', icon: 'pi pi-check-circle' },
+  RESCHEDULE_REQUESTED: { label: 'Reschedule Requested', bg: '#fef9c3', color: '#a16207', icon: 'pi pi-sync' },
 };
 
 export default function TrackApplicationsPage() {
@@ -308,7 +308,7 @@ export default function TrackApplicationsPage() {
         resizable={false}
       >
         {popupData && (
-          <div style={{ padding: '0.5rem 0' }}>
+          <div style={{ padding: '1rem 0.5rem' }}>
             {/* Appointment Info Card */}
             <div style={{
               background: '#fdfdfd', border: '1px solid #d1d5db', borderRadius: 8,
@@ -318,16 +318,19 @@ export default function TrackApplicationsPage() {
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid #e5e7eb', paddingBottom: '0.75rem' }}>
                   <span style={{ fontSize: '0.9rem', color: '#6b7280', fontWeight: 500 }}>Status</span>
                   <span style={{
-                    padding: '4px 12px',
-                    borderRadius: 4,
+                    padding: '6px 14px',
+                    borderRadius: 6,
                     fontSize: '0.8rem',
                     fontWeight: 700,
                     textTransform: 'uppercase',
                     background: APPT_STATUS_CONFIG[popupData.status]?.bg || '#f3f4f6',
                     color: APPT_STATUS_CONFIG[popupData.status]?.color || '#374151',
-                    border: `1px solid ${APPT_STATUS_CONFIG[popupData.status]?.color || '#9ca3af'}40`
+                    border: `1px solid ${APPT_STATUS_CONFIG[popupData.status]?.color || '#9ca3af'}40`,
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '6px'
                   }}>
-                    {APPT_STATUS_CONFIG[popupData.status]?.icon || '•'} {APPT_STATUS_CONFIG[popupData.status]?.label || popupData.status}
+                    {APPT_STATUS_CONFIG[popupData.status]?.label || popupData.status}
                   </span>
                 </div>
 
@@ -343,7 +346,7 @@ export default function TrackApplicationsPage() {
                 </div>
 
                 {popupData.venue && (
-                  <div style={{ paddingTop: '0.5rem' }}>
+                  <div style={{ paddingTop: '1.25rem', marginTop: '0.75rem', borderTop: '1px solid #e5e7eb' }}>
                     <div style={{ fontSize: '0.85rem', color: '#6b7280', marginBottom: '4px' }}>Venue</div>
                     <div style={{ fontSize: '1rem', fontWeight: 600, color: '#1f2937', lineHeight: 1.4 }}>{popupData.venue}</div>
                   </div>
@@ -384,7 +387,7 @@ export default function TrackApplicationsPage() {
             )}
 
             {/* Action Buttons */}
-            <div style={{ display: 'flex', gap: 12, justifyContent: 'flex-end', paddingTop: '1rem', borderTop: '1px solid #e5e7eb' }}>
+            <div style={{ display: 'flex', gap: 12, justifyContent: 'flex-end', paddingTop: '1.5rem', paddingBottom: '0.5rem', borderTop: '1px solid #e5e7eb', marginTop: '1rem' }}>
               {popupData.status === 'RESCHEDULE_REQUESTED' ? (
                 <div style={{
                   fontSize: '0.9rem', color: '#a16207', fontWeight: 600,
