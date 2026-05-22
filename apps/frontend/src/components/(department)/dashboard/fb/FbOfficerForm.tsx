@@ -495,7 +495,7 @@ export default function FbOfficerForm({
         <div className="bg-white border rounded-3 p-4 mb-4 shadow-sm" style={{ borderLeft: '4px solid #16a34a' }}>
           <div className="d-flex align-items-center justify-content-between flex-wrap gap-3">
             <div className="d-flex align-items-center gap-3">
-              <div style={{ background: '#f0fdf4', padding: 10, borderRadius: 8, color: '#16a34a', display: 'flex' }}>
+              <div className="d-flex" style={{ background: '#f0fdf4', padding: 10, borderRadius: 8, color: '#16a34a' }}>
                 <CheckCircle size={22} />
               </div>
               <div>
@@ -508,8 +508,8 @@ export default function FbOfficerForm({
             <button
               type="button"
               onClick={() => setShowPaymentModal(true)}
-              className="d-flex align-items-center gap-2 border bg-white rounded-2 px-3 py-2 fw-semibold"
-              style={{ borderColor: '#e2e8f0', color: '#2563eb', fontSize: '0.8rem', cursor: 'pointer' }}
+              className="d-flex align-items-center gap-2 border bg-white rounded-2 px-3 py-2 fw-semibold cursor-pointer"
+              style={{ borderColor: '#e2e8f0', color: '#2563eb', fontSize: '0.8rem' }}
             >
               <ReceiptText size={16} /> View Details
             </button>
@@ -522,7 +522,7 @@ export default function FbOfficerForm({
         <div className="bg-white border rounded-3 p-4 mb-4 shadow-sm challan-wrap">
           <div className="d-flex align-items-center justify-content-between mb-3">
             <div className="d-flex align-items-center gap-2">
-              <h3 className="m-0 fw-bold text-primary" style={{ fontSize: '1rem' }}>Payment Details</h3>
+              <h3 className="m-0 fw-bold text-primary fs-6">Payment Details</h3>
             </div>
             {isFetchingEstimate && (
               <span className="spinner-border spinner-border-sm text-primary" role="status" aria-hidden="true"></span>
@@ -551,11 +551,11 @@ export default function FbOfficerForm({
             </button>
           </div>
           <div className="p-3 rounded-3 border">
-            <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+            <table className="w-100" style={{ borderCollapse: 'collapse' }}>
               <thead className="d-none">
                 <tr>
-                  <th style={{ textAlign: 'left', fontSize: '0.75rem', color: '#64748b', paddingBottom: 10, textTransform: 'uppercase', letterSpacing: '0.03em', fontWeight: 700 }}>Fee Component</th>
-                  <th style={{ textAlign: 'center', fontSize: '0.75rem', color: '#64748b', paddingBottom: 10, width: 160, textTransform: 'uppercase', letterSpacing: '0.03em', fontWeight: 700 }}>Amount (₹)</th>
+                  <th className="text-start text-uppercase fw-semibold" style={{ fontSize: '0.75rem', color: '#64748b', paddingBottom: 10, letterSpacing: '0.03em' }}>Fee Component</th>
+                  <th className="text-center text-uppercase fw-semibold" style={{ fontSize: '0.75rem', color: '#64748b', paddingBottom: 10, width: 160, letterSpacing: '0.03em' }}>Amount (₹)</th>
                   <th style={{ width: 40 }}></th>
                 </tr>
               </thead>
