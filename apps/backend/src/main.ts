@@ -17,14 +17,16 @@ async function bootstrap() {
     logger: ['error', 'warn'],
   });
 
+  // API prefix (set API_PREFIX=api so routes are served under /api/...)
   const apiPrefixRaw = (process.env.API_PREFIX || '').trim();
   const apiPrefix = apiPrefixRaw.replace(/^\/+|\/+$/g, '');
   if (apiPrefix) {
     app.setGlobalPrefix(apiPrefix);
   }
 
+  const uploadsPrefix = apiPrefix ? `/${apiPrefix}/uploads` : '/uploads';
   app.useStaticAssets(join(process.cwd(), 'uploads'), {
-    prefix: '/uploads',
+    prefix: uploadsPrefix,
     setHeaders: (res) => {
       res.set('Access-Control-Allow-Origin', '*');
     }
