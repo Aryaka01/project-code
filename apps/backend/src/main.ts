@@ -17,6 +17,12 @@ async function bootstrap() {
     logger: ['error', 'warn'],
   });
 
+  const apiPrefixRaw = (process.env.API_PREFIX || '').trim();
+  const apiPrefix = apiPrefixRaw.replace(/^\/+|\/+$/g, '');
+  if (apiPrefix) {
+    app.setGlobalPrefix(apiPrefix);
+  }
+
   app.useStaticAssets(join(process.cwd(), 'uploads'), {
     prefix: '/uploads',
     setHeaders: (res) => {
