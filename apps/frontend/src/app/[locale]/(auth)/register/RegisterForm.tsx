@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { imgPath } from '@/lib/imgPath';
 import Image from 'next/image';
 import { useRouter } from '@/navigation';
 import apiClient from '@/lib/api-client';
@@ -796,7 +797,7 @@ export default function RegisterForm() {
     return (
         <div className="register-wrap d-flex">
             <div className="reg-lft-image w-100">
-                <img src="/img/img-registration.jpg" alt="Registration" className="w-100" />
+                <img src={imgPath('/img/img-registration.jpg')} alt="Registration" className="w-100" />
             </div>
             <div className="reg-rgt-form">
                 <div className="top-patch">

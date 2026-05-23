@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, type ReactNode } from 'react';
+import { imgPath } from '@/lib/imgPath';
 import { useParams, useRouter } from 'next/navigation';
 import { useFbApplicationView, useFbTimeline, useOfficerForm, useDocumentVerification } from '@/hooks/department/fb/useFbInbox';
 import FbTimelineSection from '@/components/(department)/dashboard/fb/FbTimelineSection';
@@ -636,7 +637,7 @@ export default function FbApplicationViewPage() {
               Application #{submissionId}
             </h2>
           </div>
-          <img src="/img/line-art.png" alt="Logo" />
+          <img src={imgPath('/img/line-art.png')} alt="Logo" />
           <div style={{ display: 'none', gap: 10 }}>
             <button
               onClick={() => window.open(`/en/department/fb-dashboard/application/${submissionId}/print`, '_blank')}

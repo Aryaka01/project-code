@@ -1,6 +1,7 @@
 // components/home/ServicesResources.tsx
 
 import React from 'react'
+import { imgPath } from '@/lib/imgPath';
 import Image from 'next/image'
 import { useTranslations } from "next-intl";
 const ServicesResources = () => {
@@ -103,14 +104,14 @@ const ServicesResources = () => {
                   >
                     {t('Explore Now')}
                     <Image
-                      src="/img/icons/arrow-rgt-p.svg"
+                      src={imgPath('/img/icons/arrow-rgt-p.svg')}
                       className="default ms-3"
                       alt="Arrow"
                       width={20}
                       height={20}
                     />
                     <Image
-                      src="/img/icons/arrow-rgt-w.svg"
+                      src={imgPath('/img/icons/arrow-rgt-w.svg')}
                       className="active ms-3"
                       alt="Arrow"
                       width={20}

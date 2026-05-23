@@ -1,4 +1,5 @@
 'use client';
+import { imgPath } from '@/lib/imgPath';
 
 interface TopBarProps {
   fontScale: number;
@@ -26,7 +27,7 @@ export default function TopBar({
         {/* Left section */}
         <div className="flex items-center gap-2">
           <img
-            src="/img/indian-flag.png"
+            src={imgPath('/img/indian-flag.png')}
             alt="Indian Flag"
             className="w-4 h-3 object-cover"
           />

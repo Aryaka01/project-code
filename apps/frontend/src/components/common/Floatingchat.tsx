@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useRef, useEffect } from 'react';
+import { imgPath } from '@/lib/imgPath';
 import { X, Send, Mic, RotateCcw } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 
@@ -296,7 +297,7 @@ export default function JharkhandAssistant() {
             >
               {messages.length === 0 && (
                 <div className="text-center text-muted mt-4" style={{ fontSize: '0.85rem' }}>
-                  <img src="/img/jiva_4.png" alt="bot" style={{ width: 64, height: 64, borderRadius: '50%', marginBottom: 8 }} />
+                  <img src={imgPath('/img/jiva_4.png')} alt="bot" style={{ width: 64, height: 64, borderRadius: '50%', marginBottom: 8 }} />
                   <p className="mb-0">
                     Welcome to <strong>GREENMIND AI</strong>, your CPCB Virtual Assistant. <br/>
                     Ask me anything about {mode === 'policy' ? 'environmental regulations, waste management rules, and compliance policies' : 'approvals, authorizations, and compliance procedures'}.
@@ -419,7 +420,7 @@ export default function JharkhandAssistant() {
           style={{ background: 'transparent' }}
           title="Open Assistant"
         >
-          <img src="/img/jiva_4.png" alt="Open Chat" style={{ width: 60, height: 60, borderRadius: '50%', objectFit: 'cover' }} />
+          <img src={imgPath('/img/jiva_4.png')} alt="Open Chat" style={{ width: 60, height: 60, borderRadius: '50%', objectFit: 'cover' }} />
         </motion.button>
       )}
     </div>

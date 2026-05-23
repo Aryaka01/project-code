@@ -5,6 +5,8 @@
 import { useState, useEffect } from 'react';
 import { DynamicPopupConfig, PopupSection } from '@/types/popupConfig';
 
+const basePath = process.env.NEXT_PUBLIC_BASE_PATH || '';
+
 export const useDynamicPopupService = () => {
   const [popupConfigs, setPopupConfigs] = useState<Record<string, DynamicPopupConfig>>({});
   const [loading, setLoading] = useState(false);
@@ -13,7 +15,7 @@ export const useDynamicPopupService = () => {
   const loadPopupConfigs = async () => {
     try {
       setLoading(true);
-      const response = await fetch('/api/popups/configs');
+      const response = await fetch(`${basePath}/api/popups/configs`);
       const configs = await response.json();
       setPopupConfigs(configs);
     } catch (error) {
@@ -161,7 +163,7 @@ const ChecklistSection: React.FC<{ sectionId: string }> = ({ sectionId }) => {
   const [checklistItems, setChecklistItems] = useState<any[]>([]);
 
   useEffect(() => {
-    fetch(`/api/popups/sections/${sectionId}/checklist`)
+    fetch(`${basePath}/api/popups/sections/${sectionId}/checklist`)
       .then(res => res.json())
       .then(setChecklistItems);
   }, [sectionId]);
@@ -185,7 +187,7 @@ const ProcessSection: React.FC<{ sectionId: string }> = ({ sectionId }) => {
   const [processSteps, setProcessSteps] = useState<any[]>([]);
 
   useEffect(() => {
-    fetch(`/api/popups/sections/${sectionId}/process`)
+    fetch(`${basePath}/api/popups/sections/${sectionId}/process`)
       .then(res => res.json())
       .then(setProcessSteps);
   }, [sectionId]);

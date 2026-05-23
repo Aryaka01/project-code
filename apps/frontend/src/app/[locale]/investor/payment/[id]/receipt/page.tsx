@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { imgPath } from '@/lib/imgPath';
 import { useParams, useRouter } from "next/navigation";
 import { Button } from "primereact/button";
 import { ProgressSpinner } from "primereact/progressspinner";
@@ -136,11 +137,11 @@ export default function PaymentReceiptPage() {
         {/* Header logos */}
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '20px' }}>
           {/* Left Logo (NMC logo) */}
-          <img src="/img/nmc_certificate_imgs/nmc-logo.png" alt="NMC Logo" style={{ width: 80, height: 80, objectFit: 'contain' }} />
+          <img src={imgPath('/img/nmc_certificate_imgs/nmc-logo.png')} alt="NMC Logo" style={{ width: 80, height: 80, objectFit: 'contain' }} />
           
           {/* Center Ashoka Emblem */}
           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-             <img src="/img/nmc_certificate_imgs/ashok-stamb.png" alt="Satyameva Jayate" style={{ height: 60, marginBottom: 10 }} />
+             <img src={imgPath('/img/nmc_certificate_imgs/ashok-stamb.png')} alt="Satyameva Jayate" style={{ height: 60, marginBottom: 10 }} />
              <div style={{ textAlign: 'center' }}>
                <div style={{ fontWeight: 'bold', fontSize: '16px', letterSpacing: '0.5px' }}>GOVERNMENT OF MAHARASHTRA</div>
                <div style={{ fontSize: '14px', marginTop: '4px' }}>NASHIK MUNICIPAL CORPORATION</div>
@@ -148,7 +149,7 @@ export default function PaymentReceiptPage() {
           </div>
           
           {/* Right Logo (Maharashtra seal) */}
-          <img src="/img/nmc_certificate_imgs/maharashtra-logo.png" alt="Maharashtra Seal" style={{ width: 80, height: 80, objectFit: 'contain' }} />
+          <img src={imgPath('/img/nmc_certificate_imgs/maharashtra-logo.png')} alt="Maharashtra Seal" style={{ width: 80, height: 80, objectFit: 'contain' }} />
         </div>
 
         {/* Date & Receipt Number */}
