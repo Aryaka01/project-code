@@ -2389,7 +2389,7 @@ export class AuthService {
   private async verifyNmcRegistrationOtp(mobile: string, otp: string) {
     const url = this.buildNmcOtpServiceUrl(
       process.env.NMC_OTP_VALIDATE_URL?.trim() ||
-        'https://dev-upyog.nmc.gov.in/user/otp/validate',
+        'https://dev-upyog.nmc.gov.in/user-otp/v1/validate',
       {
         includeTenantQuery: false,
         includeTimestampQuery: false,
@@ -2397,10 +2397,17 @@ export class AuthService {
     );
 
     const payload = await this.postToNmcOtpService(url, {
-      mobileNumber: mobile,
-      otpReference: otp,
-      tenantId: this.getNmcOtpTenantId(),
-      type: process.env.NMC_OTP_TYPE?.trim() || 'register',
+      //mobileNumber: mobile,
+      //otpReference: otp,
+      //tenantId: this.getNmcOtpTenantId(),
+      //type: process.env.NMC_OTP_TYPE?.trim() || 'register',
+      otp: {
+        otp,
+        identity: mobile,
+        tenantId: this.getNmcOtpTenantId(),
+        userType: process.env.NMC_OTP_USER_TYPE?.trim() || 'citizen',
+        type: process.env.NMC_OTP_TYPE?.trim() || 'register',
+      },
       RequestInfo: this.buildNmcOtpRequestInfo(),
     });
 
