@@ -13,7 +13,7 @@ const nextConfig: NextConfig = {
   transpilePackages: ['primereact'],
   devIndicators: false,
  // ...(basePath ? { basePath, assetPrefix: basePath } : {}),
-outputFileTracingRoot: path.resolve(__dirname),
+//outputFileTracingRoot: path.resolve(__dirname),
   outputFileTracingRoot: path.resolve(__dirname),
   ...(normalizedBasePath ? { basePath: normalizedBasePath } : {}),
   ...(normalizedBasePath ? { assetPrefix: normalizedBasePath } : {}),
