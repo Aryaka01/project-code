@@ -14,7 +14,7 @@ const nextConfig: NextConfig = {
   devIndicators: false,
  // ...(basePath ? { basePath, assetPrefix: basePath } : {}),
 outputFileTracingRoot: path.resolve(__dirname),
-  soutputFileTracingRoot: path.resolve(__dirname),
+  outputFileTracingRoot: path.resolve(__dirname),
   ...(normalizedBasePath ? { basePath: normalizedBasePath } : {}),
   ...(normalizedBasePath ? { assetPrefix: normalizedBasePath } : {}),
   // We keep Apache as the reverse proxy for /api → Nest (no Next rewrites needed)
