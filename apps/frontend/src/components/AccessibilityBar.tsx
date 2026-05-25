@@ -70,7 +70,7 @@ export default function AccessibilityBar({
         <span className={styles.separator} aria-hidden="true">|</span>
         {/* Screen Reader */}
         <button
-          className={styles.iconButton}
+          className={styles.iconButton + " d-none"}
           title="Screen Reader"
           aria-label="Toggle Screen Reader"
         >          
@@ -79,7 +79,7 @@ export default function AccessibilityBar({
             </svg>
             <small className="ms-2">Screen Render</small>
         </button>
-        <span className={styles.separator} aria-hidden="true">|</span>
+        <span className={styles.separator+" d-none"} aria-hidden="true">|</span>
         {/* Font Size Controls */}
         <div className={styles.fontControls}>
           <button
@@ -112,7 +112,7 @@ export default function AccessibilityBar({
         <span className={styles.separator} aria-hidden="true">|</span>
         {/* Contrast Toggle */}
         <button
-          className={styles.iconButton}
+          className={styles.iconButton + " d-none"}
           onClick={handleContrastToggle}
           title="Toggle High Contrast"
           aria-label="Toggle High Contrast"
@@ -121,7 +121,7 @@ export default function AccessibilityBar({
                 <path d="M8.33333 16.6667C12.9357 16.6667 16.6667 12.9357 16.6667 8.33333C16.6667 3.73096 12.9357 0 8.33333 0C3.73096 0 0 3.73096 0 8.33333C0 12.9357 3.73096 16.6667 8.33333 16.6667ZM8.33333 15.4167V1.25C12.2453 1.25 15.4167 4.42132 15.4167 8.33333C15.4167 12.2453 12.2453 15.4167 8.33333 15.4167Z" fill="#7A1E1C"/>
             </svg>
         </button>
-        <span className={styles.separator} aria-hidden="true">|</span>
+        <span className={styles.separator + " d-none"} aria-hidden="true">|</span>
         {/* Language Selector */}
         <div className={styles.languageSelector}>
           <button
@@ -130,7 +130,7 @@ export default function AccessibilityBar({
             aria-label="Select Language"
             aria-expanded={showLanguageMenu}
           >
-            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" className="d-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
               <circle cx="12" cy="12" r="10" />
               <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" />
             </svg>
@@ -154,10 +154,10 @@ export default function AccessibilityBar({
             </div>
           )}
         </div>
-        <span className={styles.separator} aria-hidden="true">|</span>
+        <span className={styles.separator + " d-none"} aria-hidden="true">|</span>
         {/* Accessibility Icon */}
         <button
-          className={styles.iconButton}
+          className={styles.iconButton + " d-none"}
           title="Accessibility"
           aria-label="Accessibility Options"
         >

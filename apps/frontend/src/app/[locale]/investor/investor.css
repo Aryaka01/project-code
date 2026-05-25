@@ -8,7 +8,7 @@
 @source "./**/*.tsx";
 
 
-body { font-family:var(--font-family);background-color:#FFFFFF;padding-top:0;}
+body { font-family:var(--font-family) !important;background-color:#FFFFFF;padding-top:0;}
 
 .btn-outline-primary {
   background-color:#FFFFFF;color:var(--primary-color);border:1px solid var(--primary-color);
@@ -405,5 +405,26 @@ body { font-family:var(--font-family);background-color:#FFFFFF;padding-top:0;}
 
   .challan-wrap {
     .form-control { border:none;border-bottom:1px solid #999999;border-radius:0;}
+  }
+}
+
+/* Date Picker */
+.p-datepicker {
+  .p-datepicker-group-container {
+    .p-datepicker-group {
+      .p-datepicker-header {
+
+      }
+
+      .p-datepicker-calendar-container {
+        .p-datepicker-calendar {
+          [data-pc-section="tableheader"] {
+            [data-pc-section="tableheaderrow"] {
+              [data-pc-section="tableheadercell"] { text-align:center;}
+            }
+          }
+        }
+      }
+    }
   }
 }

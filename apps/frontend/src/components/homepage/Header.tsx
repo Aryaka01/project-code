@@ -96,7 +96,7 @@ export default function Header({ tenantTheme = "default" }: HeaderProps) {
           </div>
         </div>
 
-        <div className="top-center">
+        <div className="top-center d-none">
           <SearchBar 
             onSearch={(query) => console.log('Search:', query)}
           />
