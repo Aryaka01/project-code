@@ -25,6 +25,7 @@ import { WorkflowRuntimeModule } from './modules/workflow-runtime/workflow-runti
 import { InvestorServicesModule } from './modules/investor/services/investor-services.module';
 import { InprincipleModule } from './modules/investor/inprinciple/inprinciple.module';
 import { FbDashboardModule } from './modules/fb-dashboard/fb-dashboard.module';
+import { AppointmentModule } from './modules/appointment/appointment.module';
 import { UserManagementModule } from './modules/user-management/user-management.module';
 import { PaymentModule } from './modules/payment/payment.module';
 import { AdminConfigModule } from './modules/admin-config/admin-config.module';
@@ -81,6 +82,7 @@ import { WorkflowBuilderModule } from './modules/workflow-builder/workflow-build
     InvestorServicesModule,
     InprincipleModule,
     FbDashboardModule,
+    AppointmentModule,
     AiModule,
     WorkflowBuilderModule,
     //WorkflowEngineModule,

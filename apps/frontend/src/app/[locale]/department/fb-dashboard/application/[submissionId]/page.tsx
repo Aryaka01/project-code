@@ -72,7 +72,11 @@ function TransactionHistoryModal({ isOpen, onClose, timeline, loading }: { isOpe
                       width: '40px',
                       height: '40px',
                       borderRadius: '50%',
-                      background: idx % 2 === 0 ? '#2E7D32' : '#2E7D32',
+                      background: 'var(--primary-color, #881337)',
+                      color: '#fff',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
                       fontWeight: 700,
                       fontSize: '0.9rem',
                       zIndex: 2
@@ -328,6 +332,16 @@ function renderValue(val: unknown, baseApiUrl: string): ReactNode {
 
   if (typeof val === 'string') {
     const trimmed = val.trim();
+    // Catch corrupted verification stringified objects
+    if (trimmed.startsWith('{') && trimmed.includes('"status"') && trimmed.includes('"comments"')) {
+      try {
+        const parsed = JSON.parse(trimmed);
+        if (parsed.status && parsed.comments) {
+          return <span style={{ color: '#b91c1c', fontStyle: 'italic', fontSize: '0.85rem' }}>File URL was overwritten by verification status. (Status: {parsed.status === 'V' ? 'Verified' : parsed.status})</span>;
+        }
+      } catch (e) {}
+    }
+    
     if (/^\d{4}-\d{2}-\d{2}(T.*)?$/.test(trimmed)) {
       const parsed = new Date(trimmed);
       if (!Number.isNaN(parsed.getTime())) {
@@ -337,7 +351,13 @@ function renderValue(val: unknown, baseApiUrl: string): ReactNode {
     return trimmed;
   }
 
-  if (typeof val === 'object') return JSON.stringify(val);
+  if (typeof val === 'object') {
+    const doc = val as any;
+    if (doc.status && doc.comments) {
+      return <span style={{ color: '#b91c1c', fontStyle: 'italic', fontSize: '0.85rem' }}>File URL was overwritten by verification status. (Status: {doc.status === 'V' ? 'Verified' : doc.status})</span>;
+    }
+    return JSON.stringify(val);
+  }
   return String(val);
 }
 
@@ -352,6 +372,15 @@ function valueToString(val: unknown): string {
   }
   if (typeof val === 'string') {
     const trimmed = val.trim();
+    
+    // Catch corrupted stringified JSON
+    if (trimmed.startsWith('{') && trimmed.includes('"status"') && trimmed.includes('"comments"')) {
+      try {
+        const parsed = JSON.parse(trimmed);
+        if (parsed.status && parsed.comments) return ''; // Let renderValue handle it
+      } catch (e) {}
+    }
+    
     if (/^\d{4}-\d{2}-\d{2}(T.*)?$/.test(trimmed)) {
       const parsed = new Date(trimmed);
       if (!Number.isNaN(parsed.getTime())) {
@@ -360,7 +389,12 @@ function valueToString(val: unknown): string {
     }
     return trimmed;
   }
-  if (typeof val === 'object') return JSON.stringify(val);
+
+  if (typeof val === 'object') {
+    const doc = val as any;
+    if (doc.status && doc.comments) return ''; // Let renderValue handle it
+    return JSON.stringify(val);
+  }
   return String(val);
 }
 
@@ -368,14 +402,27 @@ function valueToString(val: unknown): string {
 function isDocumentValue(val: unknown): boolean {
   if (!val) return false;
   if (Array.isArray(val)) {
-    return val.length > 0 && typeof val[0] === 'object' && getFilePathFromValue(val[0]);
+    return val.length > 0 && typeof val[0] === 'object' && !!getFilePathFromValue(val[0]);
   }
+  
   if (typeof val === 'string') {
-    return /^(https?:\/\/|\/?uploads\/)/i.test(val.trim());
+    const trimmed = val.trim();
+    // Also treat corrupted verification strings as documents so they get rendered by renderValue
+    if (trimmed.startsWith('{') && trimmed.includes('"status"') && trimmed.includes('"comments"')) {
+      try {
+        const parsed = JSON.parse(trimmed);
+        if (parsed.status && parsed.comments) return true;
+      } catch (e) {}
+    }
+    return /^(https?:\/\/|\/?uploads\/)/i.test(trimmed);
   }
+  
   if (typeof val === 'object') {
-    // Check if it looks like a document object by checking for file-related properties
     const doc = val as Record<string, unknown>;
+    // Corrupted verification objects
+    if (doc.status && doc.comments) return true;
+    
+    // Check if it looks like a document object by checking for file-related properties
     return !!(doc.filePath || doc.file_path || doc.path || doc.fileName || doc.file_name ||
       doc.originalName || doc.original_name || doc.url || (doc.size && doc.fileName));
   }
@@ -430,6 +477,7 @@ export default function FbApplicationViewPage() {
   const router = useRouter();
   const submissionId = Number((params as any)?.submissionId);
   const [showHistoryModal, setShowHistoryModal] = useState(false);
+  const [localDocumentVerifications, setLocalDocumentVerifications] = useState<Record<string, { status: string; comments: string }>>({});
 
   const { data: appView, isLoading } = useFbApplicationView(submissionId > 0 ? submissionId : undefined);
   const { data: timeline = [], isLoading: loadingTimeline } = useFbTimeline(submissionId > 0 ? submissionId : undefined);
@@ -496,12 +544,12 @@ export default function FbApplicationViewPage() {
         {/* Header */}
         <div className="no-print mb-2 d-flex justify-content-between align-items-center flex-wrap g-3">
           <div>
-            <button onClick={() => router.back()} className="d-none bg-transparent border-0 text-secondary fs-6 p-0 mb-1 cursor-pointer">
+            <button onClick={() => router.back()} className="d-none" style={{ background: 'none', border: 'none', color: '#6b7280', cursor: 'pointer', fontSize: '0.875rem', padding: 0, marginBottom: 6 }}>
               ← Back
             </button>
-            <small className="text-primary">NOC Issuance</small>
+            <small className="text-primary">{appView?.serviceName || 'Application Details'}</small>
             <h2 className="text-primary" style={{ fontSize: '1.3rem', fontWeight: 700, }}>
-              Application Details
+              Application #{submissionId}
             </h2>
           </div>
           <img src="/img/line-art.png" alt="Logo" />
@@ -549,11 +597,11 @@ export default function FbApplicationViewPage() {
                 </div>
               </div>
               <div className="d-flex justify-content-between ts-view">
-                <MetaField label="Date" value="17/04/2026" icon="" />
-                <MetaField label="Updated" value="Harry" icon="" />
-                <MetaField label="Status" value="Citizen Action Required" icon="" />
-                <MetaField label="Current Owner" value="Harry" icon="" />
-                <MetaField label="Comment" value="-" icon="" />
+                <MetaField label="Date" value={appView?.createdDate ? new Date(appView.createdDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '-'} icon="" />
+                <MetaField label="Updated" value={appView?.updatedDate ? new Date(appView.updatedDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '-'} icon="" />
+                <MetaField label="Status" value={appView?.statusLabel || statusCode || '-'} icon="" />
+                <MetaField label="Current Owner" value={timeline.filter((r) => r.actionType !== 'TOTAL').pop()?.forwardedTo || '-'} icon="" />
+                <MetaField label="Comment" value={timeline.filter((r) => r.actionType !== 'TOTAL').pop()?.comments || '-'} icon="" />
                 
                 {/*
                 <MetaField label="Application ID" value={`#${submissionId}`} icon="🆔" />
@@ -722,7 +770,7 @@ export default function FbApplicationViewPage() {
               </div>
 
               {/* Document Verification Section */}
-              {(loadingDocVerification || (docVerification?.documents?.length ?? 0) > 0) && (
+              {docVerification?.enabled !== false && (loadingDocVerification || (docVerification?.documents?.length ?? 0) > 0) && (
                 <div style={{ marginBottom: '2.5rem', paddingTop: '2rem', borderTop: '2px solid #e5e7eb' }}>
                   <h3 style={{
                     fontSize: '1rem',
@@ -736,6 +784,13 @@ export default function FbApplicationViewPage() {
                     data={docVerification}
                     loading={loadingDocVerification}
                     submissionId={submissionId}
+                    localVerifications={localDocumentVerifications}
+                    onLocalVerificationChange={(fieldCode, status, comments) => {
+                      setLocalDocumentVerifications((prev) => ({
+                        ...prev,
+                        [fieldCode]: { status, comments },
+                      }));
+                    }}
                   />
                 </div>
               )}
@@ -751,7 +806,7 @@ export default function FbApplicationViewPage() {
                   Department Action
                 </h3>
                 {loadingOfficerForm ? (
-                  <div className="text-center" style={{ padding: '2rem', color: '#9ca3af', fontSize: '0.875rem' }}>Loading form configuration…</div>
+                  <div style={{ padding: '2rem', textAlign: 'center', color: '#9ca3af', fontSize: '0.875rem' }}>Loading form configuration…</div>
                 ) : officerForm ? (
                   <FbOfficerForm
                     data={officerForm}

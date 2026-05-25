@@ -7,6 +7,8 @@ import apiClient from '@/lib/api-client';
 import { Dialog } from 'primereact/dialog';
 import { CheckCircle, Info, ReceiptText } from 'lucide-react';
 import type { OfficerFormData, OfficerFormField } from '@/hooks/department/fb/useFbInbox';
+import AppointmentSlotPicker from './AppointmentSlotPicker';
+import Swal from 'sweetalert2';
 
 /* ─── Bootstrap-like span map (col-md-X) ──────────────────────────────── */
 const BS_SPAN: Record<number, string> = {
@@ -29,9 +31,10 @@ const INPUT_STYLE: React.CSSProperties = {
 };
 
 /* ─── Field Input ─────────────────────────────────────────────────────── */
-function FieldInput({ fieldCode, inputType, isRequired, isReadonly, placeholder, label, defaultValue }: {
+function FieldInput({ fieldCode, inputType, isRequired, isReadonly, placeholder, label, defaultValue, options }: {
   fieldCode: string; inputType: string; isRequired: boolean;
   isReadonly: boolean; placeholder: string | null; label?: string; defaultValue?: any;
+  options?: Array<{ label: string; value: string }>;
 }) {
   const type = (inputType || 'text').toLowerCase();
   const style: React.CSSProperties = {
@@ -86,9 +89,12 @@ function FieldInput({ fieldCode, inputType, isRequired, isReadonly, placeholder,
     }
     return <input type="file" {...commonWithoutDefault} style={{ ...style, padding: '7px 12px' }} />;
   }
-  if (type === 'select') return (
+  if (type === 'select' || type === 'dropdown') return (
     <select {...common} style={{ ...style, appearance: 'auto' }}>
       <option value="">{placeholder || '-- Select --'}</option>
+      {(options || []).map((opt) => (
+        <option key={opt.value} value={opt.value}>{opt.label}</option>
+      ))}
     </select>
   );
   if (type === 'checkbox') return (
@@ -174,7 +180,8 @@ function AddMoreTable({ field, defaultData }: { field: OfficerFormField, default
                             isRequired={col.isRequired || false}
                             isReadonly={col.isReadonly || false}
                             placeholder={col.placeholder || ''}
-                            defaultValue={defaultData ? defaultData[`${field.fieldCode}_g${group.id}_r${rIdx}_${col.fieldCode || 'c'+ci}`] : ''}
+                            defaultValue={col.isReadonly ? (defaultData ? defaultData[`${field.fieldCode}_g${group.id}_r${rIdx}_${col.fieldCode || 'c'+ci}`] : '') : ''}
+                            options={col.options}
                           />
                         </td>
                       ))}
@@ -256,16 +263,20 @@ function btnStyle(label: string, disabled: boolean): React.CSSProperties {
 /*  MAIN COMPONENT                                                       */
 /* ═══════════════════════════════════════════════════════════════════════ */
 export default function FbOfficerForm({
-  data, submissionId, applicationStatus, onSuccess,
+  data, submissionId, applicationStatus, onSuccess, allDocumentsVerified = true,
 }: {
   data: OfficerFormData; submissionId: number;
   applicationStatus?: string; onSuccess?: () => void;
+  allDocumentsVerified?: boolean;
 }) {
   const router = useRouter();
   const formRef = useRef<HTMLFormElement>(null);
   const [submitting, setSubmitting] = useState<string | null>(null);
   const [doneAction, setDoneAction] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [currentApptStatus, setCurrentApptStatus] = useState<string | null>(
+    data.existingAppointment?.status || null
+  );
 
   /* Payment */
   const [bifurcations, setBifurcations] = useState([{ name: '', amount: 0 }]);
@@ -273,6 +284,7 @@ export default function FbOfficerForm({
   const [isFetchingEstimate, setIsFetchingEstimate] = useState(false);
   const totalAmount = bifurcations.reduce((s, b) => s + (Number(b.amount) || 0), 0);
   const paymentDemandAllowed = data.allowPaymentDemand;
+
   const isPaid = data.paymentDetails?.statusCode === 'S' || data.paymentDetails?.txnStatus === 'SUCCESS';
 
   useEffect(() => {
@@ -307,6 +319,8 @@ export default function FbOfficerForm({
           if (isPaid && getActionCode(f.label) === 'CHALLAN') continue;
           buttons.push(f);
         } else {
+          // If the field was marked hidden but forced visible for appointment, skip main form rendering
+          if (f.isAppointmentOnly) continue;
           fields.push(f);
         }
       }
@@ -319,6 +333,21 @@ export default function FbOfficerForm({
   /* ── Actions ─────────────────────────────────────────────────────── */
   const handleAction = useCallback(async (label: string) => {
     if (!formRef.current) return;
+
+    const result = await Swal.fire({
+      title: `Are you sure you want to ${label}?`,
+      icon: 'warning',
+      showCancelButton: true,
+      confirmButtonColor: '#16a34a',
+      cancelButtonColor: '#dc2626',
+      confirmButtonText: 'Yes',
+      cancelButtonText: 'No'
+    });
+
+    if (!result.isConfirmed) {
+      return;
+    }
+
     const actionCode = getActionCode(label);
     
     // 1. Find Action Metadata for Mandatory Field Validation
@@ -352,8 +381,14 @@ export default function FbOfficerForm({
         if (!field) return; 
         if (field.isReadonly || field.inputType === 'note' || field.inputType === 'info') return; 
         
-        const val = values[fCode];
-        const isEmpty = !val || (typeof val === 'string' && val.trim() === '');
+        let val = values[fCode];
+        const hasFileQueue = fileEntries.some(e => e.key === fCode);
+        const hasExistingData = data.applicationData?.[fCode] && typeof data.applicationData[fCode] === 'string' && data.applicationData[fCode].trim() !== '';
+
+        const isFileInput = field.inputType === 'file';
+        const isEmpty = isFileInput 
+          ? !hasFileQueue 
+          : !hasExistingData && (!val || (typeof val === 'string' && val.trim() === ''));
         
         if (isEmpty) {
           missingLabels.push(field.label || fCode);
@@ -383,7 +418,11 @@ export default function FbOfficerForm({
         submissionId,
         action: actionCode,
         comment: values['officer_comment'] || values['comment'] || '',
-        applicationData: values,
+        applicationData: {
+          ...(data.applicationData || {}),
+          ...values,
+          documentVerification: data.applicationData?.documentVerification || undefined,
+        },
       };
       if (paymentDemandAllowed && actionCode === 'CHALLAN') {
         payload.applicationData._paymentDemand = {
@@ -471,7 +510,8 @@ export default function FbOfficerForm({
             isReadonly={f.isReadonly}
             placeholder={f.placeholder}
             label={f.label}
-            defaultValue={defaultData ? defaultData[f.fieldCode] : ''}
+            defaultValue={f.isReadonly ? (defaultData ? defaultData[f.fieldCode] : '') : ''}
+            options={f.options}
           />
         </div>
       </div>
@@ -649,6 +689,23 @@ export default function FbOfficerForm({
         </div>
       </div>
 
+      {/* ── Appointment Slot Picker ─────────────────────────────────── */}
+      {data.requiresAppointment && data.appointmentConfig && (
+        <div style={{ padding: '0 1rem', marginBottom: '0.5rem' }}>
+          <AppointmentSlotPicker
+            config={data.appointmentConfig}
+            serviceId={data.serviceId || ''}
+            processCode={data.processCode}
+            submissionId={submissionId}
+            existingAppointment={data.existingAppointment}
+            categories={data.categories}
+            applicationData={data.applicationData}
+            onBooked={(appt) => setCurrentApptStatus(appt?.status)}
+            onAppointmentCompleted={(appt) => setCurrentApptStatus(appt?.status)}
+          />
+        </div>
+      )}
+
       {/* ── Action Buttons ────────────────────────────────────────────── */}
       {/* Payment Pending Warning */}
       {isPaymentPending && (
@@ -661,22 +718,57 @@ export default function FbOfficerForm({
         </div>
       )}
 
+      {/* Appointment Pending Warning */}
+      {data.requiresAppointment && currentApptStatus !== 'COMPLETED' && actionButtons.some(b => getActionCode(b.label) === 'FORWARD') && (
+        <div className="alert alert-warning d-flex align-items-center gap-2 mb-4 py-3" style={{ borderRadius: 12, border: '1px solid #fde68a', backgroundColor: '#fffbeb' }}>
+          <AlertTriangle size={20} className="text-warning" />
+          <div>
+            <div className="fw-bold text-warning-emphasis" style={{ fontSize: '0.9rem' }}>Appointment Not Completed</div>
+            <div className="text-muted" style={{ fontSize: '0.8rem' }}>
+              {currentApptStatus === 'RESCHEDULE_REQUESTED'
+                ? "The applicant has requested a reschedule. You must select a new slot and mark it as completed before forwarding."
+                : "You must schedule and mark the appointment as completed before forwarding this application."}
+            </div>
+          </div>
+        </div>
+      )}
+
       {actionButtons.length > 0 && (
         <div className="d-flex flex-wrap gap-2 align-items-center p-4" style={{
           background: '#f8fafc', border: '1px solid #e5e7eb', borderTop: 'none',
           borderRadius: '0 0 10px 10px', marginBottom: '1.5rem',
         }}>
-          {actionButtons.map((f, i) => (
-            <button
-              key={f.fieldCode || i}
-              type="button"
-              onClick={() => handleAction(f.label)}
-              disabled={!!submitting || !!doneAction || isPaymentPending}
-              style={btnStyle(f.label, !!submitting || !!doneAction || isPaymentPending)}
-            >
-              {submitting === getActionCode(f.label) ? '…' : f.label}
-            </button>
-          ))}
+          {actionButtons.map((f, i) => {
+            const isChallan = getActionCode(f.label) === 'CHALLAN';
+            const isForward = getActionCode(f.label) === 'FORWARD';
+            const isRevert = getActionCode(f.label) === 'REVERT';
+            const isAppointmentPending = data.requiresAppointment && currentApptStatus !== 'COMPLETED';
+            const isChallanBlocked = isChallan && !allDocumentsVerified;
+            const isRevertBlocked = isRevert && allDocumentsVerified;
+            const disabled = Boolean(!!submitting || !!doneAction || isPaymentPending || (isForward && isAppointmentPending) || isChallanBlocked || isRevertBlocked);
+            return (
+              <div key={f.fieldCode || i} style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                <button
+                  type="button"
+                  onClick={() => handleAction(f.label)}
+                  disabled={disabled}
+                  style={btnStyle(f.label, disabled)}
+                >
+                  {submitting === getActionCode(f.label) ? '…' : f.label}
+                </button>
+                {isChallanBlocked && (
+                  <div style={{ fontSize: '0.75rem', color: '#dc2626', fontWeight: 600, marginTop: 4 }}>
+                    ⚠️ Verify documents first
+                  </div>
+                )}
+                {isRevertBlocked && (
+                  <div style={{ fontSize: '0.75rem', color: '#6b7280', fontWeight: 600, marginTop: 4 }}>
+                    ✓ Not required
+                  </div>
+                )}
+              </div>
+            );
+          })}
           {doneAction && (
             <div className="ms-auto d-flex align-items-center gap-2 px-3 py-2 rounded-3 fw-bold"
               style={{ background: '#dcfce7', color: '#15803d', border: '1px solid #86efac', fontSize: '0.85rem' }}>
@@ -732,7 +824,7 @@ export default function FbOfficerForm({
               <div>
                 <div className="fw-bold mb-2" style={{ fontSize: '0.8rem', color: '#64748b', textTransform: 'uppercase' }}>Breakdown</div>
                 <div className="bg-light p-3 rounded-3">
-                  {data.paymentDetails.bifurcationDetails.map((b, i) => (
+                  {(data.paymentDetails.bifurcationDetails as any[]).map((b, i) => (
                     <div key={i} className="d-flex justify-content-between mb-2">
                       <span className="small">{b.name}</span>
                       <span className="small fw-bold">₹ {Number(b.amount).toLocaleString()}</span>

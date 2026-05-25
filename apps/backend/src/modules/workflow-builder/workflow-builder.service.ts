@@ -357,6 +357,8 @@ export class WorkflowBuilderService {
           canVerifyDocument: !!node.data?.canVerifyDocument,
           canRevertToApplicant: !!node.data?.canRevertToApplicant,
           allowPaymentDemand: !!node.data?.allowPaymentDemand,
+          requiresAppointment: !!node.data?.requiresAppointment,
+          appointmentConfig: node.data?.requiresAppointment ? (node.data?.appointmentConfig || null) : null,
           showPreviousRoleForms: Array.isArray(node.data?.showPreviousRoleForms) ? node.data.showPreviousRoleForms : (node.data?.showPreviousRoleForms === true ? true : []),
           challanRules: node.data?.challanRules || [],
           positionX: Number(node.position?.x || 0),

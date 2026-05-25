@@ -379,13 +379,26 @@ export class FbDashboardController {
   @Post('verify-document')
   async verifyDocument(
     @Req() req: AuthReq,
-    @Body() body: { mappingId: number; status: string; comments: string },
+    @Body() body: { mappingId?: number; status: string; comments: string; fieldCode?: string; submissionId?: number },
   ) {
     const deptUserId = Number(req.user?.id || 0);
-    if (!body.mappingId) throw new BadRequestException('mappingId is required');
     if (!['V', 'R', 'M'].includes(body.status))
       throw new BadRequestException('status must be V, R or M');
-    return this.service.verifyDocument({ ...body, deptUserId });
+
+    // Dynamic Form Builder document (no legacy DMS row)
+    if (body.fieldCode && body.submissionId) {
+      return this.service.verifyDynamicDocument({
+        submissionId: Number(body.submissionId),
+        fieldCode: body.fieldCode,
+        status: body.status,
+        comments: body.comments,
+        deptUserId,
+      });
+    }
+
+    // Legacy DMS document
+    if (!body.mappingId) throw new BadRequestException('mappingId or fieldCode+submissionId is required');
+    return this.service.verifyDocument({ mappingId: body.mappingId, status: body.status, comments: body.comments, deptUserId });
   }
 
   @Get('counts')

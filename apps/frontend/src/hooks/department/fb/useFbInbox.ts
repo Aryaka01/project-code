@@ -24,6 +24,7 @@ export type FbDynamicColumn = {
   originalFieldLabel: string;
   customDisplayLabel: string;
   inputType?: string;
+  options?: Array<{ label: string; value: string }>;
 };
 
 export type FbServiceOption = {
@@ -165,6 +166,8 @@ export type OfficerFormField = {
   requiresComment?: boolean;
   requiresDocument?: boolean;
   requiresReason?: boolean;
+  options?: Array<{ label: string; value: string }>;
+  isAppointmentOnly?: boolean;
 };
 
 export type OfficerFormCategory = {
@@ -173,11 +176,37 @@ export type OfficerFormCategory = {
   fields: OfficerFormField[];
 };
 
+export type AppointmentConfig = {
+  startTime: string;
+  endTime: string;
+  slotDurationMinutes: number;
+  maxPerSlot: number;
+  workingDays: number[];
+  defaultVenue?: string;
+  appointmentFields?: string[];
+  popupMessage?: string;
+};
+
+export type ExistingAppointment = {
+  id: number;
+  appointmentDate: string;
+  startTime: string;
+  endTime: string;
+  venue: string | null;
+  remarks: string | null;
+  status: string;
+};
+
 export type OfficerFormData = {
   formName: string | null;
   formTypeId: number | null;
   step: number | null;
   allowPaymentDemand?: boolean;
+  requiresAppointment?: boolean;
+  appointmentConfig?: AppointmentConfig | null;
+  existingAppointment?: ExistingAppointment | null;
+  serviceId?: string;
+  processCode?: string | null;
   applicationData?: any;
   categories: OfficerFormCategory[];
   paymentDetails?: {
@@ -215,6 +244,7 @@ export type DocVerificationItem = {
   statusLabel: string;
   comments: string;
   fileUrl: string | null;
+  fieldCode?: string;
 };
 
 export type DocVerificationData = {
