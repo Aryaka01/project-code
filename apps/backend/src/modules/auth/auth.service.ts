@@ -258,12 +258,12 @@ export class AuthService {
     );
     const activationDispatch = await this.dispatchActivationLink(user, 'register');
 
-      return {
-        accessToken: await this.generateToken(user),
-        user: await this.mapUserResponse(user),
-        ...(isNmcRegistration
-          ? { redirectUrl: this.getNmcCitizenLoginUrl() }
-          : {}),
+    return {
+      accessToken: await this.generateToken(user),
+      user: this.mapUserResponse(user),
+      ...(isNmcRegistration
+        ? { redirectUrl: this.getNmcCitizenLoginUrl() }
+        : {}),
       ...activationDispatch,
     };
   }
@@ -282,10 +282,6 @@ export class AuthService {
     const mobileDigits = this.requireOtpMobile(mobile);
     const normalizedOtp = this.requireOtpCode(otp);
 
-    // UPYOG does not expose a standalone OTP validate endpoint for citizen
-    // registration. The OTP is validated atomically as part of /citizen/_create.
-    // We just confirm the user submitted a properly formed OTP and bind it to
-    // a short-lived JWT that gets replayed on the actual register call.
     const isVerified = await this.verifyNmcRegistrationOtp(
       mobileDigits,
       normalizedOtp,
@@ -298,7 +294,6 @@ export class AuthService {
     return ResponseHelper.success('OTP verified successfully', {
       otpVerificationToken: this.buildRegistrationOtpVerificationToken(
         mobileDigits,
-        normalizedOtp,
       ),
     });
   }
@@ -497,7 +492,7 @@ export class AuthService {
 
       return ResponseHelper.success('Login successful', {
         accessToken: await this.generateToken(user),
-        user: await this.mapUserResponse(user),
+        user: this.mapUserResponse(user),
         profile: this.mapProfile(user),
         resources,
       });
@@ -528,7 +523,7 @@ export class AuthService {
       : [];
 
     return {
-      user: await this.mapUserResponse(user),
+      user: this.mapUserResponse(user),
       profile: this.mapProfile(user),
       resources,
     };
@@ -779,7 +774,7 @@ export class AuthService {
 
     return {
       userRecord: user,
-      user: await this.mapUserResponse(user),
+      user: this.mapUserResponse(user),
       profile: this.mapProfile(user),
       resources,
     };
@@ -925,17 +920,12 @@ export class AuthService {
     return typeof value === 'string' ? value.trim() : '';
   }
 
-  private async mapUserResponse(user: any) {
+  private mapUserResponse(user: any) {
     const activeAssignment = Array.isArray(user.assignments) ? user.assignments[0] : null;
     const tenant = activeAssignment?.tenant ?? user.tenant ?? null;
     const tenantId = activeAssignment?.tenant_id ?? user.tenant_id ?? null;
     const projectId = activeAssignment?.project_id ?? user.project_id ?? null;
     const tenantSource = activeAssignment?.tenant_id ? 'assignment' : user.tenant_id ? 'user' : null;
-    const resolvedRoleId = typeof user.role_id === 'number' ? user.role_id : null;
-    const serviceIds =
-      tenantId && resolvedRoleId
-        ? await this.getServiceIdsForUserRole(Number(tenantId), resolvedRoleId)
-        : [];
 
     return {
       id: user.id.toString(),
@@ -956,7 +946,6 @@ export class AuthService {
       userProjectId: user.project_id ? Number(user.project_id) : null,
       assignmentTenantId: activeAssignment?.tenant_id ? Number(activeAssignment.tenant_id) : null,
       assignmentProjectId: activeAssignment?.project_id ? Number(activeAssignment.project_id) : null,
-      serviceIds,
     };
   }
 
@@ -1205,7 +1194,6 @@ export class AuthService {
         purpose?: RegistrationOtpPurpose;
         tenant?: string;
         mobile?: string;
-        otp?: string;
       }>(token);
 
       if (
@@ -1216,12 +1204,6 @@ export class AuthService {
         throw new BadRequestException(
           'Mobile OTP verification is invalid. Please verify again.',
         );
-      }
-
-      // Stash the OTP back onto the DTO so syncNmcCitizenAccount can pass it
-      // to UPYOG /citizen/_create as otpReference for server-side validation.
-      if (payload.otp) {
-        dto.otpVerificationOtp = payload.otp;
       }
     } catch (error) {
       if (error instanceof BadRequestException) {
@@ -1355,13 +1337,12 @@ export class AuthService {
     };
   }
 
-  private buildRegistrationOtpVerificationToken(mobile: string, otp?: string) {
+  private buildRegistrationOtpVerificationToken(mobile: string) {
     return this.jwtService.sign(
       {
         purpose: 'NMC_REGISTER_OTP',
         tenant: 'nmc',
         mobile,
-        ...(otp ? { otp } : {}),
       },
       { expiresIn: '10m' },
     );
@@ -1402,11 +1383,19 @@ export class AuthService {
     );
   }
 
-  private getNmcValidateTokenBaseUrl(): string {
-    return (
-      process.env.NMC_VALIDATE_TOKEN_URL?.trim() ||
-      'https://dev-upyog.nmc.gov.in/user/_validateToken'
-    );
+  private getNmcValidateTokenBaseUrls(): string[] {
+    const configuredPrimary = process.env.NMC_VALIDATE_TOKEN_URL?.trim();
+    const configuredFallback =
+      process.env.NMC_VALIDATE_TOKEN_FALLBACK_URL?.trim() ||
+      process.env.NMC_VALIDATE_TOKEN_URL_FALLBACK?.trim();
+
+    const urls = [
+      configuredPrimary,
+      configuredFallback,
+      'https://dev-upyog.nmc.gov.in/user/_validateToken',
+    ].filter((value): value is string => typeof value === 'string' && value.length > 0);
+
+    return Array.from(new Set(urls));
   }
 
   private getNmcTokenBasicAuthorization(): string {
@@ -1438,7 +1427,7 @@ export class AuthService {
   private buildNmcCitizenCreateUrl(): string {
     const configuredUrl =
       process.env.NMC_UPYOG_CREATE_USER_URL?.trim() ||
-      'https://dev-upyog.nmc.gov.in/user/citizen/_create';
+      'https://staging-upyog.nmc.gov.in/user/users/_createnovalidate';
 
     return configuredUrl;
   }
@@ -1469,10 +1458,48 @@ export class AuthService {
     return url.toString();
   }
 
-  private buildNmcValidateTokenUrl(accessToken: string) {
-    const url = new URL(this.getNmcValidateTokenBaseUrl());
-    url.searchParams.set('access_token', accessToken);
-    return url.toString();
+  private buildNmcValidateTokenUrls(accessToken: string): string[] {
+    return this.getNmcValidateTokenBaseUrls().map((baseUrl) => {
+      const url = new URL(baseUrl);
+      url.searchParams.set('access_token', accessToken);
+      return url.toString();
+    });
+  }
+
+  private isNmcServiceUnavailableError(error: unknown): boolean {
+    if (!(error instanceof BadRequestException)) {
+      return false;
+    }
+
+    const badRequestError = error as BadRequestException;
+    const response = badRequestError.getResponse() as
+      | string
+      | {
+          message?: string | string[];
+        };
+
+    if (typeof response === 'string') {
+      return response
+        .toLowerCase()
+        .includes('unable to reach nmc service right now');
+    }
+
+    const message = response?.message;
+    if (typeof message === 'string') {
+      return message
+        .toLowerCase()
+        .includes('unable to reach nmc service right now');
+    }
+
+    if (Array.isArray(message)) {
+      return message.some(
+        (item) =>
+          typeof item === 'string' &&
+          item.toLowerCase().includes('unable to reach nmc service right now'),
+      );
+    }
+
+    return false;
   }
 
   private buildNmcLogoutUrl() {
@@ -1494,10 +1521,31 @@ export class AuthService {
   }
 
   private async requestNmcTokenValidationPayload(accessToken: string) {
-    return this.postJsonToNmcService(this.buildNmcValidateTokenUrl(accessToken), {
-      requestInfo: {},
-      user: {},
-    });
+    const candidateUrls = this.buildNmcValidateTokenUrls(accessToken);
+    let lastError: unknown = null;
+
+    for (const url of candidateUrls) {
+      try {
+        return await this.postJsonToNmcService(url, {
+          requestInfo: {},
+          user: {},
+        });
+      } catch (error) {
+        lastError = error;
+
+        if (!this.isNmcServiceUnavailableError(error)) {
+          throw error;
+        }
+      }
+    }
+
+    if (lastError instanceof Error) {
+      throw lastError;
+    }
+
+    throw new BadRequestException(
+      'Unable to reach NMC service right now. Please try again.',
+    );
   }
 
   private buildNmcOtpHeaders() {
@@ -1512,16 +1560,12 @@ export class AuthService {
         'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36',
     };
 
-    const origin = process.env.NMC_OTP_ORIGIN?.trim();
-    const referer = process.env.NMC_OTP_REFERER?.trim();
-
-    if (origin) {
-      headers.Origin = origin;
-    }
-
-    if (referer) {
-      headers.Referer = referer;
-    }
+    // Some upstream deployments enforce these headers in request enrichment filters.
+    headers.Origin =
+      process.env.NMC_OTP_ORIGIN?.trim() || 'https://dev-upyog.nmc.gov.in';
+    headers.Referer =
+      process.env.NMC_OTP_REFERER?.trim() ||
+      'https://dev-upyog.nmc.gov.in/upyog-ui/citizen/register/user';
 
     return headers;
   }
@@ -1731,7 +1775,6 @@ export class AuthService {
   private async syncNmcCitizenAccount(dto: RegisterDto) {
     const mobile = this.requireOtpMobile(dto.mobile);
     const url = this.buildNmcCitizenCreateUrl();
-    const otpReference = (dto.otpVerificationOtp || '').trim();
     const payload = {
       User: {
         userName: dto.username?.trim() || mobile,
@@ -1745,7 +1788,6 @@ export class AuthService {
         active: true,
         type: process.env.NMC_UPYOG_USER_TYPE?.trim() || 'CITIZEN',
         password: dto.password,
-        ...(otpReference ? { otpReference } : {}),
         roles: [
           {
             name: process.env.NMC_UPYOG_ROLE_NAME?.trim() || 'citizen',
@@ -2388,6 +2430,9 @@ export class AuthService {
     const url = this.buildNmcOtpServiceUrl(
       process.env.NMC_OTP_SEND_URL?.trim() ||
         'https://dev-upyog.nmc.gov.in/user-otp/v1/_send',
+      {
+        includeTimestampQuery: false,
+      },
     );
 
     await this.postToNmcOtpService(url, {
@@ -2401,13 +2446,25 @@ export class AuthService {
     });
   }
 
-  private async verifyNmcRegistrationOtp(_mobile: string, _otp: string) {
-    // UPYOG's /user-otp/v1/_validate endpoint is not callable for unauthenticated
-    // citizen registration (Zuul rejects with 401 "You are not authorized").
-    // The OTP is instead validated by /citizen/_create when it consumes the
-    // otpReference field. Here we only sanity-check that an OTP code was
-    // provided; the canonical validation happens inside syncNmcCitizenAccount.
-    return Boolean(_otp && _mobile);
+  private async verifyNmcRegistrationOtp(mobile: string, otp: string) {
+    const url = this.buildNmcOtpServiceUrl(
+      process.env.NMC_OTP_VALIDATE_URL?.trim() ||
+        'https://dev-upyog.nmc.gov.in/user/otp/validate',
+      {
+        includeTenantQuery: false,
+        includeTimestampQuery: false,
+      },
+    );
+
+    const payload = await this.postToNmcOtpService(url, {
+      mobileNumber: mobile,
+      otpReference: otp,
+      tenantId: this.getNmcOtpTenantId(),
+      type: process.env.NMC_OTP_TYPE?.trim() || 'register',
+      RequestInfo: this.buildNmcOtpRequestInfo(),
+    });
+
+    return this.isOtpValidationSuccessful(payload);
   }
 
   private isEmailVerificationRequired(): boolean {
@@ -2532,7 +2589,7 @@ export class AuthService {
       message: 'Email verified successfully',
       data: {
         accessToken: await this.generateToken(user),
-        user: await this.mapUserResponse(user),
+        user: this.mapUserResponse(user),
         profile: this.mapProfile(user),
         resources,
       },
@@ -2833,81 +2890,10 @@ export class AuthService {
     : [];
 
   return {
-    user: await this.mapUserResponse(user),
+    user: this.mapUserResponse(user),
     profile: this.mapProfile(user),
     resources,
   };
 }
-
-  private async getServiceIdsForUserRole(
-    tenantId: number,
-    userRoleId: number,
-  ): Promise<string[]> {
-    const configurations = await this.prisma.workflowConfiguration.findMany({
-      where: {
-        tenantId,
-        status: 'PUBLISHED',
-      },
-      select: {
-        serviceId: true,
-        configuration: true,
-      },
-    });
-
-    const serviceIds: string[] = [];
-
-    for (const config of configurations) {
-      try {
-        const configData =
-          typeof config.configuration === 'string'
-            ? JSON.parse(config.configuration)
-            : config.configuration;
-
-        if (
-          config.serviceId &&
-          !serviceIds.includes(config.serviceId) &&
-          this.workflowConfigContainsRoleId(configData, userRoleId)
-        ) {
-          serviceIds.push(config.serviceId);
-        }
-      } catch {
-        continue;
-      }
-    }
-
-    return serviceIds;
-  }
-
-  private workflowConfigContainsRoleId(obj: any, roleId: number): boolean {
-    if (Array.isArray(obj)) {
-      return obj.some((item) => this.workflowConfigContainsRoleId(item, roleId));
-    }
-
-    if (typeof obj === 'object' && obj !== null) {
-      if (Array.isArray(obj.processes)) {
-        for (const process of obj.processes) {
-          if (process?.roleId === roleId) {
-            return true;
-          }
-        }
-      }
-
-      for (const key in obj) {
-        if (Object.prototype.hasOwnProperty.call(obj, key)) {
-          if (key === 'roleId' && obj[key] === roleId) {
-            return true;
-          }
-
-          if (typeof obj[key] === 'object' && obj[key] !== null) {
-            if (this.workflowConfigContainsRoleId(obj[key], roleId)) {
-              return true;
-            }
-          }
-        }
-      }
-    }
-
-    return false;
-  }
 
 }
