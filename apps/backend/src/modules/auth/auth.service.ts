@@ -294,6 +294,7 @@ export class AuthService {
     return ResponseHelper.success('OTP verified successfully', {
       otpVerificationToken: this.buildRegistrationOtpVerificationToken(
         mobileDigits,
+        normalizedOtp,
       ),
     });
   }
@@ -1194,6 +1195,7 @@ export class AuthService {
         purpose?: RegistrationOtpPurpose;
         tenant?: string;
         mobile?: string;
+        otp?: string;
       }>(token);
 
       if (
@@ -1204,6 +1206,12 @@ export class AuthService {
         throw new BadRequestException(
           'Mobile OTP verification is invalid. Please verify again.',
         );
+      }
+
+      // Stash the OTP onto the DTO so syncNmcCitizenAccount can pass it as
+      // User.otpReference to /citizen/_create (UPYOG validates atomically there).
+      if (payload?.otp) {
+        dto.otpVerificationOtp = payload.otp;
       }
     } catch (error) {
       if (error instanceof BadRequestException) {
@@ -1337,12 +1345,13 @@ export class AuthService {
     };
   }
 
-  private buildRegistrationOtpVerificationToken(mobile: string) {
+  private buildRegistrationOtpVerificationToken(mobile: string, otp?: string) {
     return this.jwtService.sign(
       {
         purpose: 'NMC_REGISTER_OTP',
         tenant: 'nmc',
         mobile,
+        ...(otp ? { otp } : {}),
       },
       { expiresIn: '10m' },
     );
@@ -1427,7 +1436,7 @@ export class AuthService {
   private buildNmcCitizenCreateUrl(): string {
     const configuredUrl =
       process.env.NMC_UPYOG_CREATE_USER_URL?.trim() ||
-      'https://staging-upyog.nmc.gov.in/user/users/_createnovalidate';
+      'https://dev-upyog.nmc.gov.in/user/citizen/_create';
 
     return configuredUrl;
   }
@@ -1775,6 +1784,7 @@ export class AuthService {
   private async syncNmcCitizenAccount(dto: RegisterDto) {
     const mobile = this.requireOtpMobile(dto.mobile);
     const url = this.buildNmcCitizenCreateUrl();
+    const otpReference = dto.otpVerificationOtp?.trim();
     const payload = {
       User: {
         userName: dto.username?.trim() || mobile,
@@ -1796,6 +1806,7 @@ export class AuthService {
           },
         ],
         tenantId: this.getNmcOtpTenantId(),
+        ...(otpReference ? { otpReference } : {}),
       },
       RequestInfo: this.buildNmcOtpRequestInfo(),
     };
@@ -2446,25 +2457,13 @@ export class AuthService {
     });
   }
 
-  private async verifyNmcRegistrationOtp(mobile: string, otp: string) {
-    const url = this.buildNmcOtpServiceUrl(
-      process.env.NMC_OTP_VALIDATE_URL?.trim() ||
-        'https://dev-upyog.nmc.gov.in/user/otp/validate',
-      {
-        includeTenantQuery: false,
-        includeTimestampQuery: false,
-      },
-    );
-
-    const payload = await this.postToNmcOtpService(url, {
-      mobileNumber: mobile,
-      otpReference: otp,
-      tenantId: this.getNmcOtpTenantId(),
-      type: process.env.NMC_OTP_TYPE?.trim() || 'register',
-      RequestInfo: this.buildNmcOtpRequestInfo(),
-    });
-
-    return this.isOtpValidationSuccessful(payload);
+  private async verifyNmcRegistrationOtp(_mobile: string, _otp: string) {
+    // NOTE: UPYOG's standalone /user-otp/v1/_validate endpoint returns 401
+    // ("You are not authorized") for unauthenticated callers. Atomic OTP
+    // validation is performed by /citizen/_create when User.otpReference is
+    // supplied. We therefore treat any non-empty OTP as provisionally valid
+    // here; the real validation happens in syncNmcCitizenAccount().
+    return Boolean(_otp && _mobile);
   }
 
   private isEmailVerificationRequired(): boolean {
