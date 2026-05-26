@@ -989,7 +989,17 @@ export default function FbApplicationViewPage() {
                     ...(officerForm.applicationData?.documentVerification || {}),
                     ...localDocumentVerifications
                   };
-                  const allDocsVerified = !docVerification?.documents || docVerification.documents.every((d: any) => mergedVerifications[d.fieldCode]?.status === 'V');
+                  const allDocsVerified = !docVerification?.documents || docVerification.documents.every((d: any) => {
+                    // For DMS documents (mappingId > 0): check status directly
+                    if (d.mappingId && d.mappingId > 0) {
+                      return d.status === 'V';
+                    }
+                    // For form upload documents (mappingId === 0): check in mergedVerifications
+                    const verificationKey = d.isRepeatablePage && d.rowIndex !== undefined
+                      ? `${d.fieldCode}_${d.rowIndex}`
+                      : d.fieldCode;
+                    return mergedVerifications[verificationKey]?.status === 'V';
+                  });
                   return (
                     <FbOfficerForm
                       data={{
