@@ -41,12 +41,12 @@ export type RoleDashboardConfig = {
 // ─────────────────────────────────────────────────────────────────────────────
 
 const DEFAULT_TABS: TabConfig[] = [
-  { key: 'pending',   label: 'Pending'    },
-  { key: 'forwarded', label: 'Forwarded'  },
-  { key: 'approved',  label: 'Approved'   },
-  { key: 'rejected',  label: 'Rejected'   },
-  { key: 'reverted',  label: 'Reverted'   },
-  { key: 'history',   label: 'History'    },
+  { key: 'pending', label: 'Pending' },
+  { key: 'forwarded', label: 'Forwarded' },
+  { key: 'approved', label: 'Approved' },
+  { key: 'rejected', label: 'Rejected' },
+  { key: 'reverted', label: 'Reverted' },
+  { key: 'history', label: 'History' },
 ];
 
 const DEFAULT_COLUMNS = ['submissionId', 'unitName', 'serviceName', 'department', 'receivedDate', 'statusLabel', 'dueAt', 'action'];
@@ -57,18 +57,18 @@ export const ROLE_CONFIG: Record<number, RoleDashboardConfig> = {
   3: {
     roleLabel: 'JD / DIC Officer',
     tabs: [
-      { key: 'pending',   label: 'Pending'   },
+      { key: 'pending', label: 'Pending' },
       { key: 'completed', label: 'Completed' },
-      { key: 'history',   label: 'History'   },
+      { key: 'history', label: 'History' },
     ],
     leftStats: [
-      { key: 'P',  label: 'Pending',   color: '#f59e0b' },
-      { key: 'F',  label: 'Forwarded', color: '#3b82f6' },
-      { key: 'A',  label: 'Approved',  color: '#10b981' },
-      { key: 'R',  label: 'Rejected',  color: '#ef4444' },
+      { key: 'P', label: 'Pending', color: '#f59e0b' },
+      { key: 'F', label: 'Forwarded', color: '#3b82f6' },
+      { key: 'A', label: 'Approved', color: '#10b981' },
+      { key: 'R', label: 'Rejected', color: '#ef4444' },
     ],
     quickLinks: [
-      { label: 'Open Inbox',  href: '/department/workflow',   icon: '📥' },
+      { label: 'Open Inbox', href: '/department/workflow', icon: '📥' },
       { label: 'Inspections', href: '/department/inspection', icon: '🔍' },
     ],
     tableColumns: DEFAULT_COLUMNS,
@@ -79,13 +79,13 @@ export const ROLE_CONFIG: Record<number, RoleDashboardConfig> = {
     roleLabel: 'AD DIC',
     tabs: DEFAULT_TABS,
     leftStats: [
-      { key: 'P',  label: 'Pending',   color: '#f59e0b' },
+      { key: 'P', label: 'Pending', color: '#f59e0b' },
       { key: 'FA', label: 'Fwd Approver', color: '#6366f1' },
-      { key: 'A',  label: 'Approved',  color: '#10b981' },
-      { key: 'R',  label: 'Rejected',  color: '#ef4444' },
+      { key: 'A', label: 'Approved', color: '#10b981' },
+      { key: 'R', label: 'Rejected', color: '#ef4444' },
     ],
     quickLinks: [
-      { label: 'Open Inbox',  href: '/department/workflow', icon: '📥' },
+      { label: 'Open Inbox', href: '/department/workflow', icon: '📥' },
     ],
     tableColumns: DEFAULT_COLUMNS,
   },
@@ -95,13 +95,13 @@ export const ROLE_CONFIG: Record<number, RoleDashboardConfig> = {
     roleLabel: 'DD DIC',
     tabs: DEFAULT_TABS,
     leftStats: [
-      { key: 'P',  label: 'Pending',   color: '#f59e0b' },
+      { key: 'P', label: 'Pending', color: '#f59e0b' },
       { key: 'FA', label: 'Fwd Approver', color: '#6366f1' },
-      { key: 'A',  label: 'Approved',  color: '#10b981' },
-      { key: 'R',  label: 'Rejected',  color: '#ef4444' },
+      { key: 'A', label: 'Approved', color: '#10b981' },
+      { key: 'R', label: 'Rejected', color: '#ef4444' },
     ],
     quickLinks: [
-      { label: 'Open Inbox',  href: '/department/workflow', icon: '📥' },
+      { label: 'Open Inbox', href: '/department/workflow', icon: '📥' },
     ],
     tableColumns: DEFAULT_COLUMNS,
   },
@@ -110,21 +110,21 @@ export const ROLE_CONFIG: Record<number, RoleDashboardConfig> = {
   7: {
     roleLabel: 'Nodal Officer',
     tabs: [
-      { key: 'pending',             label: 'Pending'            },
-      { key: 'forwarded',           label: 'Forwarded'          },
-      { key: 'forward_to_approver', label: 'Fwd to Approver'    },
-      { key: 'history',             label: 'History'            },
+      { key: 'pending', label: 'Pending' },
+      { key: 'forwarded', label: 'Forwarded' },
+      { key: 'forward_to_approver', label: 'Fwd to Approver' },
+      { key: 'history', label: 'History' },
     ],
     leftStats: [
-      { key: 'P',  label: 'Pending',      color: '#f59e0b' },
-      { key: 'F',  label: 'Forwarded',    color: '#3b82f6' },
+      { key: 'P', label: 'Pending', color: '#f59e0b' },
+      { key: 'F', label: 'Forwarded', color: '#3b82f6' },
       { key: 'FA', label: 'Fwd Approver', color: '#6366f1' },
-      { key: 'A',  label: 'Approved',     color: '#10b981' },
-      { key: 'RBI',label: 'Reverted',     color: '#f97316' },
+      { key: 'A', label: 'Approved', color: '#10b981' },
+      { key: 'RBI', label: 'Reverted', color: '#f97316' },
     ],
     quickLinks: [
-      { label: 'Open Inbox',    href: '/department/workflow',   icon: '📥' },
-      { label: 'Inspections',   href: '/department/inspection', icon: '🔍' },
+      { label: 'Open Inbox', href: '/department/workflow', icon: '📥' },
+      { label: 'Inspections', href: '/department/inspection', icon: '🔍' },
     ],
     tableColumns: ['submissionId', 'unitName', 'investorName', 'serviceName', 'receivedDate', 'statusLabel', 'dueAt', 'action'],
   },
@@ -133,12 +133,12 @@ export const ROLE_CONFIG: Record<number, RoleDashboardConfig> = {
   33: {
     roleLabel: 'Approver',
     tabs: [
-      { key: 'pending',  label: 'Pending Approvals' },
-      { key: 'approved', label: 'Approved'          },
-      { key: 'rejected', label: 'Rejected'          },
+      { key: 'pending', label: 'Pending Approvals' },
+      { key: 'approved', label: 'Approved' },
+      { key: 'rejected', label: 'Rejected' },
     ],
     leftStats: [
-      { key: 'P', label: 'Pending',  color: '#f59e0b' },
+      { key: 'P', label: 'Pending', color: '#f59e0b' },
       { key: 'A', label: 'Approved', color: '#10b981' },
       { key: 'R', label: 'Rejected', color: '#ef4444' },
     ],
@@ -153,7 +153,7 @@ export const ROLE_CONFIG: Record<number, RoleDashboardConfig> = {
     roleLabel: 'Content Approver',
     tabs: DEFAULT_TABS,
     leftStats: [
-      { key: 'P', label: 'Pending',  color: '#f59e0b' },
+      { key: 'P', label: 'Pending', color: '#f59e0b' },
       { key: 'A', label: 'Approved', color: '#10b981' },
       { key: 'R', label: 'Rejected', color: '#ef4444' },
     ],
@@ -163,24 +163,40 @@ export const ROLE_CONFIG: Record<number, RoleDashboardConfig> = {
     tableColumns: DEFAULT_COLUMNS,
   },
 
+  // ── Supervisor (role 254) ────────────────────────────────────────────────
+  254: {
+    roleLabel: 'Supervisor',
+    tabs: DEFAULT_TABS,
+    leftStats: [
+      { key: 'P', label: 'Pending', color: '#f59e0b' },
+      { key: 'F', label: 'Forwarded', color: '#3b82f6' },
+      { key: 'A', label: 'Approved', color: '#10b981' },
+      { key: 'R', label: 'Rejected', color: '#ef4444' },
+    ],
+    quickLinks: [
+      { label: 'Open Inbox', href: '/department/workflow', icon: '📥' },
+    ],
+    tableColumns: ['submissionId', 'unitName', 'investorName', 'serviceName', 'receivedDate', 'statusLabel', 'dueAt', 'action'],
+  },
+
   // ── Marriage Registrar (role 260) ─────────────────────────────────────
   260: {
     roleLabel: 'Marriage Registrar',
     tabs: [
-      { key: 'pending',   label: 'Pending Action'    },
-      { key: 'forwarded', label: 'Forwarded'          },
-      { key: 'reverted',  label: 'Sent Back by DO'    },
-      { key: 'rejected',  label: 'Rejected'           },
-      { key: 'approved',  label: 'Approved'           },
-      { key: 'history',   label: 'Certificates Issued'},
+      { key: 'pending', label: 'Pending Action' },
+      { key: 'forwarded', label: 'Forwarded' },
+      { key: 'reverted', label: 'Sent Back by DO' },
+      { key: 'rejected', label: 'Rejected' },
+      { key: 'approved', label: 'Approved' },
+      { key: 'history', label: 'Certificates Issued' },
     ],
     leftStats: [
-      { key: 'P',   label: 'Pending Action',      color: '#b91c1c' },
-      { key: 'F',   label: 'Forwarded',            color: '#b91c1c' },
-      { key: 'RBI', label: 'Sent Back by DO',      color: '#b91c1c' },
-      { key: 'R',   label: 'Rejected',             color: '#b91c1c' },
-      { key: 'A',   label: 'Approved',             color: '#b91c1c' },
-      { key: 'CI',  label: 'Certificates Issued',  color: '#b91c1c' },
+      { key: 'P', label: 'Pending Action', color: '#b91c1c' },
+      { key: 'F', label: 'Forwarded', color: '#b91c1c' },
+      { key: 'RBI', label: 'Sent Back by DO', color: '#b91c1c' },
+      { key: 'R', label: 'Rejected', color: '#b91c1c' },
+      { key: 'A', label: 'Approved', color: '#b91c1c' },
+      { key: 'CI', label: 'Certificates Issued', color: '#b91c1c' },
     ],
     quickLinks: [],
     tableColumns: DEFAULT_COLUMNS,
@@ -190,20 +206,20 @@ export const ROLE_CONFIG: Record<number, RoleDashboardConfig> = {
   261: {
     roleLabel: 'Divisional Verifier',
     tabs: [
-      { key: 'pending',   label: 'Pending Action'    },
-      { key: 'forwarded', label: 'Forwarded'          },
-      { key: 'reverted',  label: 'Sent Back by DO'    },
-      { key: 'rejected',  label: 'Rejected'           },
-      { key: 'approved',  label: 'Approved'           },
-      { key: 'history',   label: 'Certificates Issued'},
+      { key: 'pending', label: 'Pending Action' },
+      { key: 'forwarded', label: 'Forwarded' },
+      { key: 'reverted', label: 'Sent Back by DO' },
+      { key: 'rejected', label: 'Rejected' },
+      { key: 'approved', label: 'Approved' },
+      { key: 'history', label: 'Certificates Issued' },
     ],
     leftStats: [
-      { key: 'P',   label: 'Pending Action',      color: '#b91c1c' },
-      { key: 'F',   label: 'Forwarded',            color: '#b91c1c' },
-      { key: 'RBI', label: 'Sent Back by DO',      color: '#b91c1c' },
-      { key: 'R',   label: 'Rejected',             color: '#b91c1c' },
-      { key: 'A',   label: 'Approved',             color: '#b91c1c' },
-      { key: 'CI',  label: 'Certificates Issued',  color: '#b91c1c' },
+      { key: 'P', label: 'Pending Action', color: '#b91c1c' },
+      { key: 'F', label: 'Forwarded', color: '#b91c1c' },
+      { key: 'RBI', label: 'Sent Back by DO', color: '#b91c1c' },
+      { key: 'R', label: 'Rejected', color: '#b91c1c' },
+      { key: 'A', label: 'Approved', color: '#b91c1c' },
+      { key: 'CI', label: 'Certificates Issued', color: '#b91c1c' },
     ],
     quickLinks: [],
     tableColumns: DEFAULT_COLUMNS,
@@ -218,7 +234,7 @@ export function getRoleConfig(roleId: number): RoleDashboardConfig {
       roleLabel: `Officer (Role ${roleId})`,
       tabs: DEFAULT_TABS,
       leftStats: [
-        { key: 'P', label: 'Pending',  color: '#f59e0b' },
+        { key: 'P', label: 'Pending', color: '#f59e0b' },
         { key: 'A', label: 'Approved', color: '#10b981' },
         { key: 'R', label: 'Rejected', color: '#ef4444' },
       ],
