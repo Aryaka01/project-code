@@ -46,6 +46,11 @@ export class RegisterDto {
   @IsString()
   otpVerificationToken?: string;
 
+  
+  // Populated internally by AuthService after verifying otpVerificationToken;
+  // not part of the public API. Used to forward the OTP to /citizen/_create.
+  otpVerificationOtp?: string;
+
   @IsOptional()
   @IsString()
   @MaxLength(255)

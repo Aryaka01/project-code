@@ -2,6 +2,9 @@ const NMC_CITIZEN_LOGIN_PATH = "/upyog-ui/citizen/login";
 const NMC_DEPARTMENT_LOGIN_PATH = "/upyog-ui/employee/user/login";
 const NMC_BASE_PATH = "/nmc";
 const NMC_HOST_SUFFIX = ".nmc.gov.in";
+const NMC_DEV_UPYOG_ORIGIN = "https://dev-upyog.nmc.gov.in";
+const NMC_STAGING_UPYOG_ORIGIN = "https://staging-upyog.nmc.gov.in";
+const NMC_PRODUCTION_UPYOG_ORIGIN = "https://mynashik.nmc.gov.in";
 
 const LOCAL_HOSTNAMES = new Set(["localhost", "127.0.0.1", "::1", "[::1]"]);
 
@@ -69,6 +72,10 @@ function normalizePathname(pathname?: string | null): string {
 function normalizeProtocol(protocol?: string | null): string {
   const trimmed = String(protocol || "").trim().replace(/:$/, "");
   return trimmed || "https";
+}
+
+function normalizeEnvironment(value?: string | null): string {
+  return String(value || "").trim().toLowerCase();
 }
 
 function resolveOrigin(options: NmcRoutingOptions = {}): string | null {
@@ -162,6 +169,66 @@ export function shouldUseExternalNmcLogin(
   return shouldUseNmcTenant(options);
 }
 
+function resolveConfiguredNmcUpyogOrigin(): string | null {
+  const configuredValue =
+    process.env.NEXT_PUBLIC_NMC_UPYOG_ORIGIN?.trim() ||
+    process.env.NEXT_PUBLIC_NMC_UPYOG_LOGIN_URL?.trim() ||
+    "";
+  const parsed = parseUrlLike(configuredValue);
+
+  return parsed?.origin || null;
+}
+
+export function resolveNmcUpyogOrigin(
+  options: NmcRoutingOptions = {},
+): string | null {
+  const configuredOrigin = resolveConfiguredNmcUpyogOrigin();
+  if (configuredOrigin) {
+    return configuredOrigin;
+  }
+
+  const origin = resolveOrigin(options);
+
+  if (origin && isLocalHost(origin)) {
+    return null;
+  }
+
+  const hostname = normalizeHostname(options.host || origin);
+  if (isLocalHost(hostname)) {
+    return null;
+  }
+
+  if (hostname === "mynashik.nmc.gov.in") {
+    return NMC_PRODUCTION_UPYOG_ORIGIN;
+  }
+
+  if (hostname === "staging-upyog.nmc.gov.in") {
+    return NMC_STAGING_UPYOG_ORIGIN;
+  }
+
+  if (hostname === "dev-upyog.nmc.gov.in") {
+    return NMC_DEV_UPYOG_ORIGIN;
+  }
+
+  const environment = normalizeEnvironment(
+    process.env.NEXT_PUBLIC_ENVIRONMENT,
+  );
+
+  if (environment === "production" || environment === "prod") {
+    return NMC_PRODUCTION_UPYOG_ORIGIN;
+  }
+
+  if (environment === "staging" || environment === "stage") {
+    return NMC_STAGING_UPYOG_ORIGIN;
+  }
+
+  if (isNmcHost(hostname) && origin) {
+    return origin;
+  }
+
+  return NMC_DEV_UPYOG_ORIGIN;
+}
+
 export function resolveNmcCitizenLoginUrl(
   options: NmcRoutingOptions = {},
 ): string {
@@ -171,12 +238,12 @@ export function resolveNmcCitizenLoginUrl(
     return buildNmcLocalLoginPath(locale, options);
   }
 
-  const origin = resolveOrigin(options);
-  if (!origin) {
+  const upyogOrigin = resolveNmcUpyogOrigin(options);
+  if (!upyogOrigin) {
     return buildNmcLocalLoginPath(locale, options);
   }
 
-  return `${origin}${NMC_CITIZEN_LOGIN_PATH}`;
+  return `${upyogOrigin}${NMC_CITIZEN_LOGIN_PATH}`;
 }
 
 export function resolveNmcDepartmentLoginUrl(
@@ -188,10 +255,10 @@ export function resolveNmcDepartmentLoginUrl(
     return buildNmcLocalLoginPath(locale, options);
   }
 
-  const origin = resolveOrigin(options);
-  if (!origin) {
+  const upyogOrigin = resolveNmcUpyogOrigin(options);
+  if (!upyogOrigin) {
     return buildNmcLocalLoginPath(locale, options);
   }
 
-  return `${origin}${NMC_DEPARTMENT_LOGIN_PATH}`;
+  return `${upyogOrigin}${NMC_DEPARTMENT_LOGIN_PATH}`;
 }

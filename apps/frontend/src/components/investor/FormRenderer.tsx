@@ -778,6 +778,22 @@ export function FormRenderer({
     }, []);
 
     const [activePageIndex, setActivePageIndex] = useState(initialPageIndex);
+    const didMountRef = useRef(false);
+
+    useEffect(() => {
+        if (typeof window === 'undefined') return;
+        if (!didMountRef.current) {
+            didMountRef.current = true;
+            return;
+        }
+
+        window.requestAnimationFrame(() => {
+            window.scrollTo({ top: 0, left: 0, behavior: 'smooth' });
+            document.documentElement.scrollTop = 0;
+            document.body.scrollTop = 0;
+        });
+    }, [activePageIndex]);
+
     // Track which pages have been completed (saved & next'd). Pre-fill based on initialPageIndex.
     const [completedPages, setCompletedPages] = useState<Set<number>>(
         () => new Set(Array.from({ length: initialPageIndex }, (_, i) => i))
@@ -1956,17 +1972,21 @@ export function FormRenderer({
                 if (pluginResult instanceof Promise) {
                     // Handle async plugin result
                     pluginResult.then((asyncResult) => {
-                        setValues(current => {
-                            const updated = { ...current };
-                            applyPluginResult(asyncResult, updated);
-                            return updated;
-                        });
+                        if (asyncResult && typeof asyncResult === 'object') {
+                            setValues(current => {
+                                const updated = { ...current };
+                                Object.assign(updated, asyncResult);
+                                return updated;
+                            });
+                        }
                     }).catch((error) => {
                         console.error('[FormRenderer] Plugin async error:', error);
                     });
                 } else {
                     // Handle sync plugin result
-                    applyPluginResult(pluginResult, next);
+                    if (pluginResult && typeof pluginResult === 'object') {
+                        Object.assign(next, pluginResult);
+                    }
                 }
             }
 
@@ -2020,7 +2040,12 @@ export function FormRenderer({
     const onNext = async () => {
         if (readOnly) {
             if (isLastPage) onCancel();
-            else setActivePageIndex(p => p + 1);
+            else {
+                setActivePageIndex(p => p + 1);
+                if (typeof window !== 'undefined') {
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                }
+            }
             return;
         }
         const isValid = ensurePagesValidThrough(activePageIndex);
@@ -2046,6 +2071,9 @@ export function FormRenderer({
 
         setCompletedPages(prev => new Set(prev).add(activePageIndex));
         setActivePageIndex(p => p + 1);
+        if (typeof window !== 'undefined') {
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
         setTouched(new Set());
         setErrors({});
     };

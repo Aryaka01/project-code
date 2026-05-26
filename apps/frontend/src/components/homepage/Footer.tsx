@@ -1,6 +1,7 @@
 "use client";
 
 import "./footer.css";
+import { imgPath } from '@/lib/imgPath';
 
 type FooterProps = {
   tenantTheme?: string;
@@ -11,7 +12,7 @@ export default function Footer({ tenantTheme = "default" }: FooterProps) {
     <footer className="footer">
       <div className="footer-top">
         <div className="contact">
-          <img src="/img/logo-footer.png" alt="NMC" className="w-auto h-auto" />
+          <img src={imgPath('/img/logo-footer.png')} alt="NMC" className="w-auto h-auto" />
         </div>
 
         <div className="contact-us">
@@ -33,16 +34,16 @@ export default function Footer({ tenantTheme = "default" }: FooterProps) {
         <div className="social-links">
           <h2>Follow Us</h2>
           <a href="#" rel="noopener noreferrer" className="me-2">
-            <img src="/img/socialmedia/facebook.png" alt="Facebook" className="w-auto h-auto" />
+            <img src={imgPath('/img/socialmedia/facebook.png')} alt="Facebook" className="w-auto h-auto" />
           </a>
           <a href="#" rel="noopener noreferrer" className="me-2">
-            <img src="/img/socialmedia/twitter.png" alt="Twitter" className="w-auto h-auto" />
+            <img src={imgPath('/img/socialmedia/twitter.png')} alt="Twitter" className="w-auto h-auto" />
           </a>
           <a href="#" rel="noopener noreferrer" className="me-2">
-            <img src="/img/socialmedia/youtube.png" alt="YouTube" className="w-auto h-auto" />
+            <img src={imgPath('/img/socialmedia/youtube.png')} alt="YouTube" className="w-auto h-auto" />
           </a>
           <a href="#" rel="noopener noreferrer">
-            <img src="/img/socialmedia/instagram.png" alt="Instagram" className="w-auto h-auto" />
+            <img src={imgPath('/img/socialmedia/instagram.png')} alt="Instagram" className="w-auto h-auto" />
           </a>
         </div>
       </div>

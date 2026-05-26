@@ -2,6 +2,7 @@
 
 import React, { useState, useMemo, useEffect } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
+import Link from 'next/link';
 import { Download, Search, ArrowLeft, CheckCircle2, Building2, Clock, Shield, ChevronUp, ChevronDown } from 'lucide-react';
 import { CgFileDocument } from 'react-icons/cg';
 import jsPDF from 'jspdf';
@@ -657,12 +658,12 @@ export default function KyaApprovalsPage() {
                                                                         </td>
                                                                         <td className="align-middle small">{item.legal_provision || 'NA'}</td>
                                                                         <td className="align-middle text-center">
-                                                                            <a
+                                                                            <Link
                                                                                 href="/en/login"
                                                                                 className="btn btn-sm btn-primary"
                                                                             >
                                                                                 Apply
-                                                                            </a>
+                                                                            </Link>
                                                                         </td>
                                                                     </tr>
                                                                 ))}

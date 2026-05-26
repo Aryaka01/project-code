@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { imgPath } from '@/lib/imgPath';
 import { useAuth } from '@/hooks/useAuth';
 import { Link } from '@/navigation';
 import { usePathname, useRouter } from "@/navigation";
@@ -68,7 +69,7 @@ export default function Header() {
         {/* Left section */}
         <div className="flex items-center gap-2">
           <img
-            src="/img/indian-flag.png"
+            src={imgPath('/img/indian-flag.png')}
             alt="Indian Flag"
             className="w-4 h-3 object-cover"
           />
@@ -113,7 +114,7 @@ export default function Header() {
         {/* Left: Search */}
         <a href="/" className="flex items-center gap-2">
           <img
-            src="/img/logo-nmc.jpg"
+            src={imgPath('/img/logo-nmc.jpg')}
             alt="Indian Flag"
             className="object-cover"
           />

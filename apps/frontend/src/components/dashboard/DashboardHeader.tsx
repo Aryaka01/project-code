@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useRef, useEffect } from "react";
+import { imgPath } from '@/lib/imgPath';
 import { usePathname } from "next/navigation";
 import { Link } from "@/navigation";
 import Image from "next/image";
@@ -341,7 +342,7 @@ export default function DashboardHeader() {
         <div className="d-flex align-items-center">
           <Link href="/" prefetch>
             <Image
-              src="/img/logo-main.svg"
+              src={imgPath('/img/logo-main.svg')}
               alt="Invest Uttarakhand"
               width={120}
               height={54}

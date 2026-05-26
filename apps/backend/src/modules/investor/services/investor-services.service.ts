@@ -1967,32 +1967,73 @@ export class InvestorServicesService {
       }),
     ]);
 
-    // Batch-fetch CHALLAN audit entries for all submission IDs
-    const challanAudits = await this.prisma.tWorkflowAudit.findMany({
+    // Fetch booked/accepted/reschedule-requested appointments from t_appointments
+    const appointments = await this.prisma.appointment.findMany({
       where: {
-        forwardLevel: { applicationId: { in: appIds.map(id => BigInt(id)) } },
-        actionCode: 'CHALLAN',
+        submissionId: { in: appIds.map(id => BigInt(id)) },
+        status: { in: ['BOOKED', 'ACCEPTED', 'RESCHEDULE_REQUESTED'] },
       },
-      orderBy: { createdAt: 'desc' },
+      orderBy: { bookedAt: 'desc' },
       select: {
-        payload: true,
-        forwardLevel: { select: { applicationId: true } },
+        id: true,
+        submissionId: true,
+        serviceId: true,
+        processCode: true,
+        appointmentDate: true,
+        startTime: true,
+        endTime: true,
+        venue: true,
+        remarks: true,
+        status: true,
       },
     });
 
-    // Build a map: applicationId → first found summary
-    const appointmentSummaryMap = new Map<number, string>();
-    for (const audit of challanAudits) {
-      const appId = Number(audit.forwardLevel?.applicationId);
-      if (appointmentSummaryMap.has(appId)) continue; // already have latest
-      const payload = (audit.payload || {}) as Record<string, any>;
-      // Use appointment date (UK-FCL-04060_0) and venue (UK-FCL-04275_0)
-      const dateVal = payload['UK-FCL-04060_0'];
-      const venueVal = payload['UK-FCL-04275_0'];
-      const parts: string[] = [];
-      if (dateVal) parts.push(String(dateVal));
-      if (venueVal) parts.push(String(venueVal));
-      if (parts.length > 0) appointmentSummaryMap.set(appId, `📅 ${parts.join(' | ')}`);
+    // Build appointment data map: submissionId → appointment details
+    const appointmentDataMap = new Map<number, any>();
+    for (const appt of appointments) {
+      const sid = Number(appt.submissionId);
+      if (appointmentDataMap.has(sid)) continue; // keep latest only
+      appointmentDataMap.set(sid, {
+        id: appt.id,
+        appointmentDate: appt.appointmentDate?.toISOString?.()?.split('T')[0] || '',
+        startTime: appt.startTime,
+        endTime: appt.endTime,
+        venue: appt.venue || null,
+        remarks: appt.remarks || null,
+        status: appt.status,
+        popupMessage: null, // will be filled below
+      });
+    }
+
+    // Fetch popupMessage from workflow configs for relevant services
+    const appointmentServiceIds = [...new Set(appointments.map(a => a.serviceId))];
+    if (appointmentServiceIds.length > 0) {
+      const wfConfigs = await this.prisma.workflowConfiguration.findMany({
+        where: {
+          serviceId: { in: appointmentServiceIds },
+          status: 'PUBLISHED',
+        },
+        select: { serviceId: true, configuration: true },
+      });
+      const popupMessageMap = new Map<string, string>();
+      for (const wf of wfConfigs) {
+        const config = wf.configuration as any;
+        const processes = config?.processes || [];
+        for (const proc of processes) {
+          if (proc.requiresAppointment && proc.appointmentConfig?.popupMessage) {
+            if (wf.serviceId) popupMessageMap.set(wf.serviceId, proc.appointmentConfig.popupMessage);
+            break;
+          }
+        }
+      }
+      // Inject popupMessage into appointment data
+      for (const appt of appointments) {
+        const sid = Number(appt.submissionId);
+        const data = appointmentDataMap.get(sid);
+        if (data && !data.popupMessage && appt.serviceId) {
+          data.popupMessage = popupMessageMap.get(appt.serviceId) || null;
+        }
+      }
     }
 
     const serviceMap = new Map(
@@ -2009,6 +2050,7 @@ export class InvestorServicesService {
     return submissions.map(sub => {
       const statusCode = String(sub.applicationStatus || '').toUpperCase();
       const hasPendingPayment = pendingPayments.some(p => p.applicationId === Number(sub.submissionId));
+      const apptData = appointmentDataMap.get(Number(sub.submissionId)) || null;
       return {
         submissionId: sub.submissionId.toString(),
         serviceCode: sub.serviceId,
@@ -2018,7 +2060,7 @@ export class InvestorServicesService {
         statusLabel: actionLabelMap.get(statusCode) || statusCode,
         submittedOn: sub.applicationCreatedDate,
         pendingPayment: hasPendingPayment,
-        appointmentSummary: appointmentSummaryMap.get(Number(sub.submissionId)) || null,
+        appointmentData: apptData,
       };
     });
   }

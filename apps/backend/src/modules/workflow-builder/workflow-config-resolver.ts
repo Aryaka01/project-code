@@ -26,6 +26,17 @@ export interface ForkJoinMetadata {
   branchProcessCodes?: string[]; // For FORK: processes that start parallel branches
 }
 
+export interface AppointmentConfigJSON {
+  startTime: string;          // e.g., "09:00"
+  endTime: string;            // e.g., "17:00"
+  slotDurationMinutes: number; // e.g., 30
+  maxPerSlot: number;          // e.g., 3
+  workingDays: number[];       // e.g., [1,2,3,4,5] (Mon-Fri, ISO weekday)
+  defaultVenue?: string;       // Pre-filled venue
+  appointmentFields?: string[]; // Form field codes to show in appointment section
+  popupMessage?: string;       // Message shown to applicant in appointment popup
+}
+
 export interface WorkflowProcessJSON {
   processCode: string;
   stepOrder: number;
@@ -42,6 +53,8 @@ export interface WorkflowProcessJSON {
   canVerifyDocument: boolean;
   canRevertToApplicant: boolean;
   allowPaymentDemand: boolean;
+  requiresAppointment?: boolean;
+  appointmentConfig?: AppointmentConfigJSON | null;
   /**
    * List of processCodes whose submitted form data should be shown to this step's officer.
    * Empty array = don't show any previous forms. Each entry is a processCode (e.g. 'P_001').

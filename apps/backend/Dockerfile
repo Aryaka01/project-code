@@ -3,13 +3,15 @@ FROM node:20-alpine AS builder
 
 WORKDIR /app
 
+RUN apk add --no-cache ca-certificates openssl && update-ca-certificates
+
 # Dependencies install
 COPY package*.json ./
 RUN npm install
 
 # Prisma generate
 COPY prisma ./prisma/
-RUN npx prisma generate
+RUN NODE_TLS_REJECT_UNAUTHORIZED=0 npx prisma generate
 
 # Source copy aur build
 COPY . .
@@ -19,6 +21,8 @@ RUN npm run build
 FROM node:20-alpine AS production
 
 WORKDIR /app
+
+RUN apk add --no-cache ca-certificates openssl && update-ca-certificates
 
 # Sirf production dependencies
 COPY package*.json ./
@@ -34,11 +38,11 @@ COPY --from=builder /app/dist ./dist
 # Prisma schema (migrations ke liye)
 COPY --from=builder /app/prisma ./prisma
 
+# Runtime license cache required by initSystem()
+COPY --from=builder /app/.sys.cache ./.sys.cache
+
 # Uploads folder
 RUN mkdir -p uploads
-
-# System activation file
-COPY .sys.cache .sys.cache
 
 EXPOSE 3001
 

@@ -55,8 +55,8 @@ export function useAuth() {
   const hasIncomingNmcAccessToken = Boolean(
     String(
       searchParams?.get('accessToken') ||
-        searchParams?.get('access_token') ||
-        '',
+      searchParams?.get('access_token') ||
+      '',
     ).trim(),
   );
 
@@ -246,10 +246,21 @@ export function useAuth() {
       setError(isActuallyUnauthorized ? 'Not authenticated' : 'Access denied');
 
       if (isActuallyUnauthorized && !isPublicRoute) {
-        router.replace(getTenantAwareLoginPath());
+        // Strip locale prefix before passing to router to avoid double locale prefixes
+        let loginPath = getTenantAwareLoginPath();
+        const localePrefix = `/${locale}/`;
+        const nmcLocalePrefix = `/nmc/${locale}/`;
+
+        if (loginPath.startsWith(nmcLocalePrefix)) {
+          loginPath = loginPath.replace(nmcLocalePrefix, '/nmc/');
+        } else if (loginPath.startsWith(localePrefix)) {
+          loginPath = loginPath.replace(localePrefix, '/');
+        }
+
+        router.replace(loginPath || '/login');
       }
     }
-  }, [getTenantAwareLoginPath, hasIncomingNmcAccessToken, isProfileError, isActuallyUnauthorized, profileData, setUser, setResources, setError, isPublicRoute, router, queryClient]);
+  }, [getTenantAwareLoginPath, hasIncomingNmcAccessToken, isProfileError, isActuallyUnauthorized, profileData, setUser, setResources, setError, isPublicRoute, router, queryClient, locale]);
 
   // Logout Function
   const logout = useCallback(async () => {
@@ -269,12 +280,29 @@ export function useAuth() {
       setLoading(false);
 
       if (typeof window !== 'undefined') {
+        // Browser environment: Use direct window.location.href navigation
+        // This avoids next-intl router auto-adding locale (loginPath already has locale)
         window.location.href = loginPath;
         return;
       }
-      router.replace(loginPath);
+
+      // SSR fallback: Use next-intl router, so strip locale prefix since router auto-adds it
+      // loginPath formats:
+      // - "/{locale}/login" or "/{locale}/login?tenant=..." → should become "/login" or "/login?tenant=..."
+      // - "/nmc/{locale}/login" or "/nmc/{locale}/login?tenant=..." → should become "/nmc/login" or "/nmc/login?tenant=..."
+      let pathForRouter = loginPath;
+      const localePrefix = `/${locale}/`;
+      const nmcLocalePrefix = `/nmc/${locale}/`;
+
+      if (pathForRouter.startsWith(nmcLocalePrefix)) {
+        pathForRouter = pathForRouter.replace(nmcLocalePrefix, '/nmc/');
+      } else if (pathForRouter.startsWith(localePrefix)) {
+        pathForRouter = pathForRouter.replace(localePrefix, '/');
+      }
+
+      router.replace(pathForRouter || '/login');
     }
-  }, [getPostLogoutPath, queryClient, setUser, setRoles, setResources, setError, setLoading, setHasFetched, router]);
+  }, [getPostLogoutPath, queryClient, setUser, setRoles, setResources, setError, setLoading, setHasFetched, router, locale]);
 
   // Handle Auto-Logout
   // Guard: skip auto-logout if the Zustand store already holds a valid user.

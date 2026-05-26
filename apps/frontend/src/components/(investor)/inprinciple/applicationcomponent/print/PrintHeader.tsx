@@ -1,4 +1,5 @@
 import React from 'react';
+import { imgPath } from '@/lib/imgPath';
 
 type PrintHeaderProps = {
   unitName: string;
@@ -10,12 +11,12 @@ export default function PrintHeader({ unitName, submissionId, statusLabel }: Pri
   return (
     <div className="print-header">
       <div className="print-header-main">
-        <img src="/uk-logo.png" alt="Uttarakhand Logo" className="print-logo" />
+        <img src={imgPath('/uk-logo.png')} alt="Uttarakhand Logo" className="print-logo" />
         <div className="print-header-text">
           <div className="print-title">Uttarakhand Single Window Clearance System</div>
           <div className="print-subtitle">Govt. of Uttarakhand</div>
         </div>
-        <img src="/img/departments/msme.png" alt="MSME Logo" className="print-logo" />
+        <img src={imgPath('/img/departments/msme.png')} alt="MSME Logo" className="print-logo" />
       </div>
 
       <div className="print-divider" />

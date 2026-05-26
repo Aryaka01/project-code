@@ -1,6 +1,7 @@
 'use client'
 
 import React, { useState, useEffect } from 'react'
+import { imgPath } from '@/lib/imgPath';
 import { useTranslations } from 'next-intl'
 
 const AUTO_SCROLL_INTERVAL = 3000
@@ -135,14 +136,14 @@ const Testimonials = () => {
               className="swiper-button-testmonials-prev"
               onClick={handlePrev}
             >
-              <img src="/img/testimonials/arrow-lft.png" alt="Previous" />
+              <img src={imgPath('/img/testimonials/arrow-lft.png')} alt="Previous" />
             </div>
 
             <div
               className="swiper-button-testmonials-next"
               onClick={handleNext}
             >
-              <img src="/img/testimonials/arrow-rgt.png" alt="Next" />
+              <img src={imgPath('/img/testimonials/arrow-rgt.png')} alt="Next" />
             </div>
           </div>
         </div>
@@ -172,7 +173,7 @@ const Testimonials = () => {
                       }}
                     />
                     <img
-                      src="/img/icons/icon-quote.svg"
+                      src={imgPath('/img/icons/icon-quote.svg')}
                       alt="Quote"
                       width={50}
                       height={50}

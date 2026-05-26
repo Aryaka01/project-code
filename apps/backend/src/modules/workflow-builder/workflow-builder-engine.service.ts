@@ -326,17 +326,6 @@ export class WorkflowBuilderEngineService {
         ? (V2_TO_SUB_STATUS[actionCode.toUpperCase()] || 'A')
         : (actionCode.toUpperCase() === 'REVERT' || actionCode.toUpperCase() === 'RBI' ? 'F' : (V2_TO_SUB_STATUS[actionCode.toUpperCase()] || 'F'));
 
-    // ─── Save Application Data (Officer Form Fields) ─────────────────────
-    if (applicationData && Object.keys(applicationData).length > 0) {
-      await this.saveSubmissionData({
-        applicationId: instance.applicationId,
-        serviceId: instance.configuration.serviceId || '',
-        departmentId: instance.departmentId,
-        userId: actorUserId,
-        formData: applicationData,
-      });
-    }
-
     // ─── Handle Payment Demand Generation ────────────────────────────────
     let finalSubStatus = subStatus;
 

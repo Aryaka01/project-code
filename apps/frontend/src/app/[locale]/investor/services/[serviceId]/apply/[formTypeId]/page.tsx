@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { imgPath } from '@/lib/imgPath';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { Skeleton } from 'primereact/skeleton';
 import { Toast } from 'primereact/toast';
@@ -1015,7 +1016,7 @@ export default function ApplicationFormPage() {
                             </p>
                         </div>
                         {user?.tenantSlug === 'nmc' && (
-                            <img src="/img/line-art.png" alt="Invest Uttarakhand" className="" />
+                            <img src={imgPath('/img/line-art.png')} alt="Invest Uttarakhand" className="" />
                         )}
                     </div>
                     <div>

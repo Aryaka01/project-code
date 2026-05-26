@@ -233,9 +233,8 @@ export default function DocumentUploadPage() {
       formPayload.append("scheme_code", schemeCode);
       formPayload.append("version", version.replace("v", ""));
 
-      await fetch("/applications/documents/upload", {
-        method: "POST",
-        body: formPayload,
+      await apiClient.post("/applications/documents/upload", formPayload, {
+        headers: { 'Content-Type': 'multipart/form-data' },
       });
 
       toastRef.current?.show({

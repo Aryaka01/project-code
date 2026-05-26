@@ -2860,6 +2860,35 @@ model WorkflowConfiguration {
   @@map("wf_configurations")
 }
 
+model Appointment {
+  id           Int     @id @default(autoincrement())
+  tenantId     Int     @map("tenant_id")
+  submissionId BigInt  @map("submission_id")
+  serviceId    String  @map("service_id") @db.VarChar(20)
+  departmentId Int?    @map("department_id")
+  processCode  String? @map("process_code") @db.VarChar(20)
+
+  appointmentDate DateTime @map("appointment_date") @db.Date
+  startTime       String   @map("start_time") @db.VarChar(5) // e.g., "09:00"
+  endTime         String   @map("end_time") @db.VarChar(5) // e.g., "09:30"
+  venue           String?
+  remarks         String?
+
+  status      String    @default("BOOKED") @db.VarChar(20) // BOOKED, CANCELLED, COMPLETED, RESCHEDULED
+  bookedAt    DateTime  @default(now()) @map("booked_at")
+  bookedBy    BigInt    @map("booked_by_user_id")
+  cancelledAt DateTime? @map("cancelled_at")
+  cancelledBy BigInt?   @map("cancelled_by_user_id")
+
+  applicantName String? @map("applicant_name")
+  unitName      String? @map("unit_name")
+
+  @@index([serviceId, appointmentDate, status])
+  @@index([submissionId])
+  @@index([tenantId, departmentId, appointmentDate])
+  @@map("t_appointments")
+}
+
 enum user_type {
   INVESTOR
   DEPARTMENT

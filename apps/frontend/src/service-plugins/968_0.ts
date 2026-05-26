@@ -46,6 +46,36 @@ const DEFAULT_INVITATION_YES_VALUE = '3048';
 const APPLICANT_NAME_FIELD = 'UK-FCL-04059_0';
 
 /**
+ * English to Marathi Translation
+ */
+const englishToMarathi = async (text: string, signal?: AbortSignal): Promise<string> => {
+  if (!text) return "";
+  const url = `https://inputtools.google.com/request?text=${encodeURIComponent(
+    text
+  )}&itc=mr-t-i0-und&num=1`;
+
+  try {
+    const response = await fetch(url, { signal });
+    const data = await response.json();
+
+    if (data[0] === "SUCCESS") {
+      return data[1][0][1][0];
+    }
+    return text;
+  } catch (err: any) {
+    if (err.name === "AbortError") return "";
+    return text;
+  }
+};
+
+const MARATHI_TRANSLATION_MAP: Record<string, string> = {
+  'UK-FCL-03285_0': 'UK-FCL-04330_0', // Full Name -> Name in Marathi
+  'UK-FCL-03050_0': 'UK-FCL-04332_0', // Residential Address -> Residential Address in Marathi
+  'UK-FCL-03281_0': 'UK-FCL-04333_0', // Residential Address -> Residential Address in Marathi
+  'UK-FCL-03265_0': 'UK-FCL-04331_0', // Permanent Address -> Permanent Address in Marathi
+};
+
+/**
  * Normalize select / multiselect value
  */
 function normalize(value: unknown): string {
@@ -341,6 +371,41 @@ function parseWitnessAgeValue(value: unknown): number | undefined {
   return Number.isFinite(numeric) ? numeric : undefined;
 }
 
+function getFieldCodeParts(fieldCode: unknown) {
+  const raw = String(fieldCode || '').trim();
+  const match = raw.match(/^(.+?-)(\d+)(_0)$/);
+  if (!match) return null;
+  return {
+    prefix: match[1],
+    number: Number(match[2]),
+    suffix: match[3],
+    digits: match[2].length,
+  };
+}
+
+function getAdjacentFieldCodes(fieldCode: unknown, offsets: number[]) {
+  const parts = getFieldCodeParts(fieldCode);
+  if (!parts) return [];
+  return offsets
+    .map((offset) => {
+      const nextNumber = parts.number + offset;
+      if (nextNumber <= 0) return null;
+      return `${parts.prefix}${String(nextNumber).padStart(parts.digits, '0')}${parts.suffix}`;
+    })
+    .filter((code): code is string => Boolean(code));
+}
+
+function findNearbyDateValue(fieldCode: unknown, values: Record<string, unknown>): unknown | undefined {
+  const candidates = [String(fieldCode || '')].concat(getAdjacentFieldCodes(fieldCode, [-1, -2, -3, 1, 2, 3]));
+  for (const code of candidates) {
+    const value = values?.[code];
+    if (parseDateField(value)) {
+      return value;
+    }
+  }
+  return undefined;
+}
+
 function shouldDefaultInvitationToYes(values: Record<string, unknown> | undefined): boolean {
   const invitationAnswer = getInvitationAnswer(values?.[MARRIAGE_INVITATION_FIELD]);
   if (invitationAnswer !== 'unknown') return false;
@@ -542,6 +607,36 @@ const plugin: ServiceFormPlugin = {
     }
 
     if (WITNESS_AGE_FIELDS.has(fieldCode)) {
+      const val = values?.[fieldCode];
+      const dateValue = findNearbyDateValue(fieldCode, values) ?? val;
+      const fullAge = calcAgeDisplay(dateValue, new Date());
+
+      if (fullAge) {
+        const years = parseAgeYears(fullAge);
+        const helperText = years >= 21
+          ? `Age: ${fullAge}`
+          : `Age: ${fullAge}. Witness age should be above 21 at the time of marriage.`;
+
+        return {
+          helperText,
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          helperTextStyle: { color: years >= 21 ? '#059669' : '#dc2626', fontSize: '0.875rem', fontWeight: 500 } as Record<string, any>,
+        };
+      }
+
+      const numericYears = parseWitnessAgeValue(val);
+      if (typeof numericYears === 'number' && Number.isFinite(numericYears)) {
+        const helperText = numericYears >= 21
+          ? `Age: ${numericYears} years 0 months 0 days`
+          : `Age: ${numericYears} years 0 months 0 days. Witness age should be above 21 at the time of marriage.`;
+
+        return {
+          helperText,
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          helperTextStyle: { color: numericYears >= 21 ? '#059669' : '#dc2626', fontSize: '0.875rem', fontWeight: 500 } as Record<string, any>,
+        };
+      }
+
       return {
         helperText: 'Witness age should be above 21 at the time of marriage.',
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -552,11 +647,27 @@ const plugin: ServiceFormPlugin = {
     return {};
   },
 
-  onFieldChange(fieldCode, value, allValues) {
+  async onFieldChange(fieldCode, value, allValues) {
     const updates: Record<string, unknown> = {};
     const nextValues = { ...(allValues || {}), [fieldCode]: value };
     const loginApplicantName = getLoggedInApplicantName();
     const applicantNameInForm = nextValues[APPLICANT_NAME_FIELD];
+
+    // ── English to Marathi Translation ──
+    if (MARATHI_TRANSLATION_MAP[fieldCode]) {
+      if (typeof value === 'string' && value.trim().length > 0) {
+        try {
+          const translated = await englishToMarathi(value);
+          if (translated) {
+            updates[MARATHI_TRANSLATION_MAP[fieldCode]] = translated;
+          }
+        } catch (err) {
+          console.error("Translation failed for", fieldCode, err);
+        }
+      } else {
+        updates[MARATHI_TRANSLATION_MAP[fieldCode]] = "";
+      }
+    }
 
     if (fieldCode === '__INIT__') {
       if (shouldDefaultInvitationToYes(allValues)) {
@@ -628,7 +739,7 @@ const plugin: ServiceFormPlugin = {
       updates[BRIDE_AGE_DISPLAY] = years > 0 ? years : null;
     }
 
-    
+
 
     const groomStatus = fieldCode === GROOM_MARITAL_STATUS ? value : undefined;
     const brideStatus = fieldCode === BRIDE_MARITAL_STATUS ? value : undefined;
@@ -705,6 +816,18 @@ const plugin: ServiceFormPlugin = {
       if (value === null || value === undefined || String(value).trim() === '') {
         return undefined;
       }
+
+      const allValuesWithCurrent = { ...(allValues || {}), [fieldCode]: value };
+      const dobValue = findNearbyDateValue(fieldCode, allValuesWithCurrent);
+      if (dobValue) {
+        const ageStr = calcAgeDisplay(dobValue, new Date());
+        const years = parseAgeYears(ageStr);
+        if (years < 21) {
+          return 'Witness age should be above 21 at the time of marriage.';
+        }
+        return undefined;
+      }
+
       const age = parseWitnessAgeValue(value);
       if (age === undefined) {
         return 'Witness age must be a valid number.';

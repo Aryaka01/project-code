@@ -33,7 +33,7 @@ type AuthReq = {
 @UseGuards(JwtGuard)
 @SkipResourceCheck()
 export class FbDashboardController {
-  constructor(private readonly service: FbDashboardService) {}
+  constructor(private readonly service: FbDashboardService) { }
 
   @Public()
   @Get('debug')
@@ -103,37 +103,37 @@ export class FbDashboardController {
 
     const builderFieldsFormId7 = submission?.serviceId
       ? await prisma.formBuilderField.findMany({
-          where: { service_id: submission.serviceId, form_id: 7 },
-          select: {
-            id: true,
-            form_id: true,
-            service_id: true,
-            is_active: true,
-            category_id: true,
-          },
-          take: 10,
-        })
+        where: { service_id: submission.serviceId, form_id: 7 },
+        select: {
+          id: true,
+          form_id: true,
+          service_id: true,
+          is_active: true,
+          category_id: true,
+        },
+        take: 10,
+      })
       : [];
 
     const allFormIds = submission?.serviceId
       ? await prisma.formBuilderField.findMany({
-          where: { service_id: submission.serviceId },
-          select: { form_id: true },
-          distinct: ['form_id'],
-        })
+        where: { service_id: submission.serviceId },
+        select: { form_id: true },
+        distinct: ['form_id'],
+      })
       : [];
 
     const formMapping7 = submission?.serviceId
       ? await prisma.formMapping.findFirst({
-          where: { service_id: submission.serviceId, form_type_id: 7 },
-          select: {
-            id: true,
-            form_name: true,
-            form_type_id: true,
-            service_id: true,
-            is_active: true,
-          },
-        })
+        where: { service_id: submission.serviceId, form_type_id: 7 },
+        select: {
+          id: true,
+          form_name: true,
+          form_type_id: true,
+          service_id: true,
+          is_active: true,
+        },
+      })
       : null;
 
     return {
@@ -311,9 +311,9 @@ export class FbDashboardController {
         allowed.includes(file.mimetype)
           ? cb(null, true)
           : cb(
-              new BadRequestException(`Invalid file type: ${file.mimetype}`),
-              false,
-            );
+            new BadRequestException(`Invalid file type: ${file.mimetype}`),
+            false,
+          );
       },
       limits: { fileSize: 10 * 1024 * 1024 }, // 10 MB
     }),
@@ -379,13 +379,27 @@ export class FbDashboardController {
   @Post('verify-document')
   async verifyDocument(
     @Req() req: AuthReq,
-    @Body() body: { mappingId: number; status: string; comments: string },
+    @Body() body: { mappingId?: number; status: string; comments: string; fieldCode?: string; submissionId?: number; rowIndex?: number },
   ) {
     const deptUserId = Number(req.user?.id || 0);
-    if (!body.mappingId) throw new BadRequestException('mappingId is required');
     if (!['V', 'R', 'M'].includes(body.status))
       throw new BadRequestException('status must be V, R or M');
-    return this.service.verifyDocument({ ...body, deptUserId });
+
+    // Dynamic Form Builder document (no legacy DMS row)
+    if (body.fieldCode && body.submissionId) {
+      return this.service.verifyDynamicDocument({
+        submissionId: Number(body.submissionId),
+        fieldCode: body.fieldCode,
+        status: body.status,
+        comments: body.comments,
+        deptUserId,
+        rowIndex: body.rowIndex,
+      });
+    }
+
+    // Legacy DMS document
+    if (!body.mappingId) throw new BadRequestException('mappingId or fieldCode+submissionId is required');
+    return this.service.verifyDocument({ mappingId: body.mappingId, status: body.status, comments: body.comments, deptUserId });
   }
 
   @Get('counts')
@@ -403,7 +417,7 @@ export class FbDashboardController {
     @Req() req: AuthReq,
     @Query('month') month?: string,
   ) {
-    const userId     = BigInt(req.user?.id || 0);
+    const userId = BigInt(req.user?.id || 0);
     const userRoleId = Number(req.user?.roleId || req.user?.role?.id || 0);
     if (!userId || !userRoleId) throw new BadRequestException('User not authenticated');
 

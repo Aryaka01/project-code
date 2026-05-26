@@ -109,3 +109,7 @@ export default function proxy(request: NextRequest) {
 export const config = {
   matcher: ["/((?!api|_next|.*\\..*).*)"],
 };
+
+
+// frontend build command: export NEXT_PUBLIC_BASE_PATH=/nmc && npm run build
+// frontend serve command: export NEXT_PUBLIC_BASE_PATH=/nmc && npm run start 

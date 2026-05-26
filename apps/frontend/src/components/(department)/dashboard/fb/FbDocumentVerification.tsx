@@ -58,11 +58,15 @@ function DocRow({
   idx,
   canVerify,
   onUpdated,
+  onLocalVerificationChange,
+  submissionId,
 }: {
   doc: DocVerificationItem;
   idx: number;
   canVerify: boolean;
   onUpdated: () => void;
+  onLocalVerificationChange?: (fieldCode: string, status: string, comments: string) => void;
+  submissionId: number;
 }) {
   const [comment, setComment] = useState(doc.comments || '');
   const [saving, setSaving] = useState(false);
@@ -81,14 +85,38 @@ function DocRow({
 
     setSaving(true);
     try {
-      await apiClient.post('/fb-dashboard/verify-document', {
-        mappingId: doc.mappingId,
-        status,
-        comments: payloadComment,
-      });
-      if (status === 'V' && !comment.trim()) setComment('Verified');
-      setTouched(false);
-      onUpdated();
+      if (doc.mappingId === 0 && doc.fieldCode) {
+        // Form Builder document: persist via API using fieldCode + submissionId
+        // For repeatable page documents, also include rowIndex
+        await apiClient.post('/fb-dashboard/verify-document', {
+          fieldCode: doc.fieldCode,
+          submissionId,
+          status,
+          comments: payloadComment,
+          rowIndex: doc.rowIndex, // Include rowIndex for repeatable page documents
+        });
+        // Also update local state so the UI reflects immediately
+        // For repeatable page documents, use fieldCode_rowIndex as key
+        if (onLocalVerificationChange) {
+          const verificationKey = isRepeatablePage && doc.rowIndex !== undefined
+            ? `${doc.fieldCode}_${doc.rowIndex}`
+            : doc.fieldCode;
+          onLocalVerificationChange(verificationKey, status, payloadComment);
+        }
+        if (status === 'V' && !comment.trim()) setComment('Verified');
+        setTouched(false);
+        onUpdated();
+      } else {
+        // Legacy DMS document: save via API immediately
+        await apiClient.post('/fb-dashboard/verify-document', {
+          mappingId: doc.mappingId,
+          status,
+          comments: payloadComment,
+        });
+        if (status === 'V' && !comment.trim()) setComment('Verified');
+        setTouched(false);
+        onUpdated();
+      }
     } finally {
       setSaving(false);
     }
@@ -127,75 +155,83 @@ function DocRow({
         <StatusBadge status={doc.status} />
       </td>
 
-      {canVerify && doc.mappingId === 0 && !isRepeatablePage && (
+      {canVerify && doc.mappingId === 0 && !doc.isRepeatablePage && !doc.fieldCode && (
         <td colSpan={2} style={{ ...TD, color: '#6b7280', fontStyle: 'italic', textAlign: 'center' }}>
           Form Attachment (Read-only)
         </td>
       )}
 
-      {canVerify && (doc.mappingId !== 0 || isRepeatablePage) && (
+      {canVerify && (doc.mappingId !== 0 || doc.isRepeatablePage || doc.fieldCode) && (
         <>
-          <td style={{ ...TD }}>
-            <textarea
-              value={comment}
-              onChange={(e) => {
-                setComment(e.target.value);
-                setTouched(true);
-              }}
-              placeholder="Add comment (required for reject)..."
-              rows={2}
-              style={{
-                width: '100%',
-                borderRadius: 5,
-                border: `1px solid ${commentError ? '#ef4444' : '#d1d5db'}`,
-                padding: '4px 8px',
-                fontSize: '0.78rem',
-                resize: 'vertical',
-                outline: 'none',
-                boxSizing: 'border-box',
-              }}
-            />
-            {commentError && <span style={{ color: '#ef4444', fontSize: '0.72rem' }}>Comment is required for Reject</span>}
-          </td>
+          {doc.status === 'V' ? (
+            <td colSpan={2} style={{ ...TD, color: '#15803d', fontStyle: 'italic', textAlign: 'center', fontSize: '0.85rem' }}>
+              <i className="pi pi-check-circle" style={{ marginRight: 6 }} /> Already Verified
+            </td>
+          ) : (
+            <>
+              <td style={{ ...TD }}>
+                <textarea
+                  value={comment}
+                  onChange={(e) => {
+                    setComment(e.target.value);
+                    setTouched(true);
+                  }}
+                  placeholder="Add comment (required for reject)..."
+                  rows={2}
+                  style={{
+                    width: '100%',
+                    borderRadius: 5,
+                    border: `1px solid ${commentError ? '#ef4444' : '#d1d5db'}`,
+                    padding: '4px 8px',
+                    fontSize: '0.78rem',
+                    resize: 'vertical',
+                    outline: 'none',
+                    boxSizing: 'border-box',
+                  }}
+                />
+                {commentError && <span style={{ color: '#ef4444', fontSize: '0.72rem' }}>Comment is required for Reject</span>}
+              </td>
 
-          <td style={{ ...TD }}>
-            <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-              <button
-                onClick={() => handleSubmit('V')}
-                disabled={saving}
-                style={{
-                  background: saving ? '#e5e7eb' : '#16a34a',
-                  color: saving ? '#9ca3af' : '#fff',
-                  border: 'none',
-                  borderRadius: 5,
-                  padding: '5px 12px',
-                  fontSize: '0.78rem',
-                  fontWeight: 600,
-                  cursor: saving ? 'not-allowed' : 'pointer',
-                  whiteSpace: 'nowrap',
-                }}
-              >
-                {saving ? '...' : 'Verify'}
-              </button>
-              <button
-                onClick={() => handleSubmit('R')}
-                disabled={saving}
-                style={{
-                  background: saving ? '#e5e7eb' : '#dc2626',
-                  color: saving ? '#9ca3af' : '#fff',
-                  border: 'none',
-                  borderRadius: 5,
-                  padding: '5px 12px',
-                  fontSize: '0.78rem',
-                  fontWeight: 600,
-                  cursor: saving ? 'not-allowed' : 'pointer',
-                  whiteSpace: 'nowrap',
-                }}
-              >
-                {saving ? '...' : 'Reject'}
-              </button>
-            </div>
-          </td>
+              <td style={{ ...TD }}>
+                <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                  <button
+                    onClick={() => handleSubmit('V')}
+                    disabled={saving}
+                    style={{
+                      background: saving ? '#e5e7eb' : '#16a34a',
+                      color: saving ? '#9ca3af' : '#fff',
+                      border: 'none',
+                      borderRadius: 5,
+                      padding: '5px 12px',
+                      fontSize: '0.78rem',
+                      fontWeight: 600,
+                      cursor: saving ? 'not-allowed' : 'pointer',
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
+                    {saving ? '...' : 'Verify'}
+                  </button>
+                  <button
+                    onClick={() => handleSubmit('R')}
+                    disabled={saving}
+                    style={{
+                      background: saving ? '#e5e7eb' : '#dc2626',
+                      color: saving ? '#9ca3af' : '#fff',
+                      border: 'none',
+                      borderRadius: 5,
+                      padding: '5px 12px',
+                      fontSize: '0.78rem',
+                      fontWeight: 600,
+                      cursor: saving ? 'not-allowed' : 'pointer',
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
+                    {saving ? '...' : 'Reject'}
+                  </button>
+                </div>
+              </td>
+            </>
+          )}
         </>
       )}
     </tr>
@@ -206,10 +242,14 @@ export default function FbDocumentVerification({
   data,
   loading,
   submissionId,
+  onLocalVerificationChange,
+  localVerifications = {},
 }: {
   data: DocVerificationData | undefined;
   loading: boolean;
   submissionId: number;
+  onLocalVerificationChange?: (fieldCode: string, status: string, comments: string) => void;
+  localVerifications?: Record<string, { status: string; comments: string }>;
 }) {
   const queryClient = useQueryClient();
   const refetch = () => queryClient.invalidateQueries({ queryKey: ['doc-verification', submissionId] });
@@ -222,8 +262,28 @@ export default function FbDocumentVerification({
   }
 
   const canVerify = data.enabled;
-  const verified = data.documents.filter((d) => d.status === 'V').length;
-  const total = data.documents.length;
+
+  const mergedDocuments = data.documents.map((d) => {
+    if (d.mappingId === 0 && d.fieldCode) {
+      // For repeatable page documents, use fieldCode_rowIndex as key
+      // For regular form documents, use fieldCode only
+      const verificationKey = d.isRepeatablePage && d.rowIndex !== undefined
+        ? `${d.fieldCode}_${d.rowIndex}`
+        : d.fieldCode;
+
+      if (localVerifications[verificationKey]) {
+        return {
+          ...d,
+          status: localVerifications[verificationKey].status,
+          comments: localVerifications[verificationKey].comments,
+        };
+      }
+    }
+    return d;
+  });
+
+  const verified = mergedDocuments.filter((d) => d.status === 'V').length;
+  const total = mergedDocuments.length;
 
   // Debug: Log document flags
   if (data.documents.length > 0) {
@@ -231,16 +291,28 @@ export default function FbDocumentVerification({
       name: d.documentName,
       fileName: d.fileName,
       mappingId: d.mappingId,
+      fieldCode: d.fieldCode,
+      rowIndex: d.rowIndex,
       isRepeatablePage: d.isRepeatablePage,
+      status: d.status,
       wouldShowVerify: d.mappingId !== 0 || !!d.isRepeatablePage
     })));
   }
+
+  console.log('[DEBUG] Local verifications state:', localVerifications);
+  console.log('[DEBUG] Merged documents:', mergedDocuments.map(d => ({
+    name: d.documentName,
+    fieldCode: d.fieldCode,
+    rowIndex: d.rowIndex,
+    status: d.status,
+    verificationKey: d.isRepeatablePage && d.rowIndex !== undefined ? `${d.fieldCode}_${d.rowIndex}` : d.fieldCode,
+  })));
 
   return (
     <div>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 12, flexWrap: 'wrap' }}>
         {(['U', 'V', 'R'] as const).map((s) => {
-          const cnt = data.documents.filter((d) => d.status === s).length;
+          const cnt = mergedDocuments.filter((d) => d.status === s).length;
           const st = STATUS_STYLE[s];
           return (
             <span
@@ -300,8 +372,16 @@ export default function FbDocumentVerification({
             </tr>
           </thead>
           <tbody>
-            {data.documents.map((doc, idx) => (
-              <DocRow key={`${doc.mappingId}-${doc.fileName}-${idx}`} doc={doc} idx={idx} canVerify={canVerify} onUpdated={refetch} />
+            {mergedDocuments.map((doc, idx) => (
+              <DocRow
+                key={doc.fieldCode ? `${doc.fieldCode}-${idx}` : `${doc.mappingId}-${doc.fileName}-${idx}`}
+                doc={doc}
+                idx={idx}
+                canVerify={canVerify}
+                onUpdated={refetch}
+                submissionId={submissionId}
+                onLocalVerificationChange={onLocalVerificationChange}
+              />
             ))}
           </tbody>
         </table>
