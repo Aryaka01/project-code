@@ -973,51 +973,7 @@ export default function FbApplicationViewPage() {
               )}
 
               {/* Department Action Section */}
-              <div style={{ marginTop: '2rem', paddingTop: '2rem', borderTop: '2px solid #e5e7eb' }}>
-                <h3 style={{
-                  fontSize: '1rem',
-                  fontWeight: 700,
-                  color: '#1f2937',
-                  marginBottom: '1.5rem'
-                }}>
-                  Department Action
-                </h3>
-                {loadingOfficerForm ? (
-                  <div style={{ padding: '2rem', textAlign: 'center', color: '#9ca3af', fontSize: '0.875rem' }}>Loading form configuration…</div>
-                ) : officerForm ? (() => {
-                  const mergedVerifications = {
-                    ...(officerForm.applicationData?.documentVerification || {}),
-                    ...localDocumentVerifications
-                  };
-                  const allDocsVerified = !docVerification?.documents || docVerification.documents.every((d: any) => {
-                    // For DMS documents (mappingId > 0): check status directly
-                    if (d.mappingId && d.mappingId > 0) {
-                      return d.status === 'V';
-                    }
-                    // For form upload documents (mappingId === 0): check in mergedVerifications
-                    const verificationKey = d.isRepeatablePage && d.rowIndex !== undefined
-                      ? `${d.fieldCode}_${d.rowIndex}`
-                      : d.fieldCode;
-                    return mergedVerifications[verificationKey]?.status === 'V';
-                  });
-                  return (
-                    <FbOfficerForm
-                      data={{
-                        ...officerForm,
-                        applicationData: {
-                          ...(officerForm.applicationData || {}),
-                          documentVerification: mergedVerifications,
-                        },
-                      }}
-                      submissionId={submissionId}
-                      applicationStatus={statusCode}
-                      allDocumentsVerified={allDocsVerified}
-                    />
-                  );
-                })() : (
-                  <div style={{ padding: '1rem', color: '#9ca3af', fontSize: '0.875rem' }}>No action form configured.</div>
-                )}
-              </div>
+
             </Accordion>
 
             {/* Transaction History Modal */}
