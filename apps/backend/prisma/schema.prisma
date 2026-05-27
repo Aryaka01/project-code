@@ -2869,8 +2869,8 @@ model Appointment {
   processCode  String? @map("process_code") @db.VarChar(20)
 
   appointmentDate DateTime @map("appointment_date") @db.Date
-  startTime       String   @map("start_time") @db.VarChar(5) // e.g., "09:00"
-  endTime         String   @map("end_time") @db.VarChar(5) // e.g., "09:30"
+  startTime       String   @db.VarChar(5) // e.g., "09:00"
+  endTime         String   @db.VarChar(5) // e.g., "09:30"
   venue           String?
   remarks         String?
 
