@@ -70,7 +70,7 @@ function FieldInput({ fieldCode, inputType, isRequired, isReadonly, placeholder,
         return (
           <div className="d-flex flex-column gap-2">
             {fileLinks.map((fl, idx) => (
-              <div key={idx} style={{ padding: '8px 12px', background: '#f9fafb', border: '1px solid #d1d5db', borderRadius: 8 }}>
+              <div key={idx}  style={{ padding: '8px 12px', background: '#f9fafb', border: '1px solid #d1d5db', borderRadius: 8 }}>
                 <a href={fl.url.startsWith('http') ? fl.url : fl.url.startsWith('uploads/') ? `${process.env.NEXT_PUBLIC_API_URL || ''}/${fl.url}` : `/${fl.url}`} target="_blank" rel="noreferrer" style={{ fontSize: '0.875rem', color: '#2563eb', textDecoration: 'none', fontWeight: 500, display: 'flex', alignItems: 'center', gap: 6 }}>
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
                   {fl.name}

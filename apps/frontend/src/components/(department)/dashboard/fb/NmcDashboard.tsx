@@ -60,15 +60,11 @@ function DashCard({
   return (
     <div
       onClick={onClick}
+      className="d-flex justify-content-between align-items-center cursor-pointer bg-white"
       style={{
         flex: '1 1 200px',
-        background: '#fff',
         borderRadius: '8px',
         padding: '20px 24px',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        cursor: 'pointer',
         border: active ? '2px solid #b91c1c' : '1px solid transparent',
         boxShadow: active 
           ? '0 4px 12px rgba(185, 28, 28, 0.15)' 
@@ -90,7 +86,7 @@ function DashCard({
         }
       }}
     >
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+      <div className="d-flex" style={{ flexDirection: 'column', gap: '8px' }}>
         <div style={{ color: '#8b0000' }}>
           {icon}
         </div>
@@ -149,15 +145,10 @@ export default function NmcDashboard() {
     return (
       <div
         onClick={() => typeof window !== 'undefined' && window.location.reload()}
+        className="d-flex flex-column align-items-center justify-content-center cursor-pointer text-center"
         style={{
           padding: '4rem 2rem',
-          textAlign: 'center',
           color: '#6b7280',
-          cursor: 'pointer',
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'center',
-          justifyContent: 'center',
           minHeight: '40vh',
         }}
         title="Click to retry"
@@ -186,7 +177,7 @@ export default function NmcDashboard() {
         <h2 style={{ fontSize: '1.4rem', fontWeight: 700, margin: '0 0 4px', color: '#111827' }}>
           Welcome to {user?.roleName || config.roleLabel} Dashboard
         </h2>
-        <p style={{ margin: 0, color: '#6b7280', fontSize: '0.875rem' }}>
+        <p className="m-0" style={{ color: '#6b7280', fontSize: '0.875rem' }}>
           {user?.roleName || config.roleLabel} — manage marriage registration applications.
         </p>
       </div>
@@ -215,13 +206,13 @@ export default function NmcDashboard() {
         <div style={{ marginBottom: '1.5rem', display: 'none' }}>
           <button
             onClick={() => setCalendarOpen(v => !v)}
+            className="d-flex align-items-center gap-2 cursor-pointer w-100"
             style={{
-              display: 'flex', alignItems: 'center', gap: 8,
-              width: '100%', padding: '12px 18px',
+              padding: '12px 18px',
               background: calendarOpen ? '#fef2f2' : '#fff',
               border: '1px solid #e5e7eb',
               borderRadius: calendarOpen ? '10px 10px 0 0' : '10px',
-              cursor: 'pointer', fontSize: '0.9rem', fontWeight: 700,
+              fontSize: '0.9rem', fontWeight: 700,
               color: '#8b0000', transition: 'all 0.2s',
               boxShadow: '0 1px 3px rgba(0,0,0,0.06)',
             }}
