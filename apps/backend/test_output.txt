@@ -1,7 +1,0 @@
-Instance: CreateMasterDefinitionDto {
-  name: 'Test Master',
-  description: 'TEST',
-  tenant_id: 6,
-  project_id: 5
-}
-Errors: []
