@@ -17,7 +17,7 @@ async function bootstrap() {
     logger: ['error', 'warn'],
   });
 
-  // API prefix (set API_PREFIX=api so routes are served under /api/...)
+  // API prefix (set API_PREFIX=bap so routes are served under /bap/...)
   const apiPrefixRaw = (process.env.API_PREFIX || '').trim();
   const apiPrefix = apiPrefixRaw.replace(/^\/+|\/+$/g, '');
   if (apiPrefix) {
