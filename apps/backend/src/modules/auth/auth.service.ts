@@ -1702,7 +1702,29 @@ export class AuthService {
       return 'This email address is already registered on the NMC citizen portal.';
     }
 
-    return this.extractOtpServiceMessage(payload);
+    // return this.extractOtpServiceMessage(payload);
+    const upstreamMessage = this.extractOtpServiceMessage(payload);
+
+    // UPYOG /citizen/_create internally auto-logs the user in after creation.
+    // When that internal login fails it returns a cryptic message like
+    // "Error occurred while logging in via register flow: 400 null". Surface
+    // an actionable message instead — this almost always means the username,
+    // mobile number, or email already exists upstream on the NMC citizen
+    // portal (even if our local DB says it's available), or the OTP was
+    // already consumed.
+    if (
+      typeof upstreamMessage === 'string' &&
+      /logging in via\s+\w+\s+flow/i.test(upstreamMessage)
+    ) {
+      return (
+        'NMC citizen portal could not complete registration. The username, ' +
+        'mobile number, or email may already be registered on the NMC ' +
+        'portal, or the OTP has expired. Please try a different username or ' +
+        'request a new OTP and try again.'
+      );
+    }
+
+    return upstreamMessage;
   }
 
   private isNmcCitizenCreateSuccessful(payload: any): boolean {
