@@ -2,6 +2,7 @@ import {
   BadRequestException,
   ConflictException,
   Injectable,
+  Logger,
   UnauthorizedException,
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
@@ -153,6 +154,8 @@ const registrationExistingUserSelect = {
 
 @Injectable()
 export class AuthService {
+  private readonly logger = new Logger(AuthService.name);
+
   constructor(
     private readonly jwtService: JwtService,
     private readonly prisma: PrismaService,
@@ -1702,7 +1705,6 @@ export class AuthService {
       return 'This email address is already registered on the NMC citizen portal.';
     }
 
-    // return this.extractOtpServiceMessage(payload);
     const upstreamMessage = this.extractOtpServiceMessage(payload);
 
     // UPYOG /citizen/_create internally auto-logs the user in after creation.
@@ -1861,15 +1863,6 @@ export class AuthService {
       }
     }
 
-    //if (!response.ok && !this.isNmcCitizenCreateSuccessful(parsedPayload)) {
-    //  throw new BadRequestException(
-    //    this.getNmcCitizenCreateErrorMessage(parsedPayload) ||
-    //      'Unable to create NMC citizen account right now. Please try again.',
-    //  );
-    //}
-
-    //if (!this.isNmcCitizenCreateSuccessful(parsedPayload)) {
-
     const isSuccessful = this.isNmcCitizenCreateSuccessful(parsedPayload);
 
     if (!isSuccessful) {
@@ -1883,6 +1876,7 @@ export class AuthService {
           `email=${payload.User.emailId}, tenantId=${payload.User.tenantId}. ` +
           `Upstream body: ${rawText || '<empty>'}`,
       );
+
       throw new BadRequestException(
         this.getNmcCitizenCreateErrorMessage(parsedPayload) ||
           'Unable to create NMC citizen account right now. Please try again.',
