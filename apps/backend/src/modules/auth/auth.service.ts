@@ -1811,7 +1811,7 @@ export class AuthService {
     const otpReference = dto.otpVerificationOtp?.trim();
     const payload = {
       User: {
-        userName: dto.username?.trim() || mobile,
+        userName: mobile,
         name: this.buildNmcCitizenName(dto),
         gender:
           dto.gender?.trim().toUpperCase() ||
