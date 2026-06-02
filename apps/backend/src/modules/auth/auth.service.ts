@@ -1861,14 +1861,28 @@ export class AuthService {
       }
     }
 
-    if (!response.ok && !this.isNmcCitizenCreateSuccessful(parsedPayload)) {
-      throw new BadRequestException(
-        this.getNmcCitizenCreateErrorMessage(parsedPayload) ||
-          'Unable to create NMC citizen account right now. Please try again.',
-      );
-    }
+    //if (!response.ok && !this.isNmcCitizenCreateSuccessful(parsedPayload)) {
+    //  throw new BadRequestException(
+    //    this.getNmcCitizenCreateErrorMessage(parsedPayload) ||
+    //      'Unable to create NMC citizen account right now. Please try again.',
+    //  );
+    //}
 
-    if (!this.isNmcCitizenCreateSuccessful(parsedPayload)) {
+    //if (!this.isNmcCitizenCreateSuccessful(parsedPayload)) {
+
+    const isSuccessful = this.isNmcCitizenCreateSuccessful(parsedPayload);
+
+    if (!isSuccessful) {
+      // Log the full upstream response so we can diagnose UPYOG-side rejections
+      // (e.g. tenant mismatch, username/password policy, OTP issues) that the
+      // generic 'Error occurred while logging in via register flow' message
+      // hides. Username/email/mobile are logged but NOT the password.
+      this.logger.error(
+        `NMC /citizen/_create failed (status=${response.status}) for ` +
+          `userName=${payload.User.userName}, mobile=${payload.User.mobileNumber}, ` +
+          `email=${payload.User.emailId}, tenantId=${payload.User.tenantId}. ` +
+          `Upstream body: ${rawText || '<empty>'}`,
+      );
       throw new BadRequestException(
         this.getNmcCitizenCreateErrorMessage(parsedPayload) ||
           'Unable to create NMC citizen account right now. Please try again.',
