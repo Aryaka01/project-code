@@ -1753,6 +1753,18 @@ export class AuthService {
     return upstreamMessage;
   }
 
+  private isNmcCitizenCreateRecoverableLoginError(payload: any): boolean {
+    const firstError = Array.isArray(payload?.Errors) ? payload.Errors[0] : null;
+    const errorCode =
+      typeof firstError?.code === 'string' ? firstError.code.trim() : '';
+    const upstreamMessage = this.extractOtpServiceMessage(payload) || '';
+
+    return (
+      errorCode === 'LOGIN_ERROR' &&
+      /logging in via\s+\w+\s+flow/i.test(upstreamMessage)
+    );
+  }
+
   private isNmcCitizenCreateSuccessful(payload: any): boolean {
     if (typeof payload?.success === 'boolean') {
       return payload.success;
@@ -1902,6 +1914,20 @@ export class AuthService {
     }
 
     const isSuccessful = this.isNmcCitizenCreateSuccessful(parsedPayload);
+
+    if (!isSuccessful && this.isNmcCitizenCreateRecoverableLoginError(parsedPayload)) {
+      // UPYOG can create the citizen successfully but fail its internal
+      // post-create auto-login with a generic LOGIN_ERROR (400 null).
+      // In this case, treat create as successful so BAP registration can
+      // continue, and let users authenticate later via normal login/SSO.
+      this.logger.warn(
+        `NMC /citizen/_create returned recoverable LOGIN_ERROR via ${selectedUrl}; ` +
+          `continuing registration for userName=${payload.User.userName}, ` +
+          `mobile=${payload.User.mobileNumber}, email=${payload.User.emailId}. ` +
+          `Upstream body: ${rawText || '<empty>'}`,
+      );
+      return;
+    }
 
     if (!isSuccessful) {
       // Log the full upstream response so we can diagnose UPYOG-side rejections
