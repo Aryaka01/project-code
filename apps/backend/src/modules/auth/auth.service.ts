@@ -1840,10 +1840,11 @@ export class AuthService {
     try {
       response = await fetch(url, {
         method: 'POST',
-        headers: {
-          Accept: 'application/json, text/plain, */*',
-          'Content-Type': 'application/json;charset=UTF-8',
-        },
+       // headers: {
+       //   Accept: 'application/json, text/plain, */*',
+       //   'Content-Type': 'application/json;charset=UTF-8',
+       // },
+        headers: this.buildNmcOtpHeaders(),
         body: JSON.stringify(payload),
       });
     } catch {
