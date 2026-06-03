@@ -168,7 +168,7 @@
             width:calc(100vw - 24px);padding-left:0;
             .swiper-wrapper { left:-206px;}
             .swiper-slide {
-                width:350px !important;
+                width:350px !important; 
             }
         }
     }

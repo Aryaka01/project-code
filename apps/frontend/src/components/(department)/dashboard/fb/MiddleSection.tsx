@@ -74,12 +74,13 @@ function TimelineModal({ submissionId, onClose }: { submissionId: number; onClos
         style={{ borderRadius: 12, maxWidth: 900, maxHeight: '85vh', flexDirection: 'column', boxShadow: '0 8px 32px rgba(0,0,0,0.18)' }}
       >
         <div className="d-flex align-items-center justify-content-between" style={{ padding: '14px 20px', borderBottom: '1px solid #e5e7eb' }}>
-          <h3 style={{ margin: 0, fontSize: '1rem', fontWeight: 700, color: '#111827' }}>
+          <h3 className="m-0" style={{ fontSize: '1rem', fontWeight: 700, color: '#111827' }}>
             ðŸ“‹ Timeline â€” Application #{submissionId}
           </h3>
           <button
             onClick={onClose}
-            style={{ background: 'none', border: 'none', fontSize: '1.25rem', cursor: 'pointer', color: '#6b7280', lineHeight: 1 }}
+            className="border-0 cursor-pointer"
+            style={{ background: 'none', fontSize: '1.25rem', color: '#6b7280', lineHeight: 1 }}
           >âœ•</button>
         </div>
         <div style={{ overflowY: 'auto', padding: '16px 20px' }}>
@@ -727,16 +728,11 @@ export function MiddleSection({ tabs, initialTab, enabled }: MiddleSectionProps)
             style={{ padding: '16px 18px', borderBottom: '1px solid #f3f4f6' }}
           >
             <span
+              className="d-inline-flex align-items-center gap-1 px-2 py-1 rounded-full fw-bold"
               style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 8,
-                padding: '8px 12px',
-                borderRadius: 999,
                 background: sStyle.bg,
                 color: sStyle.color,
                 fontSize: '0.85rem',
-                fontWeight: 700,
               }}
             >
               {status}
@@ -775,23 +771,19 @@ export function MiddleSection({ tabs, initialTab, enabled }: MiddleSectionProps)
         return (
           <td
             key={`${item.submissionId}-serviceLevelGuarantee`}
+            className="d-flex align-items-center gap-2"
             style={{
               padding: '16px 18px',
               borderBottom: '1px solid #f3f4f6',
-              display: 'flex',
-              alignItems: 'center',
-              gap: 12,
             }}
           >
             <div
+              className="d-grid place-items-center fw-bold"
               style={{
                 minWidth: 16,
                 minHeight: 16,
                 borderRadius: '50%',
-                display: 'grid',
-                placeItems: 'center',
                 color: '#fff',
-                fontWeight: 700,
                 background: slaBreached ? '#b91c1c' : '#15803d',
               }}
             >
@@ -819,7 +811,7 @@ export function MiddleSection({ tabs, initialTab, enabled }: MiddleSectionProps)
             key={`${item.submissionId}-action`}
             style={{ padding: '16px 18px', borderBottom: '1px solid #f3f4f6' }}
           >
-            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            <div className="d-flex" style={{ gap: 6, flexWrap: 'wrap' }}>
               {item.status !== 'A' && item.statusLabel !== 'Approved' && (
                 <button
                   title="View / Process Application"

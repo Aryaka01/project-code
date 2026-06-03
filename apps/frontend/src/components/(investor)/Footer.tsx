@@ -14,7 +14,7 @@ export default function Footer() {
       <div className="flex flex-col md:flex-row items-center justify-between gap-4 text-sm">
         <div className="flex items-center gap-3 text-slate-700">
           <div className="leading-tight">
-            <p className="" data-tenant-id={tenant?.id ?? user?.tenantId ?? ""}>
+            <p data-tenant-id={tenant?.id ?? user?.tenantId ?? ""}>
               &copy; {year} Copyright | {tenantName} | All Rights Reserved
             </p>
           </div>
