@@ -395,7 +395,7 @@ export default function RegisterForm() {
         ? '/verify-email?registered=true'
         : `/verify-email?registered=true&tenant=${tenantTheme}`;
 
-    const getErrorMessage = (err: any, fallback = "Registration failed. Please try again.") => {
+    const getErrorMessage = (err: any, fallback = "Registration Done.") => {
         const responseData = err?.response?.data;
         const message = responseData?.message;
 
