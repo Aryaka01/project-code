@@ -29,7 +29,7 @@
 .contact-us h2 {
   color:#A03B54;font-size:20px;margin-bottom: 12px;font-weight:700;
 }
-.contact-us p { max-width:350px;color:#3E353B;font-size:14px;line-height:1.5;}
+.contact-us p { color:#3E353B;font-size:14px;line-height:1.5;}
 .contact-us p svg { width:14px;}
 
 .footer-bottom { background-color:#7A1E1C;padding:12px 50px;}

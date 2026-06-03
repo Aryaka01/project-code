@@ -8,7 +8,12 @@
 @source "./**/*.tsx";
 
 
-body { font-family:var(--font-family);background-color:#FFFFFF;padding-top:0;}
+body { font-family:var(--font-family) !important;background-color:#FFFFFF;padding-top:0;}
+
+.btn-outline-primary {
+  background-color:#FFFFFF;color:var(--primary-color);border:1px solid var(--primary-color);
+  &:hover { background-color:var(--primary-color);color:#FFFFFF;}
+}
 
 .bg-primary { background-color:var(--primary-color);}
 .bg-primary-outline {
@@ -369,25 +374,57 @@ body { font-family:var(--font-family);background-color:#FFFFFF;padding-top:0;}
   }
 }
 
-.task-status-wrap {
-  h3 { font-size:18px;color:var(--primary-color);font-weight:500;}
-  .ts-view {
-    > div {
-      div {
-        &:first-of-type {
-          color:#2D2F33 !important;font-size:16px !important;text-transform:capitalize !important;font-weight:400 !important;
-        }
-        &:last-of-type {
-          color:var(--primary-color) !important;;
+
+
+.application-detail-wrap {
+  padding:1.5rem;min-height:100vh;
+  .task-status-wrap {
+    border:1px solid #BBC3C8;padding:1.75rem;margin-bottom:1.5rem;box-shadow:0 4px 40px 0 rgba(122,30,28,0.15);overflow:hidden;
+    h3 { font-size:18px;color:var(--primary-color);font-weight:500;}
+    .ts-view {
+      > div {
+        div {
+          &:first-of-type {
+            color:#2D2F33 !important;font-size:16px !important;text-transform:capitalize !important;font-weight:400 !important;
+          }
+          &:last-of-type {
+            color:var(--primary-color) !important;;
+          }
         }
       }
     }
   }
+  
+  .ad-content {
+    margin-bottom:2.5rem;
+    .ad-section-title { font-size:18px;color:var(--primary-color);font-weight:500;margin-bottom:3px;}
+    .ad-section-subtitle { font-size:16px;color:#5E6B6D;font-weight:500;margin-bottom:16px;}
+    .ad-input-label { font-size:14px;color:#0A1A1A;font-weight:500;margin-bottom:5px;}
+    .ad-input { border:1px solid #233D4C;border-radius:4px;padding:7px 12px 10px 12px;background-color:#FFFFFF;color:#0A1A1A;font-size:16px;font-weight:400;height:44px;}
+  }
+
+  .challan-wrap {
+    .form-control { border:none;border-bottom:1px solid #999999;border-radius:0;}
+  }
 }
 
-.ad-content {
-  .ad-section-title { font-size:18px;color:var(--primary-color);font-weight:500;margin-bottom:3px;}
-  .ad-section-subtitle { font-size:16px;color:#5E6B6D;font-weight:500;margin-bottom:16px;}
-  .ad-input-label { font-size:14px;color:#0A1A1A;font-weight:500;margin-bottom:5px;}
-  .ad-input { border:1px solid #233D4C;border-radius:4px;padding:7px 12px 10px 12px;background-color:#FFFFFF;color:#0A1A1A;font-size:16px;font-weight:400;height:44px;}
+/* Date Picker */
+.p-datepicker {
+  .p-datepicker-group-container {
+    .p-datepicker-group {
+      .p-datepicker-header {
+
+      }
+
+      .p-datepicker-calendar-container {
+        .p-datepicker-calendar {
+          [data-pc-section="tableheader"] {
+            [data-pc-section="tableheaderrow"] {
+              [data-pc-section="tableheadercell"] { text-align:center;}
+            }
+          }
+        }
+      }
+    }
+  }
 }
