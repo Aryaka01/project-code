@@ -36,6 +36,16 @@ function FieldInput({ fieldCode, inputType, isRequired, isReadonly, placeholder,
   isReadonly: boolean; placeholder: string | null; label?: string; defaultValue?: any;
   options?: Array<{ label: string; value: string }>;
 }) {
+  const [previewUrl, setPreviewUrl] = useState<{ url: string, name: string } | null>(null);
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      setPreviewUrl({ url: URL.createObjectURL(file), name: file.name });
+    } else {
+      setPreviewUrl(null);
+    }
+  };
+
   const type = (inputType || 'text').toLowerCase();
   const style: React.CSSProperties = {
     ...INPUT_STYLE,
@@ -87,7 +97,25 @@ function FieldInput({ fieldCode, inputType, isRequired, isReadonly, placeholder,
         );
       }
     }
-    return <input type="file" {...commonWithoutDefault} style={{ ...style, padding: '7px 12px' }} />;
+    
+    return (
+      <div className="d-flex flex-column gap-2">
+        <input 
+          type="file" 
+          {...commonWithoutDefault} 
+          style={{ ...style, padding: '7px 12px' }} 
+          onChange={handleFileChange} 
+        />
+        {previewUrl && (
+          <div style={{ padding: '8px 12px', background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: 8 }}>
+            <a href={previewUrl.url} target="_blank" rel="noreferrer" style={{ fontSize: '0.85rem', color: '#166534', textDecoration: 'none', fontWeight: 600, display: 'flex', alignItems: 'center', gap: 6 }}>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
+              View Selected: {previewUrl.name}
+            </a>
+          </div>
+        )}
+      </div>
+    );
   }
   if (type === 'select' || type === 'dropdown') return (
     <select {...common} style={{ ...style, appearance: 'auto' }}>
@@ -434,7 +462,7 @@ export default function FbOfficerForm({
       const res = await apiClient.post('/fb-dashboard/submit-action', payload);
       if (res.data.success) {
         setDoneAction(actionCode);
-        setTimeout(() => { onSuccess ? onSuccess() : router.refresh(); }, 1500);
+        setTimeout(() => { onSuccess ? onSuccess() : router.push('/department/fb-dashboard'); }, 1500);
       } else {
         setError(res.data.message || 'Action failed');
       }
@@ -665,14 +693,39 @@ export default function FbOfficerForm({
                      </div>
                    </div>
                  </div>
-                 <div className="p-4 snapshot-readonly" style={{ opacity: 0.9 }}>
-                   <div className="row g-3">
-                     {snapFields.map((f: any) => renderField({ ...f, isReadonly: true }, snap.payload))}
-                   </div>
-                 </div>
+                  {snap.remarks && snap.remarks.trim() !== '' && (
+                    <div className="px-4 pt-3">
+                      <div className="d-flex align-items-start gap-2 p-3 rounded-2" style={{ background: '#f0f9ff', border: '1px solid #bae6fd' }}>
+                        <span style={{ fontSize: '0.8rem', fontWeight: 700, color: '#0369a1', whiteSpace: 'nowrap' }}>Comment:</span>
+                        <span style={{ fontSize: '0.85rem', color: '#0c4a6e', lineHeight: 1.5 }}>{snap.remarks}</span>
+                      </div>
+                    </div>
+                  )}
+                  <div className="p-4 snapshot-readonly" style={{ opacity: 0.9 }}>
+                    <div className="row g-3">
+                      {snapFields.map((f: any) => renderField({ ...f, isReadonly: true }, snap.payload))}
+                    </div>
+                  </div>
                </div>
              );
           })}
+        </div>
+      )}
+
+      {/* ── Appointment Slot Picker ─────────────────────────────────── */}
+      {data.requiresAppointment && data.appointmentConfig && (
+        <div style={{ padding: '0 1rem', marginBottom: '1.5rem' }}>
+          <AppointmentSlotPicker
+            config={data.appointmentConfig}
+            serviceId={data.serviceId || ''}
+            processCode={data.processCode}
+            submissionId={submissionId}
+            existingAppointment={data.existingAppointment}
+            categories={data.categories}
+            applicationData={data.applicationData}
+            onBooked={(appt) => setCurrentApptStatus(appt?.status)}
+            onAppointmentCompleted={(appt) => setCurrentApptStatus(appt?.status)}
+          />
         </div>
       )}
 
@@ -689,22 +742,7 @@ export default function FbOfficerForm({
         </div>
       </div>
 
-      {/* ── Appointment Slot Picker ─────────────────────────────────── */}
-      {data.requiresAppointment && data.appointmentConfig && (
-        <div style={{ padding: '0 1rem', marginBottom: '0.5rem' }}>
-          <AppointmentSlotPicker
-            config={data.appointmentConfig}
-            serviceId={data.serviceId || ''}
-            processCode={data.processCode}
-            submissionId={submissionId}
-            existingAppointment={data.existingAppointment}
-            categories={data.categories}
-            applicationData={data.applicationData}
-            onBooked={(appt) => setCurrentApptStatus(appt?.status)}
-            onAppointmentCompleted={(appt) => setCurrentApptStatus(appt?.status)}
-          />
-        </div>
-      )}
+
 
       {/* ── Action Buttons ────────────────────────────────────────────── */}
       {/* Payment Pending Warning */}

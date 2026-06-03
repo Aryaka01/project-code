@@ -1,6 +1,7 @@
 'use client'
 
 import React, { useState, useEffect } from 'react'
+import { imgPath } from '@/lib/imgPath';
 import Image from 'next/image'
 import { useTranslations } from 'next-intl'
 
@@ -46,7 +47,7 @@ const InvestorJourney = () => {
           <div className="col-sm-12 col-md-8">
             <div className="highway-wrap position-relative">
               <img
-                src="/img/truck.svg"
+                src={imgPath('/img/truck.svg')}
                 className={`truck position-absolute ${journeySteps[currentIndex].level}`}
                 alt={t('Truck')}
               />

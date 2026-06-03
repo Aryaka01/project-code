@@ -2,6 +2,7 @@
 'use client';
 
 import { Link } from '@/navigation';
+import { imgPath } from '@/lib/imgPath';
 import { usePathname } from 'next/navigation';
 import { useState } from 'react';
 import Image from 'next/image';
@@ -370,7 +371,7 @@ export const AdminSidebar = () => {
       <h2 className="mb-0">
         <Link href="/" prefetch>
               <Image
-                  src="/img/logo-main.png"
+                  src={imgPath('/img/logo-main.png')}
                   alt="Invest Uttarakhand"
                   width={180}
                   height={33}

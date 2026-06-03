@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { imgPath } from '@/lib/imgPath';
 import { useAuth } from '@/hooks/useAuth';
 import { usePathname, useRouter, Link } from "@/navigation";
 import { useLocale, useTranslations } from 'next-intl';
@@ -43,7 +44,7 @@ export default function DepartmentHeader() {
         <header className="investor-bg investor-header flex items-center justify-between shrink-0 d-flex flex-col position-fixed w-100 start-0 top-0 z-50 end-0 bg-white">
             <div className="flex items-center justify-between px-4 py-2 pt-0 w-100">
                 <img
-                src="/img/logo-nmc.jpg"
+                src={imgPath('/img/logo-nmc.jpg')}
                 alt="NMC"
                 className=""
                 />
@@ -126,7 +127,7 @@ export default function DepartmentHeader() {
                             className="flex items-center gap-3 pl-3"
                         >
                             <div className="w-10 h-10 rounded-full bg-white flex items-center justify-center text-slate-700 font-semibold">
-                                <img src="/img/icons/profile.svg" alt="Profile" />
+                                <img src={imgPath('/img/icons/profile.svg')} alt="Profile" />
                             </div>
                             <div className="leading-tight text-left hidden md:block">
                                 <p className="text-sm font-medium text-slate-800">{getDisplayName()}</p>

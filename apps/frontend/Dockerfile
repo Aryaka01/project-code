@@ -10,9 +10,11 @@ ENV NODE_OPTIONS=--max-old-space-size=6144
 ARG NEXT_PUBLIC_API_URL
 ARG NEXT_PUBLIC_APP_NAME=NMC Portal
 ARG NEXT_PUBLIC_PY_API_URL=http://localhost:8001
+ARG NEXT_PUBLIC_BASE_PATH=/nmc
 ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL
 ENV NEXT_PUBLIC_APP_NAME=$NEXT_PUBLIC_APP_NAME
 ENV NEXT_PUBLIC_PY_API_URL=$NEXT_PUBLIC_PY_API_URL
+ENV NEXT_PUBLIC_BASE_PATH=$NEXT_PUBLIC_BASE_PATH
 
 # Sirf package.json copy karo — lockfile nahi (Windows lockfile Linux mein next install tod deta hai)
 COPY package.json ./
@@ -32,7 +34,9 @@ FROM node:20-alpine AS production
 
 WORKDIR /app
 
+ARG NEXT_PUBLIC_BASE_PATH=/nmc
 ENV NODE_ENV=production
+ENV NEXT_PUBLIC_BASE_PATH=$NEXT_PUBLIC_BASE_PATH
 
 # Sirf production dependencies
 COPY package.json ./

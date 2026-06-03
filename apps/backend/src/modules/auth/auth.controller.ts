@@ -10,6 +10,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
+import type { CookieOptions } from 'express';
 import { ResponseHelper } from '../../common/response.helper';
 import { Public } from '../../common/public.decorator';
 import { SkipResourceCheck } from '../../common/skip-resource-check.decorator';
@@ -23,7 +24,42 @@ import { JwtGuard } from './guards/jwt.guard';
 
 @Controller('auth')
 export class AuthController {
-  constructor(private readonly authService: AuthService) {}
+  constructor(private readonly authService: AuthService) { }
+
+  private getAuthCookieOptions(expireNow = false): CookieOptions {
+    const isProduction = (process.env.NODE_ENV || '').toLowerCase() === 'production';
+    const configuredSameSite = (process.env.AUTH_COOKIE_SAMESITE || (isProduction ? 'none' : 'lax')).trim().toLowerCase();
+    const configuredDomain = (process.env.AUTH_COOKIE_DOMAIN || '').trim();
+    const configuredPath = (process.env.AUTH_COOKIE_PATH || '/').trim() || '/';
+    const configuredSecure = (process.env.AUTH_COOKIE_SECURE || '').trim().toLowerCase();
+
+    const sameSite: CookieOptions['sameSite'] =
+      configuredSameSite === 'none'
+        ? 'none'
+        : configuredSameSite === 'strict'
+          ? 'strict'
+          : 'lax';
+
+    const secure =
+      configuredSecure === 'true' ||
+      configuredSecure === '1' ||
+      sameSite === 'none' ||
+      (configuredSecure !== 'false' && configuredSecure !== '0' && isProduction);
+
+    const cookieOptions: CookieOptions = {
+      httpOnly: true,
+      secure,
+      sameSite,
+      maxAge: expireNow ? 0 : 3600000,
+      path: configuredPath,
+    };
+
+    if (configuredDomain) {
+      cookieOptions.domain = configuredDomain;
+    }
+
+    return cookieOptions;
+  }
 
   @Public()
   @Post('register')
@@ -40,13 +76,7 @@ export class AuthController {
     const result = await this.authService.verifyEmail(token);
 
     if (result.success && result.data) {
-      res.cookie('accessToken', result.data.accessToken, {
-        httpOnly: true,
-        secure: false,
-        sameSite: 'lax',
-        maxAge: 3600000,
-        path: '/',
-      });
+      res.cookie('accessToken', result.data.accessToken, this.getAuthCookieOptions());
       return ResponseHelper.success(result.message, result.data);
     }
 
@@ -110,13 +140,7 @@ export class AuthController {
     }
 
     if (result.data?.accessToken) {
-      res.cookie('accessToken', result.data.accessToken, {
-        httpOnly: true,
-        secure: false,
-        sameSite: 'lax',
-        maxAge: 3600000,
-        path: '/',
-      });
+      res.cookie('accessToken', result.data.accessToken, this.getAuthCookieOptions());
     }
 
     const redirectUrl = String(body.redirectUrl || '').trim();
@@ -191,13 +215,7 @@ export class AuthController {
       return ResponseHelper.error(result.message, result.error);
     }
 
-    res.cookie('accessToken', result.data.accessToken, {
-      httpOnly: true,
-      secure: false,
-      sameSite: 'lax',
-      maxAge: 3600000,
-      path: '/',
-    });
+    res.cookie('accessToken', result.data.accessToken, this.getAuthCookieOptions());
 
     const { accessToken, ...userData } = result.data;
     return ResponseHelper.success(result.message, userData);
@@ -252,13 +270,7 @@ export class AuthController {
       user,
     );
 
-    res.cookie('accessToken', '', {
-      httpOnly: true,
-      secure: false,
-      sameSite: 'lax',
-      maxAge: 0,
-      path: '/',
-    });
+    res.cookie('accessToken', '', this.getAuthCookieOptions(true));
 
     return result;
   }

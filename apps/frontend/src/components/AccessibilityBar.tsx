@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import { imgPath } from '@/lib/imgPath';
 import styles from './AccessibilityBar.module.css';
 
 interface AccessibilityBarProps {
@@ -57,7 +58,7 @@ export default function AccessibilityBar({
       <div className={styles.leftSection}>
         <div className={styles.govLogo}>
           <span className={styles.flagIcon}>
-            <img src="/img/indian-flag.png" alt="India Flag" />
+            <img src={imgPath('/img/indian-flag.png')} alt="India Flag" />
           </span>
           <span className={styles.govText}>Government of India</span>
         </div>

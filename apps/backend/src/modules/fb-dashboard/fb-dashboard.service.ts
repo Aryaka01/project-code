@@ -1372,7 +1372,7 @@ export class FbDashboardService {
         const rawAudits = await this.prisma.tWorkflowAudit.findMany({
           where: { forwardLevel: { applicationId: BigInt(submissionId) } },
           orderBy: { createdAt: 'asc' },
-          select: { fromProcessCode: true, fromProcessName: true, payload: true, createdAt: true, actorRoleId: true, actorUserId: true }
+          select: { fromProcessCode: true, fromProcessName: true, payload: true, createdAt: true, actorRoleId: true, actorUserId: true, remarks: true }
         });
 
         const audits = rawAudits.filter(a => {
@@ -1436,6 +1436,7 @@ export class FbDashboardService {
             fromProcessName: audit.fromProcessName || 'Previous Step',
             createdAt: audit.createdAt.toISOString(),
             payload: audit.payload,
+            remarks: audit.remarks || '',
             schemaCategories: prevCategories,
             formTypeId: prevFormTypeId
           };

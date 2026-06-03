@@ -189,6 +189,7 @@ export default function AppointmentSlotPicker({
       });
 
       setBookingResult('Appointment scheduled successfully!');
+      alert('Appointment scheduled successfully!');
       setCurrentAppointment({
         id: res.data?.appointment?.id || 0,
         appointmentDate: selectedDate,

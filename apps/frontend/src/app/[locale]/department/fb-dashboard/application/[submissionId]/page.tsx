@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, type ReactNode } from 'react';
+import { imgPath } from '@/lib/imgPath';
 import { useParams, useRouter } from 'next/navigation';
 import { useFbApplicationView, useFbTimeline, useOfficerForm, useDocumentVerification } from '@/hooks/department/fb/useFbInbox';
 import FbTimelineSection from '@/components/(department)/dashboard/fb/FbTimelineSection';
@@ -552,8 +553,8 @@ export default function FbApplicationViewPage() {
               Application #{submissionId}
             </h2>
           </div>
-          <img src="/img/line-art.png" alt="Logo" />
-          <div className="d-none g-2">
+          <img src={imgPath('/img/line-art.png')} alt="Logo" />
+          <div style={{ display: 'none', gap: 10 }}>
             <button
               onClick={() => window.open(`/en/department/fb-dashboard/application/${submissionId}/print`, '_blank')}
               className="bg-white rounded-3 py-2 px-4 fw-semibold cursor-pointer"
@@ -670,8 +671,8 @@ export default function FbApplicationViewPage() {
                             {/* Categories inside page */}
                             {pageSections.map((section, categoryIndex) => (
                               <div key={section.key} style={{ marginBottom: 0 }}>
-                                {section.subtitle && (
-                                  <div className="ad-section-subtitle">{toTitleCase(section.subtitle)}</div>
+                                {(section as any).subtitle && (
+                                  <div className="ad-section-subtitle">{toTitleCase((section as any).subtitle)}</div>
                                 )}
 
                                 <div className="d-grid" style={{

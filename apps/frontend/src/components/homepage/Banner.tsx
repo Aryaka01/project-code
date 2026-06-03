@@ -2,6 +2,7 @@
 'use client'
 
 import React, { useState, useEffect } from 'react'
+import { imgPath } from '@/lib/imgPath';
 import Image from 'next/image'
 
 const Banner = () => {
@@ -47,7 +48,7 @@ const Banner = () => {
               id={String(index)}
             >
               <img
-                src={`/img/banner/img-${num}.jpg`}
+                src={imgPath(`/img/banner/img-${num}.jpg`)}
                 className="d-block w-100"
                 alt="Invest Uttarakhand"
               />
@@ -83,7 +84,7 @@ const Banner = () => {
                     </div>
                     <div className="col-sm-12 col-md-5 text-center text-sm-end order-1 order-sm-2 mb-4 mb-sm-0">
                       <img
-                        src="/img/banner/img-cm.png"
+                        src={imgPath('/img/banner/img-cm.png')}
                         alt=""
                         className="rs-content cm-img img-fluid wow fadeIn"
                         data-wow-duration="1s"
@@ -103,7 +104,7 @@ const Banner = () => {
                       <p className="wow fadeInRight" data-wow-duration="1.0s" data-wow-delay="0s">
                         Track, verify, and control
                       </p>
-                      <img src="/img/banner/img-process.png" className="img-fluid" alt="" />
+                      <img src={imgPath('/img/banner/img-process.png')} className="img-fluid" alt="" />
                     </div>
                     <div className="col-sm-12 col-md-5 text-end">
                       <div className="key-portal-wrap rs-content wow fadeIn" data-wow-duration="1s" data-wow-delay="0.1s">
@@ -119,7 +120,7 @@ const Banner = () => {
                               className="kp-box text-center"
                             >
                               <span className="mx-auto">
-                                <img src="/img/icons/kp-1.svg" alt="Investment Promotion" />
+                                <img src={imgPath('/img/icons/kp-1.svg')} alt="Investment Promotion" />
                               </span>
                               <h4>Investment Promotion</h4>
                             </a>
@@ -132,7 +133,7 @@ const Banner = () => {
                               className="kp-box text-center"
                             >
                               <span className="mx-auto">
-                                <img src="/img/icons/kp-2.svg" alt="Investment Tracking" />
+                                <img src={imgPath('/img/icons/kp-2.svg')} alt="Investment Tracking" />
                               </span>
                               <h4>Investment Tracking</h4>
                             </a>
@@ -145,7 +146,7 @@ const Banner = () => {
                               className="kp-box text-center"
                             >
                               <span className="mx-auto">
-                                <img src="/img/icons/kp-3.svg" alt="Employment Schemes" />
+                                <img src={imgPath('/img/icons/kp-3.svg')} alt="Employment Schemes" />
                               </span>
                               <h4>Employment Schemes</h4>
                             </a>
@@ -158,7 +159,7 @@ const Banner = () => {
                               className="kp-box text-center"
                             >
                               <span className="mx-auto">
-                                <img src="/img/icons/kp-4.svg" alt="Handloom & Handicraft" />
+                                <img src={imgPath('/img/icons/kp-4.svg')} alt="Handloom & Handicraft" />
                               </span>
                               <h4>Handloom & Handicraft</h4>
                             </a>
@@ -171,7 +172,7 @@ const Banner = () => {
                               className="kp-box text-center"
                             >
                               <span className="mx-auto">
-                                <img src="/img/icons/kp-5.svg" alt="Startup Portal" />
+                                <img src={imgPath('/img/icons/kp-5.svg')} alt="Startup Portal" />
                               </span>
                               <h4>
                                 Startup
@@ -220,7 +221,7 @@ const Banner = () => {
                     </div>
                     <div className="col-sm-12 col-md-5 text-end">
                       <img
-                        src="/img/banner/tourism-collage.png"
+                        src={imgPath('/img/banner/tourism-collage.png')}
                         alt=""
                         className="rs-content img-fluid wow fadeIn"
                         data-wow-duration="1s"
@@ -254,7 +255,7 @@ const Banner = () => {
                     </div>
                     <div className="col-sm-12 col-md-5 text-end">
                       <img
-                        src="/img/banner/tourism-collage.png"
+                        src={imgPath('/img/banner/tourism-collage.png')}
                         alt=""
                         className="rs-content wow fadeIn d-none"
                         data-wow-duration="1s"
@@ -362,7 +363,7 @@ const Banner = () => {
                     </div>
                     <div className="col-sm-12 col-md-5 text-end">
                       <img
-                        src="/img/banner/tourism-collage.png"
+                        src={imgPath('/img/banner/tourism-collage.png')}
                         alt=""
                         className="rs-content wow fadeIn d-none"
                         data-wow-duration="1s"

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef, type MouseEvent } from "react";
+import { imgPath } from '@/lib/imgPath';
 import { useLocale } from "next-intl";
 import "./header.css";
 import SearchBar from "../SearchBar";
@@ -92,7 +93,7 @@ export default function Header({ tenantTheme = "default" }: HeaderProps) {
         <div className="top-left">
           <div className="logo">
             <span className="tenant-header-logo" aria-hidden="true" />
-            <img src="/img/logo-nmc.png" alt="Registration" className="w-auto h-auto" />
+            <img src={imgPath('/img/logo-nmc.png')} alt="Registration" className="w-auto h-auto" />
           </div>
         </div>
 

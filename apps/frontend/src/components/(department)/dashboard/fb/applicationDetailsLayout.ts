@@ -146,6 +146,11 @@ function flattenFormData(formData: Record<string, unknown>): Record<string, unkn
     if (!node || typeof node !== 'object' || Array.isArray(node)) return;
 
     for (const [key, value] of Object.entries(node as Record<string, unknown>)) {
+      // Skip metadata keys that share identical keys with fields but contain different data
+      if (key === 'documentVerification' || key === 'PaymentDemand' || key === '_paymentDemand') {
+        continue;
+      }
+
       // Prioritize deeper values if they match field codes
       if (value !== undefined && value !== null) {
         flat[key] = value;
