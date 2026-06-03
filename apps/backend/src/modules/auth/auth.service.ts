@@ -1582,6 +1582,22 @@ export class AuthService {
     return headers;
   }
 
+  private buildNmcCitizenCreateHeaders(url: string) {
+    const headers: Record<string, string> = {
+      Accept: 'application/json, text/plain, */*',
+      'Content-Type': 'application/json;charset=UTF-8',
+    };
+
+    // External ingress expects browser-like headers; internal service calls
+    // via http://zuul should keep a minimal header set to avoid transport
+    // errors in some cluster/network policies.
+    if (/^https?:\/\/dev-upyog\.nmc\.gov\.in\b/i.test(url)) {
+      return this.buildNmcOtpHeaders();
+    }
+
+    return headers;
+  }
+
   private buildNmcLogoutHeaders() {
     const headers: Record<string, string> = {
       Accept: 'application/json, text/plain, */*',
@@ -1809,6 +1825,9 @@ export class AuthService {
     const mobile = this.requireOtpMobile(dto.mobile);
     const url = this.buildNmcCitizenCreateUrl();
     const otpReference = dto.otpVerificationOtp?.trim();
+    // NMC's official citizen UI sends a user-chosen userName (e.g. "shaf1212")
+    // alongside mobileNumber, and UPYOG accepts this. Falling back to the
+    // mobile number if no username is provided.
     const payload = {
       User: {
         userName: dto.username?.trim() || mobile,
@@ -1840,14 +1859,15 @@ export class AuthService {
     try {
       response = await fetch(url, {
         method: 'POST',
-       // headers: {
-       //   Accept: 'application/json, text/plain, */*',
-       //   'Content-Type': 'application/json;charset=UTF-8',
-       // },
-        headers: this.buildNmcOtpHeaders(),
+        headers: this.buildNmcCitizenCreateHeaders(url),
         body: JSON.stringify(payload),
       });
-    } catch {
+    } catch (error) {
+      this.logger.error(
+        `NMC /citizen/_create transport failure for url=${url}: ` +
+          `${error instanceof Error ? error.message : String(error)}`,
+      );
+
       throw new BadRequestException(
         'Unable to connect to NMC citizen account service right now. Please try again.',
       );
