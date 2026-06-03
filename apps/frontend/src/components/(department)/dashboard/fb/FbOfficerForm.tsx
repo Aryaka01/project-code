@@ -97,14 +97,14 @@ function FieldInput({ fieldCode, inputType, isRequired, isReadonly, placeholder,
         );
       }
     }
-    
+
     return (
       <div className="d-flex flex-column gap-2">
-        <input 
-          type="file" 
-          {...commonWithoutDefault} 
-          style={{ ...style, padding: '7px 12px' }} 
-          onChange={handleFileChange} 
+        <input
+          type="file"
+          {...commonWithoutDefault}
+          style={{ ...style, padding: '7px 12px' }}
+          onChange={handleFileChange}
         />
         {previewUrl && (
           <div style={{ padding: '8px 12px', background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: 8 }}>
@@ -208,7 +208,7 @@ function AddMoreTable({ field, defaultData }: { field: OfficerFormField, default
                             isRequired={col.isRequired || false}
                             isReadonly={col.isReadonly || false}
                             placeholder={col.placeholder || ''}
-                            defaultValue={col.isReadonly ? (defaultData ? defaultData[`${field.fieldCode}_g${group.id}_r${rIdx}_${col.fieldCode || 'c'+ci}`] : '') : ''}
+                            defaultValue={col.isReadonly ? (defaultData ? defaultData[`${field.fieldCode}_g${group.id}_r${rIdx}_${col.fieldCode || 'c' + ci}`] : '') : ''}
                             options={col.options}
                           />
                         </td>
@@ -261,7 +261,7 @@ function getActionCode(label: string) {
   if (l.includes('forward')) return 'FORWARD';
   if (/\bapprove\b/.test(l)) return 'APPROVE';
   if (l.includes('reject')) return 'REJECT';
-  if (l.includes('revert') || l.includes('query')) return 'REVERT';
+  if (l.includes('revert') || l.includes('query') || l.includes('return')) return 'REVERT';
   if (l.includes('challan') || l.includes('demand') || l.includes('appointment')) return 'CHALLAN';
   if (l.includes('close') || l.includes('complete')) return 'CLOSED';
   return label.toUpperCase().replace(/\s+/g, '_');
@@ -377,11 +377,11 @@ export default function FbOfficerForm({
     }
 
     const actionCode = getActionCode(label);
-    
+
     // 1. Find Action Metadata for Mandatory Field Validation
     const clickedAction = actionButtons.find(b => b.label === label);
     const mandatoryFields = (clickedAction?.payload?.mandatoryFields || []) as string[];
-    
+
     setSubmitting(actionCode);
     setError(null);
 
@@ -406,18 +406,18 @@ export default function FbOfficerForm({
       // Check for 'Specific Mandatory Fields'
       mandatoryFields.forEach(fCode => {
         const field = orderedFields.find(f => f.fieldCode === fCode);
-        if (!field) return; 
-        if (field.isReadonly || field.inputType === 'note' || field.inputType === 'info') return; 
-        
+        if (!field) return;
+        if (field.isReadonly || field.inputType === 'note' || field.inputType === 'info') return;
+
         let val = values[fCode];
         const hasFileQueue = fileEntries.some(e => e.key === fCode);
         const hasExistingData = data.applicationData?.[fCode] && typeof data.applicationData[fCode] === 'string' && data.applicationData[fCode].trim() !== '';
 
         const isFileInput = field.inputType === 'file';
-        const isEmpty = isFileInput 
-          ? !hasFileQueue 
+        const isEmpty = isFileInput
+          ? !hasFileQueue
           : !hasExistingData && (!val || (typeof val === 'string' && val.trim() === ''));
-        
+
         if (isEmpty) {
           missingLabels.push(field.label || fCode);
         }
@@ -666,41 +666,41 @@ export default function FbOfficerForm({
         </div>
       )}
 
-      
+
       {/* ── Previous Snapshots (Cross-Role Visibility) ────────────────── */}
       <style>{`.snapshot-readonly input, .snapshot-readonly select, .snapshot-readonly textarea { pointer-events: none; } .snapshot-readonly a { pointer-events: auto; cursor: pointer; }`}</style>
       {data.previousSnapshots && data.previousSnapshots.length > 0 && (
         <div className="mb-4 d-flex flex-column gap-3">
           {data.previousSnapshots.map((snap: any, idx: number) => {
-             // Flatten schema categories for the snapshot
-             const snapFields = snap.schemaCategories.flatMap((c: any) => c.fields).sort((a: any, b: any) => (a.preference ?? 0) - (b.preference ?? 0));
-             return (
-               <div key={idx} className="bg-white border rounded-3 shadow-sm" style={{ borderLeft: '4px solid #94a3b8' }}>
-                 <div className="p-3 border-bottom d-flex justify-content-between align-items-center" style={{ background: '#f8fafc', borderRadius: '10px 10px 0 0' }}>
-                   <div>
-                     <div style={{ fontSize: '0.9rem', fontWeight: 700, color: '#334155' }}>
-                       Submission from {snap.fromProcessName}
-                     </div>
-                     <div style={{ fontSize: '0.75rem', color: '#64748b', marginTop: 2 }}>
-                       {new Date(snap.createdAt).toLocaleString('en-IN')}
-                     </div>
-                   </div>
-                 </div>
-                  {snap.remarks && snap.remarks.trim() !== '' && (
-                    <div className="px-4 pt-3">
-                      <div className="d-flex align-items-start gap-2 p-3 rounded-2" style={{ background: '#f0f9ff', border: '1px solid #bae6fd' }}>
-                        <span style={{ fontSize: '0.8rem', fontWeight: 700, color: '#0369a1', whiteSpace: 'nowrap' }}>Comment:</span>
-                        <span style={{ fontSize: '0.85rem', color: '#0c4a6e', lineHeight: 1.5 }}>{snap.remarks}</span>
-                      </div>
+            // Flatten schema categories for the snapshot
+            const snapFields = snap.schemaCategories.flatMap((c: any) => c.fields).sort((a: any, b: any) => (a.preference ?? 0) - (b.preference ?? 0));
+            return (
+              <div key={idx} className="bg-white border rounded-3 shadow-sm" style={{ borderLeft: '4px solid #94a3b8' }}>
+                <div className="p-3 border-bottom d-flex justify-content-between align-items-center" style={{ background: '#f8fafc', borderRadius: '10px 10px 0 0' }}>
+                  <div>
+                    <div style={{ fontSize: '0.9rem', fontWeight: 700, color: '#334155' }}>
+                      Submission from {snap.fromProcessName}
                     </div>
-                  )}
-                  <div className="p-4 snapshot-readonly" style={{ opacity: 0.9 }}>
-                    <div className="row g-3">
-                      {snapFields.map((f: any) => renderField({ ...f, isReadonly: true }, snap.payload))}
+                    <div style={{ fontSize: '0.75rem', color: '#64748b', marginTop: 2 }}>
+                      {new Date(snap.createdAt).toLocaleString('en-IN')}
                     </div>
                   </div>
-               </div>
-             );
+                </div>
+                {snap.remarks && snap.remarks.trim() !== '' && (
+                  <div className="px-4 pt-3">
+                    <div className="d-flex align-items-start gap-2 p-3 rounded-2" style={{ background: '#f0f9ff', border: '1px solid #bae6fd' }}>
+                      <span style={{ fontSize: '0.8rem', fontWeight: 700, color: '#0369a1', whiteSpace: 'nowrap' }}>Comment:</span>
+                      <span style={{ fontSize: '0.85rem', color: '#0c4a6e', lineHeight: 1.5 }}>{snap.remarks}</span>
+                    </div>
+                  </div>
+                )}
+                <div className="p-4 snapshot-readonly" style={{ opacity: 0.9 }}>
+                  <div className="row g-3">
+                    {snapFields.map((f: any) => renderField({ ...f, isReadonly: true }, snap.payload))}
+                  </div>
+                </div>
+              </div>
+            );
           })}
         </div>
       )}
