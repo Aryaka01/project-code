@@ -1436,12 +1436,20 @@ export class AuthService {
     );
   }
 
-  private buildNmcCitizenCreateUrl(): string {
-    const configuredUrl =
-      process.env.NMC_UPYOG_CREATE_USER_URL?.trim() ||
-      'https://dev-upyog.nmc.gov.in/user/citizen/_create';
+  private buildNmcCitizenCreateUrls(): string[] {
+    const configuredPrimary = process.env.NMC_UPYOG_CREATE_USER_URL?.trim();
+    const configuredFallback =
+      process.env.NMC_UPYOG_CREATE_USER_FALLBACK_URL?.trim() ||
+      process.env.NMC_UPYOG_CREATE_USER_URL_FALLBACK?.trim();
 
-    return configuredUrl;
+    const urls = [
+      configuredPrimary,
+      configuredFallback,
+      'http://zuul:8080/user/citizen/_create',
+      'https://dev-upyog.nmc.gov.in/user/citizen/_create',
+    ].filter((value): value is string => typeof value === 'string' && value.length > 0);
+
+    return Array.from(new Set(urls));
   }
 
   private buildNmcOtpServiceUrl(
@@ -1745,6 +1753,18 @@ export class AuthService {
     return upstreamMessage;
   }
 
+  private isNmcCitizenCreateRecoverableLoginError(payload: any): boolean {
+    const firstError = Array.isArray(payload?.Errors) ? payload.Errors[0] : null;
+    const errorCode =
+      typeof firstError?.code === 'string' ? firstError.code.trim() : '';
+    const upstreamMessage = this.extractOtpServiceMessage(payload) || '';
+
+    return (
+      errorCode === 'LOGIN_ERROR' &&
+      /logging in via\s+\w+\s+flow/i.test(upstreamMessage)
+    );
+  }
+
   private isNmcCitizenCreateSuccessful(payload: any): boolean {
     if (typeof payload?.success === 'boolean') {
       return payload.success;
@@ -1823,7 +1843,7 @@ export class AuthService {
 
   private async syncNmcCitizenAccount(dto: RegisterDto) {
     const mobile = this.requireOtpMobile(dto.mobile);
-    const url = this.buildNmcCitizenCreateUrl();
+    const urls = this.buildNmcCitizenCreateUrls();
     const otpReference = dto.otpVerificationOtp?.trim();
     // NMC's official citizen UI sends a user-chosen userName (e.g. "shaf1212")
     // alongside mobileNumber, and UPYOG accepts this. Falling back to the
@@ -1854,20 +1874,29 @@ export class AuthService {
       RequestInfo: this.buildNmcOtpRequestInfo(),
     };
 
-    let response: Response;
+    let response: Response | null = null;
+    let selectedUrl: string | null = null;
+    let lastTransportError: unknown = null;
 
-    try {
-      response = await fetch(url, {
-        method: 'POST',
-        headers: this.buildNmcCitizenCreateHeaders(url),
-        body: JSON.stringify(payload),
-      });
-    } catch (error) {
-      this.logger.error(
-        `NMC /citizen/_create transport failure for url=${url}: ` +
-          `${error instanceof Error ? error.message : String(error)}`,
-      );
+    for (const url of urls) {
+      try {
+        response = await fetch(url, {
+          method: 'POST',
+          headers: this.buildNmcCitizenCreateHeaders(url),
+          body: JSON.stringify(payload),
+        });
+        selectedUrl = url;
+        break;
+      } catch (error) {
+        lastTransportError = error;
+        this.logger.error(
+          `NMC /citizen/_create transport failure for url=${url}: ` +
+            `${error instanceof Error ? error.message : String(error)}`,
+        );
+      }
+    }
 
+    if (!response || !selectedUrl) {
       throw new BadRequestException(
         'Unable to connect to NMC citizen account service right now. Please try again.',
       );
@@ -1886,13 +1915,27 @@ export class AuthService {
 
     const isSuccessful = this.isNmcCitizenCreateSuccessful(parsedPayload);
 
+    if (!isSuccessful && this.isNmcCitizenCreateRecoverableLoginError(parsedPayload)) {
+      // UPYOG can create the citizen successfully but fail its internal
+      // post-create auto-login with a generic LOGIN_ERROR (400 null).
+      // In this case, treat create as successful so BAP registration can
+      // continue, and let users authenticate later via normal login/SSO.
+      this.logger.warn(
+        `NMC /citizen/_create returned recoverable LOGIN_ERROR via ${selectedUrl}; ` +
+          `continuing registration for userName=${payload.User.userName}, ` +
+          `mobile=${payload.User.mobileNumber}, email=${payload.User.emailId}. ` +
+          `Upstream body: ${rawText || '<empty>'}`,
+      );
+      return;
+    }
+
     if (!isSuccessful) {
       // Log the full upstream response so we can diagnose UPYOG-side rejections
       // (e.g. tenant mismatch, username/password policy, OTP issues) that the
       // generic 'Error occurred while logging in via register flow' message
       // hides. Username/email/mobile are logged but NOT the password.
       this.logger.error(
-        `NMC /citizen/_create failed (status=${response.status}) for ` +
+        `NMC /citizen/_create failed (status=${response.status}) via ${selectedUrl} for ` +
           `userName=${payload.User.userName}, mobile=${payload.User.mobileNumber}, ` +
           `email=${payload.User.emailId}, tenantId=${payload.User.tenantId}. ` +
           `Upstream body: ${rawText || '<empty>'}`,
