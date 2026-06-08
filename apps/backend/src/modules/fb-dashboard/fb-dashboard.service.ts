@@ -3193,12 +3193,34 @@ export class FbDashboardService {
     });
 
     let challanRules: any[] = [];
+
     if (v2Task && configData?.processes) {
+      // Try to find challan rules from the current process
       const process = configData.processes.find(
         (p: any) => p.processCode === v2Task.currentProcessCode,
       );
-      if (process && process.challanRules) {
+
+      if (process && Array.isArray(process.challanRules) && process.challanRules.length > 0) {
         challanRules = process.challanRules;
+      } else {
+        // Current process has no challan rules, try to find another active process with challan rules
+        const allActiveTasks = await this.prisma.tWorkflowForwardLevel.findMany({
+          where: { applicationId: BigInt(submissionId), status: 'ACTIVE' },
+          orderBy: { startedAt: 'desc' }
+        });
+
+        for (const task of allActiveTasks) {
+          const altProcess = configData.processes.find((p: any) => p.processCode === task.currentProcessCode);
+          if (altProcess && Array.isArray(altProcess.challanRules) && altProcess.challanRules.length > 0) {
+            challanRules = altProcess.challanRules;
+            break;
+          }
+        }
+
+        // If no active process has challan rules, try top-level fallback
+        if (challanRules.length === 0) {
+          challanRules = configData.challanRules || [];
+        }
       }
     } else {
       // Fallback to top-level if any (legacy or incorrectly saved data)
@@ -3252,9 +3274,6 @@ export class FbDashboardService {
     const calculatedBifurcations: any[] = [];
     let totalAmount = 0;
 
-    console.log(
-      `[CHALLAN-ESTIMATE] Found ${challanRules.length} rules for sub ${submissionId}`,
-    );
     for (const rule of challanRules) {
       if (!rule.formula) continue;
 
@@ -3265,9 +3284,6 @@ export class FbDashboardService {
       const condition = rule.condition
         ? transformFormula(rule.condition)
         : null;
-
-      console.log(`[CHALLAN-ESTIMATE] Rule: ${rule.name}, Original: ${rule.formula}, Transformed: ${formula}`);
-      console.log(`[CHALLAN-ESTIMATE] formData has ${Object.keys(context.formData).length} keys. Value of UK-FCL-03094_0: ${context.formData['UK-FCL-03094_0']}`);
 
       let conditionMet = true;
       if (condition && condition.trim() !== '' && condition !== 'default') {

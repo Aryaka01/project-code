@@ -53,6 +53,7 @@ const STATUS_MAP: Record<string, { label: string; bg: string; color: string }> =
   R: { label: 'Rejected', bg: '#fee2e2', color: '#b91c1c' },
   P: { label: 'Pending', bg: '#fef9c3', color: '#a16207' },
   F: { label: 'Processing', bg: '#dbeafe', color: '#1d4ed8' },
+  H: { label: 'Reverted', bg: '#fed7aa', color: '#92400e' },
 };
 
 const APPT_STATUS_CONFIG: Record<string, { label: string; bg: string; color: string; icon: string }> = {
@@ -158,7 +159,7 @@ export default function TrackApplicationsPage() {
 
   const statusBodyTemplate = (rowData: SubmissionRow) => {
     const cfg = STATUS_MAP[rowData.status] ?? { bg: '#f3f4f6', color: '#374151' };
-    const label = rowData.statusLabel || rowData.status || 'Unknown';
+    const label = STATUS_MAP[rowData.status]?.label || rowData.statusLabel || rowData.status || 'Unknown';
     const isEditable = EDITABLE_STATUSES.has(rowData.status);
 
     const badge = (
