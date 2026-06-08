@@ -150,9 +150,29 @@ export class WorkflowBuilderEngineService {
 
     const config = instance.configuration.configuration as any as WorkflowConfigJSON;
     const resolver = new WorkflowConfigResolver(config);
-    const currentProcess = resolver.getProcessByCode(instance.currentProcessCode || '');
+    let currentProcess = resolver.getProcessByCode(instance.currentProcessCode || '');
 
     if (!currentProcess) throw new NotFoundException('Current process step not found in configuration');
+
+    // ─── Fix 2: Resolve branch process when instance is at a FORK/WAITING_JOIN ───
+    // When the instance sits on a FORK node, currentProcessCode points to the FORK
+    // which has no actions. We need to find the branch matching the actor's role.
+    let resolvedFromBranchCode: string | null = null;
+    if (currentProcess.nodeType === 'FORK' || (instance.status === 'WAITING_JOIN')) {
+      const activeCodes: string[] = (instance.activeProcessIds as string[]) || [];
+      for (const code of activeCodes) {
+        const branchProc = resolver.getProcessByCode(code);
+        if (branchProc && branchProc.roleId === actorRoleId) {
+          currentProcess = branchProc;
+          resolvedFromBranchCode = code;
+          this.logger.log(`Resolved branch process "${branchProc.name}" (${code}) for actor role ${actorRoleId}`);
+          break;
+        }
+      }
+      if (!resolvedFromBranchCode) {
+        throw new BadRequestException(`No active branch found for role ${actorRoleId} at step "${currentProcess.name}"`);
+      }
+    }
 
     // Verify the action is available at this step
     const processAction = currentProcess.actions.find((a) => a.actionCode === actionCode);
@@ -201,12 +221,43 @@ export class WorkflowBuilderEngineService {
 
     // ─── Handle FORK node ─────────────────────────
     if (targetProcess.nodeType === 'FORK') {
-      return this.handleFork(instance, currentProcess, targetProcess, actorUserId, actorRoleId, remarks, conditionMatchedLabel, ipAddress, userAgent);
+      return this.handleFork(instance, currentProcess, targetProcess, resolver, actorUserId, actorRoleId, remarks, conditionMatchedLabel, ipAddress, userAgent);
     }
 
     // ─── Handle JOIN node ─────────────────────────
     if (targetProcess.nodeType === 'JOIN') {
-      return this.handleJoin(instance, currentProcess, targetProcess, actorUserId, actorRoleId, remarks, conditionMatchedLabel, ipAddress, userAgent);
+      return this.handleJoin(instance, currentProcess, targetProcess, resolver, actorUserId, actorRoleId, remarks, conditionMatchedLabel, ipAddress, userAgent, resolvedFromBranchCode);
+    }
+
+    // ─── Fix 6: REVERT from a parallel branch cancels sibling branches ───
+    if (resolvedFromBranchCode) {
+      // This branch is reverting/rejecting to a process outside the fork (e.g. back to START).
+      // Cancel all sibling branches and reset the workflow.
+      const allBranchCodes: string[] = (instance.activeProcessIds as string[]) || [];
+      const siblingCodes = allBranchCodes.filter(c => c !== resolvedFromBranchCode);
+      const now = new Date();
+
+      // Cancel sibling forward application rows
+      for (const sibCode of siblingCodes) {
+        const sibProcess = resolver.getProcessByCode(sibCode);
+        if (sibProcess?.roleId) {
+          await this.prisma.forwardApplication.updateMany({
+            where: {
+              appSubId: Number(instance.applicationId),
+              nextRoleId: sibProcess.roleId,
+              approvStatus: 'P',
+            },
+            data: {
+              actionStatus: 'CANCELLED',
+              approvStatus: 'V',
+              updatedDateTime: now,
+              verifierUserComment: `Branch cancelled: sibling branch reverted by role ${actorRoleId}`,
+            },
+          });
+        }
+      }
+
+      this.logger.warn(`FORK revert: cancelled ${siblingCodes.length} sibling branch(es) for app ${instance.applicationId}`);
     }
 
     // ─── Standard transition ─────────────────────
@@ -421,6 +472,7 @@ export class WorkflowBuilderEngineService {
     instance: any,
     fromProcess: any,
     forkProcess: any,
+    resolver: WorkflowConfigResolver,
     actorUserId: bigint,
     actorRoleId?: number,
     remarks?: string,
@@ -463,6 +515,45 @@ export class WorkflowBuilderEngineService {
       },
     });
 
+    // ─── Fix 1: Create t_forward_application rows for each branch officer ───
+    // This ensures each branch role sees the application in their inbox.
+    const now = new Date();
+
+    // Mark the previous forward row as actioned
+    await this.prisma.forwardApplication.updateMany({
+      where: {
+        appSubId: Number(instance.applicationId),
+        nextRoleId: actorRoleId || null,
+        approvStatus: 'P',
+      },
+      data: {
+        verifierUserId: Number(actorUserId),
+        actionStatus: 'FORK',
+        approvStatus: 'V',
+        updatedDateTime: now,
+        commentDate: now,
+      },
+    });
+
+    // Create a pending forward row for each branch role
+    for (const branchCode of branchProcessCodes) {
+      const branchProcess = resolver.getProcessByCode(branchCode);
+      if (branchProcess?.roleId) {
+        await this.prisma.forwardApplication.create({
+          data: {
+            appSubId: Number(instance.applicationId),
+            nextRoleId: branchProcess.roleId,
+            forwardedDeptId: instance.departmentId,
+            actionStatus: 'P',
+            approvStatus: 'P',
+            createdOn: now,
+            userAgent: 'WorkflowEngineV2-FORK',
+          },
+        });
+        this.logger.log(`FORK: Created forward row for branch "${branchProcess.name}" (role ${branchProcess.roleId}) for app ${instance.applicationId}`);
+      }
+    }
+
     // ─── Sync with legacy ApplicationHistory ───
     await this.logHistory({
       applicationId: instance.applicationId,
@@ -488,12 +579,14 @@ export class WorkflowBuilderEngineService {
     instance: any,
     fromProcess: any,
     joinProcess: any,
+    resolver: WorkflowConfigResolver,
     actorUserId: bigint,
     actorRoleId?: number,
     remarks?: string,
     conditionMatchedLabel?: string,
     ipAddress?: string,
     userAgent?: string,
+    resolvedFromBranchCode?: string | null,
   ) {
     const joinMetadata = joinProcess.forkJoinMetadata;
 
@@ -502,8 +595,29 @@ export class WorkflowBuilderEngineService {
     }
 
     // Remove fromProcess from active list
+    // Use the resolved branch code if available (when acting from a FORK state),
+    // otherwise fall back to fromProcess.processCode
+    const branchCodeToRemove = resolvedFromBranchCode || fromProcess.processCode;
     const activeCodes: string[] = (instance.activeProcessIds as string[]) || [];
-    const remaining = activeCodes.filter((code) => code !== fromProcess.processCode);
+    const remaining = activeCodes.filter((code) => code !== branchCodeToRemove);
+
+    // Mark this branch's forward row as actioned
+    const now = new Date();
+    await this.prisma.forwardApplication.updateMany({
+      where: {
+        appSubId: Number(instance.applicationId),
+        nextRoleId: actorRoleId || null,
+        approvStatus: 'P',
+      },
+      data: {
+        verifierUserId: Number(actorUserId),
+        actionStatus: 'JOIN',
+        verifierUserComment: remarks || null,
+        approvStatus: 'V',
+        updatedDateTime: now,
+        commentDate: now,
+      },
+    });
 
     if (remaining.length > 0 && joinMetadata.joinStrategy === 'ALL') {
       // Still waiting for other branches
@@ -518,14 +632,14 @@ export class WorkflowBuilderEngineService {
       await this.prisma.tWorkflowAudit.create({
         data: {
           forwardLevelId: instance.id,
-          fromProcessCode: fromProcess.processCode,
+          fromProcessCode: branchCodeToRemove,
           fromProcessName: fromProcess.name,
           toProcessCode: joinProcess.processCode,
           toProcessName: joinProcess.name,
           actionCode: 'JOIN_WAIT',
           actorUserId,
           actorRoleId,
-          remarks: `Branch completed. Waiting for ${remaining.length} more branch(es).`,
+          remarks: `Branch "${fromProcess.name}" completed. Waiting for ${remaining.length} more branch(es).`,
           ipAddress,
           userAgent,
         },
@@ -537,7 +651,7 @@ export class WorkflowBuilderEngineService {
         serviceId: instance.configuration.serviceId || '',
         departmentId: instance.departmentId,
         statusName: joinProcess.name,
-        remarks: `Branch completed. Waiting for ${remaining.length} more branch(es).`,
+        remarks: `Branch "${fromProcess.name}" completed. Waiting for ${remaining.length} more branch(es).`,
         actorUserId,
         actorRoleId,
       });
@@ -550,9 +664,6 @@ export class WorkflowBuilderEngineService {
     }
 
     // All branches done (or ANY strategy) → proceed past JOIN
-    // In consolidated version, JOIN transition is resolved from config
-    const config = instance.configuration.configuration as any as WorkflowConfigJSON;
-    const resolver = new WorkflowConfigResolver(config);
     const joinedProcess = resolver.getProcessByCode(joinProcess.processCode);
     const firstAction = joinedProcess?.actions?.[0];
     const firstTransition = firstAction?.transitions?.[0];
@@ -565,15 +676,31 @@ export class WorkflowBuilderEngineService {
       data: {
         currentProcessCode: nextProcessCode,
         currentProcessName: nextProcess?.name || 'Next Step',
+        currentRoleId: nextProcess?.roleId || null,
         activeProcessIds: [nextProcessCode] as any,
         status: 'ACTIVE',
       },
     });
 
+    // Create forward row for the next step's role
+    if (nextProcess?.roleId) {
+      await this.prisma.forwardApplication.create({
+        data: {
+          appSubId: Number(instance.applicationId),
+          nextRoleId: nextProcess.roleId,
+          forwardedDeptId: instance.departmentId,
+          actionStatus: 'P',
+          approvStatus: 'P',
+          createdOn: now,
+          userAgent: 'WorkflowEngineV2-JOIN',
+        },
+      });
+    }
+
     await this.prisma.tWorkflowAudit.create({
       data: {
         forwardLevelId: instance.id,
-        fromProcessCode: fromProcess.processCode,
+        fromProcessCode: branchCodeToRemove,
         fromProcessName: fromProcess.name,
         toProcessCode: nextProcessCode,
         toProcessName: nextProcess?.name || 'Next Step',

@@ -27,6 +27,50 @@ export class FbDashboardService {
     private readonly engineService: WorkflowBuilderEngineService,
   ) { }
 
+  /**
+   * Find a V2 workflow instance that is in FORK or WAITING_JOIN state
+   * where the given roleId matches one of the active branch processes.
+   * This is needed because FORK instances have currentRoleId = null.
+   */
+  private async findForkInstanceForRole(
+    applicationId: number | bigint,
+    roleId: number,
+    selectFields?: any,
+  ) {
+    // Find instances in FORK/WAITING_JOIN state for this application
+    const forkInstances = await this.prisma.tWorkflowForwardLevel.findMany({
+      where: {
+        applicationId: BigInt(applicationId),
+        status: { in: ['ACTIVE', 'WAITING_JOIN'] },
+        currentRoleId: null, // FORK nodes have null currentRoleId
+      },
+      include: {
+        configuration: { select: { configuration: true } },
+        process: selectFields ? {
+          select: {
+            id: true,
+            formTypeId: true,
+            name: true,
+            actions: { orderBy: { displayOrder: 'asc' as const } },
+          },
+        } : undefined,
+      },
+    });
+
+    for (const inst of forkInstances) {
+      if (!inst.configuration) continue;
+      const cfg = inst.configuration.configuration as unknown as WorkflowConfigJSON;
+      const activeCodes: string[] = (inst.activeProcessIds as string[]) || [];
+      for (const code of activeCodes) {
+        const proc = cfg.processes?.find((p: any) => p.processCode === code);
+        if (proc && proc.roleId === roleId) {
+          return { instance: inst, branchProcessCode: code, branchProcess: proc };
+        }
+      }
+    }
+    return null;
+  }
+
   private getVersionParts(version?: string | null) {
     if (!version) return { major: -1, minor: -1 };
     const cleaned = String(version).replace(/^[A-Za-z]+/, '');
@@ -234,7 +278,7 @@ export class FbDashboardService {
 
     // ── 2a. V2 Workflow Engine tasks ──────────────────────────────────────────
     // Fetch all V2 rows for this role; tab filtering is handled via applicationStatus below
-    const v2Rows = await this.prisma.tWorkflowForwardLevel.findMany({
+    const v2RowsDirect = await this.prisma.tWorkflowForwardLevel.findMany({
       where: { currentRoleId: options.userRoleId },
       select: {
         id: true,
@@ -243,6 +287,8 @@ export class FbDashboardService {
         currentProcessCode: true,
         currentProcessName: true,
         status: true,
+        activeProcessIds: true,
+        configId: true,
         auditLogs: {
           orderBy: { createdAt: 'desc' },
           take: 1,
@@ -251,6 +297,60 @@ export class FbDashboardService {
       },
       orderBy: { startedAt: 'desc' },
     });
+
+    // Fix 3: Also find FORK/WAITING_JOIN instances where this role is an active branch
+    const v2RowsFork = await this.prisma.tWorkflowForwardLevel.findMany({
+      where: {
+        status: { in: ['ACTIVE', 'WAITING_JOIN'] },
+        currentRoleId: null,
+      },
+      select: {
+        id: true,
+        applicationId: true,
+        startedAt: true,
+        currentProcessCode: true,
+        currentProcessName: true,
+        status: true,
+        activeProcessIds: true,
+        configId: true,
+        auditLogs: {
+          orderBy: { createdAt: 'desc' },
+          take: 1,
+          select: { actionCode: true, fromProcessName: true },
+        },
+      },
+      orderBy: { startedAt: 'desc' },
+    });
+
+    // Filter FORK instances: only include if this role matches a branch in activeProcessIds
+    const matchedForkRows: typeof v2RowsFork = [];
+    for (const row of v2RowsFork) {
+      if (!row.configId) continue;
+      const cfgRecord = await this.prisma.workflowConfiguration.findUnique({
+        where: { id: row.configId },
+        select: { configuration: true },
+      });
+      if (!cfgRecord) continue;
+      const cfg = cfgRecord.configuration as unknown as WorkflowConfigJSON;
+      const activeCodes: string[] = (row.activeProcessIds as string[]) || [];
+      for (const code of activeCodes) {
+        const proc = cfg.processes?.find((p: any) => p.processCode === code);
+        if (proc && proc.roleId === options.userRoleId) {
+          // Override display name with the branch process name
+          matchedForkRows.push({
+            ...row,
+            currentProcessName: proc.name || row.currentProcessName,
+          });
+          break;
+        }
+      }
+    }
+
+    const seenV2Ids = new Set(v2RowsDirect.map(r => r.id));
+    const v2Rows = [
+      ...v2RowsDirect,
+      ...matchedForkRows.filter(r => !seenV2Ids.has(r.id)),
+    ];
 
     // ── 2b. Forwarded/Completed Tab Logic (Applications acted upon by this user) ──
     let actedByMeIds: number[] = [];
@@ -1274,7 +1374,7 @@ export class FbDashboardService {
     }) : null;
 
     // 1. Check for V2 Workflow Task first
-    const v2Task = await this.prisma.tWorkflowForwardLevel.findFirst({
+    let v2Task = await this.prisma.tWorkflowForwardLevel.findFirst({
       where: {
         applicationId: BigInt(submissionId),
         currentRoleId: roleId,
@@ -1292,6 +1392,16 @@ export class FbDashboardService {
       },
     });
 
+    // Fix 4: If no direct match, check for FORK/WAITING_JOIN instances
+    let forkBranchProcess: any = null;
+    if (!v2Task) {
+      const forkMatch = await this.findForkInstanceForRole(submissionId, roleId, true);
+      if (forkMatch) {
+        v2Task = forkMatch.instance as any;
+        forkBranchProcess = forkMatch.branchProcess;
+      }
+    }
+
     if (v2Task) {
       let processJson: any = null;
       let fieldVisibility: { hiddenFieldIds: Set<number>; readonlyFieldIds: Set<number> } | null = null;
@@ -1304,11 +1414,15 @@ export class FbDashboardService {
         if (config && config.configuration) {
           // Prisma returns JsonValue (not typed) — cast through unknown first
           const cfg = config.configuration as unknown as WorkflowConfigJSON;
-          processJson = cfg.processes?.find((p: any) => p.processCode === v2Task.currentProcessCode);
+          // Fix 4: If from FORK, use the branch process; otherwise use currentProcessCode
+          const processCodeToResolve = forkBranchProcess
+            ? forkBranchProcess.processCode
+            : v2Task.currentProcessCode;
+          processJson = cfg.processes?.find((p: any) => p.processCode === processCodeToResolve);
           // Resolve per-process field visibility (null = show full form)
           const resolver = new WorkflowConfigResolver(cfg);
           // currentProcessCode is nullable in the DB schema, guard with fallback
-          fieldVisibility = resolver.getFieldVisibility(v2Task.currentProcessCode ?? '');
+          fieldVisibility = resolver.getFieldVisibility(processCodeToResolve ?? '');
         }
       }
 
@@ -2182,7 +2296,7 @@ export class FbDashboardService {
     const now = new Date();
 
     // 0. Check for V2 Workflow Task first
-    const v2Task = await this.prisma.tWorkflowForwardLevel.findFirst({
+    let v2Task = await this.prisma.tWorkflowForwardLevel.findFirst({
       where: {
         applicationId: BigInt(submissionId),
         currentRoleId: roleId,
@@ -2190,6 +2304,14 @@ export class FbDashboardService {
       },
       select: { id: true },
     });
+
+    // Fix 5: If no direct match, check for FORK/WAITING_JOIN instances
+    if (!v2Task) {
+      const forkMatch = await this.findForkInstanceForRole(submissionId, roleId);
+      if (forkMatch) {
+        v2Task = { id: forkMatch.instance.id };
+      }
+    }
 
     if (v2Task) {
       // Forward to V2 Engine
