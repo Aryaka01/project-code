@@ -2077,16 +2077,74 @@ export class InvestorServicesService {
 
     if (!submission) throw new NotFoundException('Application submission not found');
 
-    const [config, appointmentInfo] = await Promise.all([
+    const [config, appointmentInfo, dmsDocuments] = await Promise.all([
       submission.formId ? this.getFormConfig(submission.serviceId, submission.formId) : null,
       this.getAppointmentInfo(submissionId),
+      // Fetch DMS documents that might contain form field files
+      this.prisma.applicationDmsDocumentsMapping.findMany({
+        where: {
+          sno: BigInt(submissionId),
+          serviceId: submission.serviceId,
+          userId: BigInt(userId)
+        }
+      })
     ]);
+
+    // Process fieldValue and merge with any DMS documents
+    let formData = submission.fieldValue || {};
+
+    // Check if DMS documents contain form field uploads by extracting field codes from filenames
+    if (Array.isArray(dmsDocuments) && dmsDocuments.length > 0) {
+      // Fetch the actual document details
+      const docIds = dmsDocuments.map(d => BigInt(d.documentsId));
+      const documents = await this.prisma.investorDocument.findMany({
+        where: {
+          id: { in: docIds }
+        },
+        select: {
+          id: true,
+          documentName: true,
+          documentPath: true,
+          createdAt: true
+        }
+      });
+
+      const docById = new Map(documents.map(d => [Number(d.id), d]));
+
+      for (const mapping of dmsDocuments) {
+        const doc = docById.get(mapping.documentsId);
+        if (!doc) continue;
+
+        // Extract field code from documentFileName (format: UK-FCL-XXXXX_X-...)
+        const fileName = mapping.documentFileName || '';
+        const fieldCodeMatch = fileName.match(/^(UK-FCL-\d+_\d+)/);
+
+        if (fieldCodeMatch) {
+          const fieldCode = fieldCodeMatch[1];
+
+          // Only add if not already in formData
+          if (!formData[fieldCode]) {
+            const docPath = doc.documentPath || `uploads/formBuilderDocuments/${submission.userId}/${submission.serviceId}/${submissionId}/${fileName}`;
+            formData[fieldCode] = {
+              size: 0,
+              fileName: doc.documentName || fileName,
+              filePath: docPath,
+              mimetype: 'application/octet-stream',
+              fieldCode: fieldCode,
+              serviceId: submission.serviceId,
+              submissionId: submissionId.toString()
+            };
+          }
+        }
+      }
+    }
 
     return {
       submissionId: submission.submissionId.toString(),
+      serviceId: submission.serviceId,
       status: submission.applicationStatus,
       submittedOn: submission.applicationCreatedDate,
-      formData: submission.fieldValue,
+      formData: formData,
       config,
       appointmentInfo: appointmentInfo.hasAppointment ? appointmentInfo : null,
     };

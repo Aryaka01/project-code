@@ -285,11 +285,10 @@ export default function TrackApplicationsPage() {
           rounded
           text
           severity="success"
-          tooltip="Download Document"
+          tooltip="Download Certificate"
           tooltipOptions={{ position: 'top' }}
           onClick={() => {
-            // TODO: Configure redirect destination for service 12235.0
-            console.log('Download for service 12235.0, submission:', rowData.submissionId);
+            window.open(`/${params?.locale ?? 'en'}/investor/hospital_certificate?submissionId=${rowData.submissionId}`, '_blank');
           }}
         />
       )}
