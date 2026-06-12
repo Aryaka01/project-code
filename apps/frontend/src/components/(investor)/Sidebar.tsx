@@ -385,6 +385,16 @@ export default function Sidebar() {
   ]);
 
   const applyServiceChildren: Child[] = useMemo(() => {
+    const hoardingServiceButton: Child = {
+      name: "Hoarding Permission",
+      href: "/investor/hoarding-permission",
+      icon: (
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path d="M3 13h2v8H3zm4-8h2v16H7zm4-2h2v18h-2zm4-2h2v20h-2zm4 4h2v16h-2z" fill="#7A1E1C"/>
+        </svg>
+      ),
+    };
+
     const treeServiceButton: Child = {
       name: "Tree Cutting / Tree Trimming Services",
       href: "/investor/tree-cutting-permission",
@@ -399,6 +409,7 @@ export default function Sidebar() {
     }
     const hiddenServiceIds = [969, 12223];
     return [
+      hoardingServiceButton,
       treeServiceButton,
       ...applyServices
         .filter((service) => !hiddenServiceIds.includes(Number(service.serviceId)))

@@ -1,0 +1,394 @@
+.applications-container {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+
+.applications-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 1rem;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+
+.applications-title {
+  font-size: 1.2rem;
+  font-weight: 500;
+  color: #7a1e1c;
+  margin: 0;
+}
+
+
+/* Loading State */
+.loading-container {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 300px;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.loading-spinner {
+  width: 2.5rem;
+  height: 2.5rem;
+  border: 3px solid #f3f4f6;
+  border-top-color: #7a1e1c;
+  border-radius: 50%;
+  animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.loading-text {
+  font-size: 1rem;
+  color: #6b7280;
+  font-weight: 500;
+}
+
+/* Error State */
+.error-container {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 300px;
+  background-color: #fee2e2;
+  border-radius: 0.5rem;
+  padding: 2rem;
+  text-align: center;
+}
+
+.error-text {
+  color: #991b1b;
+  font-weight: 500;
+}
+
+/* Empty State */
+.empty-state {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 300px;
+  background-color: #f9fafb;
+  border-radius: 0.5rem;
+  padding: 2rem;
+  text-align: center;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.empty-state-icon {
+  width: 3rem;
+  height: 3rem;
+  color: #d1d5db;
+}
+
+.empty-state-text {
+  color: #6b7280;
+  font-weight: 500;
+  font-size: 1rem;
+}
+
+/* Applications Grid Container */
+.applications-grid-wrapper {
+  background-color: #ffffff;
+  border: 1px solid #e5e7eb;
+  border-radius: 0.5rem;
+  padding: 1.5rem;
+}
+
+/* Applications Grid */
+.applications-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 1.5rem;
+}
+
+/* Application Card */
+.application-card {
+  display: flex;
+  flex-direction: column;
+  padding: 1.5rem 1.5rem 3.5rem 1.5rem;
+  background-color: #ffffff;
+  border: 1px solid #e5e7eb;
+  border-radius: 0.5rem;
+  transition: all 0.3s ease;
+  position: relative;
+  min-height: 300px;
+}
+
+.application-card:hover {
+  box-shadow: none;
+  border-color: #e5e7eb;
+}
+
+/* Card Row */
+.card-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0.75rem 0;
+  border-bottom: 1px solid #e5e7eb;
+}
+
+.card-row:last-of-type {
+  border-bottom: none;
+  padding-bottom: 1rem;
+}
+
+.card-row-label {
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: #111827;
+  text-align: left;
+}
+
+.card-row-value {
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: #374151;
+  text-align: right;
+}
+
+/* Application Number */
+.app-number-value {
+  font-family: 'Courier New', monospace;
+  font-weight: 600;
+  color: #111827;
+}
+
+/* Owner Name */
+.app-owner-value {
+  color: #374151;
+  font-weight: 500;
+}
+
+/* Service Type */
+.service-type-value {
+  color: #374151;
+  font-weight: 500;
+}
+
+/* Locality */
+.locality-value {
+  color: #374151;
+  font-weight: 500;
+}
+
+/* Division */
+.division-value {
+  color: #374151;
+  font-weight: 500;
+}
+
+/* View Button */
+.view-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.85rem 1.5rem;
+  background-color: #7a1e1c;
+  color: white;
+  border: none;
+  border-radius: 0.5rem;
+  font-weight: 700;
+  font-size: 1rem;
+  cursor: pointer;
+  transition: all 0.3s ease;
+  width: auto;
+  text-decoration: none;
+  position: static;
+  margin-top: auto;
+  align-self: flex-end;
+  box-shadow: 0 4px 10px rgba(122, 30, 28, 0.2);
+}
+
+.view-button:hover {
+  background-color: #5a1518;
+  box-shadow: 0 2px 4px rgba(122, 30, 28, 0.2);
+}
+
+.view-button:active {
+  background-color: #4a1117;
+}
+
+/* Action Buttons Container */
+.card-actions {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: auto;
+  margin-bottom: 0.5rem;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+
+/* Action Button Base */
+.action-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.5rem 1rem;
+  color: white;
+  border: none;
+  border-radius: 0.375rem;
+  font-weight: 600;
+  font-size: 0.875rem;
+  cursor: pointer;
+  transition: all 0.3s ease;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.action-button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* Transfer Button */
+.transfer-button {
+  background-color: #7a1e1c;
+}
+
+.transfer-button:hover:not(:disabled) {
+  background-color: #5a1518;
+  box-shadow: 0 2px 4px rgba(122, 30, 28, 0.2);
+}
+
+.transfer-button:active:not(:disabled) {
+  background-color: #4a1117;
+}
+
+/* Cancel Button */
+.cancel-button {
+  background-color: #dc2626;
+}
+
+.cancel-button:hover:not(:disabled) {
+  background-color: #b91c1c;
+  box-shadow: 0 2px 4px rgba(220, 38, 38, 0.2);
+}
+
+.cancel-button:active:not(:disabled) {
+  background-color: #991b1b;
+}
+
+/* Renew Button */
+.renew-button {
+  background-color: #2563eb;
+}
+
+.renew-button:hover:not(:disabled) {
+  background-color: #1d4ed8;
+  box-shadow: 0 2px 4px rgba(37, 99, 235, 0.2);
+}
+
+.renew-button:active:not(:disabled) {
+  background-color: #1e40af;
+}
+
+/* Status Badge */
+.status-badge {
+  display: inline-block;
+  padding: 0.25rem 0.75rem;
+  background-color: #e0f2fe;
+  color: #0369a1;
+  border-radius: 9999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: capitalize;
+}
+
+/* Responsive Design */
+@media (max-width: 1024px) {
+  .applications-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-width: 768px) {
+  .applications-header {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .applications-grid-wrapper {
+    padding: 1rem;
+  }
+
+  .applications-grid {
+    grid-template-columns: 1fr;
+    gap: 1rem;
+  }
+
+  .application-card {
+    padding: 1rem 1rem 1.75rem 1rem;
+    min-height: auto;
+  }
+
+  .card-row {
+    padding-right: 0;
+  }
+
+  .card-row:last-of-type {
+    padding-right: 0;
+  }
+
+  .card-row-label {
+    font-size: 0.8125rem;
+  }
+
+  .card-row-value {
+    font-size: 0.8125rem;
+  }
+
+  .view-button {
+    position: relative;
+    width: 100%;
+    align-self: stretch !important;
+    justify-content: center;
+    padding: 0.85rem 1rem;
+    right: auto;
+    bottom: auto;
+  }
+}
+
+@media (max-width: 640px) {
+  .applications-grid-wrapper {
+    padding: 0.75rem;
+  }
+
+  .applications-grid {
+    gap: 0.75rem;
+  }
+
+  .application-card {
+    padding: 0.875rem 0.875rem 3.25rem 0.875rem;
+  }
+
+  .card-row {
+    padding: 0.5rem 0;
+  }
+
+  .card-row:last-of-type {
+    padding-bottom: 0.75rem;
+  }
+
+  .card-row-label,
+  .card-row-value {
+    font-size: 0.75rem;
+  }
+
+  .view-button {
+    position: relative;
+    padding: 0.4rem 1rem;
+    font-size: 0.8125rem;
+    right: auto;
+    bottom: auto;
+  }
+}
