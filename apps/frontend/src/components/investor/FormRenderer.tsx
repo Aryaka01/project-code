@@ -3236,6 +3236,10 @@ export function FormRenderer({
     };
 
     const completionPercent = pages.length ? Math.round((activePageIndex / pages.length) * 100) : 0;
+    const ExtraSectionComponent = plugin?.ExtraSection;
+    const shouldRenderPluginExtraSection = activePageIndex === 1 && ExtraSectionComponent;
+    let pluginButtonPlaced = false;
+    let pluginMapPlaced = false;
 
     return (
         <div className="p-fluid investor-runtime-form">
@@ -3365,26 +3369,71 @@ export function FormRenderer({
                         </div>
 
                         <div className="p-4 pt-2 d-flex flex-column gap-4">
-                            {activePage?.categories?.map((cat: any) => (
-                                <div key={cat.id} className="rounded-lg" style={{ borderColor: '#e5e7eb' }}>
-                                    <div className="">
-                                        <h4 className="fw-semibold pb-3 mb-4" style={{ borderColor: '#e5e7eb', fontSize: '1rem', color: '#5E6B6D', fontWeight: '500' }}>{cat.name}</h4>
-                                        <div className="row g-4">
-                                            {cat.fields.map((field: any) => {
-                                                const isHiddenRepeatableField = hiddenRepeatableFieldCodes.has(field.field_code);
-                                                if (field.input_type !== 'repeatable_page' && isHiddenRepeatableField) {
-                                                    return null;
-                                                }
-                                                return (
-                                                    <div key={field.id} className={field.input_type === 'addmore' ? 'col-12 mt-2' : `col-12 ${BOOTSTRAP_SPANS[field.grid_span || 12]}`}>
-                                                        {renderField(field)}
-                                                    </div>
-                                                );
-                                            })}
+                            {activePage?.categories?.map((cat: any) => {
+                                return (
+                                    <div key={cat.id} className="rounded-lg" style={{ borderColor: '#e5e7eb' }}>
+                                        <div className="">
+                                            <h4 className="fw-semibold pb-3 mb-4" style={{ borderColor: '#e5e7eb', fontSize: '1rem', color: '#5E6B6D', fontWeight: '500' }}>{cat.name}</h4>
+                                            <div className="row g-4">
+                                                {cat.fields.map((field: any) => {
+                                                    const isHiddenRepeatableField = hiddenRepeatableFieldCodes.has(field.field_code);
+                                                    if (field.input_type !== 'repeatable_page' && isHiddenRepeatableField) {
+                                                        return null;
+                                                    }
+
+                                                    const fieldElement = (
+                                                        <div key={field.id} className={field.input_type === 'addmore' ? 'col-12 mt-2' : `col-12 ${BOOTSTRAP_SPANS[field.grid_span || 12]}`}>
+                                                            {renderField(field)}
+                                                        </div>
+                                                    );
+
+                                                    if (
+                                                        shouldRenderPluginExtraSection &&
+                                                        !pluginButtonPlaced &&
+                                                        field.field_code === 'UK-FCL-04399_0'
+                                                    ) {
+                                                        pluginButtonPlaced = true;
+                                                        return [
+                                                            <div key="plugin-extra-button" className="col-12 mb-2 plugin-extra-button-wrapper">
+                                                                <ExtraSectionComponent
+                                                                    values={values}
+                                                                    addMoreValues={addMoreValues}
+                                                                    onChange={handleChange}
+                                                                    pageIndex={activePageIndex}
+                                                                    placement="button"
+                                                                />
+                                                            </div>,
+                                                            fieldElement,
+                                                        ];
+                                                    }
+
+                                                    if (
+                                                        shouldRenderPluginExtraSection &&
+                                                        !pluginMapPlaced &&
+                                                        field.field_code === 'UK-FCL-04400_0'
+                                                    ) {
+                                                        pluginMapPlaced = true;
+                                                        return [
+                                                            fieldElement,
+                                                            <div key="plugin-extra-map" className="col-12 mt-2 plugin-extra-map-wrapper">
+                                                                <ExtraSectionComponent
+                                                                    values={values}
+                                                                    addMoreValues={addMoreValues}
+                                                                    onChange={handleChange}
+                                                                    pageIndex={activePageIndex}
+                                                                    placement="map"
+                                                                />
+                                                            </div>,
+                                                        ];
+                                                    }
+
+                                                    return fieldElement;
+                                                })}
+                                            </div>
                                         </div>
                                     </div>
-                                </div>
-                            ))}
+                                );
+                            })}
                         </div>
                     </div>
                 </div>

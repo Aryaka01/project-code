@@ -98,5 +98,6 @@ getFieldMeta?: (
     addMoreValues: Record<number, any[]>;
     onChange: (fieldCode: string, value: any) => void;
     pageIndex: number;
+    placement?: 'button' | 'map';
   }>;
 }
