@@ -8,6 +8,7 @@ import {
 } from './dto/submit-application.dto';
 import { CommonDocumentService } from '../../common/document/document.service';
 import { WorkflowBuilderEngineService } from '../../workflow-builder/workflow-builder-engine.service';
+import { RenewalService } from './renewal.service';
 
 // Configuration Constants
 const CAF_SERVICE_ID = '591.0';
@@ -21,6 +22,7 @@ export class InvestorServicesService {
     private readonly prisma: PrismaService,
     private readonly commonDocumentService: CommonDocumentService,
     private readonly workflowEngine: WorkflowBuilderEngineService,
+    private readonly renewalService: RenewalService,
   ) { }
 
   private normalizeLocale(locale?: string): 'en' | 'hi' {
@@ -194,6 +196,82 @@ export class InvestorServicesService {
       (value) => typeof value === 'string' && value.trim().length > 0,
     );
     return typeof firstText === 'string' && firstText.trim() ? firstText.trim() : String(fallback ?? '').trim();
+  }
+
+  private flattenFieldValue(fieldValue: unknown): Record<string, unknown> {
+    const result: Record<string, unknown> = {};
+
+    const visit = (node: unknown) => {
+      if (node === null || node === undefined) return;
+      if (Array.isArray(node)) {
+        for (const item of node) visit(item);
+        return;
+      }
+      if (typeof node === 'object') {
+        for (const [key, value] of Object.entries(node as Record<string, unknown>)) {
+          if (typeof value === 'object' && value !== null) {
+            visit(value);
+            continue;
+          }
+          result[key] = value;
+        }
+      }
+    };
+
+    visit(fieldValue);
+    return result;
+  }
+
+  private extractFieldValueString(
+    fieldValue: unknown,
+    candidateKeys: Array<string | RegExp>,
+  ): string {
+    const flat = this.flattenFieldValue(fieldValue);
+
+    for (const candidate of candidateKeys) {
+      if (typeof candidate === 'string') {
+        const candidateValue = flat[candidate];
+        if (candidateValue !== undefined && candidateValue !== null) {
+          const text = String(candidateValue).trim();
+          if (text) return text;
+        }
+        continue;
+      }
+
+      for (const [key, value] of Object.entries(flat)) {
+        if (candidate.test(key)) {
+          const text = String(value ?? '').trim();
+          if (text) return text;
+        }
+      }
+    }
+
+    return '';
+  }
+
+  private resolveFieldOptionLabel(
+    fieldSchema: Array<any> | undefined,
+    candidateFieldCodes: Array<string | RegExp>,
+    rawValue: unknown,
+  ): string | null {
+    if (!rawValue || !fieldSchema || !Array.isArray(fieldSchema)) return null;
+
+    const normalizedValue = String(rawValue).trim();
+    if (!normalizedValue) return null;
+
+    for (const candidate of candidateFieldCodes) {
+      const field = fieldSchema.find((f: any) => {
+        if (typeof candidate === 'string') return f.fieldCode === candidate;
+        return candidate.test(String(f.fieldCode || ''));
+      });
+
+      if (!field || !Array.isArray(field.options)) continue;
+
+      const option = field.options.find((o: any) => String(o?.value) === normalizedValue || String(o?.label) === normalizedValue);
+      if (option && option.label) return String(option.label);
+    }
+
+    return null;
   }
 
   private resolveBuilderDistrictId(formData: any) {
@@ -1099,6 +1177,36 @@ export class InvestorServicesService {
       throw new NotFoundException('Service not found.');
     }
 
+    // ── Fetch user early for renewal routing check ────
+    const user = await this.prisma.users.findUnique({
+      where: { id: Number(userId) as any },
+      select: { role_id: true, tenant_id: true },
+    });
+
+    // ── Route renewal submissions to renewal service for booking status validation ────
+    // Only for Hoarding Permission service (serviceId 12224.0, 12238.0)
+    const HOARDING_SERVICE_IDS = ['12224.0', '12238.0'];
+    const isRenewalMode = !!(dto.renewalStartDate || dto.renewalEndDate || dto.originalSubmissionId);
+    const isHoardingService = HOARDING_SERVICE_IDS.includes(dto.serviceId);
+    
+    if (isRenewalMode && isHoardingService) {
+      return await this.renewalService.submitRenewalFromEditedForm(
+        BigInt(userId),
+        user?.role_id || 0,
+        {
+          submissionId: dto.submissionId,
+          serviceId: dto.serviceId,
+          originalSubmissionId: dto.originalSubmissionId || dto.submissionId,
+          renewalStartDate: dto.renewalStartDate || '',
+          renewalEndDate: dto.renewalEndDate || '',
+          userDecision: 'yes',
+          editedFormData: (submission.fieldValue as any) || {},
+        },
+        ipAddress,
+        userAgent,
+      );
+    }
+
     await this.validateMandatoryDocuments(dto.submissionId, dto.serviceId, userId);
 
     await this.commonDocumentService.syncDocumentMappings({
@@ -1118,11 +1226,6 @@ export class InvestorServicesService {
       })
       : null;
     const spTag = department?.uniqueTag || '';
-
-    const user = await this.prisma.users.findUnique({
-      where: { id: Number(userId) as any },
-      select: { role_id: true, tenant_id: true },
-    });
 
     const processingLevel = String(submission.processingLevel || 'District');
     const workflowConfig = await this.prisma.applicationWorkflowConfiguration.findFirst({
@@ -1433,6 +1536,22 @@ export class InvestorServicesService {
       submissionId: submission.submissionId.toString(),
       message: 'Application submitted successfully'
     };
+  }
+
+  async submitRenewalRequest(
+    userId: number,
+    userRoleId: number,
+    dto: any,
+    ipAddress: string = '127.0.0.1',
+    userAgent: string = 'System',
+  ) {
+    return this.renewalService.submitRenewalRequest(
+      BigInt(userId),
+      userRoleId,
+      dto,
+      ipAddress,
+      userAgent,
+    );
   }
 
   async createOrGetDraft(
@@ -1946,6 +2065,8 @@ export class InvestorServicesService {
         formId: true,
         applicationStatus: true,
         applicationCreatedDate: true,
+        fieldValue: true,
+        unitName: true,
       }
     });
 
@@ -2047,22 +2168,124 @@ export class InvestorServicesService {
     );
     const actionLabelMap = new Map(actionMasters.map(a => [a.code.toUpperCase(), a.name]));
 
-    return submissions.map(sub => {
+    const configCache = new Map<string, any>();
+    const loadConfig = async (serviceId: string, formId: number | null) => {
+      const key = `${serviceId}:${formId}`;
+      if (configCache.has(key)) return configCache.get(key);
+      let config: any = null;
+      if (formId) {
+        try {
+          config = await this.getFormConfig(serviceId, formId);
+        } catch {
+          config = null;
+        }
+      }
+      configCache.set(key, config);
+      return config;
+    };
+
+    return await Promise.all(submissions.map(async (sub) => {
       const statusCode = String(sub.applicationStatus || '').toUpperCase();
       const hasPendingPayment = pendingPayments.some(p => p.applicationId === Number(sub.submissionId));
       const apptData = appointmentDataMap.get(Number(sub.submissionId)) || null;
+
+      const ownerName =
+        this.extractFieldValueString(sub.fieldValue, [
+          'applicantName',
+          'applicant_name',
+          'name',
+          'fullName',
+          'full_name',
+          'companyName',
+          'company_name',
+          'UK-FCL-04362_0',
+          'UK-FCL-04345_0',
+          /applicant.*name/i,
+          /company.*name/i,
+        ]) || String(sub.unitName || '');
+
+      const locality = this.extractFieldValueString(sub.fieldValue, [
+        'locality',
+        'city',
+        'Locality',
+        'City',
+        'UK-FCL-04404_0',
+        'UK-FCL-04403_0',
+        /locality/i,
+        /city/i,
+        /address/i,
+      ]);
+
+      const rawDivision = this.extractFieldValueString(sub.fieldValue, [
+        'division',
+        'Division',
+        'Select_Division',
+        'selectDivision',
+        'division_id',
+        'divisionName',
+        'division_name',
+        'UK-FCL-04346_0',
+        /division/i,
+        /subdivision/i,
+      ]);
+
+      const config = await loadConfig(String(sub.serviceId), sub.formId ?? null);
+      const fieldSchema: any[] = [];
+      if (config?.pages && Array.isArray(config.pages)) {
+        for (const page of config.pages) {
+          if (page.categories && Array.isArray(page.categories)) {
+            for (const category of page.categories) {
+              if (category.fields && Array.isArray(category.fields)) {
+                for (const field of category.fields) {
+                  fieldSchema.push({
+                    fieldCode: field.field_code,
+                    label: field.label,
+                    inputType: field.input_type,
+                    isRequired: field.is_required,
+                    isReadonly: field.is_readonly,
+                    gridSpan: field.grid_span,
+                    validationRule: field.validation_rule,
+                    options: field.options,
+                  });
+                }
+              }
+            }
+          }
+        }
+      }
+
+      const divisionLabel =
+        this.resolveFieldOptionLabel(fieldSchema, [
+          'division',
+          'Division',
+          'Select_Division',
+          'selectDivision',
+          'division_id',
+          'divisionName',
+          'division_name',
+          'UK-FCL-04346_0',
+          /division/i,
+          /subdivision/i,
+        ], rawDivision) || rawDivision;
+
       return {
         submissionId: sub.submissionId.toString(),
-        serviceCode: sub.serviceId,
+        applicationNumber: sub.submissionId.toString(),
+        serviceCode: String(sub.serviceId || ''),
         serviceName: serviceMap.get(sub.serviceId) || 'Unknown Service',
+        serviceType: serviceMap.get(sub.serviceId) || 'Unknown Service',
         formId: sub.formId ?? null,
         status: statusCode,
         statusLabel: actionLabelMap.get(statusCode) || statusCode,
         submittedOn: sub.applicationCreatedDate,
+        ownerName: ownerName || 'N/A',
+        applicantName: ownerName || 'N/A',
+        locality: locality || 'N/A',
+        division: divisionLabel || 'N/A',
         pendingPayment: hasPendingPayment,
         appointmentData: apptData,
       };
-    });
+    }));
   }
 
   async getSubmissionDetails(submissionId: number, userId: number) {
@@ -2077,76 +2300,99 @@ export class InvestorServicesService {
 
     if (!submission) throw new NotFoundException('Application submission not found');
 
-    const [config, appointmentInfo, dmsDocuments] = await Promise.all([
-      submission.formId ? this.getFormConfig(submission.serviceId, submission.formId) : null,
+    const [config, appointmentInfo, uploadedDocuments] = await Promise.all([
+      submission.formId
+        ? this.getFormConfig(submission.serviceId, submission.formId).catch(() => null)
+        : null,
       this.getAppointmentInfo(submissionId),
-      // Fetch DMS documents that might contain form field files
-      this.prisma.applicationDmsDocumentsMapping.findMany({
-        where: {
-          sno: BigInt(submissionId),
-          serviceId: submission.serviceId,
-          userId: BigInt(userId)
-        }
-      })
+      this.commonDocumentService.getUploadedDocuments({
+        submissionId,
+        serviceId: submission.serviceId,
+        userId: BigInt(userId),
+      }).catch(() => ({ uploads: [] })),
     ]);
 
-    // Process fieldValue and merge with any DMS documents
-    let formData = submission.fieldValue || {};
-
-    // Check if DMS documents contain form field uploads by extracting field codes from filenames
-    if (Array.isArray(dmsDocuments) && dmsDocuments.length > 0) {
-      // Fetch the actual document details
-      const docIds = dmsDocuments.map(d => BigInt(d.documentsId));
-      const documents = await this.prisma.investorDocument.findMany({
-        where: {
-          id: { in: docIds }
-        },
-        select: {
-          id: true,
-          documentName: true,
-          documentPath: true,
-          createdAt: true
-        }
-      });
-
-      const docById = new Map(documents.map(d => [Number(d.id), d]));
-
-      for (const mapping of dmsDocuments) {
-        const doc = docById.get(mapping.documentsId);
-        if (!doc) continue;
-
-        // Extract field code from documentFileName (format: UK-FCL-XXXXX_X-...)
-        const fileName = mapping.documentFileName || '';
-        const fieldCodeMatch = fileName.match(/^(UK-FCL-\d+_\d+)/);
-
-        if (fieldCodeMatch) {
-          const fieldCode = fieldCodeMatch[1];
-
-          // Only add if not already in formData
-          if (!formData[fieldCode]) {
-            const docPath = doc.documentPath || `uploads/formBuilderDocuments/${submission.userId}/${submission.serviceId}/${submissionId}/${fileName}`;
-            formData[fieldCode] = {
-              size: 0,
-              fileName: doc.documentName || fileName,
-              filePath: docPath,
-              mimetype: 'application/octet-stream',
-              fieldCode: fieldCode,
-              serviceId: submission.serviceId,
-              submissionId: submissionId.toString()
-            };
+    // Extract fieldSchema from config.pages structure
+    const fieldSchema: any[] = [];
+    if (config?.pages && Array.isArray(config.pages)) {
+      for (const page of config.pages) {
+        if (page.categories && Array.isArray(page.categories)) {
+          for (const category of page.categories) {
+            if (category.fields && Array.isArray(category.fields)) {
+              for (const field of category.fields) {
+                fieldSchema.push({
+                  fieldCode: field.field_code,
+                  label: field.label,
+                  inputType: field.input_type,
+                  isRequired: field.is_required,
+                  isReadonly: field.is_readonly,
+                  gridSpan: field.grid_span,
+                  validationRule: field.validation_rule,
+                  options: field.options,
+                });
+              }
+            }
           }
         }
       }
     }
 
+    // Get service name
+    const service = await this.prisma.service.findFirst({
+      where: { service_id: submission.serviceId },
+      select: { service_name: true, nameInHindi: true },
+    });
+
+    // Get status label
+    const actionMaster = await this.prisma.workflowActionMaster.findUnique({
+      where: { code: submission.applicationStatus || '' },
+      select: { name: true },
+    });
+
+    // Extract applicantName from formData
+    const applicantName =
+      this.extractFieldValueString(submission.fieldValue, [
+        'applicantName',
+        'applicant_name',
+        'name',
+        'fullName',
+        'full_name',
+        'companyName',
+        'company_name',
+        /applicant.*name/i,
+        /company.*name/i,
+      ]) || String(submission.unitName || '');
+
+    // Transform uploaded documents into attachments format
+    const attachments = (uploadedDocuments?.uploads || []).map((doc: any) => ({
+      fileName: String(doc.documentFileName || doc.fileName || `Document`),
+      filePath: doc.filePath || null,
+      documentTypeName: doc.documentTypeName || null,
+      documentStatus: doc.documentStatus || null,
+      mappingStatus: doc.mappingStatus || null,
+      createdOn: doc.createdOn || null,
+    }));
+
     return {
+      // Old format fields for FormRenderer backward compatibility
       submissionId: submission.submissionId.toString(),
-      serviceId: submission.serviceId,
-      status: submission.applicationStatus,
-      submittedOn: submission.applicationCreatedDate,
-      formData: formData,
-      config,
+      status: String(submission.applicationStatus || 'P').toUpperCase(),
+      config: config,
+      formData: submission.fieldValue || {},
       appointmentInfo: appointmentInfo.hasAppointment ? appointmentInfo : null,
+      
+      // New format fields for modern consumers
+      serviceCode: submission.serviceId,
+      serviceName: this.resolveServiceNameByLocale(
+        'en',
+        { service_name: service?.service_name, nameInHindi: service?.nameInHindi }
+      ),
+      applicantName: String(applicantName),
+      applicationStatus: submission.applicationStatus,
+      applicationStatusLabel: actionMaster?.name || submission.applicationStatus,
+      submittedOn: submission.applicationCreatedDate,
+      fieldSchema: fieldSchema,
+      attachments: attachments,
     };
   }
 }

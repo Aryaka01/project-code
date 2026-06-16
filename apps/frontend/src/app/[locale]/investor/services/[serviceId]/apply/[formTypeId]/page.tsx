@@ -215,6 +215,11 @@ export default function ApplicationFormPage() {
     const cafId = searchParams?.get('cafId');
     const requestedPageId = Number(searchParams?.get('pageId') || 0) || null;
     const requestedSubmissionId = Number(searchParams?.get('submissionId') || 0) || null;
+    const mode = String(searchParams?.get('mode') || '').toLowerCase();
+    const renewalStartDate = searchParams?.get('renewalStartDate');
+    const renewalEndDate = searchParams?.get('renewalEndDate');
+    const originalSubmissionId = Number(searchParams?.get('originalSubmissionId') || 0) || null;
+    const isRenewalEditMode = mode === 'edit' && Boolean(originalSubmissionId);
 
     const [config, setConfig] = useState<any>(null);
     const [loading, setLoading] = useState(true);
@@ -629,6 +634,8 @@ export default function ApplicationFormPage() {
             .finally(() => setLoading(false));
     }, [serviceId, formTypeId, locale]);
 
+    // No client-side renewal date inputs in edit mode — server enforces renewal start/end rules.
+
     useEffect(() => {
         setSubmissionId(requestedSubmissionId);
     }, [requestedSubmissionId]);
@@ -665,6 +672,8 @@ export default function ApplicationFormPage() {
                         : -1;
                 if (pageIndexFromQuery >= 0) {
                     setInitialPageIndex(pageIndexFromQuery);
+                } else if (isRenewalEditMode) {
+                    setInitialPageIndex(0);
                 } else {
                     setInitialPageIndex(Number.isFinite(savedStep) && savedStep >= 0 ? savedStep : 0);
                 }
@@ -674,7 +683,7 @@ export default function ApplicationFormPage() {
                 setInitialPageIndex(0);
             })
             .finally(() => setDraftLoaded(true));
-    }, [submissionId, requestedPageId, config]);
+    }, [submissionId, requestedPageId, config, isRenewalEditMode]);
 
     useEffect(() => {
         if (!isProjectFlow && !isAgentRenewalFlow && !isAgentRegistrationFlow) return;
@@ -782,7 +791,14 @@ export default function ApplicationFormPage() {
             if (!nextSubmissionId) {
                 throw new Error('Unable to resolve submission id.');
             }
-            router.push(`/${locale}/investor/services/${serviceId}/apply/${formTypeId}/documents?submissionId=${nextSubmissionId}`);
+            const queryParams = new URLSearchParams();
+            queryParams.set('submissionId', String(nextSubmissionId));
+            if (mode) queryParams.set('mode', mode);
+            // Do not collect/edit renewal dates in the UI; only forward dates if they were present in the incoming query.
+            if (renewalStartDate) queryParams.set('renewalStartDate', renewalStartDate);
+            if (renewalEndDate) queryParams.set('renewalEndDate', renewalEndDate);
+            if (originalSubmissionId) queryParams.set('originalSubmissionId', String(originalSubmissionId));
+            router.push(`/${locale}/investor/services/${serviceId}/apply/${formTypeId}/documents?${queryParams.toString()}`);
         } catch (e: any) {
             toast.current?.show({
                 severity: 'error',
@@ -1020,6 +1036,7 @@ export default function ApplicationFormPage() {
                         )}
                     </div>
                     <div>
+                        {/* Renewal date inputs removed — edit mode shows only the form */}
                         <FormRenderer
                             config={effectiveConfig}
                             serviceId={serviceId}

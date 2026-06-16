@@ -3,15 +3,15 @@ import { IsNotEmpty, IsString, IsNumber, IsObject, IsOptional } from 'class-vali
 export class SubmitApplicationDto {
   @IsNotEmpty()
   @IsString()
-  serviceId: string;
+  serviceId: string = '';
 
   @IsNotEmpty()
   @IsNumber()
-  formTypeId: number;
+  formTypeId: number = 0;
 
   @IsNotEmpty()
   @IsObject()
-  formData: Record<string, any>;
+  formData: Record<string, any> = {};
 
   @IsOptional()
   @IsString()
@@ -25,11 +25,11 @@ export class SubmitApplicationDto {
 export class DraftApplicationDto {
   @IsNotEmpty()
   @IsString()
-  serviceId: string;
+  serviceId: string = '';
 
   @IsNotEmpty()
   @IsNumber()
-  formTypeId: number;
+  formTypeId: number = 0;
 
   @IsOptional()
   @IsString()
@@ -39,15 +39,15 @@ export class DraftApplicationDto {
 export class SaveProgressDto {
   @IsNotEmpty()
   @IsString()
-  serviceId: string;
+  serviceId: string = '';
 
   @IsNotEmpty()
   @IsNumber()
-  formTypeId: number;
+  formTypeId: number = 0;
 
   @IsNotEmpty()
   @IsObject()
-  formData: Record<string, any>;
+  formData: Record<string, any> = {};
 
   @IsOptional()
   @IsString()
@@ -60,18 +60,52 @@ export class SaveProgressDto {
   @IsOptional()
   @IsNumber()
   currentStep?: number;
+
+  @IsOptional()
+  @IsString()
+  renewalStartDate?: string;
+
+  @IsOptional()
+  @IsString()
+  renewalEndDate?: string;
 }
 
 export class FinalSubmitDto {
   @IsNotEmpty()
   @IsString()
-  serviceId: string;
+  serviceId: string = '';
 
   @IsNotEmpty()
   @IsNumber()
-  formTypeId: number;
+  formTypeId: number = 0;
 
   @IsNotEmpty()
   @IsNumber()
-  submissionId: number;
+  submissionId: number = 0;
+
+  @IsOptional()
+  @IsString()
+  renewalStartDate?: string;
+
+  @IsOptional()
+  @IsString()
+  renewalEndDate?: string;
+
+  @IsOptional()
+  @IsNumber()
+  originalSubmissionId?: number;
+}
+
+export class RenewalRequestDto {
+  @IsNotEmpty()
+  @IsNumber()
+  submissionId: number = 0;
+
+  @IsNotEmpty()
+  @IsString()
+  serviceId: string = '';
+
+  @IsNotEmpty()
+  @IsString()
+  userDecision: string = '';
 }

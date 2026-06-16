@@ -25,7 +25,7 @@
 
 .modal-title {
   font-size: 1.25rem;
-  font-weight: 600;
+  font-weight: 700;
   color: #111827;
   margin: 0;
 }
@@ -72,14 +72,14 @@
 }
 
 .button-secondary {
-  background-color: #f3f4f6;
-  color: #374151;
-  border: 1px solid #d1d5db;
+  background-color: #ffffff;
+  color: #991b1b;
+  border: 1px solid #e5e7eb;
 }
 
 .button-secondary:hover:not(:disabled) {
-  background-color: #e5e7eb;
-  border-color: #9ca3af;
+  background-color: #f9fafb;
+  border-color: #d1d5db;
 }
 
 .button-secondary:disabled {
@@ -88,14 +88,14 @@
 }
 
 .button-danger {
-  background-color: #dc2626;
-  color: white;
+  background-color: #991b1b;
+  color: #ffffff;
   font-weight: 700;
 }
 
 .button-danger:hover:not(:disabled) {
-  background-color: #b91c1c;
-  box-shadow: 0 2px 4px rgba(220, 38, 38, 0.2);
+  background-color: #7f1d1d;
+  box-shadow: 0 2px 4px rgba(153, 27, 27, 0.2);
 }
 
 .button-danger:disabled {
