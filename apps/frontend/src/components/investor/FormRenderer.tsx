@@ -23,6 +23,14 @@ import {
 import { useServicePlugin } from '@/service-plugins/_loader';
 import { useAuthStore } from '@/store/authStore';
 import { FormPreview } from './FormPreview';
+import { ImportDoctorNurseModal } from './ImportDoctorNurseModal';
+import {
+    convertCSVRowToFieldValues,
+    buildFieldInfoMap,
+    DOCTOR_FIELD_MAPPING,
+    NURSE_FIELD_MAPPING,
+    type ImportType,
+} from '@/utils/csvImportUtils';
 
 const BOOTSTRAP_SPANS: Record<number, string> = { 1: "col-md-1", 2: "col-md-2", 3: "col-md-3", 4: "col-md-4", 5: "col-md-5", 6: "col-md-6", 7: "col-md-7", 8: "col-md-8", 9: "col-md-9", 10: "col-md-10", 11: "col-md-11", 12: "col-md-12" };
 
@@ -812,6 +820,9 @@ export function FormRenderer({
     const [fileUploadErrorByKey, setFileUploadErrorByKey] = useState<Record<string, string>>({});
     const [addMoreGroupErrors, setAddMoreGroupErrors] = useState<Record<number, string>>({});
     const [showPreview, setShowPreview] = useState(false);
+    const [showImportModal, setShowImportModal] = useState(false);
+    const [importType, setImportType] = useState<ImportType | null>(null);
+    const [importingRepeatablePageConfigId, setImportingRepeatablePageConfigId] = useState<number | null>(null);
     const apiBaseUrl = String(process.env.NEXT_PUBLIC_API_URL || '').replace(/\/$/, '');
     const autoFetchedSignatureByFieldRef = React.useRef<Record<string, string>>({});
     const autoFetchResponseCacheRef = React.useRef<Record<string, any>>({});
@@ -2746,6 +2757,40 @@ export function FormRenderer({
         });
     };
 
+    const handleOpenImportModal = (repeatablePageConfigId: number, type: ImportType) => {
+        setImportingRepeatablePageConfigId(repeatablePageConfigId);
+        setImportType(type);
+        setShowImportModal(true);
+    };
+
+    const handleImportCSV = (csvData: any[], config: any) => {
+        // Build field info map from repeatable page config
+        const fieldInfoMap = buildFieldInfoMap(config);
+
+        // Get import type from current state
+        const currentImportType = importType as ImportType;
+
+        // Convert CSV rows to field values
+        const newRows = csvData.map((csvRow) => {
+            const converted = convertCSVRowToFieldValues(csvRow, currentImportType, fieldInfoMap);
+            return converted;
+        });
+
+        // Update repeatable page values - ALWAYS REPLACE existing data with CSV data
+        setRepeatablePageValues(prev => {
+            const updated = {
+                ...prev,
+                [config.id]: newRows,
+            };
+            return updated;
+        });
+
+        // Close modal
+        setShowImportModal(false);
+        setImportType(null);
+        setImportingRepeatablePageConfigId(null);
+    };
+
     const renderRepeatablePageSection = (field: any) => {
         const config = field.repeatable_page_config || {};
         const rows = repeatablePageValues[config.id] || [];
@@ -2900,6 +2945,47 @@ export function FormRenderer({
 
         return (
             <div className="mb-4">
+                {/* Import button for service 12235.0 */}
+                {!readOnly && serviceId === '12235.0' && config?.id && (
+                    <div className="d-flex gap-2 mb-4">
+                        {field.label?.toLowerCase().includes('doctor') || field.label?.toLowerCase().includes('physician') ? (
+                            <button
+                                type="button"
+                                onClick={() => handleOpenImportModal(config.id, 'doctor')}
+                                disabled={isSubmitting}
+                                className="border rounded-2 px-4 py-2 fw-medium"
+                                style={{
+                                    borderColor: '#8B2020',
+                                    color: '#8B2020',
+                                    background: '#fff5f5',
+                                    minWidth: 160,
+                                }}
+                                title="Import doctor details from CSV"
+                            >
+                                <i className="pi pi-download me-2" />
+                                Import Doctor
+                            </button>
+                        ) : field.label?.toLowerCase().includes('nurse') ? (
+                            <button
+                                type="button"
+                                onClick={() => handleOpenImportModal(config.id, 'nurse')}
+                                disabled={isSubmitting}
+                                className="border rounded-2 px-4 py-2 fw-medium"
+                                style={{
+                                    borderColor: '#8B2020',
+                                    color: '#8B2020',
+                                    background: '#fff5f5',
+                                    minWidth: 160,
+                                }}
+                                title="Import nurse details from CSV"
+                            >
+                                <i className="pi pi-download me-2" />
+                                Import Nurse
+                            </button>
+                        ) : null}
+                    </div>
+                )}
+
                 {rows.length === 0 ? (
                     <div className="text-muted">No entries added yet.</div>
                 ) : rows.map((row: any, rowIndex: number) => (
@@ -3551,6 +3637,32 @@ export function FormRenderer({
                     values={values}
                     addMoreValues={addMoreValues}
                     onClose={() => setShowPreview(false)}
+                />
+            )}
+
+            {/* Modal for CSV Import - Always rendered for proper visibility */}
+            {importType && (
+                <ImportDoctorNurseModal
+                    visible={showImportModal}
+                    importType={importType}
+                    onClose={() => {
+                        setShowImportModal(false);
+                        setImportType(null);
+                        setImportingRepeatablePageConfigId(null);
+                    }}
+                    onImport={(csvData) => {
+                        // Find the config for this repeatable page
+                        const allFields = (config?.pages || []).flatMap((p: any) =>
+                            (p.categories || []).flatMap((c: any) => c.fields || [])
+                        );
+                        const field = allFields.find(
+                            (f: any) => f.repeatable_page_config?.id === importingRepeatablePageConfigId
+                        );
+                        if (field?.repeatable_page_config) {
+                            handleImportCSV(csvData, field.repeatable_page_config);
+                        }
+                    }}
+                    isSubmitting={isSubmitting}
                 />
             )}
         </div>

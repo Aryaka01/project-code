@@ -1,0 +1,400 @@
+/* ── Page wrapper ── */
+.pageContainer {
+    background: #f2f2f2;
+    min-height: 100vh;
+    padding: 20px 0;
+}
+
+.downloadBar {
+    text-align: center;
+    margin-bottom: 16px;
+}
+
+.downloadBtn {
+    background: #15803d;
+    color: #fff;
+    padding: 10px 24px;
+    border: none;
+    cursor: pointer;
+    border-radius: 4px;
+    font-weight: 700;
+    font-size: 14px;
+    transition: background 0.2s;
+}
+
+.downloadBtn:hover {
+    background: #109831;
+}
+
+.downloadBtn:disabled {
+    background: #9ca3af;
+    cursor: not-allowed;
+}
+
+/* ── The A4 sheet (pixel-perfect canvas: 595 × 842 px) ── */
+.sheet {
+    width: 595px;
+    height: 842px;
+    margin: 0 auto;
+    background: #fff;
+    position: relative;
+    box-sizing: border-box;
+    padding: 10px;
+    overflow: hidden;
+    font-family: Arial, sans-serif;
+}
+
+/* ── Watermark ── */
+.watermark {
+    position: absolute;
+    left: 50%;
+    top: 54%;
+    transform: translate(-50%, -50%);
+    width: 470px;
+    height: auto;
+    pointer-events: none;
+    z-index: 0;
+    opacity: 1;
+}
+
+/* ── Certificate Frame (Golden/Tan Border) ── */
+.certFrame {
+    position: relative;
+    z-index: 2;
+    border: 3px solid #d4a574;
+    padding: 12px 14px;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    background: #fafaf8;
+}
+
+/* ── Content above watermark ── */
+.content {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    font-size: 11px;
+    width: 100%;
+}
+
+/* ── Top Section with logos ── */
+.topSection {
+    position: relative;
+    margin-bottom: 2px;
+    min-height: 85px;
+}
+
+/* ── Top logo lockup ── */
+.topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin: 4px 0 0 0;
+    padding: 0 6px;
+}
+
+.logoLeft {
+    width: 72px;
+    height: 72px;
+    object-fit: contain;
+    flex: 0 0 auto;
+}
+
+.logoCenterWrapper {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: 1;
+}
+
+.logoCenter {
+    width: 45px;
+    height: 45px;
+    object-fit: contain;
+}
+
+.logoRight {
+    width: 72px;
+    height: 72px;
+    object-fit: contain;
+    flex: 0 0 auto;
+}
+
+/* ── Headings ── */
+.hdr1 {
+    margin: 4px 0 2px 0;
+    font-size: 12px;
+    text-align: center;
+    font-weight: 700;
+    letter-spacing: 0.3px;
+    line-height: 1.2;
+    color: #000;
+}
+
+.hdr2 {
+    margin: 0 0 2px 0;
+    font-size: 11px;
+    text-align: center;
+    font-weight: 600;
+    line-height: 1.2;
+    color: #000;
+}
+
+.title {
+    margin: 1px 0 1px 0;
+    font-size: 11px;
+    text-align: center;
+    font-weight: 700;
+    color: #b71c1c;
+}
+
+.subtitle {
+    margin: 2px 0 6px 0;
+    font-size: 8px;
+    text-align: center;
+    font-family: "Noto Sans Devanagari", "Nirmala UI", Arial, sans-serif;
+    color: #333;
+    line-height: 1.3;
+}
+
+/* ── Top Divider ── */
+.topDivider {
+    margin: 2px 0 4px 0;
+    border: none;
+    border-top: 1.5px solid #999;
+    padding: 0;
+}
+
+/* Registration Badge - top right */
+.registrationBadge {
+    font-size: 10px;
+    font-weight: 600;
+    text-align: right;
+    line-height: 1.5;
+    color: #000;
+    margin-bottom: 12px;
+    display: block;
+}
+
+/* Removed photoAndRegRow - no longer needed */
+
+.photoBox {
+    width: 78px;
+    height: 95px;
+    border: 2px solid #333;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 10px;
+    overflow: hidden;
+    background: #f5f5f5;
+    flex-shrink: 0;
+}
+
+.photoBox img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.photoPlaceholder {
+    color: #999;
+    font-weight: 600;
+}
+
+/* ── Photo Container ── */
+.photoContainer {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    margin: 0 auto 12px auto;
+    width: 100%;
+}
+
+/* ── Details Section ── */
+.detailsSection {
+    margin: 4px 0 12px 0;
+}
+
+.detailRow {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    column-gap: 6px;
+    margin-bottom: 12px;
+    border-bottom: 1px solid #e0e0e0;
+    padding-bottom: 8px;
+}
+
+.detailCol {
+    display: flex;
+    flex-direction: column;
+}
+
+.detailLabel {
+    font-size: 8.5px;
+    font-weight: 700;
+    color: #000;
+    margin-bottom: 2px;
+    text-transform: uppercase;
+    letter-spacing: 0.2px;
+}
+
+.detailValue {
+    font-size: 9.5px;
+    color: #000;
+    line-height: 1.25;
+    word-break: break-word;
+    min-height: 14px;
+}
+
+/* ── Bed Capacity Section ── */
+.bedCapacitySection {
+    margin: 16px 0 8px 0;
+}
+
+.bedCapacityLabel {
+    font-size: 10px;
+    font-weight: 700;
+    margin-bottom: 4px;
+    text-transform: uppercase;
+}
+
+.bedCapacityTable {
+    border: 1px solid #d3d3d3;
+    border-collapse: collapse;
+}
+
+.bedCapacityRow {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    min-height: 42px;
+}
+
+.bedCapacityCol {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    border-right: 1px solid #d3d3d3;
+    padding: 4px 2px;
+    text-align: center;
+}
+
+.bedCapacityCol:last-child {
+    border-right: none;
+}
+
+.bedCapacityColLabel {
+    font-size: 8px;
+    font-weight: 700;
+    margin-bottom: 3px;
+    color: #000;
+    background: #e8e8e8;
+    padding: 4px 0;
+    width: 100%;
+    text-transform: uppercase;
+    border-bottom: 1px solid #ccc;
+}
+
+.bedCapacityColValue {
+    font-size: 11px;
+    font-weight: 600;
+    color: #000;
+    margin-top: 3px;
+}
+
+/* ── Validity Section ── */
+.validitySection {
+    margin: 16px 0 16px 0;
+}
+
+.validityLabel {
+    font-size: 10px;
+    font-weight: 700;
+    margin-bottom: 4px;
+    text-transform: uppercase;
+}
+
+.validityTable {
+    border: 1px solid #d3d3d3;
+    border-collapse: collapse;
+}
+
+.validityRow {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    min-height: 38px;
+}
+
+.validityCol {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    border-right: 1px solid #d3d3d3;
+    padding: 4px 2px;
+    text-align: center;
+}
+
+.validityCol:last-child {
+    border-right: none;
+}
+
+.validityColLabel {
+    font-size: 8px;
+    font-weight: 700;
+    color: #000;
+    background: #e8e8e8;
+    padding: 4px 0;
+    width: 100%;
+    text-transform: uppercase;
+    border-bottom: 1px solid #ccc;
+}
+
+.validityColValue {
+    font-size: 10px;
+    font-weight: 600;
+    color: #000;
+    margin-top: 3px;
+}
+
+/* ── Divider ── */
+.divider {
+    margin: 12px 0;
+    border: none;
+    border-top: 1px solid #999;
+}
+
+/* ── Footer: QR + Registrar Line ── */
+.footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    margin-top: 8px;
+    padding-top: 4px;
+    flex: 1;
+    min-height: 110px;
+}
+
+.registrarLine {
+    font-size: 9px;
+    font-weight: 600;
+    line-height: 1.4;
+    flex: 1;
+}
+
+.qrBox {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    width: 60px;
+    height: 60px;
+}
+
+.qrBox canvas {
+    width: 100% !important;
+    height: 100% !important;
+}

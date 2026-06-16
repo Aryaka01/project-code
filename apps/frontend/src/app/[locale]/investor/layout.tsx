@@ -92,10 +92,6 @@ function InvestorLayoutContent({ children }: { children: React.ReactNode }) {
   /* ✅ Debug theme & image resolution */
   useEffect(() => {
     const imageKey = themeToImageKey[theme] ?? themeToImageKey[tenantTheme] ?? "default";
-    console.log("Theme from useTheme():", theme);
-    console.log("Resolved tenant theme:", tenantTheme);
-    console.log("Resolved image key:", imageKey);
-    console.log("Resolved image path:", bottomImages[imageKey]);
   }, [tenantTheme, theme]);
 
   /* ✅ Load Bootstrap client-side only */
@@ -116,7 +112,6 @@ function InvestorLayoutContent({ children }: { children: React.ReactNode }) {
 
     const validTheme = theme && themeToImageKey[theme] ? theme : "default";
     document.documentElement.setAttribute("data-theme", validTheme);
-    console.log("Current theme:", validTheme);
   }, [changeTheme, mounted, tenantTheme, theme]);
 
   const normalizedRoleName = normalizeRoleKey(user?.roleName);
@@ -244,17 +239,13 @@ function InvestorLayoutContent({ children }: { children: React.ReactNode }) {
     transition: "margin-left 0.3s ease-in-out",
   };
 
-  console.log("Final resolved image key:", imageKey);
-  console.log("Final resolved image paths:", bottomImagePaths);
-
   return (
     <div className="tailwind-scope" style={{ minHeight: "100vh" }}>
       {sidebarNode}
 
       <div
-        className={`investor-main-content ${
-          collapsed ? "sidebar-collapsed" : ""
-        }`}
+        className={`investor-main-content ${collapsed ? "sidebar-collapsed" : ""
+          }`}
         style={layoutStyle}
       >
         <Header />
